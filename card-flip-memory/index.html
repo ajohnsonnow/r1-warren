@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flip Match</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  padding: 10px;
+}
+
+.card {
+  width: 38px;
+  height: 48px;
+  background: #080305;
+  border: 1px solid #1e1015;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: #c0d0f0;
+  cursor: pointer;
+}
+
+.card.flipped {
+  background: #639922;
+  color: #0d0608;
+}
+
+#game-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Flip Match</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🃏</div>
+    <div id="home-title">Flip Match</div>
+    <div id="home-subtitle">
+      Choose a difficulty level and match pairs of cards.
+      Try to do it in the fewest flips!
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start game · scroll = select difficulty</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Flip Match</div>
+    <div class="hdr-badge" id="game-badge">Easy</div>
+  </div>
+
+  <div id="game-board"></div>
+
+  <div id="game-hint">PTT = flip card · scroll = select difficulty</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Flip Match', appIcon: '🃏' };
+
+const S = {
+  screen: 'home',
+  difficulty: 'easy',
+  cards: [],
+  selectedCard: null,
+  flips: 0,
+  highScores: { easy: Infinity, medium: Infinity, hard: Infinity },
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateBoard() {
+  const board = $('#game-board');
+  board.innerHTML = '';
+  S.cards.forEach((card, index) => {
+    const cardEl = document.createElement('div');
+    cardEl.classList.add('card');
+    if (card.flipped) cardEl.classList.add('flipped');
+    cardEl.textContent = card.flipped ? card.value : '?';
+    cardEl.addEventListener('click', () => flipCard(index));
+    board.appendChild(cardEl);
+  });
+}
+
+function updateHighScores() {
+  const badge = $('#game-badge');
+  badge.textContent = `${S.difficulty} · High Score: ${S.highScores[S.difficulty]}`;
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('flip_match_high_scores', S.highScores);
+  } catch (_) {}
+}
+
+async function loadHighScores() {
+  try {
+    const highScores = await R1.storageGet('flip_match_high_scores');
+    if (highScores) {
+      S.highScores = { ...S.highScores, ...highScores };
+      updateHighScores();
+    }
+  } catch (_) {}
+}
+
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+}
+
+function generateCards(difficulty) {
+  const values = [];
+  for (let i = 1; i <= difficulty * 3; i++) {
+    values.push(i, i);
+  }
+  shuffle(values);
+  return values.map(value => ({ value, flipped: false }));
+}
+
+async function startGame() {
+  S.cards = generateCards(difficultyMap[S.difficulty]);
+  S.selectedCard = null;
+  S.flips = 0;
+  updateBoard();
+  showScreen('game');
+  speak(`Starting game on ${S.difficulty} difficulty.`);
+}
+
+function flipCard(index) {
+  if (S.cards[index].flipped || S.selectedCard !== null) return;
+  S.cards[index].flipped = true;
+  S.flips++;
+  updateBoard();
+
+  if (S.selectedCard === null) {
+    S.selectedCard = index;
+  } else {
+    const match = S.cards[S.selectedCard].value === S.cards[index].value;
+    if (!match) {
+      setTimeout(() => {
+        S.cards[S.selectedCard].flipped = false;
+        S.cards[index].flipped = false;
+        updateBoard();
+      }, 1000);
+    }
+    S.selectedCard = null;
+
+    if (S.cards.every(card => card.flipped)) {
+      const currentScore = S.flips;
+      speak(`Congratulations! You won in ${currentScore} flips.`);
+      if (currentScore < S.highScores[S.difficulty]) {
+        S.highScores[S.difficulty] = currentScore;
+        saveHighScore();
+        updateHighScores();
+        speak('New high score!');
+      }
+    }
+  }
+}
+
+const difficultyMap = {
+  easy: 2,
+  medium: 3,
+  hard: 4,
+};
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    startGame();
+  } else if (S.screen === 'game') {
+    speak(`Starting game on ${S.difficulty} difficulty.`);
+    startGame();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'home' || S.screen === 'game') {
+    const difficulties = ['easy', 'medium', 'hard'];
+    let index = difficulties.indexOf(S.difficulty);
+    index = (index - 1 + difficulties.length) % difficulties.length;
+    S.difficulty = difficulties[index];
+    updateHighScores();
+    speak(`Difficulty set to ${S.difficulty}.`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'home' || S.screen === 'game') {
+    const difficulties = ['easy', 'medium', 'hard'];
+    let index = difficulties.indexOf(S.difficulty);
+    index = (index + 1) % difficulties.length;
+    S.difficulty = difficulties[index];
+    updateHighScores();
+    speak(`Difficulty set to ${S.difficulty}.`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    startGame();
+    speak(`Starting game on ${S.difficulty} difficulty.`);
+  }
+});
+
+led('off');
+speak('Flip Match ready. Press PTT to start.');
+loadHighScores();
+</script>
+
+</html>

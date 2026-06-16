@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CalmEngine</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0e;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: border-color 2s ease;
+}
+
+/* ── Background ambient fill — the entire bg becomes the biofeedback color ── */
+#bg-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 3s ease, background 3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── App root ── */
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Screen layers ── */
+.screen {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0; left: 0;
+}
+.screen.active { display: flex; }
+
+/* ══════════════════════════════════════════════════════════
+   MAIN AMBIENT SCREEN
+══════════════════════════════════════════════════════════ */
+#main-screen {
+  padding: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Top status row */
+#top-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px 0;
+  flex-shrink: 0;
+}
+
+#app-wordmark {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.12);
+}
+
+#session-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.2);
+  letter-spacing: 0.04em;
+  transition: background 0.6s, color 0.6s;
+}
+
+#session-badge.active {
+  background: rgba(55,138,221,0.15);
+  color: #378ADD;
+}
+
+/* Center zone — the word + score */
+#center-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+}
+
+/* Ambient pulse ring — the visual heartbeat */
+#pulse-ring-wrap {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#pulse-svg {
+  position: absolute;
+  inset: 0;
+  width: 148px;
+  height: 148px;
+}
+
+.pr-track {
+  fill: none;
+  stroke: rgba(255,255,255,0.04);
+  stroke-width: 1.5;
+}
+
+.pr-arc {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 408;
+  stroke-dashoffset: 205;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  transition: stroke-dashoffset 1.5s ease, stroke 2s ease;
+}
+
+#pr-outer { r: 65; }
+#pr-inner { r: 58; stroke-width: 1; stroke-dasharray: 364; stroke-dashoffset: 182; }
+
+/* Center word */
+#calm-word {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.88);
+  transition: color 2s ease, opacity 0.6s ease;
+  line-height: 1;
+  z-index: 2;
+  position: relative;
+}
+
+#stress-num-display {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.25);
+  margin-top: 5px;
+  transition: color 2s ease;
+  z-index: 2;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trend graph curve */
+#graph-zone {
+  width: 100%;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+#day-arc-svg {
+  width: 206px;
+  height: 44px;
+  display: block;
+  overflow: visible;
+}
+
+#arc-track-path {
+  fill: none;
+  stroke: rgba(255,255,255,0.04);
+  stroke-width: 1;
+}
+
+#arc-data-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 2s ease;
+}
+
+#arc-fill-path {
+  stroke: none;
+  opacity: 0.12;
+  transition: fill 2s ease;
+}
+
+#peak-label {
+  font-size: 9px;
+  font-weight: 700;
+  fill: rgba(255,255,255,0.25);
+  dominant-baseline: middle;
+}
+
+/* Bottom hint */
+#bottom-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.13);
+  text-align: center;
+  padding: 6px 0 8px;
+  flex-shrink: 0;
+  width: 100%;
+  letter-spacing: 0.04em;
+  transition: color 0.4s;
+}
+
+#bottom-hint.active-hint {
+  color: rgba(255,255,255,0.3);
+}
+
+/* ══════════════════════════════════════════════════════════
+   LISTENING INDICATOR (overlay on main)
+══════════════════════════════════════════════════════════ */
+#listen-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+  z-index: 10;
+}
+
+#listen-overlay.visible {
+  opacity: 1;
+}
+
+#listen-glyph {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(55,138,221,0.15);
+  border: 1.5px solid rgba(55,138,221,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+  animation: listenPulse 2s ease-in-out infinite;
+}
+
+@keyframes listenPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(55,138,221,0.2); }
+  50%       { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(55,138,221,0); }
+}
+
+#listen-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #378ADD;
+}
+
+#listen-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(55,138,221,0.8);
+}
+
+/* ══════════════════════════════════════════════════════════
+   INTERVENTION / OFFER SCREEN
+══════════════════════════════════════════════════════════ */
+#offer-screen {
+  padding: 12px 14px 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+#offer-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(239,159,39,0.7);
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+#offer-message {
+  font-size: 15px;
+  color: rgba(255,255,255,0.8);
+  text-align: center;
+  line-height: 1.5;
+  margin-bottom: 18px;
+  padding: 0 4px;
+}
+
+#offer-options {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.offer-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.3);
+  border: 1px solid rgba(255,255,255,0.06);
+  transition: all 0.25s;
+  letter-spacing: 0.02em;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.offer-btn.focused {
+  background: rgba(239,159,39,0.12);
+  color: #EF9F27;
+  border-color: rgba(239,159,39,0.25);
+}
+
+#offer-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.13);
+  text-align: center;
+  margin-top: 10px;
+  letter-spacing: 0.04em;
+}
+
+/* ══════════════════════════════════════════════════════════
+   BREATHING SCREEN
+══════════════════════════════════════════════════════════ */
+#breath-screen {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 8px 0 0;
+}
+
+#breath-phase-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.3);
+  margin-bottom: 2px;
+  transition: color 0.8s ease;
+}
+
+#breath-wrap {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#breath-svg {
+  position: absolute;
+  inset: 0;
+  width: 156px;
+  height: 156px;
+}
+
+#breath-track {
+  fill: none;
+  stroke: rgba(255,255,255,0.05);
+  stroke-width: 10;
+}
+
+#breath-arc {
+  fill: none;
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-dasharray: 408;
+  stroke-dashoffset: 408;
+  transform-origin: 78px 78px;
+  transform: rotate(-90deg);
+  transition: stroke-dashoffset 0.5s ease-in-out, stroke 1.5s ease;
+}
+
+/* Breathing "expand" circle */
+#breath-orb {
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0) 70%);
+  border: 1px solid rgba(255,255,255,0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0s, background 1.5s ease, border-color 1.5s ease;
+  z-index: 2;
+}
+
+#breath-count {
+  font-size: 38px;
+  font-weight: 800;
+  color: rgba(255,255,255,0.85);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 24px rgba(255,255,255,0.2);
+}
+
+#breath-pattern-label {
+  font-size: 11px;
+  color: rgba(255,255,255,0.2);
+  margin-top: 2px;
+  letter-spacing: 0.06em;
+}
+
+#breath-round-label {
+  font-size: 10px;
+  color: rgba(255,255,255,0.15);
+  margin-top: 4px;
+}
+
+#breath-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.13);
+  text-align: center;
+  margin-top: auto;
+  padding-bottom: 8px;
+}
+
+/* Breathing CSS animation for orb */
+.orb-inhale { animation: orbGrow var(--breath-inhale-ms, 4000ms) ease-in-out forwards; }
+.orb-hold   { animation: none; }
+.orb-exhale { animation: orbShrink var(--breath-exhale-ms, 6000ms) ease-in-out forwards; }
+.orb-rest   { animation: none; }
+
+@keyframes orbGrow {
+  from { transform: scale(1); }
+  to   { transform: scale(1.55); }
+}
+
+@keyframes orbShrink {
+  from { transform: scale(1.55); }
+  to   { transform: scale(1); }
+}
+
+/* ══════════════════════════════════════════════════════════
+   CONVERSATION SCREEN
+══════════════════════════════════════════════════════════ */
+#convo-screen {
+  padding: 8px 12px 8px;
+  justify-content: flex-start;
+}
+
+#convo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+#convo-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.2);
+}
+
+#convo-stress-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.2);
+  transition: all 0.5s;
+}
+
+#convo-bubble-wrap {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.convo-bubble {
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 92%;
+  word-break: break-word;
+}
+
+.bubble-r1 {
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.8);
+  align-self: flex-start;
+  border-bottom-left-radius: 3px;
+}
+
+.bubble-user {
+  background: rgba(55,138,221,0.15);
+  color: rgba(55,138,221,0.9);
+  align-self: flex-end;
+  border-bottom-right-radius: 3px;
+}
+
+.bubble-thinking {
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.3);
+  align-self: flex-start;
+  border-bottom-left-radius: 3px;
+  font-style: italic;
+}
+
+#convo-state-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+#convo-input-indicator {
+  font-size: 11px;
+  color: rgba(255,255,255,0.2);
+  font-style: italic;
+}
+
+#convo-input-indicator.listening {
+  color: #378ADD;
+  animation: convoListen 1.8s ease-in-out infinite;
+}
+
+@keyframes convoListen {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+#convo-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.12);
+  text-align: right;
+}
+
+/* ══════════════════════════════════════════════════════════
+   CRISIS COMPANION PROMPT SCREEN
+══════════════════════════════════════════════════════════ */
+#crisis-screen {
+  padding: 14px 14px 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+#crisis-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(29,158,117,0.8);
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+#crisis-message {
+  font-size: 14px;
+  color: rgba(255,255,255,0.8);
+  text-align: center;
+  line-height: 1.55;
+  margin-bottom: 16px;
+}
+
+#crisis-options {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crisis-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.25);
+  border: 1px solid rgba(255,255,255,0.06);
+  transition: all 0.25s;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crisis-btn.focused {
+  background: rgba(29,158,117,0.15);
+  color: #1D9E75;
+  border-color: rgba(29,158,117,0.3);
+}
+
+#crisis-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.12);
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ══════════════════════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════════════════════ */
+#toast {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 4px 13px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.65);
+  white-space: nowrap;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#toast.visible { opacity: 1; }
+
+/* ══════════════════════════════════════════════════════════
+   BREATHING ANIMATION — LED pulsing via border keyframes
+══════════════════════════════════════════════════════════ */
+@keyframes ledBreathCalm {
+  0%,100% { border-color: #639922; opacity: 1; }
+  50%     { border-color: #3a5c12; opacity: 0.55; }
+}
+
+@keyframes ledBreathAmber {
+  0%,100% { border-color: #EF9F27; opacity: 1; }
+  50%     { border-color: #8a5a10; opacity: 0.5; }
+}
+
+@keyframes ledBreathRed {
+  0%,100% { border-color: #E24B4A; opacity: 0.85; }
+  50%     { border-color: #6e2020; opacity: 0.45; }
+}
+
+html.breathing-calm  { animation: ledBreathCalm  var(--breath-cycle,4s) ease-in-out infinite; }
+html.breathing-amber { animation: ledBreathAmber var(--breath-cycle,5s) ease-in-out infinite; }
+html.breathing-red   { animation: ledBreathRed   var(--breath-cycle,6s) ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<!-- Ambient background layer -->
+<div id="bg-layer"></div>
+
+<div id="app">
+
+  <!-- ══ MAIN AMBIENT SCREEN ══════════════════════════════════════════ -->
+  <div id="main-screen" class="screen active">
+    <div id="top-row">
+      <div id="app-wordmark">CalmEngine</div>
+      <div id="session-badge">IDLE</div>
+    </div>
+
+    <div id="center-zone">
+      <div id="pulse-ring-wrap">
+        <svg id="pulse-svg" viewBox="0 0 148 148" xmlns="http://www.w3.org/2000/svg">
+          <circle class="pr-track" cx="74" cy="74" r="65"/>
+          <circle class="pr-track" cx="74" cy="74" r="58" stroke-dasharray="364" stroke-dashoffset="0"/>
+          <circle id="pr-arc-outer" class="pr-arc" cx="74" cy="74" r="65" stroke="#639922" stroke-dasharray="408" stroke-dashoffset="204"/>
+          <circle id="pr-arc-inner" class="pr-arc" cx="74" cy="74" r="58" stroke="#639922" stroke-dasharray="364" stroke-dashoffset="220" opacity="0.4"/>
+        </svg>
+        <div style="display:flex;flex-direction:column;align-items:center;z-index:2;">
+          <div id="calm-word">CALM</div>
+          <div id="stress-num-display">-- / 100</div>
+        </div>
+      </div>
+
+      <!-- Day stress arc -->
+      <div id="graph-zone">
+        <svg id="day-arc-svg" viewBox="0 0 206 44" xmlns="http://www.w3.org/2000/svg">
+          <path id="arc-fill-path" d=""/>
+          <path id="arc-data-path" stroke="#639922" d=""/>
+          <text id="peak-label" x="0" y="0" fill="rgba(255,255,255,0.18)" font-size="8" font-family="system-ui,sans-serif"></text>
+        </svg>
+      </div>
+    </div>
+
+    <div id="bottom-hint">PTT = speak · scroll = convo · hold = menu</div>
+
+    <!-- Listening overlay -->
+    <div id="listen-overlay">
+      <div id="listen-glyph"><div id="listen-dot"></div></div>
+      <div id="listen-label">Listening...</div>
+    </div>
+  </div>
+
+  <!-- ══ OFFER SCREEN (intervention at 75+) ══════════════════════════ -->
+  <div id="offer-screen" class="screen">
+    <div id="offer-eyebrow">A moment for you</div>
+    <div id="offer-message">Your voice sounds a bit tense right now. Want to take 60 seconds?</div>
+    <div id="offer-options">
+      <div class="offer-btn focused" id="offer-yes">Yes, let's breathe</div>
+      <div class="offer-btn"         id="offer-no">Not right now</div>
+    </div>
+    <div id="offer-hint">scroll = choose · PTT = select</div>
+  </div>
+
+  <!-- ══ BREATHING SCREEN ══════════════════════════════════════════════ -->
+  <div id="breath-screen" class="screen">
+    <div id="breath-phase-label">BREATHE</div>
+    <div id="breath-wrap">
+      <svg id="breath-svg" viewBox="0 0 156 156" xmlns="http://www.w3.org/2000/svg">
+        <circle id="breath-track" cx="78" cy="78" r="65"/>
+        <circle id="breath-arc"   cx="78" cy="78" r="65" stroke="#639922" stroke-dasharray="408" stroke-dashoffset="408"/>
+      </svg>
+      <div id="breath-orb">
+        <div id="breath-count">4</div>
+      </div>
+    </div>
+    <div id="breath-pattern-label">4 · 6 · 2</div>
+    <div id="breath-round-label">Round 1 of 4</div>
+    <div id="breath-hint">hold PTT = end early</div>
+  </div>
+
+  <!-- ══ CONVERSATION SCREEN ══════════════════════════════════════════ -->
+  <div id="convo-screen" class="screen">
+    <div id="convo-header">
+      <div id="convo-title">Conversation</div>
+      <div id="convo-stress-chip">--</div>
+    </div>
+    <div id="convo-bubble-wrap">
+      <!-- Bubbles injected by JS -->
+    </div>
+    <div id="convo-state-row">
+      <div id="convo-input-indicator">PTT to speak</div>
+      <div id="convo-hint">hold = back</div>
+    </div>
+  </div>
+
+  <!-- ══ CRISIS SCREEN ════════════════════════════════════════════════ -->
+  <div id="crisis-screen" class="screen">
+    <div id="crisis-eyebrow">I'm here with you</div>
+    <div id="crisis-message">I'm noticing this feels really hard right now. Would you like some support?</div>
+    <div id="crisis-options">
+      <div class="crisis-btn focused" id="crisis-yes">Yes — stay with me</div>
+      <div class="crisis-btn"         id="crisis-companion">Open CrisisCompanion</div>
+      <div class="crisis-btn"         id="crisis-no">I'm okay, thanks</div>
+    </div>
+    <div id="crisis-hint">scroll = choose · PTT = select</div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const LED_HEX = {
+  green: '#639922',
+  amber: '#EF9F27',
+  red:   '#E24B4A',
+  blue:  '#378ADD',
+  teal:  '#1D9E75',
+  off:   'transparent',
+};
+
+// Stress → state mapping
+const STRESS_STATES = [
+  { max: 30,  word: 'CALM',   led: 'green', bg: '#0d1a05', pulse: 'breathing-calm',  cycle: '5s',  bgOpacity: 0.18 },
+  { max: 60,  word: 'STEADY', led: 'amber', bg: '#1a0f00', pulse: 'breathing-amber', cycle: '4.5s',bgOpacity: 0.22 },
+  { max: 80,  word: 'BREATHE',led: 'amber', bg: '#1a0800', pulse: null,              cycle: null,  bgOpacity: 0.28 },
+  { max: 100, word: 'HERE',   led: 'red',   bg: '#1a0404', pulse: 'breathing-red',   cycle: '6s',  bgOpacity: 0.25 },
+];
+
+// Adaptive breathing patterns — higher stress = slower, simpler
+// Each phase: [inhale, hold, exhale, rest] in seconds
+const BREATH_PATTERNS = {
+  calm:    { inhale: 4, hold: 4, exhale: 4, rest: 2, rounds: 4, label: '4 · 4 · 4' },
+  elevated:{ inhale: 4, hold: 2, exhale: 6, rest: 2, rounds: 4, label: '4 · 2 · 6' },
+  high:    { inhale: 4, hold: 0, exhale: 6, rest: 2, rounds: 4, label: '4 · 6 · 2' },
+  crisis:  { inhale: 3, hold: 0, exhale: 5, rest: 2, rounds: 6, label: '3 · 5 · 2' },
+};
+
+// Storage keys
+const SK = {
+  history:  'ce:history',    // [{ts, score}]
+  prefs:    'ce:prefs',
+};
+
+// Debounce
+const DEBOUNCE_MS = 300;
+
+// Auto-intervention threshold
+const INTERVENTION_THRESHOLD = 75;
+const CRISIS_THRESHOLD = 85;
+
+// Crisis keywords (lexical detection)
+const CRISIS_WORDS = [
+  'die', 'dying', 'dead', 'kill', 'hurt myself', 'end it', 'give up', 'hopeless',
+  'worthless', 'can\'t go on', 'no point', 'suicide', 'suicidal',
+];
+
+// ─── App state ────────────────────────────────────────────────────────────────
+
+let appMode = 'main';
+// 'main' | 'listening' | 'offer' | 'breathing' | 'convo' | 'crisis'
+
+let stressScore = -1;       // -1 = unknown, 0-100
+let stressHistory = [];     // [{ts, score}], today's readings
+let peakScore = -1;
+let peakTime  = null;
+let interventionOffered = false;
+let interventionCooldownMs = 0;  // timestamp, no re-offer until this passes
+
+// Listening session
+let listenTranscript = '';
+let isListening = false;
+let listenSttActive = false;
+let listenDebounce = null;
+
+// Offer screen
+let offerIdx = 0;
+const OFFER_BTNS = ['offer-yes', 'offer-no'];
+
+// Breathing
+let breathPattern = null;
+let breathPhase = 0;    // 0=inhale 1=hold 2=exhale 3=rest
+let breathCount = 0;
+let breathRound = 0;
+let breathTotal = 0;
+let breathTickHandle = null;
+let breathArcHandle = null;  // rAF for smooth arc
+let breathArcStart = 0;
+let breathArcFrom = 0;
+let breathArcTo   = 0;
+let breathArcDur  = 0;
+let breathOrbAnimating = false;
+
+// Conversation
+let convoHistory = [];  // [{role:'r1'|'user', text}]
+let convoListening = false;
+let convoWaiting = false;
+const CONVO_MAX_BUBBLES = 4;
+
+// Crisis screen
+let crisisIdx = 0;
+const CRISIS_BTNS = ['crisis-yes', 'crisis-companion', 'crisis-no'];
+
+// LLM response tracking
+let waitingForLLM = false;
+let pendingLLMContext = null; // 'analysis' | 'convo'
+
+// Toast
+let toastHandle = null;
+
+// Ambient animation
+let ambientAnimHandle = null;
+let ambientPhase = 0;
+
+// Pulse arc oscillator
+let pulseAnimHandle = null;
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const htmlEl         = document.documentElement;
+const bodyEl         = document.body;
+const bgLayer        = document.getElementById('bg-layer');
+const sessionBadge   = document.getElementById('session-badge');
+const calmWord       = document.getElementById('calm-word');
+const stressDisplay  = document.getElementById('stress-num-display');
+const prArcOuter     = document.getElementById('pr-arc-outer');
+const prArcInner     = document.getElementById('pr-arc-inner');
+const listenOverlay  = document.getElementById('listen-overlay');
+const listenLabel    = document.getElementById('listen-label');
+const bottomHint     = document.getElementById('bottom-hint');
+const arcDataPath    = document.getElementById('arc-data-path');
+const arcFillPath    = document.getElementById('arc-fill-path');
+const peakLabel      = document.getElementById('peak-label');
+const toastEl        = document.getElementById('toast');
+
+const offerYes       = document.getElementById('offer-yes');
+const offerNo        = document.getElementById('offer-no');
+const offerBtns      = [offerYes, offerNo];
+
+const breathPhaseLabel  = document.getElementById('breath-phase-label');
+const breathArcEl       = document.getElementById('breath-arc');
+const breathOrb         = document.getElementById('breath-orb');
+const breathCountEl     = document.getElementById('breath-count');
+const breathPatternLbl  = document.getElementById('breath-pattern-label');
+const breathRoundLbl    = document.getElementById('breath-round-label');
+
+const convoBubbleWrap   = document.getElementById('convo-bubble-wrap');
+const convoInputInd     = document.getElementById('convo-input-indicator');
+const convoStressChip   = document.getElementById('convo-stress-chip');
+
+const crisisYes         = document.getElementById('crisis-yes');
+const crisisCompanion   = document.getElementById('crisis-companion');
+const crisisNo          = document.getElementById('crisis-no');
+const crisisBtns        = [crisisYes, crisisCompanion, crisisNo];
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
+
+function showToast(msg, ms = 2200) {
+  if (toastHandle) clearTimeout(toastHandle);
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  toastHandle = setTimeout(() => toastEl.classList.remove('visible'), ms);
+}
+
+function getStressState(score) {
+  if (score < 0) return STRESS_STATES[0];
+  for (const s of STRESS_STATES) {
+    if (score <= s.max) return s;
+  }
+  return STRESS_STATES[STRESS_STATES.length - 1];
+}
+
+function getBreathPatternForScore(score) {
+  if (score < 0 || score <= 40) return BREATH_PATTERNS.calm;
+  if (score <= 65)               return BREATH_PATTERNS.elevated;
+  if (score <= 80)               return BREATH_PATTERNS.high;
+  return BREATH_PATTERNS.crisis;
+}
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function fmtTimeShort(ts) {
+  return new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// Simple haversine-free string hash for consistency
+function hashStr(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) >>> 0; }
+  return h;
+}
+
+// Checks transcript for crisis-level words
+function detectCrisis(text) {
+  const lower = text.toLowerCase();
+  return CRISIS_WORDS.some(w => lower.includes(w));
+}
+
+// ─── Screen routing ───────────────────────────────────────────────────────────
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById(name + '-screen');
+  if (el) el.classList.add('active');
+  appMode = name;
+}
+
+// ─── LED & ambient state ──────────────────────────────────────────────────────
+
+function applyAmbientState(state) {
+  // Border LED
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+  if (state.pulse) {
+    htmlEl.style.setProperty('--breath-cycle', state.cycle);
+    htmlEl.classList.add(state.pulse);
+    bodyEl.style.borderColor = '';  // let animation handle it
+  } else {
+    // Steady — set LED directly
+    bodyEl.style.borderColor = LED_HEX[state.led];
+    htmlEl.style.animation = 'none';
+    // Force reflow to restart any future animation
+    void htmlEl.offsetHeight;
+    htmlEl.style.animation = '';
+  }
+
+  // Background fill
+  bgLayer.style.background = state.bg;
+  bgLayer.style.opacity = state.bgOpacity;
+}
+
+function applyStressScore(score, animate = true) {
+  stressScore = score;
+
+  // Today's peak
+  if (score > peakScore) {
+    peakScore = score;
+    peakTime = Date.now();
+  }
+
+  const state = getStressState(score);
+
+  // Word display
+  calmWord.textContent = state.word;
+  calmWord.style.color = score < 0
+    ? 'rgba(255,255,255,0.2)'
+    : `rgba(255,255,255,${0.6 + (1 - score / 100) * 0.35})`;
+
+  // Numeric display
+  stressDisplay.textContent = score < 0 ? '-- / 100' : `${score} / 100`;
+  stressDisplay.style.color = score < 0
+    ? 'rgba(255,255,255,0.12)'
+    : `rgba(255,255,255,${0.15 + (score / 100) * 0.35})`;
+
+  // Conversation chip
+  if (score >= 0) {
+    convoStressChip.textContent = `${score}`;
+    convoStressChip.style.background = state.led === 'green'
+      ? 'rgba(99,153,34,0.15)'
+      : state.led === 'amber'
+        ? 'rgba(239,159,39,0.15)'
+        : 'rgba(226,75,74,0.15)';
+    convoStressChip.style.color = LED_HEX[state.led];
+  }
+
+  // Pulse arc position (0-30 → arc dim, 30-100 → arc full/tense)
+  updatePulseArcs(score);
+
+  // Apply LED & bg
+  if (appMode === 'main' || appMode === 'convo') {
+    applyAmbientState(state);
+  }
+
+  // Render trend graph
+  renderDayGraph();
+
+  // Check for auto-intervention
+  if (score >= INTERVENTION_THRESHOLD && !interventionOffered && Date.now() > interventionCooldownMs) {
+    scheduleIntervention();
+  }
+}
+
+function updatePulseArcs(score) {
+  // Outer arc: fills as stress rises (0=empty, 100=full)
+  const frac = score < 0 ? 0.25 : clamp(score / 100, 0, 1);
+  const outerOffset = 408 - frac * 408;
+  const innerOffset = 364 - frac * 0.6 * 364;
+
+  prArcOuter.style.strokeDashoffset = outerOffset;
+  prArcInner.style.strokeDashoffset = innerOffset;
+
+  const state = getStressState(Math.max(0, score));
+  const color = LED_HEX[state.led];
+  prArcOuter.style.stroke = color;
+  prArcInner.style.stroke = color;
+}
+
+// ─── Day trend graph ──────────────────────────────────────────────────────────
+
+function renderDayGraph() {
+  const W = 206, H = 44;
+  const today = todayKey();
+  const dayReadings = stressHistory.filter(r => {
+    return new Date(r.ts).toISOString().slice(0, 10) === today;
+  });
+
+  if (dayReadings.length < 2) {
+    // Show a flat baseline line
+    arcDataPath.setAttribute('d', `M 0 ${H * 0.65} L ${W} ${H * 0.65}`);
+    arcDataPath.style.stroke = 'rgba(255,255,255,0.06)';
+    arcFillPath.setAttribute('d', '');
+    peakLabel.textContent = '';
+    return;
+  }
+
+  // Map readings to SVG coordinates
+  const minTs = dayReadings[0].ts;
+  const maxTs = Math.max(dayReadings[dayReadings.length - 1].ts, minTs + 1);
+
+  const pts = dayReadings.map(r => {
+    const x = ((r.ts - minTs) / (maxTs - minTs)) * (W - 4) + 2;
+    const y = H - 4 - ((r.score / 100) * (H - 8));
+    return { x, y, score: r.score, ts: r.ts };
+  });
+
+  // Build SVG path
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const cp1x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * 0.5;
+    d += ` C ${cp1x} ${pts[i - 1].y} ${cp1x} ${pts[i].y} ${pts[i].x} ${pts[i].y}`;
+  }
+  arcDataPath.setAttribute('d', d);
+
+  // Color by current avg
+  const avgScore = Math.round(dayReadings.reduce((a, r) => a + r.score, 0) / dayReadings.length);
+  const state = getStressState(avgScore);
+  arcDataPath.style.stroke = LED_HEX[state.led];
+
+  // Fill area under curve
+  const fillD = d + ` L ${pts[pts.length - 1].x} ${H} L ${pts[0].x} ${H} Z`;
+  arcFillPath.setAttribute('d', fillD);
+  arcFillPath.style.fill = LED_HEX[state.led];
+
+  // Peak label
+  const peakPt = pts.reduce((a, b) => b.score > a.score ? b : a, pts[0]);
+  peakLabel.setAttribute('x', Math.min(peakPt.x + 3, W - 28));
+  peakLabel.setAttribute('y', Math.max(peakPt.y - 4, 8));
+  if (peakScore >= 0 && peakTime) {
+    peakLabel.textContent = `${peakScore} at ${fmtTimeShort(peakTime)}`;
+  }
+}
+
+// ─── Voice / STT ──────────────────────────────────────────────────────────────
+
+function startListening(context = 'analysis') {
+  if (isListening) return;
+  isListening = true;
+  listenTranscript = '';
+  pendingLLMContext = context;
+
+  listenOverlay.classList.add('visible');
+  sessionBadge.textContent = 'LISTENING';
+  sessionBadge.classList.add('active');
+  bottomHint.textContent = 'PTT = done';
+  bottomHint.classList.add('active-hint');
+
+  R1.setLED('blue');
+  // Stop ambient animation while listening
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+  htmlEl.style.animation = 'none';
+  bodyEl.style.borderColor = LED_HEX.blue;
+
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    try { CreationVoiceHandler.postMessage('start'); } catch(e) {}
+    listenSttActive = true;
+  }
+}
+
+function stopListening() {
+  if (!isListening) return;
+  isListening = false;
+  listenSttActive = false;
+
+  listenOverlay.classList.remove('visible');
+  sessionBadge.textContent = 'ANALYZING';
+  sessionBadge.classList.add('active');
+  bottomHint.textContent = 'PTT = speak · scroll = convo · hold = menu';
+  bottomHint.classList.remove('active-hint');
+
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    try { CreationVoiceHandler.postMessage('stop'); } catch(e) {}
+  }
+
+  if (listenTranscript.trim().length < 3) {
+    sessionBadge.textContent = 'IDLE';
+    sessionBadge.classList.remove('active');
+    applyAmbientState(getStressState(stressScore));
+    showToast('Too short — just speak naturally');
+    return;
+  }
+
+  analyzeTranscript(listenTranscript, pendingLLMContext);
+}
+
+// ─── Stress analysis via LLM ──────────────────────────────────────────────────
+
+function analyzeTranscript(transcript, context) {
+  const crisisDetected = detectCrisis(transcript);
+
+  // Send to LLM for vocal/lexical stress analysis
+  // We use a structured prompt so we can parse the score from the response
+  const analysisPrompt = [
+    'You are a calm, empathetic voice-stress analysis system embedded in a wellness companion device.',
+    'Analyze the following transcript for stress markers: speaking rate (word density), emotional word choice, sentence complexity, urgency, and negative sentiment.',
+    'Respond with ONLY a JSON object: {"score": <0-100>, "markers": "<brief phrase>"}',
+    'Score guide: 0-30 = calm/relaxed, 30-60 = slightly elevated, 60-80 = high, 80-100 = very high.',
+    'Do not say anything else. Just the JSON.',
+    '',
+    `Transcript: "${transcript}"`,
+  ].join('\n');
+
+  waitingForLLM = true;
+  pendingLLMContext = context;
+
+  if (typeof PluginMessageHandler !== 'undefined') {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: analysisPrompt,
+        useLLM: true,
+        wantsR1Response: false,
+      }));
+    } catch(e) {
+      // Fallback: estimate from transcript characteristics
+      const estimated = estimateScoreFromText(transcript);
+      onAnalysisComplete(estimated, transcript, context, crisisDetected);
+    }
+  } else {
+    // Dev fallback
+    const estimated = estimateScoreFromText(transcript);
+    onAnalysisComplete(estimated, transcript, context, crisisDetected);
+  }
+}
+
+function estimateScoreFromText(text) {
+  // Heuristic score when LLM unavailable
+  const words = text.split(/\s+/).length;
+  const stressWords = ['stressed', 'anxious', 'terrible', 'awful', 'can\'t', 'overwhelmed',
+    'exhausted', 'panic', 'worried', 'scared', 'angry', 'upset', 'frustrated', 'horrible'];
+  const calmWords = ['fine', 'okay', 'good', 'calm', 'relaxed', 'happy', 'great', 'peaceful'];
+
+  const lower = text.toLowerCase();
+  let score = 35; // neutral baseline
+  stressWords.forEach(w => { if (lower.includes(w)) score += 8; });
+  calmWords.forEach(w =>   { if (lower.includes(w)) score -= 5; });
+
+  // High word rate per perceived duration → stress marker
+  if (words > 80) score += 10;
+
+  return clamp(Math.round(score + (Math.random() - 0.5) * 10), 5, 95);
+}
+
+function onAnalysisComplete(score, transcript, context, crisisDetected) {
+  waitingForLLM = false;
+  sessionBadge.textContent = 'IDLE';
+  sessionBadge.classList.remove('active');
+
+  // Store reading
+  const reading = { ts: Date.now(), score };
+  stressHistory.push(reading);
+  if (stressHistory.length > 200) stressHistory.shift();
+  saveHistory();
+
+  applyStressScore(score);
+
+  // Crisis detection
+  if (crisisDetected || score >= CRISIS_THRESHOLD) {
+    showCrisisScreen();
+    return;
+  }
+
+  // Context-specific handling
+  if (context === 'convo') {
+    // Return to conversation — the LLM response will come via onPluginMessage
+    return;
+  }
+
+  // Standard analysis: restore ambient state
+  applyAmbientState(getStressState(score));
+}
+
+// ─── Intervention system ──────────────────────────────────────────────────────
+
+function scheduleIntervention() {
+  interventionOffered = true;
+  // Soft delay — 3s after detection so the score reads visually first
+  setTimeout(() => {
+    if (stressScore < INTERVENTION_THRESHOLD) {
+      interventionOffered = false;
+      return;
+    }
+    triggerIntervention();
+  }, 3000);
+}
+
+function triggerIntervention() {
+  showScreen('offer');
+
+  // LED → steady amber
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+  bodyEl.style.borderColor = LED_HEX.amber;
+  bgLayer.style.background = '#1a0f00';
+  bgLayer.style.opacity = '0.22';
+
+  offerIdx = 0;
+  renderOfferBtns();
+
+  R1.speak('Your voice sounds a bit tense right now. Want to take 60 seconds?');
+}
+
+function renderOfferBtns() {
+  offerBtns.forEach((btn, i) => {
+    btn.className = 'offer-btn' + (i === offerIdx ? ' focused' : '');
+  });
+}
+
+// ─── Breathing session ────────────────────────────────────────────────────────
+
+function startBreathing(score) {
+  breathPattern = getBreathPatternForScore(score < 0 ? 50 : score);
+  breathPhase = 0;
+  breathRound = 0;
+  breathTotal = breathPattern.rounds;
+
+  breathPatternLbl.textContent = breathPattern.label;
+  breathRoundLbl.textContent   = `Round 1 of ${breathTotal}`;
+
+  // Apply breathing LED — a slow pulse of the appropriate color
+  const state = getStressState(score < 0 ? 50 : score);
+  const cycleSec = breathPattern.inhale + breathPattern.exhale + breathPattern.hold + breathPattern.rest;
+  htmlEl.style.setProperty('--breath-cycle', cycleSec + 's');
+
+  showScreen('breathing');
+  applyBreathingLED(state);
+
+  // Set CSS vars for orb animation
+  htmlEl.style.setProperty('--breath-inhale-ms', breathPattern.inhale * 1000 + 'ms');
+  htmlEl.style.setProperty('--breath-exhale-ms', breathPattern.exhale * 1000 + 'ms');
+
+  // Begin first phase
+  beginBreathPhase(0);
+
+  R1.speak('Let\'s breathe together. Follow the circle.');
+}
+
+function applyBreathingLED(state) {
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+  if (state.pulse) {
+    htmlEl.classList.add(state.pulse);
+  }
+}
+
+const BREATH_PHASES = ['inhale', 'hold', 'exhale', 'rest'];
+const BREATH_PHASE_LABELS = { inhale: 'BREATHE IN', hold: 'HOLD', exhale: 'BREATHE OUT', rest: 'REST' };
+const BREATH_PHASE_LED = { inhale: '#639922', hold: '#EF9F27', exhale: '#378ADD', rest: '#1D9E75' };
+
+function getBreathPhaseDuration(phase) {
+  switch(phase) {
+    case 0: return breathPattern.inhale;
+    case 1: return breathPattern.hold;
+    case 2: return breathPattern.exhale;
+    case 3: return breathPattern.rest;
+  }
+  return 4;
+}
+
+function beginBreathPhase(phase) {
+  if (breathTickHandle) clearInterval(breathTickHandle);
+
+  breathPhase = phase;
+  const dur = getBreathPhaseDuration(phase);
+
+  // Skip hold/rest if duration is 0
+  if (dur === 0) {
+    onBreathPhaseComplete();
+    return;
+  }
+
+  let remaining = dur;
+  breathCountEl.textContent = remaining;
+  breathPhaseLabel.textContent = BREATH_PHASE_LABELS[BREATH_PHASES[phase]];
+  breathPhaseLabel.style.color = BREATH_PHASE_LED[BREATH_PHASES[phase]];
+  breathArcEl.style.stroke = BREATH_PHASE_LED[BREATH_PHASES[phase]];
+
+  // Arc animation — smooth with rAF
+  animateBreathArc(phase, dur);
+
+  // Orb expand/contract
+  breathOrb.style.transition = `transform ${dur}s ease-in-out`;
+  if (phase === 0) {
+    breathOrb.style.transform = 'scale(1.55)';
+  } else if (phase === 2) {
+    breathOrb.style.transform = 'scale(1)';
+  }
+
+  // TTS cue at phase start
+  const cues = {
+    0: ['Breathe in', 'Inhale slowly', 'Breathe in gently'],
+    1: ['Hold', 'Hold gently'],
+    2: ['Breathe out', 'Let it go', 'Exhale slowly'],
+    3: ['Rest', 'And rest'],
+  };
+  const cueList = cues[phase] || ['Continue'];
+  const cue = cueList[breathRound % cueList.length];
+  R1.speak(cue);
+
+  // Countdown tick
+  breathTickHandle = setInterval(() => {
+    remaining--;
+    breathCountEl.textContent = remaining;
+    if (remaining <= 0) {
+      clearInterval(breathTickHandle);
+      breathTickHandle = null;
+      onBreathPhaseComplete();
+    }
+  }, 1000);
+}
+
+function animateBreathArc(phase, dur) {
+  // Arc fills on inhale, holds, drains on exhale, holds empty on rest
+  const CIRC = 408;
+  let targetOffset;
+  let startOffset = parseFloat(breathArcEl.style.strokeDashoffset) || CIRC;
+
+  if (phase === 0) { // inhale: fill
+    targetOffset = 0;
+  } else if (phase === 1) { // hold full
+    targetOffset = 0;
+    startOffset = 0;
+  } else if (phase === 2) { // exhale: drain
+    targetOffset = CIRC;
+    startOffset = 0;
+  } else { // rest empty
+    targetOffset = CIRC;
+    startOffset = CIRC;
+  }
+
+  breathArcEl.style.transition = `stroke-dashoffset ${dur}s ease-in-out, stroke 0.6s ease`;
+  breathArcEl.style.strokeDashoffset = targetOffset;
+}
+
+function onBreathPhaseComplete() {
+  const nextPhase = (breathPhase + 1) % 4;
+  if (nextPhase === 0) {
+    breathRound++;
+    breathRoundLbl.textContent = `Round ${Math.min(breathRound + 1, breathTotal)} of ${breathTotal}`;
+    if (breathRound >= breathTotal) {
+      endBreathing(true);
+      return;
+    }
+  }
+  beginBreathPhase(nextPhase);
+}
+
+function endBreathing(completed) {
+  if (breathTickHandle) { clearInterval(breathTickHandle); breathTickHandle = null; }
+
+  if (completed) {
+    R1.speak('Well done. Notice how you feel now. You did something kind for yourself.');
+    showToast('Session complete');
+  } else {
+    R1.speak('That\'s okay. Even a few breaths make a difference.');
+  }
+
+  // Reset intervention state — allow re-offer in 10 minutes
+  interventionOffered = false;
+  interventionCooldownMs = Date.now() + 10 * 60 * 1000;
+
+  // Back to main
+  setTimeout(() => {
+    showScreen('main');
+    applyAmbientState(getStressState(stressScore));
+    stressScore >= 0 && applyStressScore(stressScore, false);
+  }, 1500);
+}
+
+// ─── Conversation mode ────────────────────────────────────────────────────────
+
+const CONVO_OPENERS = [
+  'How has your day been so far?',
+  'What\'s been on your mind lately?',
+  'Is there anything weighing on you today?',
+  'How are you really doing right now?',
+  'Tell me what\'s going on for you.',
+];
+
+function enterConvoMode() {
+  convoHistory = [];
+  convoBubbleWrap.innerHTML = '';
+  convoListening = false;
+  convoWaiting = false;
+
+  showScreen('convo');
+
+  // LED → current stress ambient
+  applyAmbientState(getStressState(stressScore));
+
+  // Opening question
+  const opener = CONVO_OPENERS[Math.floor(Math.random() * CONVO_OPENERS.length)];
+  addConvoBubble('r1', opener);
+  R1.speak(opener);
+
+  convoInputInd.textContent = 'PTT to speak';
+  convoInputInd.classList.remove('listening');
+}
+
+function addConvoBubble(role, text) {
+  // Remove oldest if too many
+  while (convoBubbleWrap.children.length >= CONVO_MAX_BUBBLES) {
+    convoBubbleWrap.removeChild(convoBubbleWrap.firstChild);
+  }
+
+  const div = document.createElement('div');
+  div.className = 'convo-bubble ' + (role === 'r1' ? 'bubble-r1' : role === 'thinking' ? 'bubble-thinking' : 'bubble-user');
+  div.textContent = text;
+  convoBubbleWrap.appendChild(div);
+
+  convoHistory.push({ role, text });
+}
+
+function startConvoListening() {
+  if (convoListening || convoWaiting) return;
+  convoListening = true;
+  listenTranscript = '';
+
+  convoInputInd.textContent = 'Listening...';
+  convoInputInd.classList.add('listening');
+
+  // Tint border blue while listening
+  bodyEl.style.borderColor = LED_HEX.blue;
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    try { CreationVoiceHandler.postMessage('start'); } catch(e) {}
+  }
+}
+
+function stopConvoListening() {
+  if (!convoListening) return;
+  convoListening = false;
+
+  convoInputInd.textContent = 'Thinking...';
+  convoInputInd.classList.remove('listening');
+
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    try { CreationVoiceHandler.postMessage('stop'); } catch(e) {}
+  }
+
+  if (!listenTranscript.trim()) {
+    convoInputInd.textContent = 'PTT to speak';
+    applyAmbientState(getStressState(stressScore));
+    return;
+  }
+
+  const userText = listenTranscript.trim();
+  addConvoBubble('user', userText);
+
+  // Check for crisis in conversation
+  if (detectCrisis(userText)) {
+    showCrisisScreen();
+    return;
+  }
+
+  // Also run passive analysis
+  analyzeTranscript(userText, 'convo');
+
+  // Send to built-in LLM for empathetic response
+  convoWaiting = true;
+  addConvoBubble('thinking', '...');
+
+  sendConvoToLLM(userText);
+}
+
+function sendConvoToLLM(userText) {
+  // Build context from history
+  const histCtx = convoHistory
+    .filter(m => m.role !== 'thinking')
+    .slice(-6)
+    .map(m => `${m.role === 'r1' ? 'Assistant' : 'User'}: ${m.text}`)
+    .join('\n');
+
+  const stressCtx = stressScore >= 0
+    ? `The user's current voice stress score is ${stressScore}/100 (${getStressState(stressScore).word.toLowerCase()}).`
+    : '';
+
+  const prompt = [
+    'You are a warm, empathetic companion on a Rabbit R1 wellness device called CalmEngine.',
+    'Your role is to be a trusted listener — not a therapist, not a medical device.',
+    stressCtx,
+    'Keep responses short (1-2 sentences max). Be genuine, validating, and curious.',
+    'Ask one gentle follow-up question. Never give advice unless explicitly asked.',
+    'Never use emojis. Never say "I understand" as a hollow filler — show you understand by reflecting what you heard.',
+    '',
+    'Conversation so far:',
+    histCtx,
+    `User: ${userText}`,
+    'Assistant (respond warmly in 1-2 sentences, ending with a gentle question):',
+  ].join('\n');
+
+  // Send to built-in LLM
+  const payload = JSON.stringify({
+    message: prompt,
+    useLLM: true,
+    wantsR1Response: true,
+  });
+
+  pendingLLMContext = 'convo';
+  waitingForLLM = true;
+
+  if (typeof PluginMessageHandler !== 'undefined') {
+    try {
+      PluginMessageHandler.postMessage(payload);
+    } catch(e) {
+      onConvoResponse('I\'m here with you. What else is on your mind?');
+    }
+  } else {
+    // Dev fallback
+    setTimeout(() => {
+      onConvoResponse('That sounds really significant. How long has that been weighing on you?');
+    }, 1200);
+  }
+}
+
+function onConvoResponse(text) {
+  convoWaiting = false;
+  waitingForLLM = false;
+
+  // Remove "thinking" bubble
+  const thinking = convoBubbleWrap.querySelector('.bubble-thinking');
+  if (thinking) thinking.remove();
+
+  addConvoBubble('r1', text);
+  convoInputInd.textContent = 'PTT to speak';
+  convoInputInd.classList.remove('listening');
+
+  // Restore ambient LED
+  applyAmbientState(getStressState(stressScore));
+
+  R1.speak(text);
+}
+
+// ─── Crisis screen ────────────────────────────────────────────────────────────
+
+function showCrisisScreen() {
+  crisisIdx = 0;
+  renderCrisisBtns();
+  showScreen('crisis');
+
+  // LED → teal (not alarming, caring)
+  htmlEl.classList.remove('breathing-calm', 'breathing-amber', 'breathing-red');
+  bodyEl.style.borderColor = LED_HEX.teal;
+  bgLayer.style.background = '#041410';
+  bgLayer.style.opacity = '0.25';
+
+  R1.speak('I\'m here with you. This sounds really hard. Would you like to stay with me, or would you like to open CrisisCompanion?');
+}
+
+function renderCrisisBtns() {
+  crisisBtns.forEach((btn, i) => {
+    btn.className = 'crisis-btn' + (i === crisisIdx ? ' focused' : '');
+  });
+}
+
+function selectCrisisOption() {
+  switch(crisisIdx) {
+    case 0:
+      // "Yes — stay with me" → enter conversation mode
+      enterConvoMode();
+      break;
+    case 1:
+      // Launch CrisisCompanion
+      R1.speak('Opening Crisis Companion.');
+      showToast('Launching CrisisCompanion...');
+      setTimeout(() => {
+        window.location.href = '../crisis-companion/index.html';
+      }, 800);
+      break;
+    case 2:
+      // "I'm okay" → back to main
+      R1.speak('Okay. I\'m here whenever you need me.');
+      showScreen('main');
+      applyAmbientState(getStressState(stressScore));
+      break;
+  }
+}
+
+// ─── Storage ──────────────────────────────────────────────────────────────────
+
+async function saveHistory() {
+  // Only keep 7 days of data
+  const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+  stressHistory = stressHistory.filter(r => r.ts > cutoff);
+  await R1.storageSet(SK.history, stressHistory);
+}
+
+async function loadHistory() {
+  const saved = await R1.storageGet(SK.history);
+  if (Array.isArray(saved)) {
+    stressHistory = saved;
+    // Re-derive today's peak
+    const today = todayKey();
+    const todayR = stressHistory.filter(r => new Date(r.ts).toISOString().slice(0, 10) === today);
+    if (todayR.length > 0) {
+      const peak = todayR.reduce((a, b) => b.score > a.score ? b : a, todayR[0]);
+      peakScore = peak.score;
+      peakTime  = peak.ts;
+      // Show last score as current
+      const lastR = todayR[todayR.length - 1];
+      applyStressScore(lastR.score, false);
+    }
+  }
+}
+
+// ─── Plugin message handler (STT + LLM responses) ─────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  // STT transcript chunk
+  if (data.type === 'sttEnded' || data.type === 'stt') {
+    const t = (data.transcript || '').trim();
+    if (t) {
+      listenTranscript += (listenTranscript ? ' ' : '') + t;
+    }
+    return;
+  }
+
+  // LLM response
+  if (data.message) {
+    const msg = data.message.trim();
+    waitingForLLM = false;
+
+    if (pendingLLMContext === 'convo') {
+      onConvoResponse(msg);
+      return;
+    }
+
+    if (pendingLLMContext === 'analysis') {
+      // Parse JSON score from LLM
+      try {
+        const jsonMatch = msg.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (typeof parsed.score === 'number') {
+            const score = clamp(Math.round(parsed.score), 0, 100);
+            const crisisDetected = detectCrisis(listenTranscript);
+            onAnalysisComplete(score, listenTranscript, 'analysis', crisisDetected);
+            return;
+          }
+        }
+      } catch(e) {}
+
+      // Fallback if JSON parse fails
+      const estimated = estimateScoreFromText(listenTranscript);
+      onAnalysisComplete(estimated, listenTranscript, 'analysis', false);
+    }
+  }
+};
+
+// ─── Input handlers ───────────────────────────────────────────────────────────
+
+let lastPressTime = 0;
+
+window.addEventListener('sideClick', () => {
+  const now = Date.now();
+  if (now - lastPressTime < DEBOUNCE_MS) return;
+  lastPressTime = now;
+
+  switch(appMode) {
+    case 'main':
+      if (isListening) {
+        stopListening();
+      } else {
+        startListening('analysis');
+      }
+      break;
+
+    case 'offer':
+      selectOfferOption();
+      break;
+
+    case 'breathing':
+      // No action on PTT during breathing — hold to end
+      showToast('Hold PTT to end session');
+      break;
+
+    case 'convo':
+      if (convoListening) {
+        stopConvoListening();
+      } else if (!convoWaiting) {
+        startConvoListening();
+      }
+      break;
+
+    case 'crisis':
+      selectCrisisOption();
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch(appMode) {
+    case 'main':
+      // Long press = speak today's summary
+      speakDailySummary();
+      break;
+
+    case 'breathing':
+      endBreathing(false);
+      break;
+
+    case 'convo':
+      // Return to main
+      R1.speak('Going back. I\'m here if you need me.');
+      showScreen('main');
+      applyAmbientState(getStressState(stressScore));
+      break;
+
+    case 'offer':
+      // Dismiss
+      dismissOffer();
+      break;
+
+    case 'crisis':
+      showScreen('main');
+      applyAmbientState(getStressState(stressScore));
+      break;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  // intentionally empty
+});
+
+window.addEventListener('scrollUp', () => {
+  switch(appMode) {
+    case 'main':
+      // Scroll up on main → enter conversation mode
+      enterConvoMode();
+      break;
+
+    case 'offer':
+      offerIdx = Math.max(0, offerIdx - 1);
+      renderOfferBtns();
+      break;
+
+    case 'crisis':
+      crisisIdx = Math.max(0, crisisIdx - 1);
+      renderCrisisBtns();
+      R1.speak(crisisBtns[crisisIdx].textContent);
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  switch(appMode) {
+    case 'main':
+      // Scroll down → also enter conversation mode (either direction)
+      enterConvoMode();
+      break;
+
+    case 'offer':
+      offerIdx = Math.min(OFFER_BTNS.length - 1, offerIdx + 1);
+      renderOfferBtns();
+      break;
+
+    case 'crisis':
+      crisisIdx = Math.min(CRISIS_BTNS.length - 1, crisisIdx + 1);
+      renderCrisisBtns();
+      R1.speak(crisisBtns[crisisIdx].textContent);
+      break;
+  }
+});
+
+// ─── Offer screen actions ─────────────────────────────────────────────────────
+
+function selectOfferOption() {
+  if (offerIdx === 0) {
+    // Yes → start breathing
+    startBreathing(stressScore);
+  } else {
+    // No → dismiss, cool down
+    dismissOffer();
+  }
+}
+
+function dismissOffer() {
+  interventionOffered = false;
+  interventionCooldownMs = Date.now() + 5 * 60 * 1000;
+  showScreen('main');
+  applyAmbientState(getStressState(stressScore));
+  R1.speak('Of course. I\'m here when you\'re ready.');
+}
+
+// ─── Daily summary ────────────────────────────────────────────────────────────
+
+function speakDailySummary() {
+  const today = todayKey();
+  const todayR = stressHistory.filter(r => new Date(r.ts).toISOString().slice(0, 10) === today);
+
+  if (todayR.length === 0) {
+    R1.speak('No readings yet today. Press PTT and speak anything to start tracking.');
+    return;
+  }
+
+  const avg = Math.round(todayR.reduce((a, r) => a + r.score, 0) / todayR.length);
+  const state = getStressState(avg);
+  const peak = todayR.reduce((a, b) => b.score > a.score ? b : a, todayR[0]);
+
+  let text = `Today you've had ${todayR.length} reading${todayR.length === 1 ? '' : 's'}. Your average stress level is ${avg} out of 100 — ${state.word.toLowerCase()}.`;
+  if (peak.score > 60) {
+    text += ` Your peak was ${peak.score} at ${fmtTimeShort(peak.ts)}.`;
+  }
+  if (avg <= 30) {
+    text += ' You\'ve had a calm day.';
+  } else if (avg >= 65) {
+    text += ' You deserve some rest.';
+  }
+
+  R1.speak(text);
+}
+
+// ─── Pulse arc ambient animation ──────────────────────────────────────────────
+// Gently oscillates the arc to show CalmEngine is "alive" even when score is unknown
+
+function startPulseAnimation() {
+  let t = 0;
+  function frame() {
+    if (appMode !== 'main' || stressScore >= 0) {
+      pulseAnimHandle = requestAnimationFrame(frame);
+      return;
+    }
+    t += 0.012;
+    const frac = (Math.sin(t) + 1) * 0.5; // 0-1
+    const offset = 408 - frac * 100 - 50;
+    prArcOuter.style.strokeDashoffset = offset;
+    prArcInner.style.strokeDashoffset = 364 - frac * 60 - 30;
+    pulseAnimHandle = requestAnimationFrame(frame);
+  }
+  pulseAnimHandle = requestAnimationFrame(frame);
+}
+
+// ─── Boot / init ──────────────────────────────────────────────────────────────
+
+async function init() {
+  // Initial LED state — calm green
+  bodyEl.style.borderColor = LED_HEX.green;
+  bgLayer.style.background = '#0d1a05';
+  bgLayer.style.opacity    = '0.12';
+
+  // Gentle startup pulse
+  htmlEl.style.setProperty('--breath-cycle', '5s');
+  htmlEl.classList.add('breathing-calm');
+
+  // Load history
+  await loadHistory();
+
+  // Render graph with loaded data
+  renderDayGraph();
+
+  // Start ambient pulse animation for unknown state
+  startPulseAnimation();
+
+  // Show main
+  showScreen('main');
+
+  // Greeting
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning'
+    : hour < 17 ? 'Good afternoon'
+    : 'Good evening';
+
+  const todayKey2 = todayKey();
+  const todayR = stressHistory.filter(r => new Date(r.ts).toISOString().slice(0, 10) === todayKey2);
+
+  let intro = '';
+  if (todayR.length === 0) {
+    intro = `${greeting}. I\'m CalmEngine, your personal stress companion. Press PTT and speak — I\'ll quietly track how you\'re doing. Scroll to talk with me.`;
+  } else {
+    const avg = Math.round(todayR.reduce((a, r) => a + r.score, 0) / todayR.length);
+    const state = getStressState(avg);
+    intro = `${greeting}. You\'ve had ${todayR.length} reading${todayR.length === 1 ? '' : 's'} today. Current level: ${state.word.toLowerCase()}. Press PTT to speak.`;
+  }
+
+  setTimeout(() => R1.speak(intro), 600);
+}
+
+init();
+</script>
+</body>
+</html>
+
+

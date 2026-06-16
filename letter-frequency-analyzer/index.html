@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Letter Frequency Analyzer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-analyze {
+  background: #0d0608;
+  padding: 0;
+}
+
+#analyze-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#input-text {
+  width: 90%;
+  height: 40px;
+  font-size: 16px;
+  color: #e8ddd4;
+  background: #080305;
+  border: 1px solid #1e1015;
+  padding: 5px;
+}
+
+#canvas {
+  width: 100%;
+  height: 100px;
+  background: #080305;
+  border: 1px solid #1e1015;
+}
+
+#analyze-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Letter Frequency Analyzer</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🔤</div>
+    <div id="home-title">Letter Frequency Analyzer</div>
+    <div id="home-subtitle">
+      Type or paste text to analyze letter frequencies.
+      View a bar chart of A-Z ranked percentages.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = analyze text</div>
+</div>
+
+<!-- ANALYZE SCREEN -->
+<div id="screen-analyze" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Analyze</div>
+    <div class="hdr-badge">%</div>
+  </div>
+
+  <div id="analyze-content">
+    <textarea id="input-text" placeholder="Type or paste text here..."></textarea>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="analyze-hint">PTT = analyze text · scroll = clear</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Letter Frequency Analyzer', appIcon: '🔤' };
+
+const S = {
+  screen: 'home',
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function analyzeText() {
+  const text = $('input-text').value.toLowerCase();
+  const freq = {};
+  for (let char of text) {
+    if (char >= 'a' && char <= 'z') {
+      freq[char] = (freq[char] || 0) + 1;
+    }
+  }
+
+  const total = Object.values(freq).reduce((acc, val) => acc + val, 0);
+  const sortedFreq = Object.entries(freq)
+    .sort((a, b) => b[1] - a[1])
+    .map(([char, count]) => ({ char, count, percent: (count / total * 100).toFixed(2) }));
+
+  drawChart(sortedFreq);
+}
+
+function drawChart(data) {
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const barWidth = canvas.width / data.length;
+  const maxCount = Math.max(...data.map(d => d.count));
+
+  for (let i = 0; i < data.length; i++) {
+    const { char, count, percent } = data[i];
+    const barHeight = (count / maxCount) * canvas.height;
+    ctx.fillStyle = `hsl(${(i / data.length) * 360}, 100%, 50%)`;
+    ctx.fillRect(i * barWidth, canvas.height - barHeight, barWidth, barHeight);
+    ctx.fillStyle = '#e8ddd4';
+    ctx.fillText(`${char.toUpperCase()} ${percent}%`, i * barWidth + 2, canvas.height - barHeight - 2);
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('analyze');
+    speak('Type or paste text to analyze.');
+  } else if (S.screen === 'analyze') {
+    analyzeText();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'analyze') {
+    $('input-text').value = '';
+    drawChart([]);
+    speak('Cleared text.');
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'analyze') {
+    $('input-text').value = '';
+    drawChart([]);
+    speak('Cleared text.');
+  }
+});
+
+led('off');
+speak('Letter Frequency Analyzer ready. Press PTT to start.');
+</script>
+
+</html>

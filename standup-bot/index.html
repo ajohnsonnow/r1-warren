@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StandupBot</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0e1117;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, "SF Pro Display", sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout shell ─────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Top bar ──────────────────────────────────────────────── */
+#topbar {
+  flex-shrink: 0;
+  height: 28px;
+  background: #161b26;
+  border-bottom: 1px solid #252b38;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#topbar-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7c8db5;
+  text-transform: uppercase;
+}
+
+#topbar-time {
+  font-size: 11px;
+  color: #555e75;
+}
+
+#late-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #E24B4A;
+  display: none;
+}
+#late-badge.visible { display: block; }
+
+/* ── Main content area ────────────────────────────────────── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── RECORD SCREEN ────────────────────────────────────────── */
+#screen-record {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 4px;
+}
+
+/* Section progress indicators */
+#section-dots {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.sdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #252b38;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.sdot.done    { background: #639922; }
+.sdot.active  { background: #378ADD; width: 20px; border-radius: 4px; }
+.sdot.pending { background: #252b38; }
+
+/* Big section label */
+#section-label {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #e8eaf0;
+  text-align: center;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+#section-sub {
+  font-size: 11px;
+  color: #555e75;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+/* Transcript preview */
+#transcript-box {
+  flex: 1;
+  background: #161b26;
+  border: 1px solid #252b38;
+  border-radius: 6px;
+  padding: 6px 8px;
+  overflow: hidden;
+  position: relative;
+}
+
+#transcript-text {
+  font-size: 13px;
+  color: #9ba5be;
+  line-height: 1.4;
+  max-height: 72px;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+#transcript-placeholder {
+  font-size: 13px;
+  color: #363e52;
+  font-style: italic;
+}
+
+/* Destination badge */
+#dest-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+
+#dest-label {
+  font-size: 11px;
+  color: #555e75;
+}
+
+#dest-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: #EF9F27;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── DESTINATION PICKER ───────────────────────────────────── */
+#screen-dest {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+
+#screen-dest.active { display: flex; }
+
+#dest-header {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c8db5;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #161b26;
+  border-bottom: 1px solid #252b38;
+  flex-shrink: 0;
+}
+
+#dest-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.dest-item {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid #1a2030;
+  transition: background 0.1s;
+}
+
+.dest-item.selected {
+  background: #1a2d4a;
+}
+
+.dest-icon {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.dest-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #c8d0e4;
+}
+
+.dest-check {
+  margin-left: auto;
+  font-size: 14px;
+  color: #378ADD;
+  opacity: 0;
+}
+.dest-item.selected .dest-check { opacity: 1; }
+
+/* ── CONFIRM / PREVIEW SCREEN ─────────────────────────────── */
+#screen-confirm {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  padding: 0;
+}
+
+#screen-confirm.active { display: flex; }
+
+#preview-header {
+  flex-shrink: 0;
+  background: #161b26;
+  border-bottom: 1px solid #252b38;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#preview-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c8db5;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#preview-dest-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #EF9F27;
+  background: #2a2010;
+  border: 1px solid #5c4010;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+#preview-body {
+  flex: 1;
+  padding: 6px 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preview-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #555e75;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.preview-section-text {
+  font-size: 12px;
+  color: #b8c0d6;
+  line-height: 1.35;
+  max-height: 36px;
+  overflow: hidden;
+}
+
+#preview-footer-row {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  padding: 5px 8px;
+  border-top: 1px solid #1a2030;
+}
+
+.preview-action-btn {
+  flex: 1;
+  height: 40px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.preview-action-btn .btn-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.preview-action-btn .btn-hint {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.btn-send { background: #173a1f; color: #56d364; }
+.btn-redo { background: #1a2030; color: #7c8db5; }
+
+/* ── DONE SCREEN ──────────────────────────────────────────── */
+#screen-done {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+}
+
+#screen-done.active { display: flex; }
+
+#done-icon {
+  font-size: 40px;
+}
+
+#done-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #56d364;
+  text-align: center;
+}
+
+#done-dest-info {
+  font-size: 13px;
+  color: #7c8db5;
+  text-align: center;
+}
+
+#done-time-info {
+  font-size: 11px;
+  color: #555e75;
+  text-align: center;
+}
+
+#done-late-warning {
+  font-size: 12px;
+  color: #E24B4A;
+  text-align: center;
+  display: none;
+}
+#done-late-warning.visible { display: block; }
+
+/* ── TEMPLATE SCREEN ──────────────────────────────────────── */
+#screen-template {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  padding: 0;
+}
+
+#screen-template.active { display: flex; }
+
+#tmpl-header {
+  flex-shrink: 0;
+  background: #161b26;
+  border-bottom: 1px solid #252b38;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c8db5;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#tmpl-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.tmpl-item {
+  height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #1a2030;
+}
+
+.tmpl-item.selected { background: #1a2d4a; }
+
+.tmpl-name {
+  font-size: 13px;
+  color: #b8c0d6;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tmpl-check {
+  font-size: 13px;
+  color: #378ADD;
+  opacity: 0;
+}
+.tmpl-item.selected .tmpl-check { opacity: 1; }
+
+#tmpl-new-row {
+  height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #252b38;
+  flex-shrink: 0;
+}
+
+#tmpl-new-label {
+  font-size: 13px;
+  color: #639922;
+  font-weight: 600;
+}
+
+/* ── LISTENING OVERLAY ────────────────────────────────────── */
+#listen-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 17, 23, 0.94);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#listen-overlay.active { display: flex; }
+
+#listen-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #0d2040;
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  animation: pulse-mic 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse-mic {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55,138,221,0.5); }
+  50%       { box-shadow: 0 0 0 12px rgba(55,138,221,0); }
+}
+
+#listen-section-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: #378ADD;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+#listen-hint {
+  font-size: 12px;
+  color: #555e75;
+  text-align: center;
+  padding: 0 20px;
+}
+
+/* ── PROCESSING OVERLAY ───────────────────────────────────── */
+#process-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 17, 23, 0.94);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#process-overlay.active { display: flex; }
+
+#process-spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid #252b38;
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#process-label {
+  font-size: 13px;
+  color: #EF9F27;
+  text-align: center;
+  max-width: 180px;
+}
+
+/* ── BOTTOM FOOTER ────────────────────────────────────────── */
+#footer {
+  flex-shrink: 0;
+  height: 26px;
+  background: #161b26;
+  border-top: 1px solid #252b38;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#footer-hint {
+  font-size: 10px;
+  color: #404a60;
+}
+
+#footer-step {
+  font-size: 10px;
+  font-weight: 700;
+  color: #378ADD;
+}
+
+/* ── ERROR TOAST ──────────────────────────────────────────── */
+#error-toast {
+  position: absolute;
+  bottom: 26px;
+  left: 0;
+  right: 0;
+  background: #3a0a0a;
+  border-top: 1px solid #E24B4A;
+  color: #E24B4A;
+  font-size: 11px;
+  padding: 5px 8px;
+  display: none;
+  z-index: 30;
+  line-height: 1.3;
+}
+
+#error-toast.active { display: block; }
+
+/* ── HISTORY SCREEN ───────────────────────────────────────── */
+#screen-history {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+
+#screen-history.active { display: flex; }
+
+#hist-header {
+  flex-shrink: 0;
+  background: #161b26;
+  border-bottom: 1px solid #252b38;
+  padding: 5px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#hist-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c8db5;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#hist-count {
+  font-size: 11px;
+  color: #404a60;
+}
+
+#hist-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.hist-item {
+  height: 44px;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-bottom: 1px solid #1a2030;
+}
+
+.hist-item.selected { background: #1a2d4a; }
+
+.hist-date {
+  font-size: 10px;
+  color: #404a60;
+}
+
+.hist-dest {
+  font-size: 12px;
+  color: #b8c0d6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <span id="topbar-title">StandupBot</span>
+    <span id="late-badge">LATE</span>
+    <span id="topbar-time">--:--</span>
+  </div>
+
+  <!-- Main screens stacked in position:absolute layers -->
+  <div id="main">
+
+    <!-- RECORD SCREEN (default) -->
+    <div id="screen-record">
+      <div id="section-dots">
+        <div class="sdot active" id="dot-0"></div>
+        <div class="sdot pending" id="dot-1"></div>
+        <div class="sdot pending" id="dot-2"></div>
+      </div>
+
+      <div id="section-label">YESTERDAY</div>
+      <div id="section-sub">What did you complete?</div>
+
+      <div id="transcript-box">
+        <div id="transcript-text" style="display:none"></div>
+        <div id="transcript-placeholder">Hold PTT &amp; speak...</div>
+      </div>
+
+      <div id="dest-strip">
+        <span id="dest-label">Post to:</span>
+        <span id="dest-value">Slack</span>
+      </div>
+    </div>
+
+    <!-- DESTINATION PICKER SCREEN -->
+    <div id="screen-dest">
+      <div id="dest-header">Select Destination</div>
+      <div id="dest-list">
+        <div class="dest-item selected" data-dest="slack">
+          <span class="dest-icon">#</span>
+          <span class="dest-name">Slack</span>
+          <span class="dest-check">✓</span>
+        </div>
+        <div class="dest-item" data-dest="discord">
+          <span class="dest-icon">@</span>
+          <span class="dest-name">Discord</span>
+          <span class="dest-check">✓</span>
+        </div>
+        <div class="dest-item" data-dest="email">
+          <span class="dest-icon">✉</span>
+          <span class="dest-name">Email</span>
+          <span class="dest-check">✓</span>
+        </div>
+        <div class="dest-item" data-dest="notion">
+          <span class="dest-icon">N</span>
+          <span class="dest-name">Notion</span>
+          <span class="dest-check">✓</span>
+        </div>
+        <div class="dest-item" data-dest="clipboard">
+          <span class="dest-icon">C</span>
+          <span class="dest-name">Clipboard</span>
+          <span class="dest-check">✓</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIRM / PREVIEW SCREEN -->
+    <div id="screen-confirm">
+      <div id="preview-header">
+        <span id="preview-title">Review Standup</span>
+        <span id="preview-dest-badge">Slack</span>
+      </div>
+      <div id="preview-body">
+        <div class="preview-section">
+          <div class="preview-section-label">Yesterday</div>
+          <div class="preview-section-text" id="prev-yesterday">—</div>
+        </div>
+        <div class="preview-section">
+          <div class="preview-section-label">Today</div>
+          <div class="preview-section-text" id="prev-today">—</div>
+        </div>
+        <div class="preview-section">
+          <div class="preview-section-label">Blockers</div>
+          <div class="preview-section-text" id="prev-blockers">—</div>
+        </div>
+      </div>
+      <div id="preview-footer-row">
+        <div class="preview-action-btn btn-send" id="btn-send">
+          <span class="btn-label">PTT — Send</span>
+          <span class="btn-hint">Tap to post</span>
+        </div>
+        <div class="preview-action-btn btn-redo" id="btn-redo">
+          <span class="btn-label">Hold — Re-record</span>
+          <span class="btn-hint">Long press</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- DONE SCREEN -->
+    <div id="screen-done">
+      <div id="done-icon">✓</div>
+      <div id="done-title">Posted!</div>
+      <div id="done-dest-info"></div>
+      <div id="done-time-info"></div>
+      <div id="done-late-warning">Posted after 10:30am</div>
+    </div>
+
+    <!-- TEMPLATE SCREEN -->
+    <div id="screen-template">
+      <div id="tmpl-header">Standup Templates</div>
+      <div id="tmpl-list"></div>
+      <div id="tmpl-new-row">
+        <span id="tmpl-new-label">+ Save current as template</span>
+      </div>
+    </div>
+
+    <!-- HISTORY SCREEN -->
+    <div id="screen-history">
+      <div id="hist-header">
+        <span id="hist-title">History</span>
+        <span id="hist-count">0 entries</span>
+      </div>
+      <div id="hist-list"></div>
+    </div>
+
+    <!-- LISTENING OVERLAY -->
+    <div id="listen-overlay">
+      <div id="listen-ring">&#127908;</div>
+      <div id="listen-section-tag">YESTERDAY</div>
+      <div id="listen-hint">Release PTT when done</div>
+    </div>
+
+    <!-- PROCESSING OVERLAY -->
+    <div id="process-overlay">
+      <div id="process-spinner"></div>
+      <div id="process-label">Structuring...</div>
+    </div>
+
+    <!-- ERROR TOAST -->
+    <div id="error-toast"></div>
+  </div>
+
+  <!-- Footer -->
+  <div id="footer">
+    <span id="footer-hint">PTT=record · scroll=dest</span>
+    <span id="footer-step">1 / 3</span>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── Constants ──────────────────────────────────────────────────────────────
+
+const SECTION_NAMES = ['YESTERDAY', 'TODAY', 'BLOCKERS'];
+const SECTION_SUBS  = [
+  'What did you complete?',
+  'What will you do today?',
+  'Any blockers or impediments?'
+];
+const DESTINATIONS = ['slack', 'discord', 'email', 'notion', 'clipboard'];
+const DEST_LABELS  = {
+  slack:     'Slack',
+  discord:   'Discord',
+  email:     'Email',
+  notion:    'Notion',
+  clipboard: 'Clipboard',
+};
+
+const LATE_HOUR = 10;
+const LATE_MIN  = 30;
+const MAX_HISTORY = 30;
+
+// ── State ──────────────────────────────────────────────────────────────────
+
+const S = {
+  screen:      'record',  // 'record' | 'dest' | 'confirm' | 'done' | 'template' | 'history'
+  section:     0,         // 0=yesterday, 1=today, 2=blockers
+  raw:         ['', '', ''],   // raw spoken transcripts per section
+  structured:  ['', '', ''],   // LLM-structured text per section
+  dest:        'slack',        // selected destination
+  destIdx:     0,              // scroll index in dest picker
+  tmplIdx:     0,
+  histIdx:     0,
+  templates:   [],             // [{name, yesterday, today, blockers}]
+  history:     [],             // [{date, dest, yesterday, today, blockers, ts}]
+  isListening: false,
+  isBusy:      false,
+  githubData:  null,           // auto-fetched commits/PRs
+  pendingReRecord: -1,         // section index to re-record (-1 = none)
+};
+
+// ── DOM refs ───────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+
+const elTopbarTime      = $('topbar-time');
+const elLateBadge       = $('late-badge');
+
+// Screen containers
+const elScreenRecord    = $('screen-record');
+const elScreenDest      = $('screen-dest');
+const elScreenConfirm   = $('screen-confirm');
+const elScreenDone      = $('screen-done');
+const elScreenTemplate  = $('screen-template');
+const elScreenHistory   = $('screen-history');
+
+// Record screen
+const elSectionLabel    = $('section-label');
+const elSectionSub      = $('section-sub');
+const elTranscriptText  = $('transcript-text');
+const elTranscriptPH    = $('transcript-placeholder');
+const elDestValue       = $('dest-value');
+
+// Dot indicators
+const elDots = [0, 1, 2].map(i => $(`dot-${i}`));
+
+// Confirm screen
+const elPreviewYesterday = $('prev-yesterday');
+const elPreviewToday     = $('prev-today');
+const elPreviewBlockers  = $('prev-blockers');
+const elPreviewDestBadge = $('preview-dest-badge');
+
+// Done screen
+const elDoneDestInfo     = $('done-dest-info');
+const elDoneTimeInfo     = $('done-time-info');
+const elDoneLateWarning  = $('done-late-warning');
+
+// Overlays
+const elListenOverlay   = $('listen-overlay');
+const elListenSectionTag = $('listen-section-tag');
+const elProcessOverlay  = $('process-overlay');
+const elProcessLabel    = $('process-label');
+const elErrorToast      = $('error-toast');
+
+// Footer
+const elFooterHint = $('footer-hint');
+const elFooterStep = $('footer-step');
+
+// Template screen
+const elTmplList = $('tmpl-list');
+const elTmplNewRow = $('tmpl-new-row');
+
+// History screen
+const elHistList  = $('hist-list');
+const elHistCount = $('hist-count');
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+
+function updateClock() {
+  const now = new Date();
+  const h = now.getHours();
+  const m = now.getMinutes();
+  const hh = String(h).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
+  elTopbarTime.textContent = `${hh}:${mm}`;
+  const isLate = h > LATE_HOUR || (h === LATE_HOUR && m >= LATE_MIN);
+  elLateBadge.classList.toggle('visible', isLate);
+}
+
+setInterval(updateClock, 30000);
+updateClock();
+
+// ── LED helpers ────────────────────────────────────────────────────────────
+
+function led(color) { R1.setLED(color); }
+function ledBlink(color, count = 4) { R1.blinkLED(color, { count, intervalMs: 300 }); }
+
+// ── Screen management ──────────────────────────────────────────────────────
+
+const SCREENS = {
+  record:   elScreenRecord,
+  dest:     elScreenDest,
+  confirm:  elScreenConfirm,
+  done:     elScreenDone,
+  template: elScreenTemplate,
+  history:  elScreenHistory,
+};
+
+function showScreen(name) {
+  S.screen = name;
+  Object.entries(SCREENS).forEach(([k, el]) => {
+    if (k === 'record') {
+      el.style.display = (name === 'record') ? 'flex' : 'none';
+    } else {
+      el.classList.toggle('active', k === name);
+    }
+  });
+  updateFooter();
+  updateLED();
+}
+
+function updateFooter() {
+  switch (S.screen) {
+    case 'record':
+      elFooterHint.textContent = 'PTT=record · scroll=dest';
+      elFooterStep.textContent = `${S.section + 1} / 3`;
+      break;
+    case 'dest':
+      elFooterHint.textContent = 'scroll=pick · PTT=select';
+      elFooterStep.textContent = 'DEST';
+      break;
+    case 'confirm':
+      elFooterHint.textContent = 'PTT=send · hold=re-record';
+      elFooterStep.textContent = 'REVIEW';
+      break;
+    case 'done':
+      elFooterHint.textContent = 'scroll=history · PTT=new';
+      elFooterStep.textContent = 'DONE';
+      break;
+    case 'template':
+      elFooterHint.textContent = 'scroll=browse · PTT=load';
+      elFooterStep.textContent = 'TMPLT';
+      break;
+    case 'history':
+      elFooterHint.textContent = 'scroll=browse · PTT=back';
+      elFooterStep.textContent = 'HIST';
+      break;
+  }
+}
+
+function updateLED() {
+  switch (S.screen) {
+    case 'record':   led(S.section === 0 ? 'teal' : 'teal');   break;
+    case 'dest':     led('amber');  break;
+    case 'confirm':  led('amber');  break;
+    case 'done':     led('green');  break;
+    case 'template': led('teal');   break;
+    case 'history':  led('teal');   break;
+  }
+}
+
+// ── Record screen render ────────────────────────────────────────────────────
+
+function renderRecordScreen() {
+  const sec = S.section;
+  elSectionLabel.textContent = SECTION_NAMES[sec];
+  elSectionSub.textContent   = SECTION_SUBS[sec];
+  elDestValue.textContent    = DEST_LABELS[S.dest];
+
+  elDots.forEach((dot, i) => {
+    dot.className = 'sdot';
+    if (i < sec)      dot.classList.add('done');
+    else if (i === sec) dot.classList.add('active');
+    else               dot.classList.add('pending');
+  });
+
+  const text = S.structured[sec] || S.raw[sec];
+  if (text) {
+    elTranscriptText.textContent = text;
+    elTranscriptText.style.display = 'block';
+    elTranscriptPH.style.display = 'none';
+  } else {
+    elTranscriptText.style.display = 'none';
+    elTranscriptPH.style.display = 'block';
+  }
+
+  updateFooter();
+}
+
+// ── Destination picker render ───────────────────────────────────────────────
+
+function renderDestPicker() {
+  const items = elScreenDest.querySelectorAll('.dest-item');
+  items.forEach((el, i) => {
+    el.classList.toggle('selected', DESTINATIONS[i] === S.dest);
+  });
+  S.destIdx = DESTINATIONS.indexOf(S.dest);
+}
+
+function scrollDestination(dir) {
+  const n = DESTINATIONS.length;
+  S.destIdx = (S.destIdx + dir + n) % n;
+  S.dest = DESTINATIONS[S.destIdx];
+  renderDestPicker();
+  R1.speak(DEST_LABELS[S.dest]);
+}
+
+// ── Preview screen render ───────────────────────────────────────────────────
+
+function renderPreview() {
+  const dateStr = todayDateString();
+  elPreviewDestBadge.textContent = DEST_LABELS[S.dest].toUpperCase();
+  elPreviewYesterday.textContent = S.structured[0] || S.raw[0] || '(nothing recorded)';
+  elPreviewToday.textContent     = S.structured[1] || S.raw[1] || '(nothing recorded)';
+  elPreviewBlockers.textContent  = S.structured[2] || S.raw[2] || 'None';
+}
+
+// ── Template screen render ─────────────────────────────────────────────────
+
+function renderTemplateScreen() {
+  elTmplList.innerHTML = '';
+  if (S.templates.length === 0) {
+    const row = document.createElement('div');
+    row.className = 'tmpl-item';
+    row.innerHTML = '<span class="tmpl-name" style="color:#404a60">No templates saved yet</span>';
+    elTmplList.appendChild(row);
+    return;
+  }
+  S.templates.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'tmpl-item' + (i === S.tmplIdx ? ' selected' : '');
+    row.innerHTML = `<span class="tmpl-name">${esc(t.name)}</span><span class="tmpl-check">✓</span>`;
+    elTmplList.appendChild(row);
+  });
+}
+
+// ── History screen render ──────────────────────────────────────────────────
+
+function renderHistoryScreen() {
+  elHistList.innerHTML = '';
+  elHistCount.textContent = `${S.history.length} entries`;
+
+  if (S.history.length === 0) {
+    const row = document.createElement('div');
+    row.className = 'hist-item';
+    row.innerHTML = '<span class="hist-dest" style="color:#404a60">No history yet</span>';
+    elHistList.appendChild(row);
+    return;
+  }
+
+  S.history.forEach((h, i) => {
+    const row = document.createElement('div');
+    row.className = 'hist-item' + (i === S.histIdx ? ' selected' : '');
+    row.innerHTML = `
+      <span class="hist-date">${h.date}</span>
+      <span class="hist-dest">${esc(DEST_LABELS[h.dest] || h.dest)} &mdash; ${esc(truncate(h.yesterday, 28))}</span>
+    `;
+    elHistList.appendChild(row);
+  });
+}
+
+// ── Overlays ───────────────────────────────────────────────────────────────
+
+function showListenOverlay(sectionIdx) {
+  elListenSectionTag.textContent = SECTION_NAMES[sectionIdx];
+  elListenOverlay.classList.add('active');
+  led('blue');
+}
+
+function hideListenOverlay() {
+  elListenOverlay.classList.remove('active');
+  updateLED();
+}
+
+function showProcessing(label) {
+  elProcessLabel.textContent = label || 'Processing...';
+  elProcessOverlay.classList.add('active');
+  led('amber');
+}
+
+function hideProcessing() {
+  elProcessOverlay.classList.remove('active');
+  updateLED();
+}
+
+function showError(msg, ms = 4000) {
+  elErrorToast.textContent = msg;
+  elErrorToast.classList.add('active');
+  ledBlink('red', 4);
+  setTimeout(() => {
+    elErrorToast.classList.remove('active');
+    updateLED();
+  }, ms);
+}
+
+// ── Voice recording flow ────────────────────────────────────────────────────
+
+function startRecording(sectionIdx) {
+  if (S.isBusy) return;
+  S.isListening = true;
+  showListenOverlay(sectionIdx);
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (_) {
+    hideListenOverlay();
+    S.isListening = false;
+  }
+}
+
+function stopRecording() {
+  if (!S.isListening) return;
+  S.isListening = false;
+  hideListenOverlay();
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (_) {
+    // no-op in dev
+  }
+}
+
+// ── LLM structuring ─────────────────────────────────────────────────────────
+
+async function structureSection(sectionName, rawText, githubContext) {
+  const ghNote = githubContext
+    ? `\n\nContext from GitHub (recent activity): ${githubContext}`
+    : '';
+
+  const prompt =
+    `You are a standup assistant. The user spoke their "${sectionName}" standup update.` +
+    `${ghNote}` +
+    `\n\nRaw spoken text: "${rawText}"` +
+    `\n\nWrite a clean, concise standup bullet for the "${sectionName}" section. ` +
+    `Use plain prose, max 2 sentences, no markdown, no bullet symbols. ` +
+    `If the spoken text is empty or incoherent, write "Nothing to report."`;
+
+  PluginMessageHandler.postMessage(JSON.stringify({
+    message: prompt,
+    useLLM: true,
+    wantsR1Response: false,
+  }));
+
+  return new Promise((resolve) => {
+    const prev = window.onPluginMessage;
+    window.onPluginMessage = function(data) {
+      if (data && data.message) {
+        window.onPluginMessage = prev;
+        resolve(data.message.trim());
+      }
+    };
+    setTimeout(() => {
+      window.onPluginMessage = prev;
+      resolve(rawText);
+    }, 20000);
+  });
+}
+
+// ── Section advancement ─────────────────────────────────────────────────────
+
+async function advanceSection(transcript) {
+  const sec = S.pendingReRecord >= 0 ? S.pendingReRecord : S.section;
+  S.raw[sec] = transcript || '';
+
+  showProcessing(`Structuring ${SECTION_NAMES[sec].toLowerCase()}...`);
+
+  let structured;
+  try {
+    structured = await structureSection(SECTION_NAMES[sec], S.raw[sec], S.githubData);
+  } catch (_) {
+    structured = S.raw[sec];
+  }
+  S.structured[sec] = structured;
+
+  hideProcessing();
+
+  if (S.pendingReRecord >= 0) {
+    S.pendingReRecord = -1;
+    renderPreview();
+    showScreen('confirm');
+    await R1.speak(`Updated. ${SECTION_NAMES[sec]}: ${structured}. Tap PTT to send or long-press to re-record.`);
+    return;
+  }
+
+  if (sec < 2) {
+    S.section = sec + 1;
+    renderRecordScreen();
+    showScreen('record');
+    const confirmation = `Got it. ${structured}`;
+    await R1.speak(`${confirmation}. Now: ${SECTION_SUBS[S.section]}`);
+  } else {
+    // All three sections done — go to confirm
+    S.section = 2;
+    renderPreview();
+    showScreen('confirm');
+    const fullText = buildStandupText();
+    await R1.speak(`Standup ready. ${fullText} Tap PTT to post to ${DEST_LABELS[S.dest]}, or long-press to re-record a section.`);
+  }
+}
+
+// ── Standup text builder ────────────────────────────────────────────────────
+
+function todayDateString() {
+  const d = new Date();
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${days[d.getDay()]} ${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+function buildStandupText() {
+  const date = todayDateString();
+  const prefix = `Here's my standup for ${date}:`;
+  const y = S.structured[0] || S.raw[0] || 'Nothing to report.';
+  const t = S.structured[1] || S.raw[1] || 'Nothing to report.';
+  const b = S.structured[2] || S.raw[2] || 'None.';
+  return `${prefix}\n\nYESTERDAY: ${y}\n\nTODAY: ${t}\n\nBLOCKERS: ${b}`;
+}
+
+// ── Post standup ────────────────────────────────────────────────────────────
+
+async function postStandup() {
+  if (S.isBusy) return;
+  S.isBusy = true;
+  showProcessing(`Posting to ${DEST_LABELS[S.dest]}...`);
+
+  const text = buildStandupText();
+  const now = new Date();
+
+  let success = false;
+  try {
+    await R1.ocSend('standup-bot', 'post', {
+      destination: S.dest,
+      text,
+      date: todayDateString(),
+      ts:   now.toISOString(),
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    success = resp && resp.data && !resp.data.error;
+    if (!success && resp && resp.data && resp.data.error) {
+      throw new Error(resp.data.error);
+    }
+  } catch (err) {
+    hideProcessing();
+    S.isBusy = false;
+    showError(`Post failed: ${err.message || 'unknown error'}`);
+    await R1.speak(`Failed to post. ${err.message || 'Check OpenClaw connection.'}`);
+    return;
+  }
+
+  hideProcessing();
+
+  // Record in history
+  const entry = {
+    date:      todayDateString(),
+    dest:      S.dest,
+    yesterday: S.structured[0] || S.raw[0],
+    today:     S.structured[1] || S.raw[1],
+    blockers:  S.structured[2] || S.raw[2],
+    ts:        now.getTime(),
+  };
+  S.history.unshift(entry);
+  if (S.history.length > MAX_HISTORY) S.history.pop();
+  await saveHistory();
+
+  // Render done screen
+  const isLate = now.getHours() > LATE_HOUR || (now.getHours() === LATE_HOUR && now.getMinutes() >= LATE_MIN);
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  elDoneDestInfo.textContent = `Posted to ${DEST_LABELS[S.dest]}`;
+  elDoneTimeInfo.textContent = `${todayDateString()} at ${hh}:${mm}`;
+  elDoneLateWarning.classList.toggle('visible', isLate);
+
+  showScreen('done');
+  ledBlink('green', 6);
+
+  const lateNote = isLate ? 'Note: standup posted after 10:30.' : '';
+  await R1.speak(`Standup posted to ${DEST_LABELS[S.dest]}. ${lateNote}`);
+
+  S.isBusy = false;
+}
+
+// ── GitHub auto-populate ────────────────────────────────────────────────────
+
+async function fetchGitHubData() {
+  try {
+    await R1.ocSend('standup-bot', 'github-summary', {});
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (resp && resp.data && resp.data.summary) {
+      S.githubData = resp.data.summary;
+    }
+  } catch (_) {
+    // GitHub fetch is optional — silently skip
+  }
+}
+
+// ── Template management ─────────────────────────────────────────────────────
+
+async function saveCurrentAsTemplate() {
+  if (!S.raw[0] && !S.raw[1] && !S.raw[2]) {
+    await R1.speak('Nothing recorded to save as template.');
+    return;
+  }
+  const name = todayDateString();
+  const tmpl = {
+    name,
+    yesterday: S.structured[0] || S.raw[0],
+    today:     S.structured[1] || S.raw[1],
+    blockers:  S.structured[2] || S.raw[2],
+  };
+  S.templates.unshift(tmpl);
+  if (S.templates.length > 10) S.templates.pop();
+  await saveTemplates();
+  await R1.speak(`Template saved: ${name}.`);
+}
+
+async function loadTemplate(idx) {
+  if (!S.templates[idx]) return;
+  const t = S.templates[idx];
+  S.raw       = [t.yesterday, t.today, t.blockers];
+  S.structured = [t.yesterday, t.today, t.blockers];
+  S.section   = 0;
+  renderRecordScreen();
+  showScreen('record');
+  await R1.speak(`Template loaded: ${t.name}. Review each section, then press PTT to confirm.`);
+}
+
+// ── Persistence ─────────────────────────────────────────────────────────────
+
+async function savePrefs() {
+  await R1.storageSet('su:dest',      S.dest);
+}
+
+async function saveTemplates() {
+  await R1.storageSet('su:templates', S.templates);
+}
+
+async function saveHistory() {
+  await R1.storageSet('su:history',   S.history.slice(0, MAX_HISTORY));
+}
+
+async function loadPersistedData() {
+  const dest = await R1.storageGet('su:dest');
+  if (dest && DESTINATIONS.includes(dest)) S.dest = dest;
+
+  const tmpls = await R1.storageGet('su:templates');
+  if (Array.isArray(tmpls)) S.templates = tmpls;
+
+  const hist = await R1.storageGet('su:history');
+  if (Array.isArray(hist)) S.history = hist;
+}
+
+// ── PTT handlers ───────────────────────────────────────────────────────────
+
+function onPTTPress() {
+  switch (S.screen) {
+    case 'record':
+      startRecording(S.section);
+      break;
+    case 'dest':
+      // Confirm destination selection
+      S.dest = DESTINATIONS[S.destIdx];
+      renderDestPicker();
+      savePrefs();
+      elDestValue.textContent = DEST_LABELS[S.dest];
+      showScreen('record');
+      R1.speak(`Destination set to ${DEST_LABELS[S.dest]}. Continue recording.`);
+      break;
+    case 'confirm':
+      // Send standup
+      postStandup();
+      break;
+    case 'done':
+      // Start new standup
+      resetStandup();
+      break;
+    case 'template':
+      loadTemplate(S.tmplIdx);
+      break;
+    case 'history':
+      showScreen('record');
+      R1.speak('Back to record mode.');
+      break;
+  }
+}
+
+function onPTTLongStart() {
+  switch (S.screen) {
+    case 'record':
+      // Long-press on record = open template screen
+      S.tmplIdx = 0;
+      renderTemplateScreen();
+      showScreen('template');
+      R1.speak('Templates. Scroll to browse, tap PTT to load.');
+      break;
+    case 'confirm':
+      // Long-press on confirm = pick section to re-record
+      enterReRecordPicker();
+      break;
+    case 'template':
+      // Long-press in template = save current standup as template
+      showScreen('record');
+      saveCurrentAsTemplate();
+      break;
+  }
+}
+
+function onPTTRelease() {
+  if (!S.isListening) return;
+  stopRecording();
+}
+
+// ── Re-record section picker ────────────────────────────────────────────────
+// Implemented as a sub-state within record screen: sets pendingReRecord and
+// jumps back to record screen pointing at that section.
+
+let _reRecordPickIdx = 0;
+
+function enterReRecordPicker() {
+  _reRecordPickIdx = 0;
+  S.pendingReRecord = 0;
+  S.section = 0;
+  renderRecordScreen();
+  showScreen('record');
+  R1.speak('Choose section to re-record. Scroll to cycle, tap PTT to record.');
+}
+
+function advanceReRecordPick(dir) {
+  _reRecordPickIdx = (_reRecordPickIdx + dir + 3) % 3;
+  S.section = _reRecordPickIdx;
+  S.pendingReRecord = _reRecordPickIdx;
+  renderRecordScreen();
+  R1.speak(SECTION_NAMES[_reRecordPickIdx]);
+}
+
+// ── Scroll handlers ────────────────────────────────────────────────────────
+
+function onScrollUp() {
+  switch (S.screen) {
+    case 'record':
+      if (S.pendingReRecord >= 0) {
+        advanceReRecordPick(-1);
+      } else {
+        // Scroll on record screen opens destination picker
+        S.destIdx = DESTINATIONS.indexOf(S.dest);
+        renderDestPicker();
+        showScreen('dest');
+        R1.speak(`Select destination. Currently ${DEST_LABELS[S.dest]}.`);
+      }
+      break;
+    case 'dest':
+      scrollDestination(-1);
+      break;
+    case 'template':
+      if (S.templates.length > 0) {
+        S.tmplIdx = (S.tmplIdx - 1 + S.templates.length) % S.templates.length;
+        renderTemplateScreen();
+        R1.speak(S.templates[S.tmplIdx].name);
+      }
+      break;
+    case 'history':
+      if (S.history.length > 0) {
+        S.histIdx = (S.histIdx - 1 + S.history.length) % S.history.length;
+        renderHistoryScreen();
+        R1.speak(S.history[S.histIdx].date);
+      }
+      break;
+    case 'done':
+      S.histIdx = 0;
+      renderHistoryScreen();
+      showScreen('history');
+      R1.speak('Standup history.');
+      break;
+  }
+}
+
+function onScrollDown() {
+  switch (S.screen) {
+    case 'record':
+      if (S.pendingReRecord >= 0) {
+        advanceReRecordPick(1);
+      } else {
+        S.destIdx = DESTINATIONS.indexOf(S.dest);
+        renderDestPicker();
+        showScreen('dest');
+        R1.speak(`Select destination. Currently ${DEST_LABELS[S.dest]}.`);
+      }
+      break;
+    case 'dest':
+      scrollDestination(1);
+      break;
+    case 'template':
+      if (S.templates.length > 0) {
+        S.tmplIdx = (S.tmplIdx + 1) % S.templates.length;
+        renderTemplateScreen();
+        R1.speak(S.templates[S.tmplIdx].name);
+      }
+      break;
+    case 'history':
+      if (S.history.length > 0) {
+        S.histIdx = (S.histIdx + 1) % S.history.length;
+        renderHistoryScreen();
+        R1.speak(S.history[S.histIdx].date);
+      }
+      break;
+    case 'done':
+      S.histIdx = 0;
+      renderHistoryScreen();
+      showScreen('history');
+      R1.speak('Standup history.');
+      break;
+  }
+}
+
+// ── STT message handler ────────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === 'sttEnded') {
+    hideListenOverlay();
+    S.isListening = false;
+    const transcript = (data.transcript || '').trim();
+    if (!transcript) {
+      R1.speak('No speech detected. Try again.');
+      return;
+    }
+    S.isBusy = true;
+    advanceSection(transcript).finally(() => { S.isBusy = false; });
+    return;
+  }
+
+  if (data.type === 'sttError') {
+    hideListenOverlay();
+    S.isListening = false;
+    showError('Voice input failed. Try again.');
+    R1.speak('Voice input failed. Try again.');
+    return;
+  }
+};
+
+// ── New standup reset ──────────────────────────────────────────────────────
+
+function resetStandup() {
+  S.section       = 0;
+  S.raw           = ['', '', ''];
+  S.structured    = ['', '', ''];
+  S.pendingReRecord = -1;
+  S.githubData    = null;
+  renderRecordScreen();
+  showScreen('record');
+  R1.speak('New standup. ' + SECTION_SUBS[0]);
+  // Try to fetch GitHub data in background for context
+  fetchGitHubData();
+}
+
+// ── Utility ────────────────────────────────────────────────────────────────
+
+function esc(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function truncate(s, n) {
+  s = String(s || '');
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+
+async function init() {
+  await loadPersistedData();
+
+  // Wire events — never use touchstart/touchend per SDK critical bug
+  window.addEventListener('sideClick',      onPTTPress);
+  window.addEventListener('longPressStart', onPTTLongStart);
+  window.addEventListener('longPressEnd',   onPTTRelease);
+  window.addEventListener('scrollUp',       onScrollUp);
+  window.addEventListener('scrollDown',     onScrollDown);
+
+  // Render initial state
+  renderRecordScreen();
+  showScreen('record');
+  updateClock();
+
+  // Greeting
+  const now = new Date();
+  const isLate = now.getHours() > LATE_HOUR || (now.getHours() === LATE_HOUR && now.getMinutes() >= LATE_MIN);
+  const greeting = isLate
+    ? `StandupBot — you're recording late. Starting with Yesterday.`
+    : `StandupBot ready. Let's start with Yesterday. Hold PTT and speak.`;
+
+  await R1.speak(greeting);
+
+  // Background: try to prefetch GitHub context (non-blocking)
+  fetchGitHubData();
+}
+
+init();
+</script>
+</body>
+</html>
+
+

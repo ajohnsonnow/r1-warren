@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CI Fire Alarm</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #2a4a7a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a5a7a;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a6a8a;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a3a5a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px 20px;
+}
+
+#home-icon {
+  font-size: 48px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #5a8ad4;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a5a7a;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  max-width: 220px;
+}
+
+.home-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: rgba(90, 138, 212, 0.08);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  width: 180px;
+}
+
+.entry-label {
+  font-size: 9px;
+  color: #4a5a7a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.entry-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #5a8ad4;
+}
+
+#screen-picker {
+  background: #0d0608;
+}
+
+#picker-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#picker-scroll::-webkit-scrollbar { display: none; }
+
+.picker-item {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: rgba(90, 138, 212, 0.1);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.picker-item:active {
+  background: rgba(90, 138, 212, 0.2);
+}
+
+.picker-item-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5a8ad4;
+  word-break: break-word;
+}
+
+#picker-input {
+  margin: 8px 10px;
+  padding: 8px 10px;
+  background: #080305;
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  color: #5a8ad4;
+  font-family: monospace;
+  font-size: 10px;
+}
+
+#screen-board {
+  background: #0d0608;
+}
+
+#board-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#board-scroll::-webkit-scrollbar { display: none; }
+
+.run-item {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: rgba(90, 138, 212, 0.1);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+}
+
+.run-item.failure {
+  background: rgba(200, 80, 80, 0.15);
+  border-color: rgba(200, 80, 80, 0.3);
+}
+
+.run-item.in-progress {
+  background: rgba(180, 140, 60, 0.15);
+  border-color: rgba(180, 140, 60, 0.3);
+}
+
+.run-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #5a8ad4;
+  margin-bottom: 4px;
+}
+
+.status-light {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5a8ad4;
+}
+
+.status-light.success {
+  background: #5ad45a;
+}
+
+.status-light.failure {
+  background: #d45a5a;
+  animation: pulse-red 1s ease-in-out infinite;
+}
+
+.status-light.in-progress {
+  background: #d4b45a;
+  animation: pulse-amber 0.8s ease-in-out infinite;
+}
+
+@keyframes pulse-red {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes pulse-amber {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.run-branch {
+  font-size: 9px;
+  color: #4a5a7a;
+}
+
+.run-time {
+  font-size: 9px;
+  color: #3a5a6a;
+}
+
+#fire-banner {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(200, 20, 20, 0.3);
+  z-index: 1000;
+  animation: fire-flash 0.5s infinite;
+}
+
+@keyframes fire-flash {
+  0%, 100% { background: rgba(200, 20, 20, 0.3); }
+  50% { background: rgba(200, 20, 20, 0.6); }
+}
+
+#screen-loading {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#loading-icon {
+  font-size: 40px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+#loading-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a6a8a;
+  text-align: center;
+}
+
+#screen-error {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#error-icon {
+  font-size: 40px;
+}
+
+#error-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a85a5a;
+  line-height: 1.4;
+}
+
+#screen-offline {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#offline-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#offline-icon {
+  font-size: 40px;
+}
+
+#offline-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a6a8a;
+}
+
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">CI Fire Alarm</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="home-content">
+    <div id="home-icon">🚨</div>
+    <div id="home-title">CI Fire Alarm</div>
+    <div id="home-subtitle">
+      Watch GitHub Actions workflows burn (or shine).
+    </div>
+    <div class="home-entry">
+      <div class="entry-label">Repo</div>
+      <div id="home-repo" class="entry-value">—</div>
+    </div>
+    <div class="home-entry">
+      <div class="entry-label">Failures</div>
+      <div id="home-failures" class="entry-value">0</div>
+    </div>
+  </div>
+  <div class="hint">PTT = refresh · hold = pick repo · scroll = board</div>
+</div>
+
+<!-- REPO PICKER SCREEN -->
+<div id="screen-picker" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Pick Repo</div>
+    <div class="hdr-badge">+</div>
+  </div>
+  <div id="picker-scroll">
+    <div id="picker-defaults"></div>
+  </div>
+  <input id="picker-input" type="text" placeholder="owner/repo">
+  <div class="hint">scroll = browse · tap = select · type = custom</div>
+</div>
+
+<!-- BOARD SCREEN -->
+<div id="screen-board" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">CI Runs</div>
+    <div id="board-badge" class="hdr-badge">0</div>
+  </div>
+  <div id="board-scroll"></div>
+  <div class="hint">scroll = browse · PTT = refresh · hold = home</div>
+</div>
+
+<!-- LOADING SCREEN -->
+<div id="screen-loading" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Fetching</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="loading-content">
+    <div id="loading-icon">⏳</div>
+    <div id="loading-msg">Fetching CI runs...</div>
+  </div>
+  <div class="hint">Please wait...</div>
+</div>
+
+<!-- ERROR SCREEN -->
+<div id="screen-error" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Error</div>
+    <div class="hdr-badge">!</div>
+  </div>
+  <div id="error-content">
+    <div id="error-icon">⚠️</div>
+    <div id="error-msg">Failed to load CI runs.</div>
+  </div>
+  <div class="hint">hold = home</div>
+</div>
+
+<!-- OFFLINE SCREEN -->
+<div id="screen-offline" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Offline</div>
+    <div class="hdr-badge">✗</div>
+  </div>
+  <div id="offline-content">
+    <div id="offline-icon">📡</div>
+    <div id="offline-msg">No network connection. Try again when online.</div>
+  </div>
+  <div class="hint">hold = home</div>
+</div>
+
+<!-- FIRE BANNER (overlay) -->
+<div id="fire-banner"></div>
+
+</body>
+
+<!-- SCRIPTS — STANDARD LIBRARY -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'CI Fire Alarm',
+  appIcon: '🚨'
+};
+
+const S = {
+  screen: 'home',
+  owner: '',
+  repo: '',
+  runs: [],
+  failures: 0,
+  firingAlarm: false
+};
+
+const $ = (id) => document.getElementById(id);
+
+const DEFAULT_REPOS = [
+  'facebook/react',
+  'vercel/next.js',
+  'ollama/ollama'
+];
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+function relativeTime(isoString) {
+  try {
+    const date = new Date(isoString);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHr = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHr / 24);
+
+    if (diffSec < 60) return 'now';
+    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffHr < 24) return `${diffHr}h ago`;
+    if (diffDay < 7) return `${diffDay}d ago`;
+    return date.toLocaleDateString();
+  } catch (_) {
+    return '';
+  }
+}
+
+async function loadRepo() {
+  try {
+    const raw = await R1.storageGet('ciFireAlarmRepo');
+    if (raw) {
+      const [owner, repo] = raw.split('/');
+      if (owner && repo) {
+        S.owner = owner;
+        S.repo = repo;
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function saveRepo(owner, repo) {
+  try {
+    await R1.storageSet('ciFireAlarmRepo', `${owner}/${repo}`);
+    S.owner = owner;
+    S.repo = repo;
+  } catch (_) {}
+}
+
+function updateHome() {
+  $('home-repo').textContent = S.owner && S.repo ? `${S.owner}/${S.repo}` : '—';
+  $('home-failures').textContent = String(S.failures);
+}
+
+function createFireBanner() {
+  const banner = $('fire-banner');
+  banner.style.display = 'flex';
+  banner.style.alignItems = 'center';
+  banner.style.justifyContent = 'center';
+  banner.style.flexDirection = 'column';
+  banner.style.gap = '12px';
+
+  const icon = document.createElement('div');
+  icon.style.fontSize = '56px';
+  icon.textContent = '🔥';
+
+  const text = document.createElement('div');
+  text.style.fontSize = '16px';
+  text.style.fontWeight = '700';
+  text.style.color = '#ff3a3a';
+  text.textContent = 'FIRE';
+
+  banner.innerHTML = '';
+  banner.appendChild(icon);
+  banner.appendChild(text);
+
+  setTimeout(() => {
+    banner.style.display = 'none';
+  }, 5000);
+}
+
+async function fetchRuns() {
+  if (!S.owner || !S.repo) {
+    showError('No repo selected. Hold to pick one.');
+    return;
+  }
+
+  showScreen('loading');
+  led('blue');
+
+  try {
+    const url = `https://api.github.com/repos/${S.owner}/${S.repo}/actions/runs?per_page=10`;
+    const res = await fetch(url, {
+      headers: {
+        'Accept': 'application/vnd.github+json'
+      }
+    });
+
+    if (res.status === 403) {
+      const resetTime = res.headers.get('x-ratelimit-reset');
+      let msg = 'Rate limited. Try again later.';
+      if (resetTime) {
+        try {
+          const resetDate = new Date(parseInt(resetTime) * 1000);
+          msg = `Rate limited until ${resetDate.toLocaleTimeString()}`;
+        } catch (_) {}
+      }
+      showError(msg);
+      return;
+    }
+
+    if (!res.ok) {
+      showError(`GitHub error: ${res.status}`);
+      return;
+    }
+
+    const data = await res.json();
+    const runs = data.workflow_runs || [];
+
+    S.runs = runs;
+    S.failures = runs.filter(r => r.conclusion === 'failure').length;
+    updateHome();
+
+    if (S.failures > 0) {
+      createFireBanner();
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.value = 800;
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        osc.start(audioCtx.currentTime);
+        osc.stop(audioCtx.currentTime + 0.2);
+      } catch (_) {}
+      speak('Fire! Failures detected!');
+    }
+
+    showBoard();
+    led('green');
+  } catch (err) {
+    if (err instanceof TypeError) {
+      showScreen('offline');
+    } else {
+      showError('Failed to fetch. Network error.');
+    }
+  }
+}
+
+function showBoard() {
+  showScreen('board');
+  const scroll = $('board-scroll');
+  scroll.innerHTML = '';
+  $('board-badge').textContent = String(S.runs.length);
+
+  if (S.runs.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.padding = '20px';
+    empty.style.textAlign = 'center';
+    empty.style.color = '#3a5a7a';
+    empty.textContent = 'No runs found.';
+    scroll.appendChild(empty);
+    return;
+  }
+
+  S.runs.forEach((run) => {
+    const item = document.createElement('div');
+    item.className = 'run-item';
+
+    if (run.conclusion === 'failure') {
+      item.classList.add('failure');
+    } else if (run.status === 'in_progress' || run.status === 'queued') {
+      item.classList.add('in-progress');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'run-header';
+
+    const light = document.createElement('div');
+    light.className = 'status-light';
+    if (run.conclusion === 'success') {
+      light.classList.add('success');
+    } else if (run.conclusion === 'failure') {
+      light.classList.add('failure');
+    } else if (run.status === 'in_progress' || run.status === 'queued') {
+      light.classList.add('in-progress');
+    }
+
+    const name = document.createElement('span');
+    name.textContent = run.name || 'Unnamed';
+
+    header.appendChild(light);
+    header.appendChild(name);
+    item.appendChild(header);
+
+    const branch = document.createElement('div');
+    branch.className = 'run-branch';
+    branch.textContent = `Branch: ${run.head_branch || 'unknown'}`;
+    item.appendChild(branch);
+
+    const time = document.createElement('div');
+    time.className = 'run-time';
+    time.textContent = relativeTime(run.created_at);
+    item.appendChild(time);
+
+    scroll.appendChild(item);
+  });
+}
+
+function showPicker() {
+  showScreen('picker');
+  const defaults = $('picker-defaults');
+  defaults.innerHTML = '';
+
+  DEFAULT_REPOS.forEach((repo) => {
+    const div = document.createElement('div');
+    div.className = 'picker-item';
+    const text = document.createElement('div');
+    text.className = 'picker-item-text';
+    text.textContent = repo;
+    div.appendChild(text);
+    div.addEventListener('click', () => {
+      const [owner, r] = repo.split('/');
+      saveRepo(owner, r);
+      updateHome();
+      fetchRuns();
+    });
+    defaults.appendChild(div);
+  });
+
+  const input = $('picker-input');
+  input.value = '';
+  input.focus();
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      fetchRuns();
+      break;
+    case 'board':
+      fetchRuns();
+      break;
+    case 'picker':
+      const input = $('picker-input').value.trim();
+      if (input.includes('/')) {
+        const [owner, repo] = input.split('/');
+        if (owner && repo) {
+          saveRepo(owner, repo);
+          updateHome();
+          fetchRuns();
+        }
+      }
+      break;
+    case 'error':
+    case 'offline':
+      showScreen('home');
+      led('off');
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch (S.screen) {
+    case 'home':
+      showPicker();
+      break;
+    case 'board':
+      showScreen('home');
+      break;
+    case 'picker':
+      showScreen('home');
+      break;
+    case 'error':
+    case 'offline':
+      showScreen('home');
+      led('off');
+      break;
+  }
+});
+
+function showError(msg) {
+  showScreen('error');
+  $('error-msg').textContent = msg || 'Failed to load CI runs. Try again.';
+  led('red');
+}
+
+(async () => {
+  const hasRepo = await loadRepo();
+  updateHome();
+  showScreen('home');
+  led('off');
+  if (hasRepo) {
+    setTimeout(() => {
+      speak(`CI Fire Alarm ready. Watching ${S.owner} slash ${S.repo}.`);
+    }, 400);
+  } else {
+    speak('CI Fire Alarm ready. Hold to select a repository.');
+  }
+})();
+</script>
+
+</html>

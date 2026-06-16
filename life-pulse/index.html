@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifePulse</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0f;
+  color: #f0f0f2;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout shell ────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── Top header bar ──────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 4px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+#app-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #666;
+}
+
+#sync-status {
+  font-size: 10px;
+  color: #555;
+}
+
+/* ── Card area ───────────────────────────────────── */
+#card-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Domain icon row */
+#domain-icon {
+  font-size: 28px;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+/* Card name */
+#card-name {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Metric row */
+#metric-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+#metric-value {
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+#metric-unit {
+  font-size: 13px;
+  color: #888;
+  line-height: 1;
+  padding-bottom: 2px;
+}
+
+/* Trend indicator */
+#trend-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+#trend-arrow {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#trend-text {
+  font-size: 13px;
+  color: #aaa;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+/* Detail list (shown after drill-in) */
+#detail-list {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  max-height: 130px;
+}
+
+#detail-list.visible {
+  display: flex;
+}
+
+.detail-item {
+  font-size: 12px;
+  color: #ccc;
+  padding: 3px 5px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 4px;
+  border-left: 2px solid var(--item-accent, #555);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Urgency badge */
+#urgency-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #E24B4A;
+  display: none;
+}
+
+#urgency-badge.visible {
+  display: block;
+}
+
+/* ── Bottom navigation bar ───────────────────────── */
+#nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 6px;
+  border-top: 1px solid #1e1e22;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+#nav-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.nav-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #333;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.nav-dot.active {
+  background: #f0f0f2;
+  transform: scale(1.3);
+}
+
+.nav-dot.urgent {
+  background: #E24B4A;
+}
+
+.nav-dot.attention {
+  background: #EF9F27;
+}
+
+#nav-counter {
+  font-size: 11px;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Loading overlay ─────────────────────────────── */
+#loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0d0d0f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 10;
+}
+
+#loading-overlay.hidden {
+  display: none;
+}
+
+#loading-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+#loading-subtitle {
+  font-size: 12px;
+  color: #666;
+  text-align: center;
+  padding: 0 16px;
+}
+
+#loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #222;
+  border-top-color: #378ADD;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Error overlay ───────────────────────────────── */
+#error-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0d0d0f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 10;
+  padding: 16px;
+}
+
+#error-overlay.hidden {
+  display: none;
+}
+
+#error-icon {
+  font-size: 32px;
+}
+
+#error-msg {
+  font-size: 13px;
+  color: #E24B4A;
+  text-align: center;
+}
+
+#error-hint {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+}
+
+/* ── Brief mode banner ───────────────────────────── */
+#brief-mode-tag {
+  position: absolute;
+  top: 4px;
+  right: 30px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #444;
+  font-weight: 700;
+}
+
+/* ── Drill mode indicator ────────────────────────── */
+#drill-indicator {
+  display: none;
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+#drill-indicator.visible {
+  display: block;
+}
+
+/* ── Hint bar ────────────────────────────────────── */
+#hint-bar {
+  position: absolute;
+  bottom: 44px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: #333;
+  pointer-events: none;
+}
+
+/* ── Refresh flash ───────────────────────────────── */
+@keyframes flashBorder {
+  0%   { border-color: #378ADD; }
+  50%  { border-color: #1D9E75; }
+  100% { border-color: #378ADD; }
+}
+
+html.fetching {
+  animation: flashBorder 0.9s ease-in-out infinite;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Loading state -->
+  <div id="loading-overlay">
+    <div id="loading-spinner"></div>
+    <div id="loading-title">LifePulse</div>
+    <div id="loading-subtitle">Syncing your world…</div>
+  </div>
+
+  <!-- Error state -->
+  <div id="error-overlay" class="hidden">
+    <div id="error-icon">!</div>
+    <div id="error-msg"></div>
+    <div id="error-hint">Long-press PTT to retry</div>
+  </div>
+
+  <!-- Header -->
+  <div id="header">
+    <div id="app-label">LifePulse</div>
+    <div id="brief-mode-tag"></div>
+    <div id="sync-status"></div>
+  </div>
+
+  <!-- Card area -->
+  <div id="card-area">
+    <div id="urgency-badge"></div>
+    <div id="domain-icon"></div>
+    <div id="drill-indicator">Detail view</div>
+    <div id="card-name"></div>
+    <div id="metric-row">
+      <div id="metric-value"></div>
+      <div id="metric-unit"></div>
+    </div>
+    <div id="trend-row">
+      <div id="trend-arrow"></div>
+      <div id="trend-text"></div>
+    </div>
+    <div id="detail-list"></div>
+  </div>
+
+  <!-- Bottom nav -->
+  <div id="nav-bar">
+    <div id="nav-dots"></div>
+    <div id="nav-counter"></div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Constants ────────────────────────────────────────────────────────────
+
+  const CACHE_TTL_MS   = 60 * 60 * 1000; // 1 hour
+  const BRIEF_VERBOSITY_KEY = "lifepulse:verbosity";
+  const DOMAIN_ORDER_KEY    = "lifepulse:domain-order";
+  const CACHE_KEY           = "lifepulse:cache";
+  const LAST_SYNC_KEY       = "lifepulse:last-sync";
+  const URGENCY_KEY         = "lifepulse:urgency-flags";
+
+  // Domain-specific LED colors when card is focused
+  const DOMAIN_LEDS = {
+    email:    "amber",
+    money:    "green",
+    projects: "blue",
+    health:   "teal",
+    home:     "amber",
+    content:  "teal",
+    music:    "blue",
+  };
+
+  // Default domain definitions with fallback/demo data
+  const DOMAIN_DEFAULTS = {
+    email: {
+      id: "email",
+      name: "Email",
+      icon: "✉",
+      metricUnit: "new",
+      led: "amber",
+    },
+    money: {
+      id: "money",
+      name: "Money",
+      icon: "$",
+      metricUnit: "",
+      led: "green",
+    },
+    projects: {
+      id: "projects",
+      name: "Projects",
+      icon: "{ }",
+      metricUnit: "open",
+      led: "blue",
+    },
+    health: {
+      id: "health",
+      name: "Health",
+      icon: "♥",
+      metricUnit: "bpm",
+      led: "teal",
+    },
+    home: {
+      id: "home",
+      name: "Home",
+      icon: "⌂",
+      metricUnit: "alerts",
+      led: "amber",
+    },
+    content: {
+      id: "content",
+      name: "Content",
+      icon: "◈",
+      metricUnit: "due",
+      led: "teal",
+    },
+    music: {
+      id: "music",
+      name: "Music",
+      icon: "♫",
+      metricUnit: "plays",
+      led: "blue",
+    },
+  };
+
+  const DEFAULT_ORDER = ["email", "money", "projects", "health", "home", "content", "music"];
+
+  // ── State ────────────────────────────────────────────────────────────────
+
+  const state = {
+    phase: "loading",       // loading | ready | drilling | refreshing | error
+    cardIndex: 0,
+    domainOrder: [...DEFAULT_ORDER],
+    verbosity: "quick",     // quick | full
+    cards: {},              // domain id → CardData
+    urgencyFlags: {},       // domain id → boolean
+    lastSync: null,
+    drilling: false,
+    longPressActive: false,
+  };
+
+  // ── DOM refs ─────────────────────────────────────────────────────────────
+
+  const $loading  = document.getElementById("loading-overlay");
+  const $error    = document.getElementById("error-overlay");
+  const $errorMsg = document.getElementById("error-msg");
+  const $syncSts  = document.getElementById("sync-status");
+  const $brefTag  = document.getElementById("brief-mode-tag");
+  const $icon     = document.getElementById("domain-icon");
+  const $drillInd = document.getElementById("drill-indicator");
+  const $name     = document.getElementById("card-name");
+  const $metVal   = document.getElementById("metric-value");
+  const $metUnit  = document.getElementById("metric-unit");
+  const $trendArw = document.getElementById("trend-arrow");
+  const $trendTxt = document.getElementById("trend-text");
+  const $details  = document.getElementById("detail-list");
+  const $urgBadge = document.getElementById("urgency-badge");
+  const $navDots  = document.getElementById("nav-dots");
+  const $navCtr   = document.getElementById("nav-counter");
+
+  // ── LED helpers ──────────────────────────────────────────────────────────
+
+  function setLED(color) {
+    R1.setLED(color);
+    document.documentElement.classList.toggle("fetching", false);
+  }
+
+  function setFetching() {
+    R1.setLED("blue");
+    document.documentElement.classList.add("fetching");
+  }
+
+  function clearFetching() {
+    document.documentElement.classList.remove("fetching");
+  }
+
+  // ── Storage helpers ──────────────────────────────────────────────────────
+
+  async function loadSettings() {
+    const order = await R1.storageGet(DOMAIN_ORDER_KEY);
+    if (Array.isArray(order) && order.length > 0) {
+      state.domainOrder = order.filter(id => DOMAIN_DEFAULTS[id]);
+      if (state.domainOrder.length === 0) state.domainOrder = [...DEFAULT_ORDER];
+    }
+
+    const verb = await R1.storageGet(BRIEF_VERBOSITY_KEY);
+    if (verb === "quick" || verb === "full") state.verbosity = verb;
+
+    const flags = await R1.storageGet(URGENCY_KEY);
+    if (flags && typeof flags === "object") state.urgencyFlags = flags;
+
+    const ls = await R1.storageGet(LAST_SYNC_KEY);
+    if (ls) state.lastSync = ls;
+  }
+
+  async function loadCachedData() {
+    const cache = await R1.storageGet(CACHE_KEY);
+    if (!cache || !cache.ts) return null;
+    if (Date.now() - cache.ts > CACHE_TTL_MS) return null;
+    return cache;
+  }
+
+  async function saveCache(data) {
+    await R1.storageSet(CACHE_KEY, { ...data, ts: Date.now() });
+    await R1.storageSet(LAST_SYNC_KEY, Date.now());
+    state.lastSync = Date.now();
+  }
+
+  async function saveUrgency() {
+    await R1.storageSet(URGENCY_KEY, state.urgencyFlags);
+  }
+
+  // ── Data layer ──────────────────────────────────────────────────────────
+
+  // Build stub cards when no live data (demo / offline mode)
+  function buildStubCards() {
+    return {
+      email: {
+        id: "email",
+        metric: 3,
+        unit: "priority",
+        trend: "+2",
+        trendDir: "up",
+        trendText: "vs yesterday",
+        summary: "3 priority emails waiting",
+        urgent: true,
+        details: [
+          "Re: Q2 contract renewal — Sarah K.",
+          "Invoice overdue — Acme Corp",
+          "Meeting request — Product team",
+        ],
+        spoken: "3 priority emails. Top items: Q2 contract renewal from Sarah, overdue invoice from Acme, and a meeting request from the product team.",
+      },
+      money: {
+        id: "money",
+        metric: "+12%",
+        unit: "revenue",
+        trend: "↑",
+        trendDir: "up",
+        trendText: "Stripe up vs last week",
+        summary: "Revenue up 12% this week",
+        urgent: false,
+        details: [
+          "MRR: $4,820 (+$521)",
+          "New customers: 3",
+          "Churn: 0 this month",
+          "Pending payouts: $1,240",
+        ],
+        spoken: "Revenue up 12% week over week. Monthly recurring is $4,820, up $521. 3 new customers. No churn this month. Pending payout of $1,240.",
+      },
+      projects: {
+        id: "projects",
+        metric: 1,
+        unit: "overdue",
+        trend: "!",
+        trendDir: "down",
+        trendText: "1 task past deadline",
+        summary: "1 overdue task in 7 open",
+        urgent: true,
+        details: [
+          "OVERDUE: API docs update (3d late)",
+          "In progress: auth refactor",
+          "Blocked: mobile push setup",
+          "4 PRs awaiting review",
+        ],
+        spoken: "1 task overdue — API docs, 3 days late. Auth refactor is in progress. Mobile push is blocked. 4 pull requests need review.",
+      },
+      health: {
+        id: "health",
+        metric: 72,
+        unit: "bpm",
+        trend: "−",
+        trendDir: "neutral",
+        trendText: "Resting HRV 42ms",
+        summary: "Resting HR 72, HRV 42ms",
+        urgent: false,
+        details: [
+          "Sleep: 7h 12m (good)",
+          "Steps: 4,210 so far",
+          "HRV: 42ms (above baseline)",
+          "Readiness: 78/100",
+        ],
+        spoken: "Resting heart rate 72. Sleep was 7 hours 12 minutes. HRV 42 milliseconds, above your baseline. Readiness score 78 out of 100.",
+      },
+      home: {
+        id: "home",
+        metric: 0,
+        unit: "alerts",
+        trend: "✓",
+        trendDir: "up",
+        trendText: "All systems clear",
+        summary: "Home all clear",
+        urgent: false,
+        details: [
+          "Security: armed, no activity",
+          "Thermostat: 70°F / auto",
+          "Package: 1 delivered 8:14am",
+          "Nest: all good",
+        ],
+        spoken: "Home is all clear. Security armed, no activity. Thermostat at 70 degrees. One package delivered at 8:14 this morning.",
+      },
+      content: {
+        id: "content",
+        metric: 2,
+        unit: "due today",
+        trend: "→",
+        trendDir: "neutral",
+        trendText: "Weekly newsletter + thread",
+        summary: "2 content pieces due today",
+        urgent: false,
+        details: [
+          "Newsletter: draft ready to send",
+          "Twitter thread: needs final edit",
+          "YouTube: scheduled for Thursday",
+          "Blog: 3 drafts in progress",
+        ],
+        spoken: "2 content pieces due today. Newsletter draft is ready. Twitter thread needs a final edit. YouTube video scheduled for Thursday.",
+      },
+      music: {
+        id: "music",
+        metric: 47,
+        unit: "new plays",
+        trend: "+31%",
+        trendDir: "up",
+        trendText: "vs previous night",
+        summary: "47 overnight plays (+31%)",
+        urgent: false,
+        details: [
+          "Top track: Drift — 19 plays",
+          "New followers: 4",
+          "Playlist adds: 2",
+          "Monthly listeners: 1,840",
+        ],
+        spoken: "47 new plays overnight, up 31% from the night before. Top track is Drift with 19 plays. 4 new followers and 2 playlist adds. Monthly listeners at 1,840.",
+      },
+    };
+  }
+
+  // Parse OpenClaw response into card data
+  function parseOCResponse(resp) {
+    if (!resp || !resp.data) return null;
+    const d = resp.data;
+    const cards = {};
+
+    if (d.email) {
+      cards.email = {
+        id: "email",
+        metric: d.email.priorityCount ?? 0,
+        unit: "priority",
+        trend: d.email.trend ?? "—",
+        trendDir: d.email.trendDir ?? "neutral",
+        trendText: d.email.trendText ?? "",
+        summary: d.email.summary ?? "",
+        urgent: (d.email.priorityCount ?? 0) > 0,
+        details: d.email.topItems ?? [],
+        spoken: d.email.spoken ?? d.email.summary ?? "",
+      };
+    }
+
+    if (d.money) {
+      cards.money = {
+        id: "money",
+        metric: d.money.metric ?? "—",
+        unit: d.money.unit ?? "",
+        trend: d.money.trend ?? "—",
+        trendDir: d.money.trendDir ?? "neutral",
+        trendText: d.money.trendText ?? "",
+        summary: d.money.summary ?? "",
+        urgent: d.money.urgent ?? false,
+        details: d.money.details ?? [],
+        spoken: d.money.spoken ?? d.money.summary ?? "",
+      };
+    }
+
+    if (d.projects) {
+      cards.projects = {
+        id: "projects",
+        metric: d.projects.overdueCount ?? 0,
+        unit: "overdue",
+        trend: d.projects.trend ?? "—",
+        trendDir: d.projects.trendDir ?? "neutral",
+        trendText: d.projects.trendText ?? "",
+        summary: d.projects.summary ?? "",
+        urgent: (d.projects.overdueCount ?? 0) > 0,
+        details: d.projects.topItems ?? [],
+        spoken: d.projects.spoken ?? d.projects.summary ?? "",
+      };
+    }
+
+    if (d.health) {
+      cards.health = {
+        id: "health",
+        metric: d.health.heartRate ?? "—",
+        unit: "bpm",
+        trend: d.health.trend ?? "—",
+        trendDir: d.health.trendDir ?? "neutral",
+        trendText: d.health.trendText ?? "",
+        summary: d.health.summary ?? "",
+        urgent: d.health.urgent ?? false,
+        details: d.health.details ?? [],
+        spoken: d.health.spoken ?? d.health.summary ?? "",
+      };
+    }
+
+    if (d.home) {
+      cards.home = {
+        id: "home",
+        metric: d.home.alertCount ?? 0,
+        unit: "alerts",
+        trend: d.home.trend ?? "—",
+        trendDir: d.home.trendDir ?? "neutral",
+        trendText: d.home.trendText ?? "",
+        summary: d.home.summary ?? "",
+        urgent: (d.home.alertCount ?? 0) > 0,
+        details: d.home.details ?? [],
+        spoken: d.home.spoken ?? d.home.summary ?? "",
+      };
+    }
+
+    if (d.content) {
+      cards.content = {
+        id: "content",
+        metric: d.content.dueCount ?? 0,
+        unit: "due today",
+        trend: d.content.trend ?? "—",
+        trendDir: d.content.trendDir ?? "neutral",
+        trendText: d.content.trendText ?? "",
+        summary: d.content.summary ?? "",
+        urgent: d.content.urgent ?? false,
+        details: d.content.details ?? [],
+        spoken: d.content.spoken ?? d.content.summary ?? "",
+      };
+    }
+
+    if (d.music) {
+      cards.music = {
+        id: "music",
+        metric: d.music.newPlays ?? 0,
+        unit: "new plays",
+        trend: d.music.trend ?? "—",
+        trendDir: d.music.trendDir ?? "neutral",
+        trendText: d.music.trendText ?? "",
+        summary: d.music.summary ?? "",
+        urgent: false,
+        details: d.music.details ?? [],
+        spoken: d.music.spoken ?? d.music.summary ?? "",
+      };
+    }
+
+    return Object.keys(cards).length > 0 ? cards : null;
+  }
+
+  // ── Morning brief text ───────────────────────────────────────────────────
+
+  function buildMorningBrief() {
+    const cards = state.cards;
+    const hour  = new Date().getHours();
+    const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    const parts = [greeting + "."];
+
+    const order = state.domainOrder.filter(id => cards[id]);
+
+    for (const id of order) {
+      const c = cards[id];
+      if (c.summary) {
+        parts.push(c.summary + ".");
+      }
+    }
+
+    return parts.join(" ");
+  }
+
+  function buildQuickBrief() {
+    const cards = state.cards;
+    const hour  = new Date().getHours();
+    const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    const snippets = [];
+
+    if (cards.email?.urgent) snippets.push(`${cards.email.metric} priority email${cards.email.metric !== 1 ? "s" : ""}`);
+    if (cards.money) snippets.push(`Revenue ${cards.money.trend} ${cards.money.trendText}`);
+    if (cards.projects?.urgent) snippets.push(`${cards.projects.metric} task overdue`);
+    if (cards.music) snippets.push(`${cards.music.metric} new plays on your music platform overnight`);
+
+    const order = state.domainOrder.filter(id => cards[id]);
+    const calCard = cards.email;
+    const calSnip = calCard ? "" : "";
+
+    if (snippets.length === 0) {
+      return `${greeting}. Everything looks clear today.`;
+    }
+
+    return `${greeting}. ${snippets.join(", ")}.`;
+  }
+
+  // ── OpenClaw fetch ───────────────────────────────────────────────────────
+
+  async function fetchFreshData() {
+    state.phase = "refreshing";
+    setFetching();
+    updateSyncStatus("fetching…");
+
+    try {
+      await R1.ocSend("life-pulse", "morning-brief", {
+        domains: state.domainOrder,
+        verbosity: state.verbosity,
+        ts: Date.now(),
+      });
+
+      const resp = await R1.ocReceive({ timeoutMs: 45000 });
+      clearFetching();
+
+      const parsed = parseOCResponse(resp);
+      if (parsed) {
+        state.cards = parsed;
+        await saveCache({ cards: parsed });
+      } else {
+        // Fallback to stubs if OpenClaw returned empty or malformed
+        if (Object.keys(state.cards).length === 0) {
+          state.cards = buildStubCards();
+        }
+      }
+    } catch (err) {
+      clearFetching();
+      // If no cached data, use stubs; if cached data, keep it
+      if (Object.keys(state.cards).length === 0) {
+        state.cards = buildStubCards();
+      }
+    }
+
+    // Compute urgency flags
+    for (const id of state.domainOrder) {
+      const c = state.cards[id];
+      state.urgencyFlags[id] = c ? (c.urgent ?? false) : false;
+    }
+    await saveUrgency();
+
+    updateSyncStatus(formatSyncTime(Date.now()));
+    state.phase = "ready";
+  }
+
+  // ── Time helpers ─────────────────────────────────────────────────────────
+
+  function formatSyncTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const h = d.getHours();
+    const m = String(d.getMinutes()).padStart(2, "0");
+    const ampm = h >= 12 ? "pm" : "am";
+    return `${h % 12 || 12}:${m}${ampm}`;
+  }
+
+  function updateSyncStatus(text) {
+    $syncSts.textContent = text;
+  }
+
+  // ── Trend styling ────────────────────────────────────────────────────────
+
+  function trendColor(dir) {
+    if (dir === "up")   return "#639922";
+    if (dir === "down") return "#E24B4A";
+    return "#888";
+  }
+
+  function trendSymbol(dir, raw) {
+    if (raw && raw !== "—") return raw;
+    if (dir === "up")   return "↑";
+    if (dir === "down") return "↓";
+    return "→";
+  }
+
+  // ── Render ───────────────────────────────────────────────────────────────
+
+  function renderCard(showDetail) {
+    const domainId = state.domainOrder[state.cardIndex];
+    const def  = DOMAIN_DEFAULTS[domainId] || {};
+    const card = state.cards[domainId];
+
+    // Icon
+    $icon.textContent = def.icon || "◆";
+
+    // Drill indicator
+    if (showDetail) {
+      $drillInd.classList.add("visible");
+    } else {
+      $drillInd.classList.remove("visible");
+    }
+
+    // Name
+    $name.textContent = def.name || domainId;
+
+    if (card) {
+      // Metric
+      $metVal.textContent = String(card.metric ?? "—");
+      $metUnit.textContent = card.unit || def.metricUnit || "";
+
+      // Trend
+      const sym = trendSymbol(card.trendDir, card.trend);
+      $trendArw.textContent = sym;
+      $trendArw.style.color = trendColor(card.trendDir);
+      $trendTxt.textContent = card.trendText || "";
+
+      // Urgency badge on card
+      if (card.urgent) {
+        $urgBadge.classList.add("visible");
+      } else {
+        $urgBadge.classList.remove("visible");
+      }
+
+      // Detail list
+      if (showDetail && card.details && card.details.length > 0) {
+        $details.innerHTML = "";
+        const accentColor = R1.LED_COLORS[DOMAIN_LEDS[domainId]] || "#555";
+        card.details.forEach(item => {
+          const div = document.createElement("div");
+          div.className = "detail-item";
+          div.style.setProperty("--item-accent", accentColor);
+          div.textContent = item;
+          $details.appendChild(div);
+        });
+        $details.classList.add("visible");
+        $trendRow_hide();
+      } else {
+        $details.classList.remove("visible");
+        $trendRow_show();
+      }
+
+    } else {
+      // No data for this domain yet
+      $metVal.textContent = "—";
+      $metUnit.textContent = "";
+      $trendArw.textContent = "";
+      $trendTxt.textContent = "No data yet";
+      $urgBadge.classList.remove("visible");
+      $details.classList.remove("visible");
+      $trendRow_show();
+    }
+
+    // LED for this domain
+    const ledColor = DOMAIN_LEDS[domainId] || "green";
+    const isUrgent = state.urgencyFlags[domainId];
+    setLED(isUrgent ? "red" : ledColor);
+
+    // Nav dots
+    renderNavDots();
+
+    // Verbosity tag
+    $brefTag.textContent = state.verbosity === "full" ? "FULL" : "";
+  }
+
+  function $trendRow_hide() {
+    document.getElementById("trend-row").style.display = "none";
+    document.getElementById("metric-row").style.marginBottom = "3px";
+  }
+
+  function $trendRow_show() {
+    document.getElementById("trend-row").style.display = "";
+    document.getElementById("metric-row").style.marginBottom = "";
+  }
+
+  function renderNavDots() {
+    $navDots.innerHTML = "";
+    const total = state.domainOrder.length;
+    state.domainOrder.forEach((id, i) => {
+      const dot = document.createElement("div");
+      dot.className = "nav-dot";
+      if (i === state.cardIndex) dot.classList.add("active");
+      else if (state.urgencyFlags[id]) dot.classList.add("urgent");
+      else if (state.cards[id] && needsAttention(state.cards[id])) dot.classList.add("attention");
+      $navDots.appendChild(dot);
+    });
+    $navCtr.textContent = `${state.cardIndex + 1}/${total}`;
+  }
+
+  function needsAttention(card) {
+    if (!card) return false;
+    const mv = parseFloat(String(card.metric).replace(/[^0-9.-]/g, ""));
+    return !isNaN(mv) && mv > 0 && card.unit !== "bpm";
+  }
+
+  function showLoading(show) {
+    $loading.classList.toggle("hidden", !show);
+  }
+
+  function showError(msg) {
+    $errorMsg.textContent = msg;
+    $error.classList.remove("hidden");
+    setLED("red");
+  }
+
+  function hideError() {
+    $error.classList.add("hidden");
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────
+
+  async function init() {
+    showLoading(true);
+    setFetching();
+
+    await loadSettings();
+
+    // Try cache first
+    const cache = await loadCachedData();
+    if (cache && cache.cards) {
+      state.cards = cache.cards;
+      updateSyncStatus(formatSyncTime(cache.ts));
+    }
+
+    // If no cache, fetch fresh
+    if (Object.keys(state.cards).length === 0) {
+      await fetchFreshData();
+    } else {
+      // Recompute urgency from cached cards
+      for (const id of state.domainOrder) {
+        const c = state.cards[id];
+        state.urgencyFlags[id] = c ? (c.urgent ?? false) : false;
+      }
+      state.phase = "ready";
+      clearFetching();
+    }
+
+    showLoading(false);
+    hideError();
+
+    // Render first card
+    renderCard(false);
+
+    // Determine overall LED
+    const anyUrgent = Object.values(state.urgencyFlags).some(v => v);
+    const anyAttention = state.domainOrder.some(id => state.cards[id] && needsAttention(state.cards[id]));
+
+    if (anyUrgent) {
+      setLED("red");
+    } else if (anyAttention) {
+      setLED("amber");
+    } else {
+      setLED("green");
+    }
+
+    // Speak morning brief
+    const brief = state.verbosity === "quick" ? buildQuickBrief() : buildMorningBrief();
+    await R1.speak(brief);
+
+    // After brief, restore card LED
+    renderCard(false);
+
+    // Refresh in background if cache was stale (older than 30 min)
+    if (cache && cache.ts && Date.now() - cache.ts > 30 * 60 * 1000) {
+      fetchFreshData().then(() => {
+        if (state.phase === "ready") renderCard(state.drilling);
+      });
+    }
+  }
+
+  // ── PTT: single press ────────────────────────────────────────────────────
+
+  async function onSideClick() {
+    if (state.phase === "loading" || state.phase === "refreshing") return;
+    if (state.longPressActive) return;
+
+    const domainId = state.domainOrder[state.cardIndex];
+    const card = state.cards[domainId];
+
+    if (!card) {
+      await R1.speak("No data for " + (DOMAIN_DEFAULTS[domainId]?.name || domainId) + " yet.");
+      return;
+    }
+
+    if (!state.drilling) {
+      // Drill in: show details and speak full detail
+      state.drilling = true;
+      renderCard(true);
+      const text = card.spoken || card.summary || "No detail available.";
+      await R1.speak(text);
+      // Re-render after speak to restore LED
+      renderCard(true);
+    } else {
+      // Already drilling: speak again
+      const text = card.spoken || card.summary || "No detail available.";
+      await R1.speak(text);
+    }
+  }
+
+  // ── PTT: long press start ────────────────────────────────────────────────
+
+  async function onLongPressStart() {
+    if (state.longPressActive) return;
+    state.longPressActive = true;
+    state.drilling = false;
+
+    if (state.phase === "refreshing") return;
+
+    state.phase = "refreshing";
+    setFetching();
+    renderNavDots();
+    await R1.speak("Refreshing your brief now.");
+
+    try {
+      await fetchFreshData();
+    } catch (_) {
+      // fetchFreshData handles its own errors
+    }
+
+    if (state.phase === "ready") {
+      renderCard(false);
+      const brief = state.verbosity === "quick" ? buildQuickBrief() : buildMorningBrief();
+      await R1.speak("Updated. " + brief);
+      renderCard(false);
+    }
+  }
+
+  // ── PTT: long press end ──────────────────────────────────────────────────
+
+  function onLongPressEnd() {
+    state.longPressActive = false;
+  }
+
+  // ── Scroll: navigate cards ───────────────────────────────────────────────
+
+  function onScrollUp() {
+    if (state.phase === "loading" || state.phase === "refreshing") return;
+    const prev = state.cardIndex;
+    state.cardIndex = (state.cardIndex - 1 + state.domainOrder.length) % state.domainOrder.length;
+    if (state.cardIndex !== prev) {
+      state.drilling = false;
+      renderCard(false);
+      announceCard();
+    }
+  }
+
+  function onScrollDown() {
+    if (state.phase === "loading" || state.phase === "refreshing") return;
+    const prev = state.cardIndex;
+    state.cardIndex = (state.cardIndex + 1) % state.domainOrder.length;
+    if (state.cardIndex !== prev) {
+      state.drilling = false;
+      renderCard(false);
+      announceCard();
+    }
+  }
+
+  function announceCard() {
+    const domainId = state.domainOrder[state.cardIndex];
+    const def  = DOMAIN_DEFAULTS[domainId] || {};
+    const card = state.cards[domainId];
+    const name = def.name || domainId;
+
+    if (!card) {
+      R1.speak(name + ": no data.");
+      return;
+    }
+
+    const isUrgent = state.urgencyFlags[domainId];
+    const prefix   = isUrgent ? "Urgent. " : "";
+    const text     = `${prefix}${name}: ${card.summary || card.metric + " " + (card.unit || "")}.`;
+    R1.speak(text);
+  }
+
+  // ── Register events ──────────────────────────────────────────────────────
+
+  R1.onPTT({
+    onPress:   onSideClick,
+    onLong:    onLongPressStart,
+    onRelease: onLongPressEnd,
+  });
+
+  R1.onScroll({
+    onUp:   onScrollUp,
+    onDown: onScrollDown,
+  });
+
+  // ── Boot ─────────────────────────────────────────────────────────────────
+
+  init().catch(err => {
+    showLoading(false);
+    showError("Failed to load: " + (err.message || "unknown error"));
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

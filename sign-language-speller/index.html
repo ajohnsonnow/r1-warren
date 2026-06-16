@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign Language Speller</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-sign {
+  background: #0d0608;
+  padding: 0;
+}
+
+#sign-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#canvas-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#sign-canvas {
+  border: 1px solid #3a4050;
+  background: #080305;
+}
+
+#word-history {
+  width: 100%;
+  height: 100px;
+  overflow-y: auto;
+  padding: 5px;
+  background: #080305;
+  color: #e8ddd4;
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+#sign-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Sign Language Speller</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🤟</div>
+    <div id="home-title">Sign Language Speller</div>
+    <div id="home-subtitle">
+      Scroll to select a letter, PTT to confirm.
+      View word history below.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = confirm letter</div>
+</div>
+
+<!-- SIGN SCREEN -->
+<div id="screen-sign" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Sign</div>
+    <div class="hdr-badge" id="sign-badge"></div>
+  </div>
+
+  <div id="sign-content">
+    <div id="canvas-container">
+      <canvas id="sign-canvas" width="240" height="180"></canvas>
+    </div>
+    <div id="word-history"></div>
+  </div>
+
+  <div id="sign-hint">PTT = confirm letter · scroll = next/prev letter</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Sign Language Speller', appIcon: '🤟' };
+
+const S = {
+  screen: 'home',
+  letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
+  currentLetterIndex: 0,
+  wordHistory: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function drawLetter(letter, canvas) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#e8ddd4';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(letter, canvas.width / 2, canvas.height / 2);
+}
+
+function updateDisplay() {
+  const currentLetter = S.letters[S.currentLetterIndex];
+  $('sign-badge').textContent = currentLetter;
+  drawLetter(currentLetter, $('sign-canvas'));
+  updateWordHistory();
+}
+
+function updateWordHistory() {
+  const wordHistoryElement = $('word-history');
+  wordHistoryElement.innerHTML = '';
+  S.wordHistory.forEach(word => {
+    const div = document.createElement('div');
+    div.textContent = word;
+    wordHistoryElement.appendChild(div);
+  });
+}
+
+async function saveWordHistory() {
+  try {
+    await R1.storageSet('sign_history', S.wordHistory);
+  } catch (_) {}
+}
+
+async function loadWordHistory() {
+  try {
+    const history = await R1.storageGet('sign_history');
+    if (history) {
+      S.wordHistory = history;
+      updateWordHistory();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('sign');
+    speak('Select a letter.');
+  } else if (S.screen === 'sign') {
+    const currentLetter = S.letters[S.currentLetterIndex];
+    S.wordHistory.push(currentLetter);
+    updateWordHistory();
+    saveWordHistory();
+    speak(`Added ${currentLetter} to word.`);
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'sign') {
+    S.currentLetterIndex = (S.currentLetterIndex - 1 + S.letters.length) % S.letters.length;
+    updateDisplay();
+    speak(S.letters[S.currentLetterIndex]);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'sign') {
+    S.currentLetterIndex = (S.currentLetterIndex + 1) % S.letters.length;
+    updateDisplay();
+    speak(S.letters[S.currentLetterIndex]);
+  }
+});
+
+led('off');
+speak('Sign Language Speller ready. Scroll to select a letter.');
+loadWordHistory();
+</script>
+
+</html>

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ISS Tracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #2a4a7a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a5a7a;
+}
+
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a6a8a;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a3a5a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px 20px;
+}
+
+#home-icon {
+  font-size: 48px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #5a8ad4;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a5a7a;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  max-width: 220px;
+}
+
+.home-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: rgba(90, 138, 212, 0.08);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  width: 180px;
+}
+
+.entry-label {
+  font-size: 9px;
+  color: #4a5a7a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.entry-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #5a8ad4;
+}
+
+#screen-loading {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#loading-icon {
+  font-size: 40px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+#loading-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a6a8a;
+  text-align: center;
+}
+
+#screen-tracker {
+  background: #0d0608;
+}
+
+#tracker-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#tracker-scroll::-webkit-scrollbar { display: none; }
+
+#map-container {
+  width: 100%;
+  height: 140px;
+  background: rgba(13, 6, 8, 0.8);
+  border: 1px solid rgba(90, 138, 212, 0.3);
+  border-radius: 3px;
+  position: relative;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+#world-map {
+  width: 100%;
+  height: 100%;
+  background: rgba(45, 45, 60, 0.4);
+  position: relative;
+  border-radius: 2px;
+}
+
+.iss-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #ff6b6b;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #ff6b6b, 0 0 4px #ff9999;
+  top: 0;
+  left: 0;
+}
+
+.iss-trail {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: rgba(255, 107, 107, 0.5);
+  border-radius: 50%;
+  top: 0;
+  left: 0;
+}
+
+.data-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  background: rgba(90, 138, 212, 0.1);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+}
+
+.data-label {
+  font-size: 9px;
+  color: #4a5a7a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.data-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5a8ad4;
+}
+
+.visibility-icon {
+  display: inline-block;
+  margin-right: 4px;
+}
+
+#screen-error {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#error-icon {
+  font-size: 40px;
+}
+
+#error-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a85a5a;
+}
+
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">ISS Tracker</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="home-content">
+    <div id="home-icon">🛰️</div>
+    <div id="home-title">ISS Tracker</div>
+    <div id="home-subtitle">
+      Track the International Space Station in real time.
+    </div>
+    <div class="home-entry">
+      <div class="entry-label">Status</div>
+      <div id="home-status" class="entry-value">Ready</div>
+    </div>
+  </div>
+  <div class="hint">PTT = start · scroll = refresh interval</div>
+</div>
+
+<!-- LOADING SCREEN -->
+<div id="screen-loading" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Fetching</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="loading-content">
+    <div id="loading-icon">📡</div>
+    <div id="loading-msg">Locating ISS...</div>
+  </div>
+  <div class="hint">Loading...</div>
+</div>
+
+<!-- TRACKER SCREEN -->
+<div id="screen-tracker" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Position</div>
+    <div id="tracker-badge" class="hdr-badge">●</div>
+  </div>
+  <div id="tracker-scroll">
+    <div id="map-container">
+      <div id="world-map"></div>
+    </div>
+    <div id="tracker-data"></div>
+  </div>
+  <div class="hint">PTT = refresh · scroll = interval · hold = home</div>
+</div>
+
+<!-- ERROR SCREEN -->
+<div id="screen-error" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Offline</div>
+    <div class="hdr-badge">!</div>
+  </div>
+  <div id="error-content">
+    <div id="error-icon">📡</div>
+    <div id="error-msg">Unable to fetch ISS data. Check connection.</div>
+  </div>
+  <div class="hint">hold = home</div>
+</div>
+
+</body>
+
+<!-- SCRIPTS — STANDARD LIBRARY -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'ISS Tracker',
+  appIcon: '🛰️'
+};
+
+const S = {
+  screen: 'home',
+  lastPosition: null,
+  trail: [],
+  autoRefreshEnabled: true,
+  refreshInterval: 5000,
+  refreshTimer: null
+};
+
+const REFRESH_INTERVALS = [2000, 5000, 10000];
+let currentIntervalIndex = 1;
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+function clearRefreshTimer() {
+  if (S.refreshTimer) {
+    clearInterval(S.refreshTimer);
+    S.refreshTimer = null;
+  }
+}
+
+async function loadSettings() {
+  try {
+    const raw = await R1.storageGet('issSettings');
+    if (raw) {
+      const settings = JSON.parse(raw);
+      S.autoRefreshEnabled = settings.autoRefreshEnabled ?? true;
+      S.refreshInterval = settings.refreshInterval ?? 5000;
+      currentIntervalIndex = REFRESH_INTERVALS.indexOf(S.refreshInterval);
+      if (currentIntervalIndex < 0) currentIntervalIndex = 1;
+    }
+  } catch (_) {}
+}
+
+async function saveSettings() {
+  try {
+    await R1.storageSet('issSettings', JSON.stringify({
+      autoRefreshEnabled: S.autoRefreshEnabled,
+      refreshInterval: S.refreshInterval
+    }));
+  } catch (_) {}
+}
+
+async function fetchISS() {
+  showScreen('loading');
+  led('blue');
+
+  try {
+    const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+    if (!res.ok) {
+      showError();
+      return;
+    }
+
+    const data = await res.json();
+
+    if (!data || typeof data.latitude !== 'number' || typeof data.longitude !== 'number') {
+      showError();
+      return;
+    }
+
+    S.lastPosition = {
+      latitude: data.latitude,
+      longitude: data.longitude,
+      altitude: data.altitude || 0,
+      velocity: data.velocity || 0,
+      visibility: data.visibility || 'unknown',
+      timestamp: data.timestamp || Date.now()
+    };
+
+    S.trail.push({ lat: S.lastPosition.latitude, lon: S.lastPosition.longitude });
+    if (S.trail.length > 8) {
+      S.trail = S.trail.slice(-8);
+    }
+
+    showTrackerScreen();
+    led('green');
+
+  } catch (err) {
+    showError();
+  }
+}
+
+function showTrackerScreen() {
+  showScreen('tracker');
+
+  if (!S.lastPosition) {
+    showError();
+    return;
+  }
+
+  renderMap();
+  renderData();
+
+  if (S.autoRefreshEnabled) {
+    startAutoRefresh();
+  }
+}
+
+function renderMap() {
+  const mapEl = $('world-map');
+  mapEl.innerHTML = '';
+
+  const pos = S.lastPosition;
+  const mapWidth = mapEl.offsetWidth || 200;
+  const mapHeight = mapEl.offsetHeight || 140;
+
+  S.trail.forEach((point, idx) => {
+    const x = ((point.lon + 180) / 360) * mapWidth;
+    const y = ((90 - point.lat) / 180) * mapHeight;
+
+    const trail = document.createElement('div');
+    trail.className = 'iss-trail';
+    trail.style.left = (x - 1) + 'px';
+    trail.style.top = (y - 1) + 'px';
+    trail.style.opacity = String(0.3 + (idx / S.trail.length) * 0.6);
+    mapEl.appendChild(trail);
+  });
+
+  const x = ((pos.longitude + 180) / 360) * mapWidth;
+  const y = ((90 - pos.latitude) / 180) * mapHeight;
+
+  const dot = document.createElement('div');
+  dot.className = 'iss-dot';
+  dot.style.left = (x - 3) + 'px';
+  dot.style.top = (y - 3) + 'px';
+  mapEl.appendChild(dot);
+}
+
+function renderData() {
+  const pos = S.lastPosition;
+  const html = `
+    <div class="data-entry">
+      <div class="data-label">Latitude</div>
+      <div class="data-value">${pos.latitude.toFixed(2)}°</div>
+    </div>
+    <div class="data-entry">
+      <div class="data-label">Longitude</div>
+      <div class="data-value">${pos.longitude.toFixed(2)}°</div>
+    </div>
+    <div class="data-entry">
+      <div class="data-label">Altitude</div>
+      <div class="data-value">${pos.altitude.toFixed(1)} km</div>
+    </div>
+    <div class="data-entry">
+      <div class="data-label">Velocity</div>
+      <div class="data-value">${pos.velocity.toFixed(2)} km/h</div>
+    </div>
+    <div class="data-entry">
+      <div class="data-label">Visibility</div>
+      <div class="data-value"><span class="visibility-icon">${pos.visibility === 'daylight' ? '☀️' : '🌙'}</span>${pos.visibility}</div>
+    </div>
+  `;
+  $('tracker-data').innerHTML = html;
+}
+
+function startAutoRefresh() {
+  clearRefreshTimer();
+  S.refreshTimer = setInterval(() => {
+    if (S.screen === 'tracker' && S.autoRefreshEnabled) {
+      fetchISS();
+    }
+  }, S.refreshInterval);
+}
+
+function cycleRefreshInterval() {
+  currentIntervalIndex = (currentIntervalIndex + 1) % REFRESH_INTERVALS.length;
+  S.refreshInterval = REFRESH_INTERVALS[currentIntervalIndex];
+  saveSettings();
+
+  if (S.autoRefreshEnabled && S.screen === 'tracker') {
+    startAutoRefresh();
+  }
+}
+
+function toggleAutoRefresh() {
+  S.autoRefreshEnabled = !S.autoRefreshEnabled;
+  saveSettings();
+
+  if (S.autoRefreshEnabled) {
+    startAutoRefresh();
+    speak('Auto-refresh on.');
+  } else {
+    clearRefreshTimer();
+    speak('Auto-refresh off.');
+  }
+}
+
+function showError() {
+  showScreen('error');
+  led('red');
+  clearRefreshTimer();
+}
+
+function goHome() {
+  clearRefreshTimer();
+  showScreen('home');
+  led('off');
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      fetchISS();
+      break;
+    case 'tracker':
+      toggleAutoRefresh();
+      break;
+    case 'error':
+      goHome();
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch (S.screen) {
+    case 'home':
+      break;
+    case 'tracker':
+      fetchISS();
+      break;
+    case 'error':
+      goHome();
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'tracker') {
+    cycleRefreshInterval();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'tracker') {
+    cycleRefreshInterval();
+  }
+});
+
+window.addEventListener('backHome', () => {
+  goHome();
+});
+
+(async () => {
+  await loadSettings();
+  showScreen('home');
+  led('off');
+  speak('ISS Tracker ready. Press PTT to start tracking.');
+})();
+</script>
+
+</html>

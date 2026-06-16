@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trio Match</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+#game-board {
+  display: grid;
+  grid-template-columns: repeat(3, 70px);
+  grid-gap: 5px;
+}
+
+.tile {
+  width: 60px;
+  height: 60px;
+  background-color: #2a1820;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  color: #e8ddd4;
+}
+
+.score {
+  margin-top: 20px;
+  font-size: 16px;
+  color: #c8705a;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Trio Match</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🎮</div>
+    <div id="home-title">Trio Match</div>
+    <div id="home-subtitle">
+      Scroll to move cursor, PTT to select tiles.
+      Match three in a row to clear and score points.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = select tile · scroll = move</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="score-badge">0</div>
+  </div>
+
+  <div id="game-board"></div>
+
+  <div class="score" id="score-display">Score: 0</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Trio Match', appIcon: '🎮' };
+
+const S = {
+  screen: 'home',
+  board: [],
+  selected: null,
+  score: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function createBoard() {
+  const tiles = ['A', 'B', 'C', 'D'];
+  S.board = Array.from({ length: 12 }, () => tiles[Math.floor(Math.random() * tiles.length)]);
+  renderBoard();
+}
+
+function renderBoard() {
+  const boardEl = $('game-board');
+  boardEl.innerHTML = '';
+  S.board.forEach((tile, index) => {
+    const tileEl = document.createElement('div');
+    tileEl.classList.add('tile');
+    tileEl.textContent = tile;
+    tileEl.dataset.index = index;
+    if (S.selected === index) {
+      tileEl.style.backgroundColor = '#4a2a35';
+    }
+    boardEl.appendChild(tileEl);
+  });
+}
+
+function updateScore(points) {
+  S.score += points;
+  $('score-badge').textContent = S.score;
+  $('score-display').textContent = `Score: ${S.score}`;
+}
+
+async function saveGame() {
+  try {
+    await R1.storageSet('trio_last', { board: S.board, selected: S.selected, score: S.score });
+  } catch (_) {}
+}
+
+async function loadGame() {
+  try {
+    const last = await R1.storageGet('trio_last');
+    if (last) {
+      S.board = last.board || [];
+      S.selected = last.selected;
+      S.score = last.score || 0;
+      renderBoard();
+      updateScore(0);
+    }
+  } catch (_) {}
+}
+
+function checkMatches() {
+  let matches = [];
+  const directions = [
+    { dx: 1, dy: 0 }, // right
+    { dx: 0, dy: 1 }, // down
+    { dx: 1, dy: 1 }, // diagonal down-right
+  ];
+
+  for (let i = 0; i < S.board.length; i++) {
+    const [x, y] = [i % 3, Math.floor(i / 3)];
+    for (const dir of directions) {
+      let match = [S.board[i]];
+      let [nx, ny] = [x + dir.dx, y + dir.dy];
+      while (nx >= 0 && nx < 3 && ny >= 0 && ny < 4 && S.board[nx + ny * 3] === S.board[i]) {
+        match.push(S.board[nx + ny * 3]);
+        nx += dir.dx;
+        ny += dir.dy;
+      }
+      if (match.length >= 3) {
+        matches = [...matches, ...match.map((_, idx) => i + idx * dir.dx)];
+      }
+    }
+  }
+
+  return matches;
+}
+
+function clearMatches(matches) {
+  S.board = S.board.map((tile, index) => matches.includes(index) ? null : tile);
+  renderBoard();
+}
+
+async function handleSelection() {
+  if (S.selected !== null) {
+    const matches = checkMatches();
+    if (matches.length > 0) {
+      clearMatches(matches);
+      updateScore(matches.length * 10); // Simple scoring: 10 points per match
+      await saveGame();
+      speak(`Match found! ${matches.length} tiles cleared. Score: ${S.score}`);
+    } else {
+      speak('No match found.');
+    }
+    S.selected = null;
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    createBoard();
+    speak('Trio Match ready. Scroll to move, PTT to select tiles.');
+  } else if (S.screen === 'game') {
+    handleSelection();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && S.selected !== null) {
+    const index = parseInt(S.selected);
+    if (index >= 3) {
+      S.selected -= 3;
+    } else {
+      S.selected += 6;
+    }
+    renderBoard();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && S.selected !== null) {
+    const index = parseInt(S.selected);
+    if (index < 9) {
+      S.selected += 3;
+    } else {
+      S.selected -= 6;
+    }
+    renderBoard();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    speak('Game cleared.');
+    createBoard();
+    S.score = 0;
+    updateScore(0);
+    saveGame();
+  }
+});
+
+window.onPluginMessage = function(data) {
+  // No STT needed for this game
+};
+
+led('off');
+speak('Trio Match ready. Press PTT to start.');
+loadGame();
+</script>
+
+</html>

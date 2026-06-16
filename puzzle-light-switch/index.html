@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Light On</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.light {
+  width: 60px;
+  height: 60px;
+  background-color: #1a0d12;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  color: #e8ddd4;
+}
+
+.light.on {
+  background-color: #639922;
+}
+
+#game-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Light On</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">💡</div>
+    <div id="home-title">Light On</div>
+    <div id="home-subtitle">
+      Scroll to select a light, PTT to toggle.
+      All lights must be on/off. Each switch affects neighbors.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = toggle light · scroll = select</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="game-badge"></div>
+  </div>
+
+  <div id="game-grid">
+    <!-- Lights will be generated here by JavaScript -->
+  </div>
+
+  <div id="game-hint">PTT = toggle light · scroll = select</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Light On', appIcon: '💡' };
+
+const S = {
+  screen: 'home',
+  gridSize: 3,
+  lights: [],
+  selected: -1,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateLights() {
+  const grid = $('#game-grid');
+  grid.innerHTML = '';
+  S.lights.forEach((light, index) => {
+    const lightElement = document.createElement('div');
+    lightElement.classList.add('light', light ? 'on' : '');
+    lightElement.dataset.index = index;
+    lightElement.addEventListener('click', () => toggleLight(index));
+    grid.appendChild(lightElement);
+  });
+}
+
+function toggleLight(index) {
+  if (S.selected === -1 || S.selected !== index) return;
+  S.lights[index] = !S.lights[index];
+  const neighbors = getNeighbors(index);
+  neighbors.forEach(n => S.lights[n] = !S.lights[n]);
+  updateLights();
+  checkWinCondition();
+}
+
+function getNeighbors(index) {
+  const neighbors = [];
+  if (index > 0) neighbors.push(index - 1); // left
+  if (index < S.gridSize * S.gridSize - 1) neighbors.push(index + 1); // right
+  if (index >= S.gridSize) neighbors.push(index - S.gridSize); // up
+  if (index < (S.gridSize - 1) * S.gridSize) neighbors.push(index + S.gridSize); // down
+  return neighbors;
+}
+
+function checkWinCondition() {
+  const allOn = S.lights.every(light => light);
+  const allOff = S.lights.every(light => !light);
+  if (allOn || allOff) {
+    speak('You win!');
+    setTimeout(() => showScreen('home'), 2000);
+  }
+}
+
+async function saveGame() {
+  try {
+    await R1.storageSet('light_game', { lights: S.lights, selected: S.selected });
+  } catch (_) {}
+}
+
+async function loadGame() {
+  try {
+    const saved = await R1.storageGet('light_game');
+    if (saved) {
+      S.lights = saved.lights || Array(S.gridSize * S.gridSize).fill(false);
+      S.selected = saved.selected || -1;
+      updateLights();
+    } else {
+      resetGame();
+    }
+  } catch (_) {}
+}
+
+function resetGame() {
+  S.lights = Array(S.gridSize * S.gridSize).fill(false);
+  S.selected = -1;
+  updateLights();
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    speak('Select a light and press PTT to toggle.');
+    resetGame();
+  } else if (S.screen === 'game') {
+    showScreen('home');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && S.selected > -1) {
+    S.selected = Math.max(0, S.selected - 1);
+    updateLights();
+    speak(`Light ${S.selected + 1}`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && S.selected > -1) {
+    S.selected = Math.min(S.gridSize * S.gridSize - 1, S.selected + 1);
+    updateLights();
+    speak(`Light ${S.selected + 1}`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    resetGame();
+    speak('Game reset');
+  }
+});
+
+led('off');
+speak('Light On ready. Press PTT to start.');
+loadGame();
+</script>
+
+</html>

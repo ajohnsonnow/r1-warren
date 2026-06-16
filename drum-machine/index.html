@@ -1,0 +1,1628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DrumMachine</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #080810;
+  color: #e0dff0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── SCREENS ── */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+
+/* ── BOOT SCREEN ── */
+#screen-boot {
+  background: #080810;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+#boot-logo {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  background: linear-gradient(125deg, #E24B4A 0%, #EF9F27 33%, #378ADD 66%, #1D9E75 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+#boot-sub {
+  font-size: 9px;
+  color: #22223a;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+#boot-bars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 28px;
+}
+.boot-bar { width: 9px; height: 12px; border-radius: 2px 2px 0 0; }
+.bb-k { background: #E24B4A; }
+.bb-s { background: #EF9F27; }
+.bb-h { background: #378ADD; }
+.bb-p { background: #1D9E75; }
+
+/* ── MAIN SCREEN ── */
+#screen-main { background: #080810; }
+
+/* Header */
+#hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 5px;
+  background: #0d0d1a;
+  border-bottom: 1px solid #1a1a2e;
+  flex-shrink: 0;
+}
+#hdr-left { display: flex; align-items: center; gap: 5px; }
+#mode-tag {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 1px 4px;
+  border-radius: 2px;
+  text-transform: uppercase;
+}
+.tag-seq  { background: #0e1e30; color: #378ADD; }
+.tag-live { background: #1a0e30; color: #b48ef8; }
+.tag-bpm  { background: #2a1800; color: #EF9F27; }
+.tag-slot { background: #0e2a1e; color: #1D9E75; }
+.tag-gen  { background: #1a2a0e; color: #7dbf2e; }
+
+#pat-name {
+  font-size: 9px;
+  color: #33334a;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+#bpm-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: #EF9F27;
+  letter-spacing: -0.5px;
+  min-width: 32px;
+  text-align: right;
+}
+#play-state {
+  font-size: 8px;
+  color: #33334a;
+  font-weight: 700;
+}
+
+/* Play position strip */
+#pos-strip {
+  height: 6px;
+  background: #0d0d1a;
+  display: flex;
+  gap: 1px;
+  padding: 1px 3px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #14142a;
+}
+.pos-dot {
+  flex: 1;
+  border-radius: 1px;
+  background: #181828;
+  transition: background 0.04s;
+}
+.pos-dot.on  { background: #22223a; }
+.pos-dot.cur { background: #639922; box-shadow: 0 0 3px #639922; }
+.pos-dot.cur.on { background: #aef542; }
+
+/* Grid area */
+#grid-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 3px 3px 2px 3px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.drum-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+/* Row label */
+.row-lbl {
+  width: 20px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #2e2e4e;
+  line-height: 1.1;
+}
+.drum-row.sel .row-lbl { color: #e0dff0; }
+.drum-row.sel .row-lbl::after {
+  content: '◀';
+  display: block;
+  font-size: 6px;
+  color: #378ADD;
+  margin-top: 1px;
+}
+
+/* Step cells — 16 per row; ~12px wide each in 207px available */
+.step-cells {
+  display: flex;
+  gap: 1px;
+  flex: 1;
+  position: relative;
+}
+
+.cell {
+  flex: 1;
+  height: 36px;
+  border-radius: 2px;
+  background: #141422;
+  border: 1px solid #1e1e30;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background 0.06s, border-color 0.06s;
+}
+
+/* Group separators every 4 steps */
+.cell:nth-child(4n+1) { margin-left: 2px; }
+.cell:nth-child(1)    { margin-left: 0; }
+
+/* Active steps per row color */
+.drum-row[data-row="0"] .cell.on { background: #2e0e0e; border-color: #E24B4A; }
+.drum-row[data-row="1"] .cell.on { background: #261600; border-color: #EF9F27; }
+.drum-row[data-row="2"] .cell.on { background: #0a1428; border-color: #378ADD; }
+.drum-row[data-row="3"] .cell.on { background: #0a2016; border-color: #1D9E75; }
+
+/* Playback flash per instrument */
+.drum-row[data-row="0"] .cell.flash { background: #E24B4A !important; box-shadow: 0 0 5px #E24B4A; }
+.drum-row[data-row="1"] .cell.flash { background: #EF9F27 !important; box-shadow: 0 0 5px #EF9F27; }
+.drum-row[data-row="2"] .cell.flash { background: #378ADD !important; box-shadow: 0 0 5px #378ADD; }
+.drum-row[data-row="3"] .cell.flash { background: #1D9E75 !important; box-shadow: 0 0 5px #1D9E75; }
+
+/* Edit cursor — blue dot at bottom of cell */
+.cell.edit-cursor::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #378ADD;
+  box-shadow: 0 0 3px #378ADD;
+}
+
+/* Footer */
+#footer {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px;
+  background: #0d0d1a;
+  border-top: 1px solid #1a1a2e;
+  flex-shrink: 0;
+}
+#slot-dots {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.slot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #181828;
+  border: 1px solid #252540;
+  transition: background 0.1s;
+}
+.slot-dot.cur  { background: #378ADD; border-color: #378ADD; }
+.slot-dot.used { background: #162230; border-color: #1e3248; }
+
+#hint-text {
+  font-size: 8px;
+  color: #22223a;
+  font-style: italic;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* ── OVERLAYS ── */
+.ov {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(8,8,16,0.95);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.ov.show { display: flex; }
+
+.ov-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #33334a;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+
+/* BPM overlay */
+#ov-bpm .bpm-big {
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: -4px;
+  line-height: 1;
+  color: #EF9F27;
+  text-shadow: 0 0 24px rgba(239,159,39,0.5);
+}
+#ov-bpm .ov-sub {
+  font-size: 11px;
+  color: #2a2a4a;
+  letter-spacing: 0.1em;
+}
+#ov-bpm .ov-hint {
+  font-size: 9px;
+  color: #1e1e38;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* Slot selector overlay */
+#ov-slot {
+  gap: 8px;
+}
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 46px);
+  gap: 4px;
+}
+.slot-card {
+  height: 44px;
+  border-radius: 5px;
+  background: #101020;
+  border: 1px solid #1e1e38;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+.slot-card.cur   { background: #0e1a30; border-color: #378ADD; }
+.slot-card.used  { background: #0e1a14; border-color: #1e3228; }
+.slot-card.sel   { background: #1a1a38; border-color: #8B5CF6; box-shadow: 0 0 6px rgba(139,92,246,0.3); }
+.slot-card .slot-num { font-size: 18px; font-weight: 900; color: #33334a; }
+.slot-card.cur  .slot-num { color: #378ADD; }
+.slot-card.used .slot-num { color: #1D9E75; }
+.slot-card.sel  .slot-num { color: #8B5CF6; }
+.slot-card .slot-label { font-size: 7px; color: #22223a; letter-spacing: 0.06em; text-transform: uppercase; }
+.slot-card.used .slot-label { color: #1a3a2a; }
+#ov-slot .ov-hint {
+  font-size: 9px;
+  color: #1e1e38;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* Generate overlay */
+#ov-gen {
+  gap: 8px;
+}
+#gen-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+#gen-icon.listening {
+  animation: pulse 0.9s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.1); opacity: 0.8; }
+}
+#gen-title {
+  font-size: 14px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #378ADD, #1D9E75, #639922);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+#gen-status {
+  font-size: 10px;
+  color: #33334a;
+  text-align: center;
+  max-width: 190px;
+  line-height: 1.5;
+  min-height: 30px;
+}
+#gen-transcript {
+  font-size: 11px;
+  color: #1D9E75;
+  font-weight: 600;
+  font-style: italic;
+  text-align: center;
+  max-width: 190px;
+  min-height: 16px;
+}
+#gen-bar {
+  width: 170px;
+  height: 3px;
+  background: #1a1a2a;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#gen-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #378ADD, #1D9E75);
+  border-radius: 2px;
+  transition: width 0.35s ease;
+}
+#gen-hint {
+  font-size: 9px;
+  color: #1a1a30;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* Live mode banner */
+#live-banner {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(139,92,246,0.12);
+  border: 1px solid #8B5CF6;
+  border-radius: 3px;
+  padding: 1px 7px;
+  font-size: 8px;
+  font-weight: 700;
+  color: #b48ef8;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: none;
+  z-index: 5;
+  pointer-events: none;
+}
+#live-banner.show { display: block; }
+
+/* Live hints */
+#live-hints {
+  position: absolute;
+  bottom: 26px;
+  left: 3px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 5;
+  pointer-events: none;
+}
+#live-hints.show { display: flex; }
+.live-hint {
+  font-size: 7px;
+  color: #1e1e38;
+  line-height: 1.3;
+}
+.live-hint.lit { color: #b48ef8; }
+
+/* Beat flash layer */
+#flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- BOOT -->
+  <div id="screen-boot" class="screen active">
+    <div id="boot-logo">DrumMachine</div>
+    <div id="boot-bars">
+      <div class="boot-bar bb-k"></div>
+      <div class="boot-bar bb-s"></div>
+      <div class="boot-bar bb-h"></div>
+      <div class="boot-bar bb-p"></div>
+      <div class="boot-bar bb-k"></div>
+      <div class="boot-bar bb-s"></div>
+      <div class="boot-bar bb-h"></div>
+      <div class="boot-bar bb-p"></div>
+    </div>
+    <div id="boot-sub">Loading…</div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="screen-main" class="screen">
+
+    <!-- Header -->
+    <div id="hdr">
+      <div id="hdr-left">
+        <div id="mode-tag" class="tag-seq">SEQ</div>
+        <div id="pat-name">P1</div>
+      </div>
+      <div id="play-state">■</div>
+      <div id="bpm-val">120</div>
+    </div>
+
+    <!-- Step position strip -->
+    <div id="pos-strip"></div>
+
+    <!-- Grid -->
+    <div id="grid-wrap"></div>
+
+    <!-- Footer -->
+    <div id="footer">
+      <div id="slot-dots"></div>
+      <div id="hint-text">scroll=col · PTT=toggle · hold=row</div>
+    </div>
+
+    <!-- Live banner -->
+    <div id="live-banner">LIVE PLAY</div>
+
+    <!-- Live hints (bottom-left) -->
+    <div id="live-hints">
+      <div class="live-hint" id="lh-ptt">PTT = KICK</div>
+      <div class="live-hint" id="lh-su">↑ = HH CLOSED</div>
+      <div class="live-hint" id="lh-sd">↓ = HH OPEN</div>
+      <div class="live-hint" id="lh-tilt">TILT→ = SNARE</div>
+    </div>
+
+    <!-- Beat flash layer -->
+    <div id="flash"></div>
+
+  </div>
+
+  <!-- OVERLAY: BPM -->
+  <div id="ov-bpm" class="ov">
+    <div class="ov-title">Tempo</div>
+    <div class="bpm-big" id="bpm-big">120</div>
+    <div class="ov-sub">BPM</div>
+    <div class="ov-hint">Scroll ↑ faster  ↓ slower<br>PTT to confirm</div>
+  </div>
+
+  <!-- OVERLAY: SLOT SELECTOR -->
+  <div id="ov-slot" class="ov">
+    <div class="ov-title">Pattern Slots</div>
+    <div class="slot-grid" id="slot-grid"></div>
+    <div class="ov-hint">Scroll ↑↓ · PTT to load</div>
+  </div>
+
+  <!-- OVERLAY: BEAT GENERATOR -->
+  <div id="ov-gen" class="ov">
+    <div id="gen-icon">🎤</div>
+    <div id="gen-title">Beat Generator</div>
+    <div id="gen-status">Hold PTT then speak a genre or style…</div>
+    <div id="gen-transcript"></div>
+    <div id="gen-bar"><div id="gen-fill"></div></div>
+    <div id="gen-hint">e.g. "trap beat" · "jazz swing" · "bossa nova"</div>
+  </div>
+
+</div><!-- /app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script type="module">
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════════════════════ */
+
+const ROWS     = 4;
+const STEPS    = 16;
+const PAT_COUNT = 8;
+// Column positions 0–15 = step editing; position 16 = slot selector (scroll past end)
+const SCROLL_MAX = STEPS; // inclusive scroll positions 0..SCROLL_MAX
+
+const ROW_NAMES  = ['KICK','SNRE','HH','PERC'];
+const ROW_LED    = ['red','amber','blue','green'];
+const ROW_COLORS = ['#E24B4A','#EF9F27','#378ADD','#1D9E75'];
+// GM channel-10 percussion notes
+const MIDI_NOTES = [36, 38, 42, 46]; // kick, snare, closed HH, perc
+
+// Built-in preset patterns (slot 0 = 808, slot 1 = trap)
+const PRESET_808 = [
+  [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+  [0,0,0,0,0,0,0,1,0,0,0,1,0,0,1,0],
+];
+const PRESET_TRAP = [
+  [1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0],
+  [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  [1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1],
+  [0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,1],
+];
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════════════════════ */
+
+// Mode enum
+const MODE = { SEQ: 'seq', LIVE: 'live', BPM: 'bpm', SLOT: 'slot', GEN: 'gen' };
+
+const S = {
+  mode:       MODE.SEQ,
+
+  // Playback
+  playing:    false,
+  bpm:        120,
+  step:       0,     // current playback step 0..15
+
+  // Sequencer navigation
+  selRow:     0,     // selected row 0..3
+  editCol:    0,     // scroll cursor 0..15; when at 16 → slot selector
+
+  // Pattern storage
+  patterns:   null,  // [PAT_COUNT][ROWS][STEPS]
+  curSlot:    0,     // 0..7
+
+  // Slot selector
+  slotSelIdx: 0,     // highlighted slot in slot overlay
+
+  // Generator
+  genPhase:   'idle', // idle | listening | processing | done
+
+  // Accelerometer (live mode)
+  accelX:     0,
+  snareArmed: false,
+
+  // Long-press tracking
+  longActive: false,
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DOM REFERENCES
+═══════════════════════════════════════════════════════════════════════════ */
+
+const $ = id => document.getElementById(id);
+
+const dom = {
+  boot:         $('screen-boot'),
+  main:         $('screen-main'),
+  modTag:       $('mode-tag'),
+  patName:      $('pat-name'),
+  playState:    $('play-state'),
+  bpmVal:       $('bpm-val'),
+  posStrip:     $('pos-strip'),
+  gridWrap:     $('grid-wrap'),
+  slotDots:     $('slot-dots'),
+  hintText:     $('hint-text'),
+  liveBanner:   $('live-banner'),
+  liveHints:    $('live-hints'),
+  lhTilt:       $('lh-tilt'),
+  flash:        $('flash'),
+  ovBpm:        $('ov-bpm'),
+  bpmBig:       $('bpm-big'),
+  ovSlot:       $('ov-slot'),
+  slotGrid:     $('slot-grid'),
+  ovGen:        $('ov-gen'),
+  genIcon:      $('gen-icon'),
+  genStatus:    $('gen-status'),
+  genTranscript: $('gen-transcript'),
+  genFill:      $('gen-fill'),
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PATTERN DATA
+═══════════════════════════════════════════════════════════════════════════ */
+
+function emptyPat() {
+  return Array.from({length: ROWS}, () => new Array(STEPS).fill(0));
+}
+
+function initPatterns() {
+  const pats = Array.from({length: PAT_COUNT}, () => emptyPat());
+  // Preload two presets
+  for (let r = 0; r < ROWS; r++) pats[0][r] = [...PRESET_808[r]];
+  for (let r = 0; r < ROWS; r++) pats[1][r] = [...PRESET_TRAP[r]];
+  return pats;
+}
+
+function patHasNotes(patIdx) {
+  return S.patterns[patIdx].some(row => row.some(Boolean));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DOM BUILD
+═══════════════════════════════════════════════════════════════════════════ */
+
+function buildUI() {
+  // Position strip — 16 dots
+  dom.posStrip.innerHTML = '';
+  for (let s = 0; s < STEPS; s++) {
+    const d = document.createElement('div');
+    d.className = 'pos-dot';
+    d.id = `pd-${s}`;
+    dom.posStrip.appendChild(d);
+  }
+
+  // Grid rows
+  dom.gridWrap.innerHTML = '';
+  for (let r = 0; r < ROWS; r++) {
+    const row = document.createElement('div');
+    row.className = 'drum-row';
+    row.dataset.row = r;
+    row.id = `dr-${r}`;
+
+    const lbl = document.createElement('div');
+    lbl.className = 'row-lbl';
+    lbl.textContent = ROW_NAMES[r];
+    row.appendChild(lbl);
+
+    const cells = document.createElement('div');
+    cells.className = 'step-cells';
+    for (let s = 0; s < STEPS; s++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = `c${r}-${s}`;
+      // Touch toggle — pointerdown, no preventDefault per SDK constraint
+      cell.addEventListener('pointerdown', () => touchToggle(r, s));
+      cells.appendChild(cell);
+    }
+    row.appendChild(cells);
+    dom.gridWrap.appendChild(row);
+  }
+
+  // Slot dots — 8
+  dom.slotDots.innerHTML = '';
+  for (let p = 0; p < PAT_COUNT; p++) {
+    const d = document.createElement('div');
+    d.className = 'slot-dot';
+    d.id = `sd-${p}`;
+    dom.slotDots.appendChild(d);
+  }
+
+  // Slot overlay grid — 8 cards in 4×2
+  dom.slotGrid.innerHTML = '';
+  for (let p = 0; p < PAT_COUNT; p++) {
+    const card = document.createElement('div');
+    card.className = 'slot-card';
+    card.id = `sc-${p}`;
+    card.innerHTML = `<div class="slot-num">${p + 1}</div><div class="slot-label">empty</div>`;
+    card.addEventListener('pointerdown', () => {
+      S.slotSelIdx = p;
+      renderSlotOverlay();
+    });
+    dom.slotGrid.appendChild(card);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════════════════════════════════════ */
+
+function renderAll() {
+  renderGrid();
+  renderPosStrip();
+  renderRowSel();
+  renderEditCursor();
+  renderSlotDots();
+  renderHeader();
+  renderHint();
+}
+
+function renderGrid() {
+  const pat = S.patterns[S.curSlot];
+  for (let r = 0; r < ROWS; r++) {
+    for (let s = 0; s < STEPS; s++) {
+      const cell = document.getElementById(`c${r}-${s}`);
+      if (cell) cell.classList.toggle('on', !!pat[r][s]);
+    }
+  }
+}
+
+function renderPosStrip() {
+  for (let s = 0; s < STEPS; s++) {
+    const d = document.getElementById(`pd-${s}`);
+    if (!d) continue;
+    const pat = S.patterns[S.curSlot];
+    const hasAny = pat.some(row => row[s]);
+    d.className = 'pos-dot' + (hasAny ? ' on' : '') + (s === S.step && S.playing ? ' cur' : '');
+  }
+}
+
+function renderRowSel() {
+  for (let r = 0; r < ROWS; r++) {
+    const row = document.getElementById(`dr-${r}`);
+    if (row) row.classList.toggle('sel', r === S.selRow);
+  }
+}
+
+function renderEditCursor() {
+  // Remove all edit-cursor classes
+  document.querySelectorAll('.cell.edit-cursor').forEach(c => c.classList.remove('edit-cursor'));
+  // Show cursor at current edit col on selected row (only in SEQ mode)
+  if (S.mode === MODE.SEQ && S.editCol < STEPS) {
+    const cell = document.getElementById(`c${S.selRow}-${S.editCol}`);
+    if (cell) cell.classList.add('edit-cursor');
+  }
+}
+
+function renderSlotDots() {
+  for (let p = 0; p < PAT_COUNT; p++) {
+    const d = document.getElementById(`sd-${p}`);
+    if (!d) continue;
+    d.className = 'slot-dot'
+      + (p === S.curSlot ? ' cur' : '')
+      + (patHasNotes(p) && p !== S.curSlot ? ' used' : '');
+  }
+}
+
+function renderHeader() {
+  const tags = { [MODE.SEQ]:'tag-seq', [MODE.LIVE]:'tag-live', [MODE.BPM]:'tag-bpm', [MODE.SLOT]:'tag-slot', [MODE.GEN]:'tag-gen' };
+  const labels = { [MODE.SEQ]:'SEQ', [MODE.LIVE]:'LIVE', [MODE.BPM]:'BPM', [MODE.SLOT]:'SLOT', [MODE.GEN]:'GEN' };
+  dom.modTag.className = 'mode-tag ' + (tags[S.mode] || 'tag-seq');
+  dom.modTag.textContent = labels[S.mode] || 'SEQ';
+  dom.patName.textContent = `P${S.curSlot + 1}`;
+  dom.bpmVal.textContent = S.bpm;
+  dom.playState.textContent = S.playing ? '▶' : '■';
+  dom.playState.style.color = S.playing ? '#639922' : '#22223a';
+}
+
+function renderHint() {
+  const hints = {
+    [MODE.SEQ]:  'scroll=col · PTT=toggle · hold=row',
+    [MODE.LIVE]: 'PTT=kick · ↑=HH · ↓=openHH · tilt=snare',
+    [MODE.BPM]:  'scroll ↑↓ · PTT confirm',
+    [MODE.SLOT]: 'scroll=slot · PTT=load',
+    [MODE.GEN]:  'speak genre · hold PTT',
+  };
+  dom.hintText.textContent = hints[S.mode] || '';
+}
+
+function slotCardLabel(idx, filled) {
+  if (idx === S.curSlot) return 'current';
+  return filled ? 'filled' : 'empty';
+}
+
+function updateSlotCard(p) {
+  const card = document.getElementById(`sc-${p}`);
+  if (!card) return;
+  const filled = patHasNotes(p);
+  card.className = 'slot-card'
+    + (p === S.curSlot   ? ' cur'  : '')
+    + (filled             ? ' used' : '')
+    + (p === S.slotSelIdx ? ' sel'  : '');
+  const num = card.querySelector('.slot-num');
+  const lbl = card.querySelector('.slot-label');
+  if (num) num.textContent = p + 1;
+  if (lbl) lbl.textContent = slotCardLabel(p, filled);
+}
+
+function renderSlotOverlay() {
+  for (let p = 0; p < PAT_COUNT; p++) updateSlotCard(p);
+}
+
+function setLED(color) {
+  if (globalThis.R1) R1.setLED(color);
+}
+
+function blinkLED(color, opts) {
+  if (globalThis.R1) R1.blinkLED(color, opts);
+}
+
+function speak(text) {
+  if (globalThis.PluginMessageHandler) {
+    try {
+      globalThis.PluginMessageHandler.postMessage(JSON.stringify({
+        message: text, useLLM: false, wantsR1Response: true,
+      }));
+    } catch (err) {
+      console.warn('speak failed', err);
+    }
+  } else if (globalThis.R1) {
+    R1.speak(text).catch(() => {});
+  }
+}
+
+function flashDisplay(hexColor) {
+  dom.flash.style.background = hexColor + '28';
+  dom.flash.style.opacity = '1';
+  setTimeout(() => { dom.flash.style.opacity = '0'; }, 55);
+}
+
+function setStatus(text) {
+  dom.hintText.textContent = text;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SEQUENCER ENGINE
+═══════════════════════════════════════════════════════════════════════════ */
+
+let seqTimer = null;
+
+function stepMs() { return (60000 / S.bpm) / 4; }
+
+function startSeq() {
+  stopSeq();
+  tickSeq();
+}
+
+function tickSeq() {
+  seqTimer = setTimeout(() => {
+    if (!S.playing) return;
+    S.step = (S.step + 1) % STEPS;
+    fireStep(S.step);
+    tickSeq();
+  }, stepMs());
+}
+
+function stopSeq() {
+  if (seqTimer !== null) { clearTimeout(seqTimer); seqTimer = null; }
+}
+
+function fireStep(s) {
+  // Update position strip
+  renderPosStrip();
+
+  const pat = S.patterns[S.curSlot];
+  for (let r = 0; r < ROWS; r++) {
+    if (pat[r][s]) {
+      triggerHit(r, s, false);
+    }
+  }
+}
+
+function triggerHit(row, stepIdx, isLive) {
+  // LED — fast pulse (very short to be musical)
+  setLED(ROW_LED[row]);
+  setTimeout(() => {
+    if (S.playing && S.mode !== MODE.LIVE) setLED('green');
+    else if (!S.playing) setLED('off');
+  }, 55);
+
+  // Visual flash on cell
+  const resolvedStep = stepIdx === undefined ? S.step : stepIdx;
+  const cell = document.getElementById(`c${row}-${resolvedStep}`);
+  if (cell) {
+    cell.classList.add('flash');
+    setTimeout(() => cell.classList.remove('flash'), 80);
+  }
+
+  // Screen flash
+  flashDisplay(ROW_COLORS[row]);
+
+  // OpenClaw MIDI out — fire and forget
+  R1.ocSend('drum-machine', 'hit', {
+    note:     MIDI_NOTES[row],
+    velocity: isLive ? 110 : 90,
+    row,
+    rowName:  ROW_NAMES[row],
+  }).catch(() => {});
+}
+
+function triggerLiveHit(row, note, label) {
+  // LED — fast flash per instrument
+  setLED(ROW_LED[row]);
+  setTimeout(() => setLED('blue'), 55); // return to live-mode blue
+
+  // Flash display
+  flashDisplay(ROW_COLORS[row]);
+
+  // MIDI via OpenClaw
+  R1.ocSend('drum-machine', 'hit', {
+    note, velocity: 115, row, rowName: label, live: true,
+  }).catch(() => {});
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CELL TOGGLE
+═══════════════════════════════════════════════════════════════════════════ */
+
+function toggleCell(row, step) {
+  const pat = S.patterns[S.curSlot];
+  pat[row][step] ^= 1;
+  const cell = document.getElementById(`c${row}-${step}`);
+  if (cell) cell.classList.toggle('on', !!pat[row][step]);
+  renderPosStrip();
+  renderSlotDots();
+  setLED(pat[row][step] ? ROW_LED[row] : 'off');
+  setTimeout(() => {
+    if (S.playing) setLED('green');
+    else setLED('off');
+  }, 120);
+  savePatterns();
+}
+
+function touchToggle(row, step) {
+  // Touch on a cell directly: toggle it and set cursor here
+  S.selRow = row;
+  S.editCol = step;
+  toggleCell(row, step);
+  renderRowSel();
+  renderEditCursor();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PLAYBACK CONTROL
+═══════════════════════════════════════════════════════════════════════════ */
+
+function startPlay() {
+  if (S.playing) return;
+  S.playing = true;
+  S.step = STEPS - 1; // advance to 0 on first tick
+  startSeq();
+  renderHeader();
+  setLED('green');
+  speak('Play');
+}
+
+function stopPlay() {
+  if (!S.playing) return;
+  S.playing = false;
+  stopSeq();
+  // Clear pos strip
+  for (let s = 0; s < STEPS; s++) {
+    const d = document.getElementById(`pd-${s}`);
+    if (d) d.classList.remove('cur');
+  }
+  renderHeader();
+  setLED('off');
+  speak('Stop');
+}
+
+function togglePlay() {
+  if (S.playing) stopPlay(); else startPlay();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MODE TRANSITIONS
+═══════════════════════════════════════════════════════════════════════════ */
+
+function enterSeq() {
+  S.mode = MODE.SEQ;
+  dom.liveBanner.classList.remove('show');
+  dom.liveHints.classList.remove('show');
+  dom.ovBpm.classList.remove('show');
+  dom.ovSlot.classList.remove('show');
+  dom.ovGen.classList.remove('show');
+  stopAccelLive();
+  renderHeader();
+  renderHint();
+  renderEditCursor();
+  if (S.playing) setLED('green'); else setLED('off');
+  speak('Sequencer mode');
+}
+
+function enterLive() {
+  S.mode = MODE.LIVE;
+  dom.liveBanner.classList.add('show');
+  dom.liveHints.classList.add('show');
+  dom.ovBpm.classList.remove('show');
+  dom.ovSlot.classList.remove('show');
+  dom.ovGen.classList.remove('show');
+  // Start playback if not already
+  if (!S.playing) startPlay();
+  startAccelLive();
+  renderHeader();
+  renderHint();
+  renderEditCursor();
+  setLED('blue');
+  speak('Live play');
+}
+
+function enterBpm() {
+  S.mode = MODE.BPM;
+  dom.ovBpm.classList.add('show');
+  dom.ovSlot.classList.remove('show');
+  dom.ovGen.classList.remove('show');
+  dom.bpmBig.textContent = S.bpm;
+  renderHeader();
+  renderHint();
+  setLED('amber');
+  speak(`BPM ${S.bpm}`);
+}
+
+function confirmBpm() {
+  dom.ovBpm.classList.remove('show');
+  // Re-apply sequencer timing
+  if (S.playing) { stopSeq(); startSeq(); }
+  saveSettings();
+  S.mode = MODE.SEQ;
+  renderHeader();
+  renderHint();
+  if (S.playing) setLED('green'); else setLED('off');
+  speak(`${S.bpm} B P M`);
+}
+
+function enterSlot() {
+  S.mode = MODE.SLOT;
+  S.slotSelIdx = S.curSlot;
+  dom.ovSlot.classList.add('show');
+  dom.ovBpm.classList.remove('show');
+  dom.ovGen.classList.remove('show');
+  renderSlotOverlay();
+  renderHeader();
+  renderHint();
+  setLED('teal');
+  speak('Pattern slots. Scroll to choose, PTT to load.');
+}
+
+function confirmSlot() {
+  const idx = S.slotSelIdx;
+  dom.ovSlot.classList.remove('show');
+  S.curSlot = idx;
+  S.mode = MODE.SEQ;
+  renderGrid();
+  renderPosStrip();
+  renderSlotDots();
+  renderHeader();
+  renderHint();
+  renderEditCursor();
+  saveSettings();
+  if (S.playing) setLED('green'); else setLED('off');
+  speak(`Pattern ${idx + 1}`);
+}
+
+function enterGen() {
+  S.mode = MODE.GEN;
+  S.genPhase = 'idle';
+  dom.ovGen.classList.add('show');
+  dom.ovBpm.classList.remove('show');
+  dom.ovSlot.classList.remove('show');
+  dom.genIcon.textContent = '🎤';
+  dom.genIcon.classList.remove('listening');
+  dom.genStatus.textContent = 'Hold PTT then speak a genre or style…';
+  dom.genTranscript.textContent = '';
+  dom.genFill.style.width = '0%';
+  renderHeader();
+  renderHint();
+  setLED('teal');
+  speak('Beat generator. Hold PTT and speak a genre or style.');
+}
+
+function sttStop() {
+  if (globalThis.CreationVoiceHandler) {
+    try { globalThis.CreationVoiceHandler.postMessage('stop'); }
+    catch (err) { console.warn('STT stop failed', err); }
+  }
+}
+
+function sttStart() {
+  if (globalThis.CreationVoiceHandler) {
+    try { globalThis.CreationVoiceHandler.postMessage('start'); }
+    catch (err) { console.warn('STT start failed', err); }
+  }
+}
+
+function closeGen() {
+  dom.ovGen.classList.remove('show');
+  S.genPhase = 'idle';
+  S.mode = MODE.SEQ;
+  sttStop();
+  renderHeader();
+  renderHint();
+  if (S.playing) setLED('green'); else setLED('off');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BEAT GENERATOR
+═══════════════════════════════════════════════════════════════════════════ */
+
+function startGenListening() {
+  if (S.genPhase !== 'idle') return;
+  S.genPhase = 'listening';
+  dom.genIcon.textContent = '🎙';
+  dom.genIcon.classList.add('listening');
+  dom.genStatus.textContent = 'Listening… release PTT to send';
+  dom.genTranscript.textContent = '';
+  blinkLED('teal', { count: 2, intervalMs: 160 });
+  sttStart();
+}
+
+function stopGenListening() {
+  if (S.genPhase !== 'listening') return;
+  dom.genIcon.classList.remove('listening');
+  dom.genStatus.textContent = 'Processing…';
+  sttStop();
+}
+
+async function generatePattern(mood) {
+  S.genPhase = 'processing';
+  dom.genTranscript.textContent = `"${mood}"`;
+  dom.genStatus.textContent = 'Generating beat…';
+  dom.genIcon.textContent = '🥁';
+  setLED('teal');
+
+  // Animated progress
+  let pct = 10;
+  const progTimer = setInterval(() => {
+    pct = Math.min(pct + 4, 82);
+    dom.genFill.style.width = pct + '%';
+  }, 220);
+
+  let patternData = null;
+
+  try {
+    // Send LLM prompt via PluginMessageHandler
+    const prompt = `Generate a 16-step drum machine pattern for: "${mood}".
+Return ONLY valid JSON (no markdown, no explanation):
+{"kick":[16 values 0 or 1],"snare":[16 values 0 or 1],"hihat":[16 values 0 or 1],"perc":[16 values 0 or 1]}
+Make it musically authentic. Vary the perc for rhythmic interest.`;
+
+    globalThis.PluginMessageHandler.postMessage(JSON.stringify({
+      message: prompt, useLLM: true, wantsR1Response: true,
+    }));
+
+    // Wait up to 18s for onPluginMessage with LLM response
+    patternData = await waitForLLMPattern(18000);
+  } catch (err) {
+    console.warn('Beat generation failed, using fallback', err);
+    patternData = null;
+  }
+
+  clearInterval(progTimer);
+
+  if (patternData) {
+    applyGeneratedPattern(patternData, mood);
+  } else {
+    // Fallback: deterministic mood-based pattern
+    applyGeneratedPattern(moodFallback(mood), mood);
+  }
+}
+
+function waitForLLMPattern(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const tid = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+    const prev = globalThis.onPluginMessage;
+    globalThis.onPluginMessage = function(d) {
+      if (d && d.message && S.genPhase === 'processing') {
+        clearTimeout(tid);
+        globalThis.onPluginMessage = prev;
+        try {
+          const m = d.message.match(/\{[\s\S]*\}/);
+          if (m) resolve(JSON.parse(m[0]));
+          else resolve(null);
+        } catch (parseErr) {
+          console.warn('Pattern parse failed', parseErr);
+          resolve(null);
+        }
+      } else if (prev) prev(d);
+    };
+  });
+}
+
+function applyGeneratedPattern(data, mood) {
+  const pat = S.patterns[S.curSlot];
+  const keys = ['kick','snare','hihat','perc'];
+  for (let r = 0; r < ROWS; r++) {
+    const arr = data[keys[r]];
+    if (Array.isArray(arr) && arr.length >= STEPS) {
+      for (let s = 0; s < STEPS; s++) pat[r][s] = arr[s] ? 1 : 0;
+    }
+  }
+  dom.genFill.style.width = '100%';
+  dom.genStatus.textContent = `Ready: "${mood}"`;
+  S.genPhase = 'done';
+  renderGrid();
+  renderPosStrip();
+  renderSlotDots();
+  savePatterns();
+  blinkLED('teal', { count: 4, intervalMs: 130 });
+  speak(`Beat generated: ${mood}`);
+  setTimeout(() => {
+    closeGen();
+    if (!S.playing) startPlay();
+  }, 1600);
+}
+
+function moodFallback(moodStr) {
+  const m = (moodStr || '').toLowerCase();
+  if (/trap|drill|hip.?hop|hip hop/.test(m)) return {
+    kick:  [1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0],
+    snare: [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+    hihat: [1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1],
+    perc:  [0,0,1,0,0,0,1,0,0,1,0,0,0,0,1,0],
+  };
+  if (/jazz|swing|blues/.test(m)) return {
+    kick:  [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0],
+    snare: [0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,0],
+    hihat: [1,0,1,1,0,1,1,0,1,0,1,1,0,1,1,0],
+    perc:  [0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,1],
+  };
+  if (/bossa|samba|latin/.test(m)) return {
+    kick:  [1,0,0,0,0,1,0,0,1,0,0,0,0,1,0,0],
+    snare: [0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0],
+    hihat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+    perc:  [0,1,0,1,0,0,1,0,0,1,0,1,0,0,1,0],
+  };
+  if (/techno|electro|dance|edm/.test(m)) return {
+    kick:  [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+    snare: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+    hihat: [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1],
+    perc:  [0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,1],
+  };
+  if (/chill|lofi|lo-fi|slow|ambient/.test(m)) return {
+    kick:  [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+    snare: [0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,0],
+    hihat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+    perc:  [0,0,0,1,0,0,0,0,0,1,0,0,0,0,1,0],
+  };
+  if (/hard|industrial|metal|noise/.test(m)) return {
+    kick:  [1,0,1,0,1,0,1,0,1,1,0,1,1,0,1,0],
+    snare: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,1,0],
+    hihat: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    perc:  [0,1,0,0,0,1,0,1,0,0,1,0,0,1,0,0],
+  };
+  if (/reggae|dub/.test(m)) return {
+    kick:  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+    snare: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1],
+    hihat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+    perc:  [0,1,0,0,0,0,1,0,0,1,0,0,0,1,0,0],
+  };
+  // Default: 808 four-on-the-floor with variation
+  const seed = moodStr.split('').reduce((a,c) => a + (c.codePointAt(0) ?? 0), 0) % 4;
+  return {
+    kick:  [1,0,0,0,1,0,0,0,1,0,0,0,1,0,seed>1?1:0,0],
+    snare: [0,0,0,0,1,0,0,seed>2?1:0,0,0,0,0,1,0,0,0],
+    hihat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,seed>0?1:0],
+    perc:  [0,0,0,seed>1?1:0,0,0,0,1,0,0,seed>3?1:0,0,0,0,0,1],
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ACCELEROMETER (LIVE MODE — SNARE ON TILT)
+═══════════════════════════════════════════════════════════════════════════ */
+
+let accelCb = null;
+
+function startAccelLive() {
+  if (accelCb) return;
+  accelCb = ({ x }) => {
+    S.accelX = x;
+    // Threshold: spec says X > 0.4. R1 accel is in m/s² or g; community reports ~0–10 range.
+    // We support both: check > 0.4 (g units) and > 3.9 (m/s² ≈ 0.4g) to be safe.
+    const absX = Math.abs(x);
+    const tilt = (absX > 0.4 && absX < 2) || (absX >= 2 && absX < 20 ? absX > 3.9 : absX > 0.4);
+    const triggered = tilt && !S.snareArmed;
+
+    if (triggered) {
+      S.snareArmed = true;
+      dom.lhTilt.classList.add('lit');
+      triggerLiveHit(1, 38, 'SNARE');
+    } else if (S.snareArmed && absX < 0.4) {
+      S.snareArmed = false;
+      dom.lhTilt.classList.remove('lit');
+    }
+  };
+  R1.startAccel(accelCb, { frequencyHz: 20 });
+}
+
+function stopAccelLive() {
+  if (accelCb) {
+    R1.stopAccel(accelCb);
+    accelCb = null;
+    S.snareArmed = false;
+    dom.lhTilt.classList.remove('lit');
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   INPUT HANDLERS
+═══════════════════════════════════════════════════════════════════════════ */
+
+// sideClick = single PTT press
+globalThis.addEventListener('sideClick', () => {
+  switch (S.mode) {
+    case MODE.SEQ:
+      // Toggle the currently focused step
+      toggleCell(S.selRow, S.editCol);
+      break;
+
+    case MODE.LIVE:
+      // PTT = kick drum immediately
+      triggerLiveHit(0, MIDI_NOTES[0], 'KICK');
+      break;
+
+    case MODE.BPM:
+      confirmBpm();
+      break;
+
+    case MODE.SLOT:
+      confirmSlot();
+      break;
+
+    case MODE.GEN:
+      // PTT in gen mode with no active listening: close overlay
+      if (S.genPhase === 'idle' || S.genPhase === 'done') {
+        closeGen();
+      }
+      break;
+  }
+});
+
+// longPressStart
+globalThis.addEventListener('longPressStart', () => {
+  S.longActive = true;
+
+  switch (S.mode) {
+    case MODE.SEQ:
+      // Long-press in SEQ: cycle the selected row (Kick→Snare→Hat→Perc→Kick)
+      // (spec: "Long-press PTT cycles the active row")
+      // But also: spec says "PTT long-press = start/stop playback"
+      // Reconcile: hold PTT = BOTH cycle row AND toggle play on release.
+      // We'll cycle row on longPressStart, and toggle play on longPressEnd only
+      // if not done anything else — handled in longPressEnd below.
+      S.selRow = (S.selRow + 1) % ROWS;
+      renderRowSel();
+      renderEditCursor();
+      setLED(ROW_LED[S.selRow]);
+      speak(ROW_NAMES[S.selRow]);
+      break;
+
+    case MODE.LIVE:
+      // Long press in live mode: exit back to sequencer
+      enterSeq();
+      break;
+
+    case MODE.BPM:
+      // ignore
+      break;
+
+    case MODE.SLOT:
+      // ignore
+      break;
+
+    case MODE.GEN:
+      // Long-press in GEN: start voice listening
+      startGenListening();
+      break;
+  }
+});
+
+// longPressEnd
+globalThis.addEventListener('longPressEnd', () => {
+  S.longActive = false;
+
+  if (S.mode === MODE.SEQ) {
+    // Per spec: "PTT long-press = start/stop playback"
+    // We fired row cycle on longPressStart; now toggle play on end
+    togglePlay();
+  } else if (S.mode === MODE.GEN) {
+    // Release PTT after voice: stop STT recording
+    stopGenListening();
+  }
+});
+
+// scrollUp
+globalThis.addEventListener('scrollUp', () => {
+  handleScroll(true);
+});
+
+// scrollDown
+globalThis.addEventListener('scrollDown', () => {
+  handleScroll(false);
+});
+
+function handleScroll(up) {
+  switch (S.mode) {
+    case MODE.BPM: {
+      S.bpm = R1.clamp(S.bpm + (up ? 5 : -5), 60, 200);
+      dom.bpmBig.textContent = S.bpm;
+      dom.bpmVal.textContent = S.bpm;
+      setLED('amber');
+      break;
+    }
+
+    case MODE.SLOT: {
+      S.slotSelIdx = (S.slotSelIdx + (up ? -1 : 1) + PAT_COUNT) % PAT_COUNT;
+      renderSlotOverlay();
+      speak(`Pattern ${S.slotSelIdx + 1}`);
+      break;
+    }
+
+    case MODE.LIVE: {
+      // scrollUp = closed hi-hat, scrollDown = open hi-hat
+      const note = up ? 42 : 46;
+      const label = up ? 'HH_CLOSED' : 'HH_OPEN';
+      triggerLiveHit(2, note, label);
+      break;
+    }
+
+    case MODE.GEN:
+      // no scroll action in gen
+      break;
+
+    case MODE.SEQ: {
+      // Scroll navigates step columns 0..15, then wraps to slot selector at 16
+      const next = S.editCol + (up ? -1 : 1);
+      if (next < 0) {
+        // Scroll left past col 0: go to slot selector
+        enterSlot();
+        return;
+      }
+      if (next >= STEPS) {
+        // Scroll right past col 15: go to slot selector
+        enterSlot();
+        return;
+      }
+      S.editCol = next;
+      renderEditCursor();
+      break;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PLUGIN MESSAGE HANDLER (STT + LLM responses)
+═══════════════════════════════════════════════════════════════════════════ */
+
+globalThis.onPluginMessage = function(d) {
+  if (!d) return;
+
+  if (d.type === 'sttEnded') {
+    const transcript = (d.transcript || '').trim();
+    if (S.mode === MODE.GEN && S.genPhase === 'listening') {
+      if (transcript) {
+        dom.genTranscript.textContent = `"${transcript}"`;
+        dom.genIcon.textContent = '🥁';
+        generatePattern(transcript);
+      } else {
+        dom.genStatus.textContent = 'Didn\'t hear that. Hold PTT to try again.';
+        S.genPhase = 'idle';
+      }
+    }
+    return;
+  }
+
+  if (d.message && S.genPhase === 'processing') {
+    // LLM response during generation — handled in waitForLLMPattern
+    // This path is a fallback if the Promise chain already resolved
+    return;
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TOUCH SHORTCUTS ON OVERLAID ELEMENTS
+═══════════════════════════════════════════════════════════════════════════ */
+
+// Tap BPM display → enter BPM mode
+dom.bpmVal.addEventListener('pointerdown', () => {
+  if (S.mode === MODE.SEQ || S.mode === MODE.LIVE) enterBpm();
+});
+
+// Tap mode tag in SEQ → open beat generator
+dom.modTag.addEventListener('pointerdown', () => {
+  if (S.mode === MODE.SEQ) enterGen();
+  else if (S.mode === MODE.LIVE) enterSeq();
+});
+
+// Tap play-state indicator → toggle play
+dom.playState.addEventListener('pointerdown', () => {
+  if (S.mode === MODE.SEQ) togglePlay();
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STORAGE
+═══════════════════════════════════════════════════════════════════════════ */
+
+async function savePatterns() {
+  await R1.storageSet('dm2:patterns', S.patterns);
+}
+
+async function saveSettings() {
+  await R1.storageSet('dm2:settings', {
+    bpm:     S.bpm,
+    curSlot: S.curSlot,
+  });
+}
+
+async function loadState() {
+  const pats = await R1.storageGet('dm2:patterns');
+  if (pats && Array.isArray(pats) && pats.length === PAT_COUNT) {
+    S.patterns = pats;
+  } else {
+    S.patterns = initPatterns();
+  }
+
+  const cfg = await R1.storageGet('dm2:settings');
+  if (cfg) {
+    S.bpm     = R1.clamp(cfg.bpm     ?? 120, 60, 200);
+    S.curSlot = R1.clamp(cfg.curSlot ?? 0,   0, PAT_COUNT - 1);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════════════════════ */
+
+async function boot() {
+  // Animate boot bars
+  const bars = document.querySelectorAll('.boot-bar');
+  const colors = ['#E24B4A','#EF9F27','#378ADD','#1D9E75'];
+  let bi = 0;
+  const bAnim = setInterval(() => {
+    bars.forEach((b, i) => {
+      const h = 5 + Math.abs(Math.sin((bi + i) * 0.7)) * 20;
+      b.style.height = Math.max(4, Math.round(h)) + 'px';
+      b.style.background = colors[(bi + i) % 4];
+    });
+    bi++;
+  }, 70);
+
+  blinkLED('green', { count: 2, intervalMs: 160 });
+
+  await loadState();
+
+  clearInterval(bAnim);
+
+  buildUI();
+  renderAll();
+  renderHeader();
+  renderHint();
+
+  // Tell OpenClaw we're starting
+  R1.ocSend('drum-machine', 'init', {
+    bpm:   S.bpm,
+    notes: MIDI_NOTES,
+  }).catch(() => {});
+
+  // Switch to main screen
+  dom.boot.classList.remove('active');
+  dom.main.classList.add('active');
+
+  setLED('green');
+  speak('Drum machine ready. PTT to toggle steps, hold PTT to change row or play.');
+}
+
+try {
+  await boot();
+} catch (err) {
+  document.getElementById('boot-sub').textContent = 'Error: ' + (err.message || 'boot failed');
+  setLED('red');
+}
+</script>
+</body>
+</html>
+
+

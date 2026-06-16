@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SteadyMode</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #111;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Screens ─────────────────────────────────────────── */
+.screen {
+  display: none;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  position: absolute;
+  top: 0; left: 0;
+}
+.screen.active { display: flex; }
+
+/* ── Shared layout helpers ───────────────────────────── */
+.header {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #888;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 8px 10px;
+}
+
+.footer-hint {
+  padding: 4px 10px 6px;
+  font-size: 11px;
+  color: #555;
+  border-top: 1px solid #1a1a1a;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+/* ── Status badge ────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.badge-green  { background: #1a2d0a; color: #639922; }
+.badge-amber  { background: #2e2208; color: #EF9F27; }
+.badge-blue   { background: #0a1a2e; color: #378ADD; }
+
+/* ── Home screen ─────────────────────────────────────── */
+#screen-home .mode-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ccc;
+  margin-bottom: 2px;
+}
+
+#screen-home .debounce-value {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  margin: 6px 0 4px;
+}
+
+#screen-home .unit {
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 10px;
+}
+
+#screen-home .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid #1c1c1c;
+}
+#screen-home .row:last-child { border-bottom: none; }
+
+#screen-home .row-label {
+  font-size: 12px;
+  color: #888;
+}
+#screen-home .row-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ddd;
+}
+
+#screen-home .tremor-status {
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: #1a1a1a;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #666;
+  text-align: center;
+}
+#screen-home .tremor-status.active { color: #378ADD; background: #0a1422; }
+
+/* ── Settings screen ─────────────────────────────────── */
+#screen-settings .setting-item {
+  padding: 6px 0;
+  border-bottom: 1px solid #1c1c1c;
+  cursor: pointer;
+  position: relative;
+}
+#screen-settings .setting-item:last-child { border-bottom: none; }
+#screen-settings .setting-item.selected { background: #1a1a1a; margin: 0 -10px; padding: 6px 10px; border-radius: 4px; }
+#screen-settings .setting-item.selected::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 70%;
+  background: #378ADD;
+  border-radius: 2px;
+}
+
+#screen-settings .s-label {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 2px;
+}
+#screen-settings .s-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: #eee;
+}
+
+/* ── Edit setting screen ─────────────────────────────── */
+#screen-edit .edit-label {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 6px;
+}
+#screen-edit .edit-value {
+  font-size: 44px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1;
+  color: #fff;
+  margin: 8px 0 4px;
+}
+#screen-edit .edit-unit {
+  font-size: 13px;
+  color: #666;
+  text-align: center;
+  margin-bottom: 12px;
+}
+#screen-edit .edit-bar {
+  height: 6px;
+  background: #222;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+#screen-edit .edit-bar-fill {
+  height: 100%;
+  background: #378ADD;
+  border-radius: 3px;
+  transition: width 0.15s;
+}
+#screen-edit .edit-range {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #444;
+}
+#screen-edit .edit-options {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+#screen-edit .edit-opt {
+  padding: 5px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #1a1a1a;
+  color: #888;
+  text-align: center;
+}
+#screen-edit .edit-opt.selected {
+  background: #0a1a2e;
+  color: #378ADD;
+  border: 1px solid #1a3a5e;
+}
+
+/* ── Confirm screen ──────────────────────────────────── */
+#screen-confirm {
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px;
+}
+#screen-confirm .confirm-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+#screen-confirm .confirm-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+#screen-confirm .confirm-sub {
+  font-size: 12px;
+  color: #666;
+  max-width: 200px;
+}
+#screen-confirm .confirm-progress {
+  width: 180px;
+  height: 6px;
+  background: #222;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#screen-confirm .confirm-progress-fill {
+  height: 100%;
+  background: #EF9F27;
+  border-radius: 3px;
+  width: 0%;
+  transition: none;
+}
+
+/* ── Voice confirm screen ────────────────────────────── */
+#screen-voice-confirm {
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px;
+}
+#screen-voice-confirm .vc-pulse {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  animation: pulse-ring 1.2s ease-out infinite;
+}
+@keyframes pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(55,138,221,0.5); }
+  70%  { box-shadow: 0 0 0 16px rgba(55,138,221,0); }
+  100% { box-shadow: 0 0 0 0 rgba(55,138,221,0); }
+}
+#screen-voice-confirm .vc-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+#screen-voice-confirm .vc-prompt {
+  font-size: 12px;
+  color: #888;
+}
+#screen-voice-confirm .vc-words {
+  font-size: 11px;
+  color: #555;
+  font-style: italic;
+}
+
+/* ── Tremor alert screen ─────────────────────────────── */
+#screen-tremor {
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 16px;
+}
+#screen-tremor .tr-icon {
+  font-size: 28px;
+}
+#screen-tremor .tr-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #EF9F27;
+}
+#screen-tremor .tr-sub {
+  font-size: 12px;
+  color: #777;
+  max-width: 200px;
+}
+
+/* ── Loading screen ──────────────────────────────────── */
+#screen-loading {
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #222;
+  border-top-color: #639922;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: LOADING
+═══════════════════════════════════════════════════════ -->
+<div id="screen-loading" class="screen active">
+  <div class="spinner"></div>
+  <div style="font-size:13px; color:#666;">Loading profile…</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: HOME  (main dashboard)
+═══════════════════════════════════════════════════════ -->
+<div id="screen-home" class="screen">
+  <div class="header">
+    <span>SteadyMode</span>
+    <span id="home-badge" class="badge badge-green" style="float:right; margin-top:-1px;">Normal</span>
+  </div>
+  <div class="content">
+    <div class="mode-label">PTT Debounce</div>
+    <div class="debounce-value" id="home-debounce">200</div>
+    <div class="unit">ms window</div>
+
+    <div class="row">
+      <span class="row-label">Scroll detents</span>
+      <span class="row-val" id="home-detents">2</span>
+    </div>
+    <div class="row">
+      <span class="row-label">Confirm hold</span>
+      <span class="row-val" id="home-hold">2 s</span>
+    </div>
+    <div class="row">
+      <span class="row-label">Voice gate</span>
+      <span class="row-val" id="home-voice-gate">On</span>
+    </div>
+
+    <div class="tremor-status" id="home-tremor-status">
+      Tremor detect: monitoring
+    </div>
+  </div>
+  <div class="footer-hint">Scroll to settings  |  PTT to confirm</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: SETTINGS LIST
+═══════════════════════════════════════════════════════ -->
+<div id="screen-settings" class="screen">
+  <div class="header">Settings</div>
+  <div class="content" id="settings-list">
+    <!-- populated by JS -->
+  </div>
+  <div class="footer-hint">Scroll to choose  |  PTT to edit</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: EDIT A SINGLE SETTING
+═══════════════════════════════════════════════════════ -->
+<div id="screen-edit" class="screen">
+  <div class="header" id="edit-header">Edit</div>
+  <div class="content">
+    <div class="edit-label" id="edit-description"></div>
+    <div class="edit-value" id="edit-value-display">—</div>
+    <div class="edit-unit" id="edit-unit-display"></div>
+
+    <div class="edit-bar" id="edit-bar-wrap">
+      <div class="edit-bar-fill" id="edit-bar-fill"></div>
+    </div>
+    <div class="edit-range" id="edit-range-labels">
+      <span id="edit-range-min"></span>
+      <span id="edit-range-max"></span>
+    </div>
+
+    <div class="edit-options" id="edit-options-list" style="display:none;"></div>
+  </div>
+  <div class="footer-hint">Scroll to adjust  |  Long-press to save</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: CONFIRM HOLD  (long-press gate)
+═══════════════════════════════════════════════════════ -->
+<div id="screen-confirm" class="screen">
+  <div class="confirm-icon">&#9650;</div>
+  <div class="confirm-title" id="confirm-title">Hold to confirm</div>
+  <div class="confirm-sub" id="confirm-sub">Keep holding PTT for 2 seconds.</div>
+  <div class="confirm-progress">
+    <div class="confirm-progress-fill" id="confirm-bar"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: VOICE CONFIRM GATE
+═══════════════════════════════════════════════════════ -->
+<div id="screen-voice-confirm" class="screen">
+  <div class="vc-pulse">&#127908;</div>
+  <div class="vc-title" id="vc-title">Say "yes" to confirm</div>
+  <div class="vc-prompt" id="vc-prompt">Listening…</div>
+  <div class="vc-words">yes / confirm / okay / do it</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SCREEN: TREMOR DETECTED
+═══════════════════════════════════════════════════════ -->
+<div id="screen-tremor" class="screen">
+  <div class="tr-icon">&#9888;</div>
+  <div class="tr-title">Movement Detected</div>
+  <div class="tr-sub" id="tremor-sub">Did you mean to press PTT? Hold steady then press again.</div>
+</div>
+
+<!-- ════════════════════════════════════════════════════ -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ══════════════════════════════════════════════════════════════
+//  CONSTANTS
+// ══════════════════════════════════════════════════════════════
+
+const STORAGE_KEY = 'steadymode_profile_v1';
+
+const DEBOUNCE_OPTIONS   = [50, 100, 200, 500, 1000, 2000];
+const DETENT_OPTIONS     = [1, 2, 3, 4, 5];
+const HOLD_OPTIONS       = [1, 2, 3, 5];      // seconds
+const TREMOR_THRESH      = [8, 12, 16, 20, 30]; // accel magnitude
+const AUTO_DEBOUNCE_BUMP = 2;   // steps to increase on auto-adjust
+const CONFIRM_HOLD_MS    = 2000; // progress bar fill duration
+
+// ══════════════════════════════════════════════════════════════
+//  DEFAULT PROFILE
+// ══════════════════════════════════════════════════════════════
+
+const DEFAULT_PROFILE = {
+  debounceMs:       200,
+  scrollDetents:    2,
+  confirmHoldSec:   2,
+  voiceGate:        true,
+  tremorThreshold:  16,
+  tremorAutoAdjust: true,
+};
+
+// ══════════════════════════════════════════════════════════════
+//  APP STATE
+// ══════════════════════════════════════════════════════════════
+
+const state = {
+  profile:           { ...DEFAULT_PROFILE },
+  currentScreen:     'loading',
+  prevScreen:        'home',
+
+  // Scroll detent counting
+  scrollCount:       0,
+  lastScrollDir:     null,
+
+  // Debounce gating
+  lastPTTTime:       0,
+  pttPending:        false,
+
+  // PTT intent detection
+  pttPressedAt:      0,
+  isTremorGated:     false,
+
+  // Accelerometer rolling magnitude
+  accelMag:          0,
+  accelHighCount:    0,
+  tremorAutoActive:  false,
+
+  // Settings list navigation
+  settingIndex:      0,
+
+  // Edit screen state
+  editing:           null,  // { key, options, currentIndex, ... }
+
+  // Confirm hold tracking
+  confirmTimer:      null,
+  confirmBarTimer:   null,
+  confirmCallback:   null,
+  confirmCancelCb:   null,
+
+  // Voice confirm
+  voiceCallback:     null,
+  voiceListening:    false,
+
+  // Tremor detection timer (wait for settle)
+  tremorWaitTimer:   null,
+  afterTremorCb:     null,
+};
+
+// ══════════════════════════════════════════════════════════════
+//  SETTINGS DEFINITION
+// ══════════════════════════════════════════════════════════════
+
+const SETTINGS = [
+  {
+    key:         'debounceMs',
+    label:       'PTT Debounce',
+    description: 'Ignore repeat presses within this window',
+    unit:        'ms',
+    options:     DEBOUNCE_OPTIONS,
+    format:      v => `${v} ms`,
+  },
+  {
+    key:         'scrollDetents',
+    label:       'Scroll Detents',
+    description: 'Detents required to advance one step',
+    unit:        'detents',
+    options:     DETENT_OPTIONS,
+    format:      v => `${v}`,
+  },
+  {
+    key:         'confirmHoldSec',
+    label:       'Confirm Hold',
+    description: 'Hold PTT this long to confirm actions',
+    unit:        'seconds',
+    options:     HOLD_OPTIONS,
+    format:      v => `${v} s`,
+  },
+  {
+    key:         'voiceGate',
+    label:       'Voice Gate',
+    description: 'Critical actions need voice confirmation',
+    unit:        '',
+    options:     [false, true],
+    format:      v => v ? 'On' : 'Off',
+  },
+  {
+    key:         'tremorThreshold',
+    label:       'Tremor Sensitivity',
+    description: 'Motion magnitude that triggers tremor alert',
+    unit:        '',
+    options:     TREMOR_THRESH,
+    format:      (v) => {
+      const labels = { 8: 'Very High', 12: 'High', 16: 'Medium', 20: 'Low', 30: 'Off' };
+      return labels[v] ?? String(v);
+    },
+  },
+  {
+    key:         'tremorAutoAdjust',
+    label:       'Auto-Adjust',
+    description: 'Auto-increase thresholds when tremor detected',
+    unit:        '',
+    options:     [false, true],
+    format:      v => v ? 'On' : 'Off',
+  },
+  {
+    key:         '__reset',
+    label:       'Reset to Defaults',
+    description: 'Restore all settings to defaults',
+    unit:        '',
+    options:     null, // special action
+    format:      () => 'Confirm',
+  },
+];
+
+// ══════════════════════════════════════════════════════════════
+//  SCREEN MANAGEMENT
+// ══════════════════════════════════════════════════════════════
+
+function showScreen(name) {
+  const prev = document.getElementById(`screen-${state.currentScreen}`);
+  if (prev) prev.classList.remove('active');
+
+  state.prevScreen    = state.currentScreen;
+  state.currentScreen = name;
+
+  const next = document.getElementById(`screen-${name}`);
+  if (next) next.classList.add('active');
+}
+
+function goBack() {
+  if (state.currentScreen === 'settings') {
+    showScreen('home');
+    refreshHome();
+    R1.setLED(ledForProfile());
+    R1.speak('Returned to main screen.');
+  } else if (state.currentScreen === 'edit') {
+    showScreen('settings');
+    renderSettingsList();
+    R1.setLED('blue');
+    R1.speak(SETTINGS[state.settingIndex].label);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LED HELPER
+// ══════════════════════════════════════════════════════════════
+
+function ledForProfile() {
+  if (state.tremorAutoActive) return 'blue';
+  if (state.profile.debounceMs >= 500 || state.profile.scrollDetents >= 3) return 'amber';
+  return 'green';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  STORAGE
+// ══════════════════════════════════════════════════════════════
+
+async function loadProfile() {
+  const saved = await R1.storageGet(STORAGE_KEY);
+  if (saved && typeof saved === 'object') {
+    state.profile = { ...DEFAULT_PROFILE, ...saved };
+  }
+}
+
+async function saveProfile() {
+  await R1.storageSet(STORAGE_KEY, state.profile);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  HOME SCREEN RENDERING
+// ══════════════════════════════════════════════════════════════
+
+function refreshHome() {
+  const p = state.profile;
+  document.getElementById('home-debounce').textContent = p.debounceMs;
+  document.getElementById('home-detents').textContent  = p.scrollDetents;
+  document.getElementById('home-hold').textContent     = `${p.confirmHoldSec} s`;
+  document.getElementById('home-voice-gate').textContent = p.voiceGate ? 'On' : 'Off';
+
+  const badge = document.getElementById('home-badge');
+  const tremorEl = document.getElementById('home-tremor-status');
+
+  if (state.tremorAutoActive) {
+    badge.className       = 'badge badge-blue';
+    badge.textContent     = 'Auto-adjust';
+    tremorEl.className    = 'tremor-status active';
+    tremorEl.textContent  = 'Tremor: auto-adjusting sensitivity';
+  } else if (p.debounceMs >= 500 || p.scrollDetents >= 3) {
+    badge.className       = 'badge badge-amber';
+    badge.textContent     = 'Reduced';
+    tremorEl.className    = 'tremor-status';
+    tremorEl.textContent  = 'Tremor detect: monitoring';
+  } else {
+    badge.className       = 'badge badge-green';
+    badge.textContent     = 'Normal';
+    tremorEl.className    = 'tremor-status';
+    tremorEl.textContent  = 'Tremor detect: monitoring';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SETTINGS LIST RENDERING
+// ══════════════════════════════════════════════════════════════
+
+function renderSettingsList() {
+  const list = document.getElementById('settings-list');
+  list.innerHTML = '';
+  SETTINGS.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'setting-item' + (i === state.settingIndex ? ' selected' : '');
+    const valText = (s.key === '__reset')
+      ? ''
+      : s.format(state.profile[s.key]);
+    div.innerHTML = `
+      <div class="s-label">${s.label}</div>
+      <div class="s-value">${valText || s.format()}</div>
+    `;
+    list.appendChild(div);
+  });
+
+  // Scroll selected item into view
+  const items = list.querySelectorAll('.setting-item');
+  if (items[state.settingIndex]) {
+    items[state.settingIndex].scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  EDIT SCREEN SETUP
+// ══════════════════════════════════════════════════════════════
+
+function openEditScreen(settingDef) {
+  if (settingDef.key === '__reset') {
+    initiateReset();
+    return;
+  }
+
+  const opts = settingDef.options;
+  const curVal = state.profile[settingDef.key];
+  let idx = opts.indexOf(curVal);
+  if (idx < 0) idx = 0;
+
+  state.editing = {
+    def:     settingDef,
+    options: opts,
+    index:   idx,
+  };
+
+  document.getElementById('edit-header').textContent     = settingDef.label;
+  document.getElementById('edit-description').textContent = settingDef.description;
+  document.getElementById('edit-unit-display').textContent = settingDef.unit;
+
+  const isBoolean = opts.length === 2 && typeof opts[0] === 'boolean';
+  const optsList  = document.getElementById('edit-options-list');
+  const bar       = document.getElementById('edit-bar-wrap');
+
+  if (isBoolean || opts.length <= 5) {
+    // Option-pill layout
+    bar.style.display     = 'none';
+    document.getElementById('edit-range-labels').style.display = 'none';
+    optsList.style.display = 'flex';
+    renderEditOptions();
+  } else {
+    // Slider bar layout
+    bar.style.display     = 'block';
+    document.getElementById('edit-range-labels').style.display = 'flex';
+    optsList.style.display = 'none';
+    document.getElementById('edit-range-min').textContent = settingDef.format(opts[0]);
+    document.getElementById('edit-range-max').textContent = settingDef.format(opts[opts.length - 1]);
+    renderEditBar();
+  }
+
+  renderEditValue();
+  showScreen('edit');
+  R1.setLED('blue');
+  R1.speak(`${settingDef.label}. Current: ${settingDef.format(curVal)}. Scroll to change, long press to save.`);
+}
+
+function renderEditOptions() {
+  const { def, options, index } = state.editing;
+  const list = document.getElementById('edit-options-list');
+  list.innerHTML = '';
+  options.forEach((opt, i) => {
+    const d = document.createElement('div');
+    d.className = 'edit-opt' + (i === index ? ' selected' : '');
+    d.textContent = def.format(opt);
+    list.appendChild(d);
+  });
+}
+
+function renderEditBar() {
+  const { options, index } = state.editing;
+  const pct = options.length > 1
+    ? Math.round((index / (options.length - 1)) * 100)
+    : 0;
+  document.getElementById('edit-bar-fill').style.width = `${pct}%`;
+}
+
+function renderEditValue() {
+  const { def, options, index } = state.editing;
+  document.getElementById('edit-value-display').textContent = def.format(options[index]);
+}
+
+function editScrollUp() {
+  if (!state.editing) return;
+  const e = state.editing;
+  if (e.index > 0) {
+    e.index--;
+    renderEditValue();
+    if (document.getElementById('edit-options-list').style.display !== 'none') renderEditOptions();
+    else renderEditBar();
+    R1.speak(e.def.format(e.options[e.index]));
+  }
+}
+
+function editScrollDown() {
+  if (!state.editing) return;
+  const e = state.editing;
+  if (e.index < e.options.length - 1) {
+    e.index++;
+    renderEditValue();
+    if (document.getElementById('edit-options-list').style.display !== 'none') renderEditOptions();
+    else renderEditBar();
+    R1.speak(e.def.format(e.options[e.index]));
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  CONFIRM HOLD GATE
+// ══════════════════════════════════════════════════════════════
+
+function showConfirmGate(title, sub, onConfirm, onCancel) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-sub').textContent   = sub || `Hold PTT for ${state.profile.confirmHoldSec} seconds to confirm.`;
+  document.getElementById('confirm-bar').style.width   = '0%';
+
+  state.confirmCallback  = onConfirm;
+  state.confirmCancelCb  = onCancel;
+
+  clearConfirmTimers();
+  showScreen('confirm');
+  R1.setLED('amber');
+  R1.speak(`Hold PTT for ${state.profile.confirmHoldSec} seconds to confirm. Release to cancel.`);
+}
+
+function clearConfirmTimers() {
+  if (state.confirmTimer)    { clearTimeout(state.confirmTimer);  state.confirmTimer    = null; }
+  if (state.confirmBarTimer) { clearInterval(state.confirmBarTimer); state.confirmBarTimer = null; }
+}
+
+function startConfirmHold() {
+  if (state.currentScreen !== 'confirm') return;
+  const totalMs   = state.profile.confirmHoldSec * 1000;
+  const stepMs    = 50;
+  let   elapsed   = 0;
+  const bar       = document.getElementById('confirm-bar');
+  bar.style.transition = 'none';
+  bar.style.width = '0%';
+
+  state.confirmBarTimer = setInterval(() => {
+    elapsed += stepMs;
+    const pct = Math.min(100, Math.round((elapsed / totalMs) * 100));
+    bar.style.width = `${pct}%`;
+  }, stepMs);
+
+  state.confirmTimer = setTimeout(() => {
+    clearConfirmTimers();
+    bar.style.width = '100%';
+    const cb = state.confirmCallback;
+    state.confirmCallback = null;
+    state.confirmCancelCb = null;
+    if (cb) cb();
+  }, totalMs);
+}
+
+function cancelConfirmHold() {
+  if (state.currentScreen !== 'confirm') return;
+  clearConfirmTimers();
+  document.getElementById('confirm-bar').style.width = '0%';
+  const cb = state.confirmCancelCb;
+  state.confirmCallback = null;
+  state.confirmCancelCb = null;
+  // Return to previous screen
+  goBack();
+  R1.speak('Cancelled.');
+  if (cb) cb();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  VOICE CONFIRM GATE
+// ══════════════════════════════════════════════════════════════
+
+const AFFIRM_WORDS = ['yes', 'confirm', 'okay', 'ok', 'do it', 'yep', 'sure', 'proceed'];
+const DENY_WORDS   = ['no', 'cancel', 'stop', 'nope', 'never mind'];
+
+function showVoiceGate(actionLabel, onConfirm, onCancel) {
+  document.getElementById('vc-title').textContent = `Say "yes" to confirm`;
+  document.getElementById('vc-prompt').textContent = `Action: ${actionLabel}`;
+  state.voiceCallback = { onConfirm, onCancel };
+  state.voiceListening = false;
+  showScreen('voice-confirm');
+  R1.setLED('blue');
+  R1.speak(`Say yes to confirm ${actionLabel}. Say no to cancel.`).then(() => {
+    startVoiceListen();
+  });
+}
+
+function startVoiceListen() {
+  state.voiceListening = true;
+  document.getElementById('vc-prompt').textContent = 'Listening…';
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch(e) {
+    // SDK not available in dev — auto-confirm after delay
+    setTimeout(() => handleVoiceTranscript('yes'), 2000);
+  }
+}
+
+function handleVoiceTranscript(transcript) {
+  if (!state.voiceListening) return;
+  state.voiceListening = false;
+  try { CreationVoiceHandler.postMessage('stop'); } catch(e) {}
+
+  const lower = transcript.toLowerCase().trim();
+  const confirmed = AFFIRM_WORDS.some(w => lower.includes(w));
+  const denied    = DENY_WORDS.some(w => lower.includes(w));
+  const cbs = state.voiceCallback;
+  state.voiceCallback = null;
+
+  if (confirmed) {
+    if (cbs?.onConfirm) cbs.onConfirm();
+  } else if (denied) {
+    showScreen(state.prevScreen === 'voice-confirm' ? 'settings' : state.prevScreen);
+    R1.setLED(ledForProfile());
+    R1.speak('Cancelled.');
+    if (cbs?.onCancel) cbs.onCancel();
+  } else {
+    // Unclear — ask again
+    state.voiceCallback = cbs;
+    document.getElementById('vc-prompt').textContent = 'Say "yes" or "no"';
+    R1.speak('Say yes to confirm, or no to cancel.').then(() => {
+      startVoiceListen();
+    });
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  TREMOR DETECTION
+// ══════════════════════════════════════════════════════════════
+
+function startAccelMonitor() {
+  R1.startAccel(({ x, y, z }) => {
+    state.accelMag = Math.sqrt(x * x + y * y + z * z);
+
+    const thresh = state.profile.tremorThreshold;
+    if (thresh >= 30) return; // Off
+
+    if (state.accelMag > thresh) {
+      state.accelHighCount++;
+      if (state.profile.tremorAutoAdjust && state.accelHighCount >= 5 && !state.tremorAutoActive) {
+        activateTremorAutoAdjust();
+      }
+    } else {
+      if (state.accelHighCount > 0) state.accelHighCount--;
+    }
+  }, { frequencyHz: 20 });
+}
+
+function isTremorActive() {
+  const thresh = state.profile.tremorThreshold;
+  return thresh < 30 && state.accelMag > thresh;
+}
+
+function activateTremorAutoAdjust() {
+  state.tremorAutoActive = true;
+
+  // Bump debounce up by 2 steps
+  const dOpts  = DEBOUNCE_OPTIONS;
+  const dIdx   = dOpts.indexOf(state.profile.debounceMs);
+  const newDI  = Math.min(dOpts.length - 1, dIdx + AUTO_DEBOUNCE_BUMP);
+  state.profile.debounceMs = dOpts[newDI];
+
+  // Bump scroll detents up by 1
+  const dtOpts = DETENT_OPTIONS;
+  const dtIdx  = dtOpts.indexOf(state.profile.scrollDetents);
+  state.profile.scrollDetents = dtOpts[Math.min(dtOpts.length - 1, dtIdx + 1)];
+
+  saveProfile();
+  refreshHome();
+  R1.setLED('blue');
+  R1.speak('Adjusting sensitivity for your comfort.');
+  state.accelHighCount = 0;
+
+  // Auto-revert after 5 minutes of calm
+  scheduleAutoRevert();
+}
+
+let _autoRevertTimer = null;
+function scheduleAutoRevert() {
+  if (_autoRevertTimer) clearTimeout(_autoRevertTimer);
+  _autoRevertTimer = setTimeout(() => {
+    if (state.tremorAutoActive && state.accelHighCount < 2) {
+      state.tremorAutoActive = false;
+      refreshHome();
+      R1.setLED(ledForProfile());
+    }
+  }, 5 * 60 * 1000);
+}
+
+// Show tremor-detected screen during PTT
+function showTremorScreen(afterCb) {
+  state.afterTremorCb = afterCb;
+  showScreen('tremor');
+  R1.setLED('amber');
+  R1.blinkLED('amber', { count: 3, intervalMs: 300 });
+  R1.speak('I detected movement. Did you mean to do that? Press PTT again when steady.');
+
+  // Auto-dismiss after 8 seconds if no action
+  if (state.tremorWaitTimer) clearTimeout(state.tremorWaitTimer);
+  state.tremorWaitTimer = setTimeout(() => {
+    if (state.currentScreen === 'tremor') {
+      state.afterTremorCb = null;
+      showScreen('home');
+      R1.setLED(ledForProfile());
+    }
+  }, 8000);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DEBOUNCE HELPER
+// ══════════════════════════════════════════════════════════════
+
+function isPTTAllowed() {
+  const now   = Date.now();
+  const delta = now - state.lastPTTTime;
+  if (delta < state.profile.debounceMs) return false;
+  state.lastPTTTime = now;
+  return true;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SCROLL DETENT HELPER
+// ══════════════════════════════════════════════════════════════
+
+function processScrollEvent(dir) {
+  if (state.lastScrollDir !== dir) {
+    state.scrollCount    = 0;
+    state.lastScrollDir  = dir;
+  }
+  state.scrollCount++;
+  return state.scrollCount >= state.profile.scrollDetents
+    ? (state.scrollCount = 0, true)
+    : false;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RESET
+// ══════════════════════════════════════════════════════════════
+
+function initiateReset() {
+  if (state.profile.voiceGate) {
+    showVoiceGate('Reset all settings', () => {
+      executeReset();
+    }, null);
+  } else {
+    showConfirmGate('Reset Defaults', 'Hold PTT to restore all settings to defaults.', () => {
+      executeReset();
+    }, null);
+  }
+}
+
+function executeReset() {
+  state.profile = { ...DEFAULT_PROFILE };
+  state.tremorAutoActive = false;
+  saveProfile();
+  refreshHome();
+  showScreen('home');
+  R1.setLED('green');
+  R1.speak('Settings restored to defaults.');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SAVE EDITED SETTING
+// ══════════════════════════════════════════════════════════════
+
+function saveEditedSetting() {
+  if (!state.editing) return;
+  const { def, options, index } = state.editing;
+  const newVal = options[index];
+  state.profile[def.key] = newVal;
+  saveProfile();
+  refreshHome();
+
+  const label = ledForProfile();
+  R1.setLED(label);
+  R1.speak(`${def.label} saved as ${def.format(newVal)}.`);
+
+  state.editing = null;
+  showScreen('settings');
+  renderSettingsList();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PTT HANDLERS — per screen
+// ══════════════════════════════════════════════════════════════
+
+// sideClick = single tap
+window.addEventListener('sideClick', () => {
+  const scr = state.currentScreen;
+
+  if (scr === 'loading') return;
+
+  // Tremor screen: second press = retry
+  if (scr === 'tremor') {
+    if (state.tremorWaitTimer) { clearTimeout(state.tremorWaitTimer); state.tremorWaitTimer = null; }
+    const cb = state.afterTremorCb;
+    state.afterTremorCb = null;
+    showScreen(state.prevScreen || 'home');
+    R1.setLED(ledForProfile());
+    if (cb) cb();
+    return;
+  }
+
+  if (scr === 'home') {
+    if (!isPTTAllowed()) return;
+
+    if (isTremorActive()) {
+      showTremorScreen(() => {
+        // After user confirms steady, go to settings
+        if (isPTTAllowed()) {
+          state.settingIndex = 0;
+          showScreen('settings');
+          renderSettingsList();
+          R1.setLED('blue');
+          R1.speak(`Settings. ${SETTINGS[0].label}.`);
+        }
+      });
+      return;
+    }
+
+    // PTT from home enters settings
+    state.settingIndex = 0;
+    showScreen('settings');
+    renderSettingsList();
+    R1.setLED('blue');
+    R1.speak(`Settings. ${SETTINGS[0].label}.`);
+    return;
+  }
+
+  if (scr === 'settings') {
+    if (!isPTTAllowed()) return;
+    const def = SETTINGS[state.settingIndex];
+    openEditScreen(def);
+    return;
+  }
+
+  if (scr === 'edit') {
+    // Single press cancels edit (go back)
+    if (!isPTTAllowed()) return;
+    state.editing = null;
+    showScreen('settings');
+    renderSettingsList();
+    R1.setLED('blue');
+    R1.speak('Cancelled. ' + SETTINGS[state.settingIndex].label);
+    return;
+  }
+});
+
+// longPressStart = hold begins
+window.addEventListener('longPressStart', () => {
+  const scr = state.currentScreen;
+
+  if (scr === 'confirm') {
+    startConfirmHold();
+    return;
+  }
+
+  if (scr === 'edit') {
+    // Long press = request save via confirm gate
+    if (!state.editing) return;
+    const def    = state.editing.def;
+    const newVal = state.editing.options[state.editing.index];
+    if (state.profile.voiceGate) {
+      showVoiceGate(`Save ${def.label} as ${def.format(newVal)}`, () => {
+        saveEditedSetting();
+      }, null);
+    } else {
+      showConfirmGate(
+        `Save ${def.label}`,
+        `Save as ${def.format(newVal)}? Hold PTT for ${state.profile.confirmHoldSec}s.`,
+        () => { saveEditedSetting(); },
+        null
+      );
+    }
+    return;
+  }
+
+  if (scr === 'settings') {
+    // Long press in settings = go back home
+    if (!isPTTAllowed()) return;
+    showScreen('home');
+    refreshHome();
+    R1.setLED(ledForProfile());
+    R1.speak('Returned to main screen.');
+    return;
+  }
+});
+
+// longPressEnd = hold released
+window.addEventListener('longPressEnd', () => {
+  const scr = state.currentScreen;
+  if (scr === 'confirm') {
+    cancelConfirmHold();
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+//  SCROLL HANDLERS — per screen
+// ══════════════════════════════════════════════════════════════
+
+window.addEventListener('scrollUp', () => {
+  const scr = state.currentScreen;
+
+  if (scr === 'home') {
+    // Scrolling from home opens settings (with debounce on detents)
+    if (!processScrollEvent('up')) return;
+    state.settingIndex = 0;
+    showScreen('settings');
+    renderSettingsList();
+    R1.setLED('blue');
+    R1.speak(`Settings. ${SETTINGS[0].label}.`);
+    return;
+  }
+
+  if (scr === 'settings') {
+    if (!processScrollEvent('up')) return;
+    if (state.settingIndex > 0) {
+      state.settingIndex--;
+      renderSettingsList();
+      R1.speak(SETTINGS[state.settingIndex].label);
+    }
+    return;
+  }
+
+  if (scr === 'edit') {
+    if (!processScrollEvent('up')) return;
+    editScrollUp();
+    return;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  const scr = state.currentScreen;
+
+  if (scr === 'home') {
+    if (!processScrollEvent('down')) return;
+    state.settingIndex = 0;
+    showScreen('settings');
+    renderSettingsList();
+    R1.setLED('blue');
+    R1.speak(`Settings. ${SETTINGS[0].label}.`);
+    return;
+  }
+
+  if (scr === 'settings') {
+    if (!processScrollEvent('down')) return;
+    if (state.settingIndex < SETTINGS.length - 1) {
+      state.settingIndex++;
+      renderSettingsList();
+      R1.speak(SETTINGS[state.settingIndex].label);
+    }
+    return;
+  }
+
+  if (scr === 'edit') {
+    if (!processScrollEvent('down')) return;
+    editScrollDown();
+    return;
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+//  VOICE / STT RESPONSE
+// ══════════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded' && data.transcript) {
+    handleVoiceTranscript(data.transcript);
+  }
+};
+
+// ══════════════════════════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════════════════════════
+
+async function boot() {
+  showScreen('loading');
+  R1.setLED('off');
+
+  await loadProfile();
+  startAccelMonitor();
+  refreshHome();
+  R1.setLED(ledForProfile());
+  showScreen('home');
+
+  const led = ledForProfile();
+  const sensitivity = led === 'green' ? 'Normal sensitivity' :
+                      led === 'amber' ? 'Reduced sensitivity active' :
+                      'Auto-adjust active';
+  R1.speak(`SteadyMode ready. ${sensitivity}. Press PTT or scroll to open settings.`);
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

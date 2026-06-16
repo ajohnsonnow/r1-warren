@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QuantumDice</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d1a;
+  color: #e8e0ff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout shells ──────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Status bar ─────────────────────────────────── */
+#statusBar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px 2px;
+  font-size: 11px;
+  color: #8877cc;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+#modeLabel {
+  font-size: 11px;
+  color: #aa99ff;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+#genreLabel {
+  font-size: 11px;
+  color: #7766aa;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Dice type header ───────────────────────────── */
+#diceHeader {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 6px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+#diceTypeDisplay {
+  font-size: 18px;
+  font-weight: 800;
+  color: #c8b8ff;
+  letter-spacing: 1px;
+}
+
+#poolDisplay {
+  font-size: 13px;
+  color: #8877cc;
+  font-weight: 600;
+}
+
+/* ── Main result area ───────────────────────────── */
+#resultArea {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 0 6px;
+}
+
+#bigResult {
+  font-size: 72px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0 20px rgba(200,180,255,0.6);
+  transition: color 0.4s ease, text-shadow 0.4s ease;
+  letter-spacing: -2px;
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#bigResult.crit-high {
+  color: #ffd700;
+  text-shadow: 0 0 30px rgba(255,215,0,0.8), 0 0 60px rgba(255,215,0,0.4);
+}
+
+#bigResult.crit-low {
+  color: #E24B4A;
+  text-shadow: 0 0 30px rgba(226,75,74,0.8), 0 0 60px rgba(226,75,74,0.4);
+}
+
+#bigResult.oracle-result {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #1D9E75;
+  text-shadow: 0 0 20px rgba(29,158,117,0.7);
+}
+
+#bigResult.coin-yes {
+  color: #639922;
+  text-shadow: 0 0 30px rgba(99,153,34,0.9);
+}
+
+#bigResult.coin-no {
+  color: #E24B4A;
+  text-shadow: 0 0 30px rgba(226,75,74,0.9);
+}
+
+#bigResult.coin-maybe {
+  color: #EF9F27;
+  text-shadow: 0 0 30px rgba(239,159,39,0.9);
+}
+
+#bigResult.rolling {
+  animation: rollAnim 0.1s infinite alternate;
+}
+
+@keyframes rollAnim {
+  from { transform: scale(1) rotate(-2deg); }
+  to   { transform: scale(1.05) rotate(2deg); }
+}
+
+/* ── Pool breakdown ─────────────────────────────── */
+#poolBreakdown {
+  font-size: 12px;
+  color: #7766aa;
+  text-align: center;
+  min-height: 16px;
+  margin-top: 2px;
+}
+
+/* ── Flavor text area ───────────────────────────── */
+#flavorArea {
+  width: 100%;
+  padding: 4px 8px;
+  flex-shrink: 0;
+  min-height: 52px;
+  max-height: 52px;
+  overflow: hidden;
+  position: relative;
+}
+
+#flavorText {
+  font-size: 12px;
+  color: #9988bb;
+  line-height: 1.35;
+  text-align: center;
+  font-style: italic;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+#flavorText.visible {
+  opacity: 1;
+}
+
+/* ── Bottom hint bar ────────────────────────────── */
+#hintBar {
+  width: 100%;
+  padding: 3px 6px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 22px;
+  flex-shrink: 0;
+  border-top: 1px solid #1e1a2e;
+}
+
+.hint {
+  font-size: 10px;
+  color: #554466;
+  white-space: nowrap;
+}
+
+/* ── Scroll selector overlay ────────────────────── */
+#scrollOverlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: rgba(13,13,26,0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+#scrollOverlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#scrollOverlayTitle {
+  font-size: 11px;
+  color: #7766aa;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+#scrollOverlayItems {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.scroll-item {
+  font-size: 15px;
+  color: #554466;
+  transition: color 0.15s, font-size 0.15s;
+  line-height: 1.3;
+}
+
+.scroll-item.selected {
+  font-size: 20px;
+  color: #c8b8ff;
+  font-weight: 800;
+}
+
+.scroll-item.near {
+  font-size: 16px;
+  color: #8877cc;
+  font-weight: 600;
+}
+
+/* ── Pool mode overlay ──────────────────────────── */
+#poolOverlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: rgba(13,13,26,0.97);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  padding: 12px;
+}
+
+#poolOverlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#poolTitle {
+  font-size: 12px;
+  color: #aa99ff;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+
+#poolDiceList {
+  font-size: 22px;
+  font-weight: 800;
+  color: #c8b8ff;
+  text-align: center;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+
+#poolModLabel {
+  font-size: 14px;
+  color: #8877cc;
+  margin-bottom: 10px;
+  min-height: 20px;
+}
+
+#poolHints {
+  font-size: 10px;
+  color: #554466;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── Oracle mode ────────────────────────────────── */
+#oracleOverlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: linear-gradient(180deg, #0d0d1a 0%, #0a0a18 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  padding: 10px;
+}
+
+#oracleOverlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#oracleEye {
+  font-size: 36px;
+  margin-bottom: 6px;
+  animation: eyePulse 2s ease-in-out infinite;
+}
+
+@keyframes eyePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.92); }
+}
+
+#oracleState {
+  font-size: 13px;
+  color: #1D9E75;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+#oracleAnswer {
+  font-size: 13px;
+  color: #9988bb;
+  text-align: center;
+  line-height: 1.4;
+  font-style: italic;
+  min-height: 60px;
+  max-height: 100px;
+  overflow: hidden;
+}
+
+#oracleRoll {
+  font-size: 28px;
+  font-weight: 800;
+  color: #1D9E75;
+  margin-top: 8px;
+  min-height: 36px;
+}
+
+/* ── Advantage overlay ──────────────────────────── */
+#advOverlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: rgba(13,13,26,0.97);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  padding: 10px;
+}
+
+#advOverlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#advTitle {
+  font-size: 11px;
+  color: #aa99ff;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+
+#advDice {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.adv-die {
+  font-size: 42px;
+  font-weight: 900;
+  color: #554466;
+  transition: color 0.3s, text-shadow 0.3s;
+}
+
+.adv-die.winner {
+  color: #ffd700;
+  text-shadow: 0 0 20px rgba(255,215,0,0.7);
+}
+
+.adv-die.loser {
+  color: #554466;
+  text-decoration: line-through;
+}
+
+#advVs {
+  font-size: 14px;
+  color: #554466;
+}
+
+#advResult {
+  font-size: 14px;
+  color: #9988bb;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+#advFlavor {
+  font-size: 11px;
+  color: #7766aa;
+  text-align: center;
+  font-style: italic;
+  line-height: 1.3;
+}
+
+/* ── Notification flash ─────────────────────────── */
+#notification {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(200,180,255,0.15);
+  border: 1px solid #3a2a5a;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #c8b8ff;
+  white-space: nowrap;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+#notification.show {
+  opacity: 1;
+}
+
+/* ── Roll animation particles ───────────────────── */
+#particles {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  animation: particleFly 0.6s ease-out forwards;
+}
+
+@keyframes particleFly {
+  0%   { opacity: 1; transform: scale(1) translate(0,0); }
+  100% { opacity: 0; transform: scale(0.3) translate(var(--tx), var(--ty)); }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Status bar -->
+  <div id="statusBar">
+    <span id="modeLabel">Roll</span>
+    <span id="genreLabel">High Fantasy</span>
+  </div>
+
+  <!-- Dice type header -->
+  <div id="diceHeader">
+    <span id="diceTypeDisplay">d20</span>
+    <span id="poolDisplay"></span>
+  </div>
+
+  <!-- Main content area -->
+  <div id="resultArea">
+    <div id="bigResult">—</div>
+    <div id="poolBreakdown"></div>
+  </div>
+
+  <!-- Flavor text -->
+  <div id="flavorArea">
+    <div id="flavorText">Shake to roll. PTT to roll. Scroll to change dice.</div>
+  </div>
+
+  <!-- Hint bar -->
+  <div id="hintBar">
+    <span class="hint">↕ dice type</span>
+    <span class="hint">PTT roll</span>
+    <span class="hint">hold = pool</span>
+  </div>
+
+  <!-- Scroll selector overlay -->
+  <div id="scrollOverlay">
+    <div id="scrollOverlayTitle">SELECT</div>
+    <div id="scrollOverlayItems"></div>
+  </div>
+
+  <!-- Pool mode overlay -->
+  <div id="poolOverlay">
+    <div id="poolTitle">Dice Pool</div>
+    <div id="poolDiceList">0 dice</div>
+    <div id="poolModLabel"></div>
+    <div id="poolHints">
+      ↑↓ add/remove dice<br>
+      PTT to roll pool<br>
+      hold PTT = modifier<br>
+      2× hold = clear
+    </div>
+  </div>
+
+  <!-- Oracle mode overlay -->
+  <div id="oracleOverlay">
+    <div id="oracleEye">👁</div>
+    <div id="oracleState">Ask your question</div>
+    <div id="oracleAnswer"></div>
+    <div id="oracleRoll"></div>
+  </div>
+
+  <!-- Advantage/Disadvantage overlay -->
+  <div id="advOverlay">
+    <div id="advTitle">Advantage</div>
+    <div id="advDice">
+      <div class="adv-die" id="advDie1">—</div>
+      <div id="advVs">vs</div>
+      <div class="adv-die" id="advDie2">—</div>
+    </div>
+    <div id="advResult"></div>
+    <div id="advFlavor"></div>
+  </div>
+
+  <!-- Notification -->
+  <div id="notification"></div>
+
+  <!-- Particle container -->
+  <div id="particles"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ══════════════════════════════════════════════════════════════
+//  CONSTANTS
+// ══════════════════════════════════════════════════════════════
+
+const DICE_TYPES = [
+  { label: 'd4',    sides: 4,    special: null },
+  { label: 'd6',    sides: 6,    special: null },
+  { label: 'd8',    sides: 8,    special: null },
+  { label: 'd10',   sides: 10,   special: null },
+  { label: 'd12',   sides: 12,   special: null },
+  { label: 'd20',   sides: 20,   special: null },
+  { label: 'd100',  sides: 100,  special: null },
+  { label: 'Fate',  sides: null, special: 'fate' },
+  { label: 'Coin',  sides: null, special: 'coin' },
+  { label: 'Custom',sides: null, special: 'custom' },
+];
+
+const GENRES = [
+  'High Fantasy',
+  'Sci-Fi',
+  'Noir',
+  'Horror',
+  'Comedy',
+  'Cosmic Horror',
+];
+
+// Flavor text: genre → bracket of result quality → array of lines
+// result quality: 'crit_low', 'low', 'mid', 'high', 'crit_high'
+const FLAVOR = {
+  'High Fantasy': {
+    crit_low:  [
+      'The gods look away in shame.',
+      'Your blade finds only your own boot.',
+      'Fate spits. The tavern falls silent.',
+      'Even the bards refuse to record this.',
+    ],
+    low:  [
+      'The enchantment flickers and dies.',
+      'A lesser hero might weep.',
+      'Fortune hides behind a locked dungeon door.',
+    ],
+    mid:  [
+      'The runes hum with moderate approval.',
+      'Destiny shrugs. Progress is made.',
+      'The scroll trembles but holds.',
+    ],
+    high: [
+      'The ancient magic stirs in your favor.',
+      'Heroes are being made of moments like this.',
+      'The elves would actually nod at that.',
+    ],
+    crit_high: [
+      'LEGEND. The dice gods bow their heads.',
+      'Songs will be sung about this for centuries.',
+      'The dragon weeps. You have won.',
+      'Even Merlin takes notes.',
+    ],
+  },
+  'Sci-Fi': {
+    crit_low:  [
+      'CRITICAL SYSTEM FAILURE. Shields at zero.',
+      'The AI logs this for therapy.',
+      'Hull breach. Hull breach. Hull breach.',
+      'Even the emergency protocols are embarrassed.',
+    ],
+    low:  [
+      'Probability matrices were not in your favor.',
+      'The navigational AI sighs deeply.',
+      'Sensor array detects: disappointment.',
+    ],
+    mid:  [
+      'Standard mission parameters achieved.',
+      'The quantum fluctuations are... acceptable.',
+      'Ship AI logs: "nominal. Barely."',
+    ],
+    high: [
+      'Hyperdrive calculus was in your favor.',
+      'The anomaly bends around you. Impressive.',
+      'Tactical readout shows: WINNING.',
+    ],
+    crit_high: [
+      'MAXIMUM EFFICIENCY. The simulation breaks.',
+      'You have achieved what the AI said was impossible.',
+      'The universe notices and adjusts.',
+      'Even the heat death of the cosmos pauses.',
+    ],
+  },
+  'Noir': {
+    crit_low:  [
+      'The rain laughs. You deserve it.',
+      'Even the shadows turn their backs on you.',
+      "Every door in this city's now locked.",
+      'The dame was right. You are no good.',
+    ],
+    low:  [
+      'The cigarette burns low. So does your luck.',
+      'The city owes you nothing. It agrees.',
+      'Rain. Always the damn rain.',
+    ],
+    mid:  [
+      "You got what you came for. Don't ask how.",
+      "It ain't pretty. But it's done.",
+      'The case moves forward. Ugly but forward.',
+    ],
+    high: [
+      'The angle breaks just right. Finally.',
+      "You've got something. Maybe enough.",
+      'The city blinks. You blink back first.',
+    ],
+    crit_high: [
+      'The whole rotten system cracks open for you.',
+      "You've cracked it. The city will remember.",
+      'Even the corrupt lieutenant tips his hat.',
+      "Not bad for a nobody. Not bad at all.",
+    ],
+  },
+  'Horror': {
+    crit_low:  [
+      'The eye opens. You have made a terrible mistake.',
+      'It sees you now. There is nowhere left to run.',
+      'The scratching behind the wall stops. Then starts again. Closer.',
+      'You should not have looked.',
+    ],
+    low:  [
+      'Something moves at the edge of your vision.',
+      'The silence is the kind that breathes.',
+      'The floorboard does not creak — it whispers your name.',
+    ],
+    mid:  [
+      'You survive. For now. The entity is... patient.',
+      'The ritual holds. Barely. The candles flicker.',
+      'You make progress. The darkness watches with curiosity.',
+    ],
+    high: [
+      'The curse retreats. Temporarily.',
+      'Whatever hunts you pauses, confused.',
+      'Fortune favors the terrified, apparently.',
+    ],
+    crit_high: [
+      'The monster recoils. This was not in the prophecy.',
+      'You have broken something fundamental about reality. Congratulations.',
+      'Even the eldritch entity updates its threat assessment.',
+      'Light. Actual light. How long has it been?',
+    ],
+  },
+  'Comedy': {
+    crit_low:  [
+      'Outstanding. A new low has been achieved.',
+      'The dice are doing COMEDY. You are the punchline.',
+      'Scientists study this. It should be impossible.',
+      "History's worst roll. A trophy arrives.",
+    ],
+    low:  [
+      'Ah. A classic fumble.',
+      'The bystanders applaud. Sarcastically.',
+      "Not great. Not great. Let's move on.",
+    ],
+    mid:  [
+      'Acceptable. The crowd gives tepid applause.',
+      'You pass. Nobody throw confetti.',
+      'The mediocrity is remarkable in its consistency.',
+    ],
+    high: [
+      "Wait — did that actually work? It worked!",
+      'Unexpected competence detected. Please repeat.',
+      'The crowd is cautiously optimistic.',
+    ],
+    crit_high: [
+      'The dice gods are EXTREMELY suspicious of this result.',
+      'A perfect roll. Please report to the front desk for your award.',
+      'The universe briefly stops to give you a golf clap.',
+      "This can't be right. Recount! RECOUNT!",
+    ],
+  },
+  'Cosmic Horror': {
+    crit_low:  [
+      'The geometry of failure folds inward. It was always going to be this way.',
+      'Beyond the stars, something nods. It expected this.',
+      "Time, briefly, acknowledges your mistake. Then moves on.",
+      'Even the void has standards. Somehow, you fell short.',
+    ],
+    low:  [
+      'The angles are wrong. They were always wrong.',
+      "Something vast and cold adjusts its calculations.",
+      'In the non-Euclidean dark, probability does not care for you.',
+    ],
+    mid:  [
+      "The cosmos is indifferent to your partial success.",
+      "Numbers mean something here. Likely nothing good.",
+      'Existence continues. Against all reasonable odds.',
+    ],
+    high: [
+      "You have temporarily aligned with forces you shouldn't name.",
+      'The void turns one of its infinite eyes elsewhere. A mercy.',
+      'The stars permit this, for now.',
+    ],
+    crit_high: [
+      'You have touched the mathematics of the Outer Gods and survived.',
+      'Reality hiccups. Something ancient and blind regards you with what might be respect.',
+      "The impossible is now possible. This terrifies the universe.",
+      "All thirteen moons align. You shouldn't be here. But you are.",
+    ],
+  },
+};
+
+// Fate dice faces: +, blank, -  (rendered as text)
+const FATE_FACES = ['+', '+', '□', '□', '−', '−'];
+const FATE_SYMBOLS = { '+': '＋', '□': '□', '−': '－' };
+
+// ══════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════
+
+const state = {
+  // Main mode: 'roll' | 'scroll_dice' | 'scroll_genre' | 'pool' | 'oracle' | 'advantage'
+  mode: 'roll',
+
+  // Dice selection
+  diceIndex: 5,        // d20 by default
+  genreIndex: 0,       // High Fantasy
+
+  // Custom dice sides
+  customSides: 6,
+
+  // Last result
+  lastResult: null,
+  lastRolls: [],       // array of individual roll values in pool
+
+  // Roll history (ring buffer, last 50)
+  history: [],
+
+  // Pool mode
+  poolCount: 1,
+  poolMod: 0,
+  poolModEditing: false,
+
+  // Scroll overlay state
+  scrollContext: null, // 'dice' | 'genre' | 'custom'
+  scrollIndex: 0,
+
+  // Oracle mode
+  oraclePhase: 'idle',    // 'idle' | 'listening' | 'rolling' | 'answering'
+  oraclePendingRoll: null, // d20 roll waiting for AI response
+
+  // Advantage mode
+  advMode: 'advantage', // 'advantage' | 'disadvantage'
+  advRolling: false,
+
+  // PTT double-tap detection
+  lastPTTTime: 0,
+  pttTapCount: 0,
+  pttTapTimer: null,
+
+  // Long-press in pool mode — second hold = modifier
+  poolLongPressCount: 0,
+  longPressActive: false,
+
+  // Rolling animation
+  rollAnimTimer: null,
+  rollAnimFrame: 0,
+
+  // LED rainbow cycle
+  ledRainbowTimer: null,
+  ledColors: ['#E24B4A','#EF9F27','#ffd700','#639922','#1D9E75','#378ADD','#aa99ff','#c8b8ff'],
+  ledColorIdx: 0,
+};
+
+// ══════════════════════════════════════════════════════════════
+//  CRYPTOGRAPHIC RANDOM
+// ══════════════════════════════════════════════════════════════
+
+function cryptoRand(min, max) {
+  // Returns integer in [min, max] inclusive
+  const range = max - min + 1;
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return min + (bytes[0] % range);
+}
+
+function rollDie(sides) {
+  return cryptoRand(1, sides);
+}
+
+function rollFate() {
+  // Returns array of 4 fate dice results (-1, 0, +1)
+  return Array.from({length: 4}, () => {
+    const face = FATE_FACES[cryptoRand(0, 5)];
+    return { face, value: face === '+' ? 1 : face === '−' ? -1 : 0 };
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DOM REFS
+// ══════════════════════════════════════════════════════════════
+
+const $ = id => document.getElementById(id);
+
+const els = {
+  modeLabel:       $('modeLabel'),
+  genreLabel:      $('genreLabel'),
+  diceTypeDisplay: $('diceTypeDisplay'),
+  poolDisplay:     $('poolDisplay'),
+  bigResult:       $('bigResult'),
+  poolBreakdown:   $('poolBreakdown'),
+  flavorText:      $('flavorText'),
+  hintBar:         $('hintBar'),
+  scrollOverlay:   $('scrollOverlay'),
+  scrollTitle:     $('scrollOverlayTitle'),
+  scrollItems:     $('scrollOverlayItems'),
+  poolOverlay:     $('poolOverlay'),
+  poolDiceList:    $('poolDiceList'),
+  poolModLabel:    $('poolModLabel'),
+  oracleOverlay:   $('oracleOverlay'),
+  oracleState:     $('oracleState'),
+  oracleAnswer:    $('oracleAnswer'),
+  oracleRoll:      $('oracleRoll'),
+  advOverlay:      $('advOverlay'),
+  advTitle:        $('advTitle'),
+  advDie1:         $('advDie1'),
+  advDie2:         $('advDie2'),
+  advResult:       $('advResult'),
+  advFlavor:       $('advFlavor'),
+  notification:    $('notification'),
+  particles:       $('particles'),
+};
+
+// ══════════════════════════════════════════════════════════════
+//  FLAVOR TEXT ENGINE
+// ══════════════════════════════════════════════════════════════
+
+function getResultQuality(result, sides) {
+  if (!sides) return 'mid';
+  const pct = result / sides;
+  if (result === 1)           return 'crit_low';
+  if (result === sides)       return 'crit_high';
+  if (pct <= 0.2)             return 'low';
+  if (pct >= 0.85)            return 'high';
+  return 'mid';
+}
+
+function getFlavorText(result, sides) {
+  const genre = GENRES[state.genreIndex];
+  const flavors = FLAVOR[genre];
+  if (!flavors) return '';
+  const quality = getResultQuality(result, sides);
+  const bucket = flavors[quality] || flavors['mid'];
+  return bucket[cryptoRand(0, bucket.length - 1)];
+}
+
+function getPoolFlavorText(total, maxPossible, minPossible) {
+  if (!maxPossible) return '';
+  const range = maxPossible - minPossible;
+  const pct = range > 0 ? (total - minPossible) / range : 0.5;
+  const genre = GENRES[state.genreIndex];
+  const flavors = FLAVOR[genre];
+  let quality;
+  if (pct <= 0.05)       quality = 'crit_low';
+  else if (pct <= 0.2)   quality = 'low';
+  else if (pct >= 0.95)  quality = 'crit_high';
+  else if (pct >= 0.8)   quality = 'high';
+  else                    quality = 'mid';
+  const bucket = flavors[quality] || flavors['mid'];
+  return bucket[cryptoRand(0, bucket.length - 1)];
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LED HELPERS
+// ══════════════════════════════════════════════════════════════
+
+function ledRainbowStart() {
+  stopLedRainbow();
+  state.ledColorIdx = 0;
+  state.ledRainbowTimer = setInterval(() => {
+    document.body.style.borderColor = state.ledColors[state.ledColorIdx % state.ledColors.length];
+    document.documentElement.style.borderColor = state.ledColors[state.ledColorIdx % state.ledColors.length];
+    state.ledColorIdx++;
+  }, 80);
+}
+
+function stopLedRainbow() {
+  if (state.ledRainbowTimer) {
+    clearInterval(state.ledRainbowTimer);
+    state.ledRainbowTimer = null;
+  }
+}
+
+function ledForResult(result, sides) {
+  stopLedRainbow();
+  if (!sides) {
+    R1.setLED('teal');
+    return;
+  }
+  if (result === 1) {
+    R1.blinkLED('red', {count: 3, intervalMs: 200});
+    setTimeout(() => R1.setLED('red'), 1400);
+  } else if (result === sides) {
+    R1.blinkLED('amber', {count: 3, intervalMs: 150});
+    setTimeout(() => {
+      document.body.style.borderColor = '#ffd700';
+      document.documentElement.style.borderColor = '#ffd700';
+    }, 1000);
+  } else {
+    const pct = result / sides;
+    if (pct >= 0.75) R1.setLED('teal');
+    else if (pct >= 0.4) R1.setLED('green');
+    else R1.setLED('amber');
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PARTICLE FX
+// ══════════════════════════════════════════════════════════════
+
+function spawnParticles(isCritHigh) {
+  const colors = isCritHigh
+    ? ['#ffd700','#fff','#ffeeaa','#EF9F27']
+    : ['#c8b8ff','#aa99ff','#8877cc','#fff'];
+  for (let i = 0; i < 12; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const angle = (i / 12) * 360;
+    const dist = 40 + Math.random() * 60;
+    const tx = Math.cos(angle * Math.PI / 180) * dist;
+    const ty = Math.sin(angle * Math.PI / 180) * dist;
+    p.style.cssText = `
+      left: ${90 + Math.random() * 50}px;
+      top:  ${90 + Math.random() * 30}px;
+      background: ${colors[Math.floor(Math.random() * colors.length)]};
+      --tx: ${tx}px;
+      --ty: ${ty}px;
+      animation-delay: ${Math.random() * 0.15}s;
+    `;
+    els.particles.appendChild(p);
+    setTimeout(() => p.remove(), 800);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  NOTIFICATION FLASH
+// ══════════════════════════════════════════════════════════════
+
+let notifTimer = null;
+function showNotif(text) {
+  els.notification.textContent = text;
+  els.notification.classList.add('show');
+  if (notifTimer) clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => els.notification.classList.remove('show'), 1800);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ROLLING ANIMATION
+// ══════════════════════════════════════════════════════════════
+
+function startRollAnim() {
+  if (state.rollAnimTimer) clearInterval(state.rollAnimTimer);
+  els.bigResult.classList.add('rolling');
+  els.bigResult.classList.remove('crit-high','crit-low','oracle-result','coin-yes','coin-no','coin-maybe');
+  ledRainbowStart();
+  const dice = DICE_TYPES[state.diceIndex];
+  let frame = 0;
+  state.rollAnimTimer = setInterval(() => {
+    if (dice.special === 'fate') {
+      const fakeRolls = Array.from({length: 4}, () => {
+        const f = FATE_FACES[cryptoRand(0, 5)];
+        return FATE_SYMBOLS[f === '+' ? '+' : f === '−' ? '−' : '□'];
+      });
+      els.bigResult.textContent = fakeRolls.join(' ');
+    } else if (dice.special === 'coin') {
+      els.bigResult.textContent = Math.random() > 0.5 ? 'YES' : 'NO';
+    } else {
+      const sides = dice.special === 'custom' ? state.customSides : dice.sides;
+      els.bigResult.textContent = rollDie(sides);
+    }
+    frame++;
+  }, 80);
+}
+
+function stopRollAnim() {
+  if (state.rollAnimTimer) {
+    clearInterval(state.rollAnimTimer);
+    state.rollAnimTimer = null;
+  }
+  els.bigResult.classList.remove('rolling');
+  stopLedRainbow();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  CORE ROLL LOGIC
+// ══════════════════════════════════════════════════════════════
+
+async function performRoll() {
+  if (state.mode === 'oracle' || state.mode === 'advantage') return;
+  if (state.mode === 'scroll_dice' || state.mode === 'scroll_genre') {
+    closeScrollOverlay();
+    return;
+  }
+  if (state.mode === 'pool') {
+    await performPoolRoll();
+    return;
+  }
+
+  const dice = DICE_TYPES[state.diceIndex];
+  R1.setLED('amber');
+  startRollAnim();
+
+  // Small delay for satisfying animation feel
+  await new Promise(r => setTimeout(r, 600));
+
+  stopRollAnim();
+
+  if (dice.special === 'fate') {
+    await rollFateDice();
+    return;
+  }
+
+  if (dice.special === 'coin') {
+    await rollCoin();
+    return;
+  }
+
+  const sides = dice.special === 'custom' ? state.customSides : dice.sides;
+  const result = rollDie(sides);
+  state.lastResult = result;
+  state.lastRolls = [result];
+
+  displayResult(result, sides);
+  await announceResult(result, dice.label, sides);
+  saveHistory({ type: dice.label, result, rolls: [result], timestamp: Date.now() });
+}
+
+function displayResult(result, sides) {
+  els.bigResult.textContent = result;
+  els.poolBreakdown.textContent = '';
+
+  // Color coding
+  els.bigResult.classList.remove('crit-high','crit-low','oracle-result','coin-yes','coin-no','coin-maybe');
+  if (result === 1)     els.bigResult.classList.add('crit-low');
+  else if (result === sides) els.bigResult.classList.add('crit-high');
+
+  ledForResult(result, sides);
+  spawnParticles(result === sides);
+
+  // Show flavor
+  const flavor = getFlavorText(result, sides);
+  showFlavor(flavor);
+}
+
+async function announceResult(result, diceLabel, sides) {
+  let text = `${diceLabel}: ${result}`;
+  if (result === 1)       text += '. Critical failure.';
+  else if (result === sides) text += '. Critical success!';
+  await R1.speak(text);
+}
+
+async function rollFateDice() {
+  const rolls = rollFate();
+  const total = rolls.reduce((s, r) => s + r.value, 0);
+  const display = rolls.map(r => FATE_SYMBOLS[r.face === '+' ? '+' : r.face === '−' ? '−' : '□']).join(' ');
+
+  els.bigResult.textContent = display;
+  els.bigResult.classList.remove('crit-high','crit-low');
+  els.poolBreakdown.textContent = `Total: ${total > 0 ? '+' : ''}${total}`;
+
+  if (total >= 3)      { R1.setLED('teal'); spawnParticles(true); }
+  else if (total <= -3) { R1.blinkLED('red', {count:3, intervalMs:200}); }
+  else                   R1.setLED('amber');
+
+  const flavorResult = Math.max(1, Math.min(6, total + 3)); // remap -3..+3 to 1..6
+  const flavor = getFlavorText(flavorResult, 6);
+  showFlavor(flavor);
+  saveHistory({ type: 'Fate', result: total, rolls: rolls.map(r=>r.face), timestamp: Date.now() });
+
+  let speech = `Fate dice: ${display}. Total ${total > 0 ? 'plus ' : ''}${total}.`;
+  await R1.speak(speech);
+}
+
+async function rollCoin() {
+  const outcomes = ['YES', 'NO', 'MAYBE'];
+  const idx = cryptoRand(0, 2);
+  const result = outcomes[idx];
+  state.lastResult = result;
+
+  els.bigResult.textContent = result;
+  els.bigResult.classList.remove('crit-high','crit-low');
+  els.poolBreakdown.textContent = '';
+
+  if (result === 'YES') {
+    els.bigResult.classList.add('coin-yes');
+    R1.setLED('green');
+    spawnParticles(true);
+  } else if (result === 'NO') {
+    els.bigResult.classList.add('coin-no');
+    R1.blinkLED('red', {count:2, intervalMs:300});
+  } else {
+    els.bigResult.classList.add('coin-maybe');
+    R1.setLED('amber');
+  }
+
+  const flavorIdxMap = {YES: 18, NO: 2, MAYBE: 10};
+  const flavorResult = flavorIdxMap[result];
+  const flavor = getFlavorText(flavorResult, 20);
+  showFlavor(flavor);
+  saveHistory({ type: 'Coin', result, timestamp: Date.now() });
+  await R1.speak(`The quantum coin says: ${result}.`);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  POOL MODE
+// ══════════════════════════════════════════════════════════════
+
+function enterPoolMode() {
+  state.mode = 'pool';
+  state.poolCount = 1;
+  state.poolMod = 0;
+  state.poolModEditing = false;
+  state.poolLongPressCount = 0;
+  R1.setLED('blue');
+  els.poolOverlay.classList.add('active');
+  updatePoolDisplay();
+  R1.speak(`Pool mode. ${state.poolCount} ${DICE_TYPES[state.diceIndex].label}. Scroll to add dice.`);
+  updateHints('↑↓ dice count', 'PTT roll', 'hold = mod');
+}
+
+function exitPoolMode() {
+  state.mode = 'roll';
+  state.poolLongPressCount = 0;
+  state.poolModEditing = false;
+  els.poolOverlay.classList.remove('active');
+  R1.setLED('green');
+  updateMainModeUI();
+  showNotif('Pool cleared');
+}
+
+function updatePoolDisplay() {
+  const dice = DICE_TYPES[state.diceIndex];
+  const modStr = state.poolMod !== 0
+    ? ` ${state.poolMod > 0 ? '+' : ''}${state.poolMod}`
+    : '';
+  els.poolDiceList.textContent = `${state.poolCount}${dice.label}${modStr}`;
+  els.poolModLabel.textContent = state.poolModEditing
+    ? `Modifier: ${state.poolMod > 0 ? '+' : ''}${state.poolMod} (scroll ↑↓)`
+    : '';
+}
+
+async function performPoolRoll() {
+  const dice = DICE_TYPES[state.diceIndex];
+  if (dice.special === 'coin' || dice.special === 'fate') {
+    await performRoll();
+    return;
+  }
+
+  const sides = dice.special === 'custom' ? state.customSides : dice.sides;
+  R1.setLED('amber');
+  startRollAnim();
+  await new Promise(r => setTimeout(r, 700));
+  stopRollAnim();
+
+  const rolls = Array.from({length: state.poolCount}, () => rollDie(sides));
+  const rawTotal = rolls.reduce((s, v) => s + v, 0);
+  const total = rawTotal + state.poolMod;
+
+  state.lastResult = total;
+  state.lastRolls = rolls;
+
+  // Display in pool overlay
+  const modStr = state.poolMod !== 0 ? ` ${state.poolMod > 0 ? '+' : ''}${state.poolMod}` : '';
+  els.poolDiceList.textContent = `Total: ${total}`;
+  els.poolModLabel.textContent = `[${rolls.join('+')}]${modStr}`;
+
+  // Also update main display behind overlay
+  els.bigResult.textContent = total;
+  els.bigResult.classList.remove('crit-high','crit-low','oracle-result','coin-yes','coin-no','coin-maybe');
+  els.poolBreakdown.textContent = rolls.join(' + ') + (state.poolMod ? ` + ${state.poolMod}` : '') + ` = ${total}`;
+
+  const maxPossible = sides * state.poolCount + state.poolMod;
+  const minPossible = state.poolCount + state.poolMod;
+  const flavor = getPoolFlavorText(total, maxPossible, minPossible);
+  showFlavor(flavor);
+
+  ledForResult(rawTotal, sides * state.poolCount);
+  spawnParticles(rawTotal === sides * state.poolCount);
+
+  saveHistory({
+    type: `${state.poolCount}${dice.label}${modStr}`,
+    result: total,
+    rolls,
+    timestamp: Date.now()
+  });
+
+  const rollsText = rolls.length <= 4 ? rolls.join(', ') : `${rolls.length} dice`;
+  await R1.speak(`Pool: ${rollsText}. Total: ${total}.`);
+
+  // After roll, exit pool mode
+  setTimeout(() => exitPoolMode(), 2500);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ORACLE MODE
+// ══════════════════════════════════════════════════════════════
+
+function enterOracleMode() {
+  state.mode = 'oracle';
+  state.oraclePhase = 'idle';
+  R1.setLED('teal');
+  els.oracleOverlay.classList.add('active');
+  els.oracleState.textContent = 'Ask your question';
+  els.oracleAnswer.textContent = '';
+  els.oracleRoll.textContent = '';
+  els.modeLabel.textContent = 'Oracle';
+  R1.speak('Oracle mode. Press PTT and speak your question.');
+  updateHints('', 'PTT = ask', 'hold = exit');
+}
+
+async function oracleAsk() {
+  if (state.oraclePhase === 'answering') {
+    exitOracleMode();
+    return;
+  }
+  if (state.oraclePhase !== 'idle') return;
+
+  state.oraclePhase = 'listening';
+  R1.setLED('blue');
+  els.oracleState.textContent = 'Listening...';
+  els.oracleAnswer.textContent = 'Speak your question now.';
+  els.oracleEye.style.animationDuration = '0.5s';
+
+  // Start voice recording
+  if (window.CreationVoiceHandler) {
+    CreationVoiceHandler.postMessage('start');
+  }
+
+  // Fallback timeout — if no voice response in 8 seconds, proceed with a generic oracle
+  state.oracleVoiceTimer = setTimeout(() => oracleProcess('What does fate hold?'), 8000);
+}
+
+async function oracleProcess(question) {
+  if (state.oracleVoiceTimer) {
+    clearTimeout(state.oracleVoiceTimer);
+    state.oracleVoiceTimer = null;
+  }
+  if (state.oraclePhase !== 'listening') return;
+
+  state.oraclePhase = 'rolling';
+  R1.setLED('amber');
+  els.oracleState.textContent = 'Consulting the void...';
+  els.oracleAnswer.textContent = question;
+  els.oracleEye.style.animationDuration = '0.3s';
+
+  // Roll d20 for the oracle
+  const roll = rollDie(20);
+  els.oracleRoll.textContent = `d20: ${roll}`;
+
+  // Build oracle prompt
+  const genre = GENRES[state.genreIndex];
+  const quality = getResultQuality(roll, 20);
+  const prompt = `You are a cryptic ${genre} oracle. A seeker asks: "${question}". The dice rolled ${roll} out of 20 (${quality.replace('_',' ')}). Give a single cryptic but genuinely helpful answer of 1-2 sentences in ${genre} tone. Be concise and evocative.`;
+
+  // AI content generation — send prompt to R1 built-in LLM
+  state.oraclePendingRoll = roll;
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: prompt,
+      useLLM: true,
+      wantsR1Response: true,
+    }));
+    // Response arrives via window.onPluginMessage with d.message
+  } catch (_) {
+    // Fallback to local flavor-based oracle if messaging unavailable
+    const flavor = getFlavorText(roll, 20);
+    displayOracleAnswer(flavor, roll, false);
+  }
+}
+
+function displayOracleAnswer(answer, roll, alreadySpoken = false) {
+  state.oraclePhase = 'answering';
+  state.oraclePendingRoll = null;
+  els.oracleState.textContent = `Roll: ${roll}`;
+  els.oracleAnswer.textContent = answer;
+  els.oracleEye.style.animationDuration = '3s';
+  ledForResult(roll, 20);
+  // R1 built-in LLM speaks the answer automatically (wantsR1Response: true).
+  // Only speak manually for the local fallback path.
+  if (!alreadySpoken) R1.speak(answer);
+}
+
+function exitOracleMode() {
+  state.mode = 'roll';
+  state.oraclePhase = 'idle';
+  if (state.oracleVoiceTimer) clearTimeout(state.oracleVoiceTimer);
+  if (window.CreationVoiceHandler) CreationVoiceHandler.postMessage('stop');
+  els.oracleOverlay.classList.remove('active');
+  els.oracleEye.style.animationDuration = '2s';
+  R1.setLED('green');
+  updateMainModeUI();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ADVANTAGE / DISADVANTAGE MODE
+// ══════════════════════════════════════════════════════════════
+
+function enterAdvantageMode() {
+  state.mode = 'advantage';
+  state.advMode = 'advantage';
+  state.advRolling = false;
+  R1.setLED('amber');
+  els.advOverlay.classList.add('active');
+  els.advTitle.textContent = 'Advantage (2d20)';
+  els.advDie1.textContent = '—';
+  els.advDie2.textContent = '—';
+  els.advDie1.className = 'adv-die';
+  els.advDie2.className = 'adv-die';
+  els.advResult.textContent = 'PTT to roll';
+  els.advFlavor.textContent = 'Scroll to toggle Adv/Disadv';
+  els.modeLabel.textContent = 'Adv';
+  R1.speak('Advantage mode. 2d20, take highest. PTT to roll. Scroll to switch disadvantage.');
+  updateHints('↕ adv/disadv', 'PTT roll', 'hold = exit');
+}
+
+async function performAdvantageRoll() {
+  if (state.advRolling) return;
+  state.advRolling = true;
+
+  R1.setLED('amber');
+  ledRainbowStart();
+
+  // Animate
+  let animFrame = 0;
+  const animTimer = setInterval(() => {
+    els.advDie1.textContent = rollDie(20);
+    els.advDie2.textContent = rollDie(20);
+    animFrame++;
+  }, 80);
+
+  await new Promise(r => setTimeout(r, 600));
+  clearInterval(animTimer);
+  stopLedRainbow();
+
+  const roll1 = rollDie(20);
+  const roll2 = rollDie(20);
+  const isAdv = state.advMode === 'advantage';
+  const winner = isAdv ? Math.max(roll1, roll2) : Math.min(roll1, roll2);
+  const loser  = isAdv ? Math.min(roll1, roll2) : Math.max(roll1, roll2);
+
+  els.advDie1.textContent = roll1;
+  els.advDie2.textContent = roll2;
+
+  if (roll1 === winner) {
+    els.advDie1.className = 'adv-die winner';
+    els.advDie2.className = 'adv-die loser';
+  } else {
+    els.advDie1.className = 'adv-die loser';
+    els.advDie2.className = 'adv-die winner';
+  }
+
+  const modeWord = isAdv ? 'Advantage' : 'Disadvantage';
+  els.advResult.textContent = `${modeWord}: ${winner} (dropped ${loser})`;
+
+  const flavor = getFlavorText(winner, 20);
+  els.advFlavor.textContent = flavor;
+
+  ledForResult(winner, 20);
+  spawnParticles(winner === 20);
+
+  saveHistory({ type: `2d20 ${modeWord}`, result: winner, rolls: [roll1, roll2], timestamp: Date.now() });
+  await R1.speak(`${modeWord}: rolled ${roll1} and ${roll2}, taking ${winner}.`);
+
+  state.advRolling = false;
+}
+
+function exitAdvantageMode() {
+  state.mode = 'roll';
+  state.advRolling = false;
+  els.advOverlay.classList.remove('active');
+  R1.setLED('green');
+  updateMainModeUI();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SCROLL OVERLAY
+// ══════════════════════════════════════════════════════════════
+
+function openDiceScroll() {
+  state.mode = 'scroll_dice';
+  state.scrollContext = 'dice';
+  state.scrollIndex = state.diceIndex;
+  els.scrollTitle.textContent = 'DICE TYPE';
+  renderScrollItems(DICE_TYPES.map(d => d.label), state.scrollIndex);
+  els.scrollOverlay.classList.add('active');
+  R1.setLED('blue');
+  updateHints('↑↓ select', 'PTT confirm', '');
+}
+
+function openGenreScroll() {
+  state.mode = 'scroll_genre';
+  state.scrollContext = 'genre';
+  state.scrollIndex = state.genreIndex;
+  els.scrollTitle.textContent = 'FLAVOR';
+  renderScrollItems(GENRES, state.scrollIndex);
+  els.scrollOverlay.classList.add('active');
+  R1.setLED('blue');
+  updateHints('↑↓ genre', 'PTT confirm', '');
+}
+
+function renderScrollItems(items, selectedIdx) {
+  els.scrollItems.innerHTML = '';
+  const visible = [-2, -1, 0, 1, 2];
+  visible.forEach(offset => {
+    const idx = selectedIdx + offset;
+    if (idx < 0 || idx >= items.length) {
+      const spacer = document.createElement('div');
+      spacer.className = 'scroll-item';
+      spacer.textContent = '';
+      els.scrollItems.appendChild(spacer);
+      return;
+    }
+    const el = document.createElement('div');
+    el.className = 'scroll-item';
+    el.textContent = items[idx];
+    if (offset === 0)       el.classList.add('selected');
+    else if (Math.abs(offset) === 1) el.classList.add('near');
+    els.scrollItems.appendChild(el);
+  });
+}
+
+function scrollOverlayUp() {
+  const items = state.scrollContext === 'dice' ? DICE_TYPES.map(d=>d.label) : GENRES;
+  if (state.scrollIndex > 0) {
+    state.scrollIndex--;
+    renderScrollItems(items, state.scrollIndex);
+  }
+}
+
+function scrollOverlayDown() {
+  const items = state.scrollContext === 'dice' ? DICE_TYPES.map(d=>d.label) : GENRES;
+  if (state.scrollIndex < items.length - 1) {
+    state.scrollIndex++;
+    renderScrollItems(items, state.scrollIndex);
+  }
+}
+
+function confirmScrollOverlay() {
+  if (state.scrollContext === 'dice') {
+    const oldIdx = state.diceIndex;
+    state.diceIndex = state.scrollIndex;
+    const dice = DICE_TYPES[state.diceIndex];
+    if (dice.special === 'custom' && oldIdx !== state.diceIndex) {
+      openCustomScroll();
+      return;
+    }
+  } else if (state.scrollContext === 'genre') {
+    state.genreIndex = state.scrollIndex;
+  }
+  closeScrollOverlay();
+}
+
+function openCustomScroll() {
+  state.scrollContext = 'custom';
+  state.scrollIndex = [4,6,8,10,12,20,30,50,100].indexOf(state.customSides);
+  if (state.scrollIndex < 0) state.scrollIndex = 1;
+  els.scrollTitle.textContent = 'CUSTOM SIDES';
+  const opts = ['4','6','8','10','12','20','30','50','100'];
+  renderScrollItems(opts, state.scrollIndex);
+}
+
+function closeScrollOverlay() {
+  els.scrollOverlay.classList.remove('active');
+  state.mode = 'roll';
+  R1.setLED('green');
+  updateMainModeUI();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  MAIN UI UPDATE
+// ══════════════════════════════════════════════════════════════
+
+function updateMainModeUI() {
+  const dice = DICE_TYPES[state.diceIndex];
+  const label = dice.special === 'custom' ? `d${state.customSides}` : dice.label;
+  els.diceTypeDisplay.textContent = label;
+  els.genreLabel.textContent = GENRES[state.genreIndex];
+  els.modeLabel.textContent = 'Roll';
+  els.poolDisplay.textContent = '';
+  updateHints('↕ dice type', 'PTT roll', 'hold = pool');
+}
+
+function updateHints(left, center, right) {
+  const hints = els.hintBar.querySelectorAll('.hint');
+  if (hints[0]) hints[0].textContent = left;
+  if (hints[1]) hints[1].textContent = center;
+  if (hints[2]) hints[2].textContent = right;
+}
+
+function showFlavor(text) {
+  els.flavorText.classList.remove('visible');
+  els.flavorText.textContent = text;
+  // Trigger reflow then fade in
+  void els.flavorText.offsetWidth;
+  els.flavorText.classList.add('visible');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  STORAGE — HISTORY
+// ══════════════════════════════════════════════════════════════
+
+async function saveHistory(entry) {
+  let hist = await R1.storageGet('qdice:history') || [];
+  hist.push(entry);
+  if (hist.length > 50) hist = hist.slice(-50);
+  await R1.storageSet('qdice:history', hist);
+}
+
+async function loadSettings() {
+  const settings = await R1.storageGet('qdice:settings');
+  if (settings) {
+    if (typeof settings.diceIndex === 'number') state.diceIndex = settings.diceIndex;
+    if (typeof settings.genreIndex === 'number') state.genreIndex = settings.genreIndex;
+    if (typeof settings.customSides === 'number') state.customSides = settings.customSides;
+  }
+}
+
+async function saveSettings() {
+  await R1.storageSet('qdice:settings', {
+    diceIndex: state.diceIndex,
+    genreIndex: state.genreIndex,
+    customSides: state.customSides,
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PTT HANDLING — TAP DETECTION
+// ══════════════════════════════════════════════════════════════
+
+function handlePTT() {
+  const now = Date.now();
+  const gap = now - state.lastPTTTime;
+  state.lastPTTTime = now;
+
+  // Double-tap detection window: 350ms
+  if (gap < 350) {
+    // Double tap detected
+    if (state.pttTapTimer) clearTimeout(state.pttTapTimer);
+    state.pttTapTimer = null;
+    handleDoubleTapPTT();
+    return;
+  }
+
+  // Schedule single-tap action with small delay to allow double-tap window
+  if (state.pttTapTimer) clearTimeout(state.pttTapTimer);
+  state.pttTapTimer = setTimeout(() => {
+    state.pttTapTimer = null;
+    handleSinglePTT();
+  }, 360);
+}
+
+async function handleSinglePTT() {
+  switch (state.mode) {
+    case 'roll':
+      await performRoll();
+      break;
+    case 'scroll_dice':
+    case 'scroll_genre':
+      confirmScrollOverlay();
+      break;
+    case 'pool':
+      await performPoolRoll();
+      break;
+    case 'oracle':
+      await oracleAsk();
+      break;
+    case 'advantage':
+      await performAdvantageRoll();
+      break;
+  }
+}
+
+async function handleDoubleTapPTT() {
+  if (state.mode === 'oracle') {
+    exitOracleMode();
+    return;
+  }
+  if (state.mode === 'advantage') {
+    exitAdvantageMode();
+    return;
+  }
+  if (state.mode === 'pool') {
+    exitPoolMode();
+    return;
+  }
+  // Enter oracle mode from roll mode
+  enterOracleMode();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LONG PRESS HANDLING
+// ══════════════════════════════════════════════════════════════
+
+async function handleLongPress() {
+  state.longPressActive = true;
+  if (state.pttTapTimer) {
+    clearTimeout(state.pttTapTimer);
+    state.pttTapTimer = null;
+  }
+
+  switch (state.mode) {
+    case 'roll':
+      enterPoolMode();
+      break;
+
+    case 'pool':
+      state.poolLongPressCount++;
+      if (state.poolLongPressCount === 1) {
+        // First long press in pool mode = toggle modifier editing
+        state.poolModEditing = !state.poolModEditing;
+        updatePoolDisplay();
+        const msg = state.poolModEditing ? 'Modifier mode. Scroll to adjust.' : 'Dice count mode.';
+        showNotif(msg);
+        await R1.speak(msg);
+      } else if (state.poolLongPressCount >= 2) {
+        // Second long press = clear pool
+        exitPoolMode();
+      }
+      break;
+
+    case 'oracle':
+      exitOracleMode();
+      break;
+
+    case 'advantage':
+      exitAdvantageMode();
+      break;
+
+    case 'scroll_dice':
+    case 'scroll_genre':
+      closeScrollOverlay();
+      break;
+  }
+}
+
+function handleLongPressEnd() {
+  state.longPressActive = false;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SCROLL HANDLING
+// ══════════════════════════════════════════════════════════════
+
+async function handleScrollUp() {
+  switch (state.mode) {
+    case 'roll': {
+      // Change dice type
+      const newIdx = (state.diceIndex - 1 + DICE_TYPES.length) % DICE_TYPES.length;
+      state.diceIndex = newIdx;
+      const dice = DICE_TYPES[newIdx];
+      const label = dice.special === 'custom' ? `d${state.customSides}` : dice.label;
+      els.diceTypeDisplay.textContent = label;
+      showNotif(label);
+      await saveSettings();
+      await R1.speak(label);
+      break;
+    }
+
+    case 'scroll_dice':
+    case 'scroll_genre':
+      scrollOverlayUp();
+      break;
+
+    case 'pool':
+      if (state.poolModEditing) {
+        state.poolMod++;
+        updatePoolDisplay();
+      } else {
+        if (state.poolCount < 20) state.poolCount++;
+        updatePoolDisplay();
+        showNotif(`${state.poolCount}${DICE_TYPES[state.diceIndex].label}`);
+      }
+      break;
+
+    case 'advantage':
+      // Toggle between advantage / disadvantage
+      state.advMode = state.advMode === 'advantage' ? 'disadvantage' : 'advantage';
+      els.advTitle.textContent = state.advMode === 'advantage' ? 'Advantage (2d20)' : 'Disadvantage (2d20)';
+      els.advResult.textContent = `${state.advMode === 'advantage' ? 'Take highest' : 'Take lowest'}`;
+      showNotif(state.advMode);
+      await R1.speak(state.advMode);
+      break;
+
+    case 'oracle':
+      // In oracle mode, scroll changes genre too
+      state.genreIndex = (state.genreIndex - 1 + GENRES.length) % GENRES.length;
+      els.genreLabel.textContent = GENRES[state.genreIndex];
+      showNotif(GENRES[state.genreIndex]);
+      break;
+  }
+}
+
+async function handleScrollDown() {
+  switch (state.mode) {
+    case 'roll': {
+      const newIdx = (state.diceIndex + 1) % DICE_TYPES.length;
+      state.diceIndex = newIdx;
+      const dice = DICE_TYPES[newIdx];
+      const label = dice.special === 'custom' ? `d${state.customSides}` : dice.label;
+      els.diceTypeDisplay.textContent = label;
+      showNotif(label);
+      await saveSettings();
+      await R1.speak(label);
+      break;
+    }
+
+    case 'scroll_dice':
+    case 'scroll_genre':
+      scrollOverlayDown();
+      break;
+
+    case 'pool':
+      if (state.poolModEditing) {
+        state.poolMod--;
+        updatePoolDisplay();
+      } else {
+        if (state.poolCount > 1) state.poolCount--;
+        updatePoolDisplay();
+        showNotif(`${state.poolCount}${DICE_TYPES[state.diceIndex].label}`);
+      }
+      break;
+
+    case 'advantage':
+      state.advMode = state.advMode === 'advantage' ? 'disadvantage' : 'advantage';
+      els.advTitle.textContent = state.advMode === 'advantage' ? 'Advantage (2d20)' : 'Disadvantage (2d20)';
+      els.advResult.textContent = `${state.advMode === 'advantage' ? 'Take highest' : 'Take lowest'}`;
+      showNotif(state.advMode);
+      await R1.speak(state.advMode);
+      break;
+
+    case 'oracle':
+      state.genreIndex = (state.genreIndex + 1) % GENRES.length;
+      els.genreLabel.textContent = GENRES[state.genreIndex];
+      showNotif(GENRES[state.genreIndex]);
+      break;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SHAKE HANDLER
+// ══════════════════════════════════════════════════════════════
+
+async function handleShake() {
+  if (state.mode !== 'roll') return;
+  await performRoll();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  VOICE MESSAGE HANDLER (STT + LLM responses)
+// ══════════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  // STT result — player's spoken question
+  if (data.type === 'sttEnded' && data.transcript) {
+    if (state.mode === 'oracle' && state.oraclePhase === 'listening') {
+      if (window.CreationVoiceHandler) CreationVoiceHandler.postMessage('stop');
+      oracleProcess(data.transcript);
+    }
+    return;
+  }
+
+  // R1 built-in LLM response — oracle answer (already spoken via wantsR1Response)
+  if (data.message && state.mode === 'oracle' && state.oraclePhase === 'rolling') {
+    const roll = state.oraclePendingRoll ?? 10;
+    displayOracleAnswer(data.message, roll, true);
+  }
+};
+
+// ══════════════════════════════════════════════════════════════
+//  LONG-PRESS SCROLL — secondary scroll mode (genre selector)
+//  Activated by holding the PTT while in roll mode and NOT entering pool mode.
+//  Instead: after pool is entered, a quick long-press dismissal exits.
+//  For genre: hold-scroll combo not practical on R1. Use genre via dedicated scroll.
+//  We expose genre change on scroll while in oracle mode (already done above).
+// ══════════════════════════════════════════════════════════════
+
+// ══════════════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════════════
+
+async function init() {
+  // Load persisted settings
+  await loadSettings();
+  updateMainModeUI();
+
+  // Register R1 PTT events
+  window.addEventListener('sideClick', handlePTT);
+  window.addEventListener('longPressStart', handleLongPress);
+  window.addEventListener('longPressEnd', handleLongPressEnd);
+
+  // Register scroll
+  window.addEventListener('scrollUp', handleScrollUp);
+  window.addEventListener('scrollDown', handleScrollDown);
+
+  // Register shake
+  R1.onShake(handleShake, { threshold: 12, cooldownMs: 1200 });
+
+  // Initial LED
+  R1.setLED('green');
+
+  // Welcome
+  const dice = DICE_TYPES[state.diceIndex];
+  showFlavor(`Shake to roll · PTT to roll · Scroll to change dice · Hold PTT for dice pool · 2× PTT for Oracle`);
+  els.flavorText.classList.add('visible');
+
+  await R1.speak(`Quantum Dice ready. ${dice.label} selected. Shake or press to roll.`);
+}
+
+init();
+</script>
+</body>
+</html>
+
+

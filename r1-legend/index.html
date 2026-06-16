@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>R1 Legend</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100vh; overflow: hidden; background: #0a0a0a; color: #e8ddd4; font-family: system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.4; border: 5px solid #2a5a3a; -webkit-user-select: none; user-select: none; }
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+.hdr { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 3px; background: #050505; border-bottom: 1px solid #1a1a1a; flex-shrink: 0; height: 26px; }
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #3a5a4a; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #1a1a1a; color: #4a7a5a; font-weight: 600; }
+.hint { font-size: 9px; color: #2a4a3a; text-align: center; padding: 3px 8px; border-top: 1px solid #120810; flex-shrink: 0; letter-spacing: 0.03em; background: #050505; }
+#screen-title { background: #0a0a0a; justify-content: center; align-items: center; }
+#title-content { text-align: center; color: #a8d85a; }
+#title-content h1 { font-size: 48px; margin-bottom: 20px; }
+#title-content p { font-size: 14px; margin-bottom: 10px; color: #6a9a6a; }
+#screen-shop { background: #0a0a0a; }
+#shop-content { padding: 10px; color: #a8d85a; font-size: 9px; overflow-y: auto; flex: 1; }
+#shop-content div { margin: 8px 0; padding: 4px; border: 1px solid #2a5a3a; cursor: pointer; }
+#shop-content div:hover { background: #1a3a2a; }
+#screen-game { background: #0a0a0a; position: relative; }
+canvas { width: 100%; height: 100%; }
+#game-info { position: absolute; top: 4px; left: 4px; color: #a8d85a; font-size: 9px; }
+.title-btn { padding: 10px 20px; margin: 10px; background: #2a5a3a; color: #a8d85a; border: 1px solid #3a7a4a; cursor: pointer; font-size: 14px; }
+.title-btn:hover { background: #3a7a4a; }
+</style>
+</head>
+<body>
+
+<div id="screen-title" class="screen active">
+  <div id="title-content">
+    <h1>R1 LEGEND</h1>
+    <p>An epic quest to defeat the Dark Lord and save the realm</p>
+    <button class="title-btn" id="btn-start" type="button">START GAME</button>
+    <button class="title-btn" id="btn-continue" type="button">CONTINUE</button>
+    <p style="margin-top: 40px; font-size: 8px; color: #6a7a6a;">CONTROLS: scroll=aim | PTT=swing | longPress=cycle items | H=shop | B=menu</p>
+  </div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">R1 Legend</div>
+    <div class="hdr-badge">v2</div>
+  </div>
+  <canvas id="game-canvas"></canvas>
+  <div id="game-info"></div>
+  <div class="hint" id="game-hint">scroll=aim | PTT=sword | longPress=items | H=shop | B=menu</div>
+</div>
+
+<div id="screen-shop" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">MERCHANT</div>
+  </div>
+  <div id="shop-content"></div>
+  <div class="hint">click item to buy | B/ESC to close</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'R1 Legend', appIcon: '🗡️' };
+
+const WORLD_W = 16, WORLD_H = 12;
+const DUNG_W = 12, DUNG_H = 12;
+
+const S = {
+  phase: 'title', hearts: 3, maxHearts: 3, rupees: 0, keys: 0, items: [],
+  heroX: 120, heroY: 135, heroDir: 0, worldX: 4, worldY: 4,
+  dungeonX: 1, dungeonY: 1, inDungeon: false, dungeonsVisited: {},
+  enemies: [], boss: null, miniBoss: null, bossDefeated: false, miniBossDefeated: false,
+  won: false, shakeIntensity: 0, secretsFound: {}, numKills: 0,
+  activeItemIdx: 0, invulnTicks: 0, particles: [],
+  exploredCells: {}, damageDealt: 0, achievements: {},
+  questsCompleted: 0, itemsCollected: 0, visitedShops: 0,
+  comboCounter: 0, comboCooldown: 0, xp: 0, level: 1,
+  elementalDamage: { fire: 0, ice: 0, lightning: 0 },
+  npcDialogues: {}, treasureChestCount: 0, speedrunMode: false,
+  specialAttackCharge: 0, evasionCount: 0, criticalHitChance: 0,
+};
+
+const $ = id => document.getElementById(id);
+const speak = t => { try { R1.speak(t); } catch (_) {} };
+const randInt = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+
+const ITEMS = [
+  { name: 'sword', emoji: '🗡️', desc: 'Melee slash', dmg: 1, range: 45, cooldown: 0, effect: 'slash', type: 'melee', level: 1, special: 'spin_attack' },
+  { name: 'bomb', emoji: '💣', desc: 'Explode walls', dmg: 2, range: 80, cooldown: 30, effect: 'boom', type: 'explosive', level: 1, special: 'chain_react' },
+  { name: 'bow', emoji: '🏹', desc: 'Ranged arrows', dmg: 1, range: 200, cooldown: 20, effect: 'shoot', type: 'ranged', level: 1, special: 'piercing_shot' },
+  { name: 'boomerang', emoji: '🪃', desc: 'Returns to you', dmg: 1, range: 100, cooldown: 40, effect: 'return', type: 'melee', level: 1, special: 'multi_return' },
+];
+
+const BIOME_DATA = {
+  Forest: { color: '#1a4a1a', hostile: 2, treasure: 3, adj: 'lush', encounters: 3 },
+  Meadow: { color: '#2a5a3a', hostile: 1, treasure: 2, adj: 'peaceful', encounters: 2 },
+  Mountain: { color: '#3a4a3a', hostile: 3, treasure: 4, adj: 'rocky', encounters: 4 },
+  River: { color: '#1a3a5a', hostile: 2, treasure: 2, adj: 'flowing', encounters: 2 },
+  Village: { color: '#4a5a3a', hostile: 1, treasure: 1, adj: 'quiet', encounters: 1 },
+  Temple: { color: '#4a3a2a', hostile: 2, treasure: 5, adj: 'ancient', encounters: 3 },
+  Gate: { color: '#5a5a5a', hostile: 3, treasure: 3, adj: 'grim', encounters: 4 },
+  Cave: { color: '#1a1a1a', hostile: 4, treasure: 6, adj: 'dark', encounters: 5 },
+  Shrine: { color: '#5a4a3a', hostile: 1, treasure: 4, adj: 'sacred', encounters: 2 },
+  Canyon: { color: '#5a3a1a', hostile: 3, treasure: 3, adj: 'vast', encounters: 3 },
+  Swamp: { color: '#2a3a1a', hostile: 3, treasure: 2, adj: 'murky', encounters: 3 },
+  Beach: { color: '#5a5a3a', hostile: 2, treasure: 2, adj: 'sandy', encounters: 2 },
+};
+
+const WORLD = new Array(WORLD_H).fill(0).map((_, y) =>
+  new Array(WORLD_W).fill(0).map((_, x) => {
+    const id = y * WORLD_W + x;
+    const rnd = Math.random();
+    const biomeNames = Object.keys(BIOME_DATA);
+    const biome = biomeNames[randInt(0, biomeNames.length - 1)];
+    const biomeInfo = BIOME_DATA[biome];
+    const npcList = ['Elder', 'Trader', 'Knight', 'Monk', 'Merchant', 'Sage', 'Alchemist', 'Blacksmith', 'Innkeeper', 'Guide', 'Scholar', 'Warrior', 'Priest', 'Mage', 'Ranger'];
+    return {
+      id, x, y, biome, color: biomeInfo.color,
+      enemyCount: Math.floor(Math.random() * biomeInfo.hostile),
+      treasureCount: Math.floor(Math.random() * biomeInfo.treasure),
+      secret: rnd > 0.92 ? randInt(20, 50) : 0,
+      npc: rnd > 0.87 ? npcList[randInt(0, npcList.length - 1)] : null,
+      boss: (id === 20) ? 'miniboss' : (id === 68) ? 'finalboss' : null,
+      difficulty: Math.ceil(biomeInfo.hostile / 2),
+      visited: false, visited_at: 0, eventChance: rnd,
+      questItem: rnd > 0.95 ? ['map', 'scroll', 'crown', 'amulet'][randInt(0, 3)] : null,
+    };
+  })
+);
+
+const DUNGEON = new Array(DUNG_H).fill(0).map((_, y) =>
+  new Array(DUNG_W).fill(0).map((_, x) => ({
+    id: `d${y}x${x}`,
+    x, y,
+    walls: (y === 0 || y === DUNG_H - 1 || x === 0 || x === DUNG_W - 1) ? [[0, 0, 1, 1]] : [],
+    enemyCount: (y > 0 && x > 0) ? randInt(0, 4) : 0,
+    locked: (x > 2 || y > 2) && Math.random() > 0.5,
+    treasure: Math.random() > 0.7 ? randInt(15, 50) : 0,
+    hasChest: Math.random() > 0.82,
+    visited: false,
+    trapChance: Math.random() > 0.75 ? 0.3 : 0,
+    challenge: randInt(1, 3),
+    boss: (x === DUNG_W - 2 && y === DUNG_H - 2) ? true : false,
+  }))
+);
+
+const NPC_QUESTS = {
+  Elder: { quest: 'Find 3 secrets', reward: 100, icon: '📖' },
+  Trader: { quest: 'Defeat 10 enemies', reward: 80, icon: '🏪' },
+  Knight: { quest: 'Explore 12 cells', reward: 60, icon: '⚔️' },
+  Monk: { quest: 'Collect 5 treasures', reward: 120, icon: '🙏' },
+  Merchant: { quest: 'Buy 3 items', reward: 50, icon: '💼' },
+  Sage: { quest: 'Reach level 5', reward: 150, icon: '🧙' },
+  Alchemist: { quest: 'Find all artifacts', reward: 200, icon: '🧪' },
+  Blacksmith: { quest: 'Defeat mini-boss', reward: 110, icon: '🔨' },
+};
+
+const SHOP_INVENTORY = [
+  {
+    name: 'Merchant Grebin',
+    emoji: '🧙',
+    items: [
+      { id: 'heal', emoji: '💚', name: 'Health Potion', cost: 10, effect: () => { S.hearts = Math.min(S.maxHearts, S.hearts + 1); S.itemsCollected++; speak('Health restored!'); } },
+      { id: 'key2', emoji: '🔑', name: 'Key x2', cost: 15, effect: () => { S.keys += 2; S.itemsCollected++; speak('Got keys!'); } },
+      { id: 'bag', emoji: '👜', name: 'Carry Bag', cost: 25, effect: () => { if (!S.items.includes('bag')) { S.items.push('bag'); S.itemsCollected++; speak('More space!'); } } },
+      { id: 'speedup', emoji: '⚡', name: 'Speed Boost', cost: 30, effect: () => { if (!S.items.includes('speedup')) { S.items.push('speedup'); S.itemsCollected++; speak('Faster!'); } } },
+      { id: 'firering', emoji: '🔥', name: 'Fire Ring', cost: 35, effect: () => { if (!S.items.includes('firering')) { S.items.push('firering'); S.itemsCollected++; S.elementalDamage.fire += 1; speak('Fire power!'); } } },
+      { id: 'detector', emoji: '🎯', name: 'Secret Detector', cost: 40, effect: () => { if (!S.items.includes('detector')) { S.items.push('detector'); S.itemsCollected++; speak('Detect secrets!'); } } },
+      { id: 'elixir', emoji: '🧴', name: 'Vitality Elixir', cost: 35, effect: () => { S.hearts = S.maxHearts; S.itemsCollected++; speak('Fully healed!'); } },
+      { id: 'riches', emoji: '💸', name: 'Treasure Sack', cost: 20, effect: () => { S.rupees += 100; speak('Fortune!'); } },
+    ]
+  },
+  {
+    name: 'Sage Oldrin',
+    emoji: '📜',
+    items: [
+      { id: 'heartupgrade', emoji: '❤️', name: 'Heart Container', cost: 50, effect: () => { S.maxHearts = Math.min(10, S.maxHearts + 1); S.hearts = S.maxHearts; S.itemsCollected++; S.achievements.healthy = true; speak('Max health up!'); } },
+      { id: 'rupees', emoji: '💰', name: 'Bonus Rupees', cost: 5, effect: () => { S.rupees += 50; speak('Riches!'); } },
+      { id: 'shield', emoji: '🛡️', name: 'Shield', cost: 40, effect: () => { if (!S.items.includes('shield')) { S.items.push('shield'); S.itemsCollected++; S.evasionCount = 0; speak('Protected!'); } } },
+      { id: 'armor', emoji: '🎖️', name: 'Armor Plating', cost: 60, effect: () => { if (!S.items.includes('armor')) { S.items.push('armor'); S.itemsCollected++; speak('Armored!'); } } },
+      { id: 'scroll', emoji: '📜', name: 'Magic Scroll', cost: 45, effect: () => { if (!S.items.includes('scroll')) { S.items.push('scroll'); S.itemsCollected++; S.elementalDamage.lightning += 1; speak('Spell learned!'); } } },
+      { id: 'wings', emoji: '🦅', name: 'Wings of Freedom', cost: 80, effect: () => { if (!S.items.includes('wings')) { S.items.push('wings'); S.itemsCollected++; S.speedrunMode = true; speak('Flight unlocked!'); } } },
+      { id: 'crystalball', emoji: '🔮', name: 'Crystal Ball', cost: 70, effect: () => { if (!S.items.includes('crystalball')) { S.items.push('crystalball'); S.itemsCollected++; speak('Future sight!'); } } },
+      { id: 'immunitydraft', emoji: '🧪', name: 'Immunity Draft', cost: 65, effect: () => { S.invulnTicks = 300; S.itemsCollected++; speak('Invincible!'); } },
+    ]
+  },
+  {
+    name: 'Blacksmith Krog',
+    emoji: '🔨',
+    items: [
+      { id: 'blade+', emoji: '⚔️', name: 'Enhanced Blade', cost: 55, effect: () => { ITEMS[0].dmg += 0.5; S.itemsCollected++; speak('Sword stronger!'); } },
+      { id: 'arrowmax', emoji: '🏹', name: 'Arrow Mastery', cost: 50, effect: () => { ITEMS[2].dmg += 0.5; S.itemsCollected++; speak('Arrows improved!'); } },
+      { id: 'armor++', emoji: '🛡️', name: 'Reinforced Armor', cost: 75, effect: () => { if (!S.items.includes('armor++')) { S.items.push('armor++'); S.itemsCollected++; speak('Super armor!'); } } },
+    ]
+  },
+];
+
+const LOOT_TABLE = {
+  common: [
+    { item: 'rupees', value: 10, rarity: 1.0 },
+    { item: 'rupees', value: 5, rarity: 0.8 },
+    { item: 'xp', value: 8, rarity: 0.6 },
+  ],
+  uncommon: [
+    { item: 'rupees', value: 25, rarity: 0.9 },
+    { item: 'xp', value: 20, rarity: 0.7 },
+    { item: 'key', value: 1, rarity: 0.3 },
+  ],
+  rare: [
+    { item: 'rupees', value: 50, rarity: 0.8 },
+    { item: 'xp', value: 40, rarity: 0.9 },
+    { item: 'keys', value: 2, rarity: 0.5 },
+  ],
+};
+
+const ENEMY_TYPES = [
+  { name: 'slime', emoji: '🌱', hp: 1, speed: 0.6, behavior: 'chase', range: 140, dmg: 1, xp: 5, rarity: 'common', pattern: 'standard', loot: 'common' },
+  { name: 'bat', emoji: '🦇', hp: 1, speed: 1.8, behavior: 'patrol', range: 90, dmg: 1, xp: 7, rarity: 'common', pattern: 'evasive', loot: 'common' },
+  { name: 'knight', emoji: '⚔️', hp: 2, speed: 0.9, behavior: 'charge', range: 130, dmg: 2, xp: 15, rarity: 'uncommon', pattern: 'aggressive', loot: 'uncommon' },
+  { name: 'wizard', emoji: '🧙', hp: 1, speed: 0.4, behavior: 'shoot', range: 220, dmg: 1, xp: 12, rarity: 'uncommon', pattern: 'ranged', loot: 'uncommon' },
+  { name: 'golem', emoji: '🪨', hp: 3, speed: 0.5, behavior: 'guard', range: 80, dmg: 2, xp: 20, rarity: 'rare', pattern: 'defensive', loot: 'rare' },
+  { name: 'ghost', emoji: '👻', hp: 1, speed: 1.2, behavior: 'phase', range: 100, dmg: 1, xp: 10, rarity: 'uncommon', pattern: 'phasing', loot: 'uncommon' },
+  { name: 'spider', emoji: '🕷️', hp: 1, speed: 1.3, behavior: 'web', range: 110, dmg: 1, xp: 8, rarity: 'common', pattern: 'web', loot: 'common' },
+  { name: 'zombie', emoji: '🧟', hp: 2, speed: 0.7, behavior: 'lurch', range: 100, dmg: 2, xp: 12, rarity: 'uncommon', pattern: 'slow', loot: 'uncommon' },
+  { name: 'wraith', emoji: '👁️', hp: 2, speed: 1.5, behavior: 'orbit', range: 120, dmg: 1, xp: 18, rarity: 'rare', pattern: 'orbit', loot: 'rare' },
+  { name: 'troll', emoji: '🗣️', hp: 4, speed: 0.8, behavior: 'smash', range: 90, dmg: 3, xp: 25, rarity: 'epic', pattern: 'brutal', loot: 'rare' },
+  { name: 'drake', emoji: '🐉', hp: 5, speed: 1.1, behavior: 'hunt', range: 150, dmg: 3, xp: 35, rarity: 'epic', pattern: 'cunning', loot: 'rare' },
+  { name: 'basilisk', emoji: '🐍', hp: 3, speed: 0.9, behavior: 'strike', range: 110, dmg: 2, xp: 22, rarity: 'rare', pattern: 'striking', loot: 'rare' },
+  { name: 'shadow', emoji: '🌑', hp: 2, speed: 1.4, behavior: 'chase', range: 130, dmg: 1, xp: 16, rarity: 'rare', pattern: 'shadow', loot: 'rare' },
+  { name: 'gargoyle', emoji: '🗿', hp: 4, speed: 0.6, behavior: 'guard', range: 70, dmg: 2, xp: 24, rarity: 'rare', pattern: 'sentinel', loot: 'rare' },
+  { name: 'oni', emoji: '👹', hp: 3, speed: 1.3, behavior: 'charge', range: 140, dmg: 3, xp: 28, rarity: 'rare', pattern: 'aggressive', loot: 'rare' },
+  { name: 'specter', emoji: '💀', hp: 2, speed: 1.6, behavior: 'orbit', range: 150, dmg: 2, xp: 20, rarity: 'uncommon', pattern: 'haunting', loot: 'uncommon' },
+];
+
+function newEnemy(x, y, typeIdx = null) {
+  const idx = typeIdx !== null ? typeIdx : randInt(0, ENEMY_TYPES.length - 1);
+  const t = ENEMY_TYPES[idx];
+  return {
+    ...t, x, y, hp: t.hp, maxHp: t.hp, vx: 0, vy: 0, timer: 0, projectiles: [],
+    angle: Math.random() * Math.PI * 2, attackCooldown: 0, state: 'idle', orbitAngle: Math.random() * Math.PI * 2,
+    bounceX: 0, bounceY: 0, huntPhase: 0, armor: 0, resistances: {},
+  };
+}
+
+function saveState() {
+  try {
+    const state = {
+      hearts: S.hearts, maxHearts: S.maxHearts, rupees: S.rupees, keys: S.keys, items: S.items,
+      worldX: S.worldX, worldY: S.worldY, bossDefeated: S.bossDefeated, miniBossDefeated: S.miniBossDefeated,
+      secretsFound: S.secretsFound, numKills: S.numKills, exploredCells: S.exploredCells, damageDealt: S.damageDealt,
+      achievements: S.achievements, questsCompleted: S.questsCompleted, itemsCollected: S.itemsCollected, xp: S.xp, level: S.level,
+      elementalDamage: S.elementalDamage, treasureChestCount: S.treasureChestCount, specialAttackCharge: S.specialAttackCharge,
+    };
+    R1.storageSet('r1-legend-v2', state).catch(() => {});
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('r1-legend-v2');
+    if (state) {
+      S.hearts = state.hearts || 3;
+      S.maxHearts = state.maxHearts || 3;
+      S.rupees = state.rupees || 0;
+      S.keys = state.keys || 0;
+      S.items = state.items || [];
+      S.worldX = state.worldX || 4;
+      S.worldY = state.worldY || 4;
+      S.bossDefeated = state.bossDefeated || false;
+      S.miniBossDefeated = state.miniBossDefeated || false;
+      S.secretsFound = state.secretsFound || {};
+      S.numKills = state.numKills || 0;
+      S.exploredCells = state.exploredCells || {};
+      S.damageDealt = state.damageDealt || 0;
+      S.achievements = state.achievements || {};
+      S.questsCompleted = state.questsCompleted || 0;
+      S.itemsCollected = state.itemsCollected || 0;
+      S.xp = state.xp || 0;
+      S.level = state.level || 1;
+      S.elementalDamage = state.elementalDamage || { fire: 0, ice: 0, lightning: 0 };
+      S.treasureChestCount = state.treasureChestCount || 0;
+      S.specialAttackCharge = state.specialAttackCharge || 0;
+    }
+  } catch (_) {}
+}
+
+function spawnEnemies() {
+  S.enemies = [];
+  let count = 0;
+  if (S.inDungeon) {
+    const room = DUNGEON[S.dungeonY][S.dungeonX];
+    count = room.locked ? 0 : room.enemyCount;
+  } else {
+    const cell = WORLD[S.worldY][S.worldX];
+    count = cell.enemyCount;
+  }
+  for (let i = 0; i < count; i++) {
+    const x = randInt(50, 200);
+    const y = randInt(60, 240);
+    const typeIdx = S.inDungeon ? randInt(3, ENEMY_TYPES.length - 1) : randInt(0, Math.min(7, ENEMY_TYPES.length - 1));
+    S.enemies.push(newEnemy(x, y, typeIdx));
+  }
+}
+
+function addParticle(x, y, vx, vy, color, life) {
+  S.particles.push({ x, y, vx, vy, color, life, maxLife: life, scale: 1, rotation: 0, glow: false });
+}
+
+function openShop(shopIdx) {
+  S.visitedShops++;
+  const shop = SHOP_INVENTORY[clamp(shopIdx, 0, SHOP_INVENTORY.length - 1)];
+  let html = `<div style="color: #ffaa00; margin-bottom: 10px;">🏪 ${shop.name} ${shop.emoji}</div>`;
+  html += `<div style="color: #6a9a6a; margin-bottom: 8px; font-size: 8px;">Rupees: ${S.rupees}</div>`;
+  html += shop.items.map((item, i) => {
+    const canAfford = S.rupees >= item.cost;
+    const style = canAfford ? '' : 'style="color: #5a6a5a; text-decoration: line-through;"';
+    return `<div data-idx="${i}" ${style}>${item.emoji} ${item.name} - ${item.cost}💰</div>`;
+  }).join('');
+  $('#shop-content').innerHTML = html;
+  const items = $('#shop-content').querySelectorAll('div[data-idx]');
+  items.forEach(el => el.addEventListener('click', () => {
+    const idx = Number.parseInt(el.dataset.idx);
+    if (S.rupees >= shop.items[idx].cost) {
+      S.rupees -= shop.items[idx].cost;
+      shop.items[idx].effect();
+      saveState();
+      goToGame();
+    } else {
+      speak('Not enough rupees!');
+    }
+  }));
+  switchScreen('shop');
+}
+
+function drawHUD(ctx) {
+  const y = 10;
+  ctx.fillStyle = '#a8d85a';
+  ctx.font = 'bold 8px sans-serif';
+  ctx.textAlign = 'left';
+  for (let i = 0; i < S.maxHearts; i++) {
+    ctx.fillText(i < S.hearts ? '❤️' : '🖤', 4 + i * 10, y);
+  }
+  ctx.fillText(`💰${S.rupees}`, 85, y);
+  ctx.fillText(`🔑${S.keys}`, 125, y);
+  ctx.fillText(ITEMS[S.activeItemIdx].emoji, 160, y);
+  ctx.fillText(`⚔️${S.numKills}`, 180, y);
+  if (S.comboCounter > 1) {
+    ctx.fillStyle = '#ffff00';
+    ctx.fillText(`x${S.comboCounter}`, 210, y);
+  }
+  ctx.fillStyle = '#a8d85a';
+  if (S.inDungeon) ctx.fillText(`L${S.level}`, 220, y);
+}
+
+function drawWorld(ctx) {
+  ctx.fillStyle = '#0a1a0a';
+  ctx.fillRect(0, 25, 240, 257);
+  const cellW = 15, cellH = 21.42;
+  for (let y = 0; y < WORLD_H; y++) {
+    for (let x = 0; x < WORLD_W; x++) {
+      const cell = WORLD[y][x];
+      const px = x * cellW, py = 25 + y * cellH;
+      const isExplored = S.exploredCells[cell.id];
+      ctx.fillStyle = isExplored ? cell.color : '#0a1a0a';
+      ctx.fillRect(px, py, cellW, cellH);
+      if (x === S.worldX && y === S.worldY) {
+        ctx.strokeStyle = '#ffaa00';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1, py + 1, cellW - 2, cellH - 2);
+      }
+      if (cell.secret && !S.secretsFound[cell.id] && isExplored) {
+        ctx.fillStyle = '#8b00ff';
+        ctx.font = '7px sans-serif';
+        ctx.fillText('?', px + cellW / 2 - 2, py + cellH / 2 + 2);
+      }
+      if (cell.boss && !S.secretsFound[cell.id]) {
+        ctx.fillStyle = cell.boss === 'miniboss' ? '#ff8800' : '#ff0000';
+        ctx.font = '7px sans-serif';
+        ctx.fillText(cell.boss === 'miniboss' ? 'B' : 'F', px + cellW / 2 - 2, py + cellH / 2 + 2);
+      }
+      if (cell.questItem && isExplored) {
+        ctx.fillStyle = '#ffff00';
+        ctx.font = '6px sans-serif';
+        ctx.fillText('*', px + 1, py + 2);
+      }
+    }
+  }
+}
+
+function drawDungeon(ctx) {
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 25, 240, 257);
+  const cellW = 20, cellH = 21.42;
+  for (let y = 0; y < DUNG_H; y++) {
+    for (let x = 0; x < DUNG_W; x++) {
+      const room = DUNGEON[y][x];
+      const px = x * cellW, py = 25 + y * cellH;
+      let color = room.locked ? '#3a1a1a' : room.visited ? '#1a3a2a' : '#0a2a0a';
+      if (room.boss) color = '#4a0a0a';
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, cellW, cellH);
+      if (x === S.dungeonX && y === S.dungeonY) {
+        ctx.strokeStyle = '#ffaa00';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1, py + 1, cellW - 2, cellH - 2);
+      }
+      if (room.hasChest && !S.secretsFound[room.id]) {
+        ctx.fillStyle = '#ffd700';
+        ctx.font = '8px sans-serif';
+        ctx.fillText('📦', px + cellW / 2 - 2, py + cellH / 2 + 2);
+      }
+      if (room.treasure && room.visited) {
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = '6px sans-serif';
+        ctx.fillText(`${room.treasure}`, px + 1, py + cellH - 1);
+      }
+      if (room.boss && !S.secretsFound[room.id]) {
+        ctx.fillStyle = '#ff0000';
+        ctx.font = '8px sans-serif';
+        ctx.fillText('💀', px + cellW / 2 - 2, py + cellH / 2 + 2);
+      }
+    }
+  }
+}
+
+function drawGameplay(ctx) {
+  ctx.fillStyle = '#000a00';
+  ctx.fillRect(0, 25, 240, 257);
+  ctx.fillStyle = '#0a1a0a';
+  ctx.fillRect(20, 40, 200, 200);
+  S.particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life / p.maxLife;
+    if (p.glow) {
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+    }
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation);
+    ctx.fillRect(-p.scale / 2, -p.scale / 2, p.scale, p.scale);
+    ctx.restore();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+  });
+  S.enemies.forEach(e => {
+    ctx.fillStyle = '#d85a5a';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(e.emoji, e.x, e.y);
+    const barW = 16;
+    ctx.fillStyle = '#2a4a2a';
+    ctx.fillRect(e.x - barW / 2, e.y - 12, barW, 3);
+    ctx.fillStyle = '#4a8a4a';
+    ctx.fillRect(e.x - barW / 2, e.y - 12, (e.hp / e.maxHp) * barW, 3);
+    if (e.projectiles && e.projectiles.length > 0) {
+      e.projectiles.forEach(proj => {
+        ctx.fillStyle = '#ffff00';
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  });
+  if (S.boss) {
+    ctx.fillStyle = '#ff0000';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👿', S.boss.x, S.boss.y);
+    const barW = 40;
+    ctx.fillStyle = '#2a0000';
+    ctx.fillRect(S.boss.x - barW / 2, S.boss.y - 20, barW, 5);
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(S.boss.x - barW / 2, S.boss.y - 20, (S.boss.hp / S.boss.maxHp) * barW, 5);
+    ctx.fillStyle = '#ffaa00';
+    ctx.font = '8px sans-serif';
+    ctx.fillText(`Phase${S.boss.phase + 1}:HP${S.boss.hp}`, S.boss.x, S.boss.y + 20);
+  }
+  if (S.miniBoss) {
+    ctx.fillStyle = '#ff8800';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('😈', S.miniBoss.x, S.miniBoss.y);
+    const barW = 30;
+    ctx.fillStyle = '#3a2a00';
+    ctx.fillRect(S.miniBoss.x - barW / 2, S.miniBoss.y - 15, barW, 4);
+    ctx.fillStyle = '#ff8800';
+    ctx.fillRect(S.miniBoss.x - barW / 2, S.miniBoss.y - 15, (S.miniBoss.hp / S.miniBoss.maxHp) * barW, 4);
+  }
+  const dirs = ['↑', '→', '↓', '←'];
+  ctx.fillStyle = S.invulnTicks > 0 && (S.invulnTicks % 6 < 3) ? '#4a8a5a' : '#a8d85a';
+  ctx.beginPath();
+  ctx.arc(S.heroX, S.heroY, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(dirs[S.heroDir], S.heroX, S.heroY);
+  if (S.specialAttackCharge > 0) {
+    ctx.fillStyle = '#ffff00';
+    ctx.fillRect(S.heroX - 10, S.heroY - 15, (S.specialAttackCharge / 100) * 20, 2);
+  }
+}
+
+function drawGame(ctx) {
+  ctx.clearRect(0, 0, 240, 282);
+  if (S.inDungeon) drawDungeon(ctx);
+  else drawWorld(ctx);
+  if (S.phase === 'explore') drawGameplay(ctx);
+  drawHUD(ctx);
+  if (S.shakeIntensity > 0) {
+    ctx.translate(randInt(-S.shakeIntensity, S.shakeIntensity), randInt(-S.shakeIntensity, S.shakeIntensity));
+    S.shakeIntensity *= 0.9;
+  }
+}
+
+function playSound(type) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    if (type === 'sword') { osc.frequency.value = 400; gain.gain.setValueAtTime(0.3, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1); osc.start(t); osc.stop(t + 0.1); }
+    else if (type === 'hit') { osc.frequency.setValueAtTime(300, t); osc.frequency.exponentialRampToValueAtTime(100, t + 0.15); gain.gain.setValueAtTime(0.2, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15); osc.start(t); osc.stop(t + 0.15); }
+    else if (type === 'pickup') { osc.frequency.setValueAtTime(800, t); osc.frequency.exponentialRampToValueAtTime(1200, t + 0.2); gain.gain.setValueAtTime(0.2, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2); osc.start(t); osc.stop(t + 0.2); }
+    else if (type === 'boss') { osc.frequency.setValueAtTime(150, t); gain.gain.setValueAtTime(0.5, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.5); osc.start(t); osc.stop(t + 0.5); }
+    else if (type === 'defeat') { osc.frequency.setValueAtTime(600, t); osc.frequency.exponentialRampToValueAtTime(200, t + 0.3); gain.gain.setValueAtTime(0.3, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.3); osc.start(t); osc.stop(t + 0.3); }
+    else if (type === 'combo') { osc.frequency.setValueAtTime(500, t); osc.frequency.exponentialRampToValueAtTime(800, t + 0.1); gain.gain.setValueAtTime(0.15, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1); osc.start(t); osc.stop(t + 0.1); }
+    else if (type === 'levelup') { osc.frequency.setValueAtTime(1000, t); osc.frequency.exponentialRampToValueAtTime(1200, t + 0.3); gain.gain.setValueAtTime(0.2, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.3); osc.start(t); osc.stop(t + 0.3); }
+    else if (type === 'special') { osc.frequency.setValueAtTime(800, t); osc.frequency.exponentialRampToValueAtTime(1600, t + 0.2); gain.gain.setValueAtTime(0.25, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2); osc.start(t); osc.stop(t + 0.2); }
+    else if (type === 'criticalstrike') { const osc2 = ac.createOscillator(); osc2.frequency.setValueAtTime(900, t); osc2.frequency.exponentialRampToValueAtTime(400, t + 0.1); osc2.connect(gain); gain.gain.setValueAtTime(0.25, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1); osc2.start(t); osc2.stop(t + 0.1); osc.frequency.value = 600; osc.start(t); osc.stop(t + 0.08); }
+    else if (type === 'treasurealert') { osc.frequency.setValueAtTime(1200, t); osc.frequency.exponentialRampToValueAtTime(1600, t + 0.15); gain.gain.setValueAtTime(0.3, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15); osc.start(t); osc.stop(t + 0.15); }
+    else if (type === 'questcomplete') { osc.frequency.setValueAtTime(1000, t); osc.frequency.exponentialRampToValueAtTime(1500, t + 0.2); gain.gain.setValueAtTime(0.2, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2); osc.start(t); osc.stop(t + 0.2); }
+  } catch (_) {}
+}
+
+function checkAchievements() {
+  if (S.numKills >= 50 && !S.achievements.killerTitle) { S.achievements.killerTitle = true; speak('Monster Hunter!'); }
+  if (S.level >= 10 && !S.achievements.epicLevel) { S.achievements.epicLevel = true; speak('Epic Level!'); }
+  if (S.damageDealt >= 500 && !S.achievements.destroyer) { S.achievements.destroyer = true; speak('Destroyer!'); }
+  if (Object.keys(S.exploredCells).length >= 100 && !S.achievements.explorer) { S.achievements.explorer = true; speak('World Explorer!'); }
+  if (S.treasureChestCount >= 20 && !S.achievements.fortuneFinder) { S.achievements.fortuneFinder = true; speak('Fortune Finder!'); }
+  if (S.questsCompleted >= 5 && !S.achievements.questmaster) { S.achievements.questmaster = true; speak('Questmaster!'); }
+  if (S.comboCounter >= 10 && !S.achievements.comboKing) { S.achievements.comboKing = true; speak('Combo King!'); playSound('special'); }
+}
+
+function moveHero(dx, dy) {
+  if (S.inDungeon) {
+    const newX = S.dungeonX + dx, newY = S.dungeonY + dy;
+    if (newX >= 0 && newX < DUNG_W && newY >= 0 && newY < DUNG_H) {
+      const room = DUNGEON[newY][newX];
+      if (room.locked) {
+        if (S.keys > 0) {
+          S.keys -= 1;
+          room.locked = false;
+          speak('Door unlocked!');
+          playSound('pickup');
+        } else {
+          speak('Need a key!');
+          return;
+        }
+      }
+      S.dungeonX = newX;
+      S.dungeonY = newY;
+      room.visited = true;
+      spawnEnemies();
+      if (room.hasChest && !S.secretsFound[room.id]) {
+        S.secretsFound[room.id] = true;
+        S.rupees += room.treasure;
+        S.xp += 15;
+        S.treasureChestCount++;
+        speak('Chest!');
+        playSound('pickup');
+        S.itemsCollected++;
+      }
+      if (room.trapChance && Math.random() < room.trapChance) {
+        S.hearts -= 1;
+        speak('Trap!');
+        playSound('hit');
+        addParticle(S.heroX, S.heroY, 0, 0, '#ff4444', 20);
+      }
+      if (room.boss && !S.secretsFound[room.id]) {
+        S.boss = { x: 120, y: 140, hp: 15, maxHp: 15, charge: 0, phase: 0, attackPattern: 0, charge2: 0 };
+        S.secretsFound[room.id] = true;
+        speak('Final room!');
+        playSound('boss');
+      }
+    }
+  } else {
+    const newX = S.worldX + dx, newY = S.worldY + dy;
+    if (newX >= 0 && newX < WORLD_W && newY >= 0 && newY < WORLD_H) {
+      S.worldX = newX;
+      S.worldY = newY;
+      const cell = WORLD[newY][newX];
+      S.exploredCells[cell.id] = true;
+      cell.visited = true;
+      cell.visited_at = Date.now();
+      spawnEnemies();
+      if (cell.boss === 'miniboss' && !S.miniBossDefeated) {
+        S.miniBoss = { x: 120, y: 140, hp: 7, maxHp: 7, charge: 0, phase: 0, attackPattern: 0 };
+        speak('Mini-Boss!');
+        playSound('boss');
+      }
+      if (cell.boss === 'finalboss' && !S.bossDefeated) {
+        S.boss = { x: 120, y: 140, hp: 15, maxHp: 15, charge: 0, phase: 0, attackPattern: 0, charge2: 0 };
+        speak('Dark Lord appears!');
+        playSound('boss');
+      }
+      if (cell.treasureCount > 0 && Math.random() > 0.35) {
+        const found = randInt(8, 40);
+        S.rupees += found;
+        S.xp += 5;
+        speak(`+${found}💰`);
+        playSound('pickup');
+      }
+      if (cell.secret && !S.secretsFound[cell.id]) {
+        const found = randInt(30, 80);
+        S.secretsFound[cell.id] = true;
+        S.rupees += found;
+        S.xp += 25;
+        speak('Secret found!');
+        playSound('pickup');
+        S.itemsCollected++;
+        addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, '#ffd700', 25);
+      }
+      if (cell.questItem && !S.secretsFound[`quest-${cell.id}`]) {
+        S.secretsFound[`quest-${cell.id}`] = true;
+        S.xp += 50;
+        S.questsCompleted++;
+        speak(`Found ${cell.questItem}!`);
+        playSound('pickup');
+        addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, '#ffff00', 30);
+      }
+      if (S.xp >= S.level * 150) {
+        S.level++;
+        S.maxHearts++;
+        S.hearts = S.maxHearts;
+        speak(`Level ${S.level}!`);
+        playSound('levelup');
+        S.achievements.level_up = true;
+        S.specialAttackCharge = 0;
+      }
+    }
+  }
+}
+
+function attackWithItem() {
+  const item = ITEMS[S.activeItemIdx];
+  playSound('sword');
+  S.shakeIntensity = 2;
+  S.specialAttackCharge = Math.min(100, S.specialAttackCharge + 20);
+  let hitCount = 0;
+  if (item.name === 'sword') {
+    S.enemies.forEach(e => {
+      const d = dist(e.x, e.y, S.heroX, S.heroY);
+      if (d < item.range) {
+        const isCrit = Math.random() < (S.level * 0.02);
+        let dmg = item.dmg + S.elementalDamage.fire;
+        if (isCrit) dmg *= 1.5;
+        e.hp -= dmg;
+        if (e.hp <= 0) {
+          hitCount++;
+          S.numKills++;
+          S.xp += e.xp;
+          S.damageDealt += dmg;
+        }
+        const partColor = isCrit ? '#ffff00' : '#ffaa00';
+        addParticle(e.x, e.y, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, partColor, 20);
+      }
+    });
+    S.enemies = S.enemies.filter(e => e.hp > 0);
+    if (S.boss && dist(S.boss.x, S.boss.y, S.heroX, S.heroY) < item.range) {
+      const isCrit = Math.random() < (S.level * 0.02);
+      let dmg = item.dmg + (isCrit ? 2 : 0);
+      S.boss.hp -= dmg;
+      S.damageDealt += dmg;
+      addParticle(S.boss.x, S.boss.y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, '#ff4444', 20);
+      if (S.boss.hp <= 0) {
+        S.boss = null;
+        S.bossDefeated = true;
+        S.won = true;
+        S.rupees += 200;
+        S.xp += 500;
+        S.achievements.victory = true;
+        S.achievements.speedrunner = S.level < 5;
+        speak('Victory! Triforce claimed!');
+        playSound('defeat');
+        saveState();
+        S.phase = 'won';
+      }
+    }
+    if (S.miniBoss && dist(S.miniBoss.x, S.miniBoss.y, S.heroX, S.heroY) < item.range) {
+      const isCrit = Math.random() < (S.level * 0.02);
+      let dmg = item.dmg + (isCrit ? 1 : 0);
+      S.miniBoss.hp -= dmg;
+      S.damageDealt += dmg;
+      addParticle(S.miniBoss.x, S.miniBoss.y, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, '#ff8844', 20);
+      if (S.miniBoss.hp <= 0) {
+        S.miniBoss = null;
+        S.miniBossDefeated = true;
+        S.keys += 3;
+        S.rupees += 100;
+        S.xp += 150;
+        S.achievements.miniboss = true;
+        speak('Mini-Boss defeated!');
+        playSound('defeat');
+        saveState();
+      }
+    }
+  } else if (item.name === 'bomb') {
+    if (!S.inDungeon) {
+      const cell = WORLD[S.worldY][S.worldX];
+      if (cell.secret && !S.secretsFound[cell.id]) {
+        S.secretsFound[cell.id] = true;
+        S.rupees += cell.secret;
+        S.xp += 30;
+        speak('Secret revealed!');
+        playSound('pickup');
+      }
+    }
+    const origCount = S.enemies.length;
+    S.enemies = S.enemies.filter(e => dist(e.x, e.y, S.heroX, S.heroY) > 60);
+    hitCount = origCount - S.enemies.length;
+  } else if (item.name === 'bow') {
+    const angles = [-0.3, 0, 0.3];
+    angles.forEach(angle => {
+      const a = S.heroDir * Math.PI / 2 + angle;
+      let arrow = { x: S.heroX + Math.cos(a) * 10, y: S.heroY + Math.sin(a) * 10, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, life: 60 };
+      for (let i = 0; i < 60; i++) {
+        arrow.x += arrow.vx;
+        arrow.y += arrow.vy;
+        for (let j = 0; j < S.enemies.length; j++) {
+          if (dist(arrow.x, arrow.y, S.enemies[j].x, S.enemies[j].y) < 15) {
+            const isCrit = Math.random() < (S.level * 0.02);
+            let dmg = item.dmg + S.elementalDamage.lightning + (isCrit ? 1 : 0);
+            S.enemies[j].hp -= dmg;
+            S.damageDealt += dmg;
+            if (S.enemies[j].hp <= 0) {
+              hitCount++;
+              S.numKills++;
+              S.xp += S.enemies[j].xp;
+            }
+            break;
+          }
+        }
+      }
+    });
+    S.enemies = S.enemies.filter(e => e.hp > 0);
+  } else if (item.name === 'boomerang') {
+    const a = S.heroDir * Math.PI / 2;
+    let boom = { x: S.heroX, y: S.heroY, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, returning: false, life: 80 };
+    for (let t = 0; t < 80; t++) {
+      boom.x += boom.vx;
+      boom.y += boom.vy;
+      if (!boom.returning && (dist(boom.x, boom.y, S.heroX, S.heroY) > item.range || t > 40)) {
+        boom.returning = true;
+        boom.vx = -boom.vx * 0.8;
+        boom.vy = -boom.vy * 0.8;
+      }
+      S.enemies.forEach(e => {
+        if (dist(boom.x, boom.y, e.x, e.y) < 15) {
+          e.hp -= item.dmg;
+          if (e.hp <= 0) {
+            hitCount++;
+            S.damageDealt += item.dmg;
+          }
+        }
+      });
+    }
+    S.enemies = S.enemies.filter(e => e.hp > 0);
+  }
+  if (hitCount > 0) {
+    S.comboCounter += hitCount;
+    S.comboCooldown = 60;
+    if (S.comboCounter > 5) {
+      speak(`COMBO x${S.comboCounter}!`);
+      playSound('special');
+    } else {
+      speak(`Hit ${hitCount}!`);
+      playSound('combo');
+    }
+  }
+  if (S.xp >= S.level * 150) {
+    S.level++;
+    S.maxHearts++;
+    S.hearts = S.maxHearts;
+    speak(`Level ${S.level}!`);
+    playSound('levelup');
+    S.achievements.level_up = true;
+    S.specialAttackCharge = 0;
+  }
+  checkAchievements();
+  saveState();
+}
+
+function updateEnemies() {
+  S.particles = S.particles.filter(p => { p.life--; p.x += p.vx; p.y += p.vy; p.scale *= 0.95; p.rotation += 0.1; return p.life > 0; });
+  S.comboCooldown = Math.max(0, S.comboCooldown - 1);
+  if (S.comboCooldown === 0) S.comboCounter = 0;
+  S.enemies.forEach(e => {
+    e.timer++;
+    e.attackCooldown = Math.max(0, e.attackCooldown - 1);
+    const dx = S.heroX - e.x, dy = S.heroY - e.y;
+    const d = dist(e.x, e.y, S.heroX, S.heroY);
+    if (d < e.range) {
+      if (e.behavior === 'chase') {
+        e.x += (dx / d) * e.speed;
+        e.y += (dy / d) * e.speed;
+      } else if (e.behavior === 'shoot' && e.attackCooldown === 0) {
+        const a = Math.atan2(dy, dx);
+        e.projectiles = e.projectiles || [];
+        e.projectiles.push({ x: e.x + Math.cos(a) * 8, y: e.y + Math.sin(a) * 8, vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5 });
+        e.attackCooldown = 30;
+      } else if (e.behavior === 'patrol') {
+        if (e.timer % 60 === 0) {
+          e.angle = Math.atan2(dy, dx) + (Math.random() - 0.5);
+          e.vx = Math.cos(e.angle) * 0.8;
+          e.vy = Math.sin(e.angle) * 0.8;
+        }
+        e.x += e.vx;
+        e.y += e.vy;
+      } else if (e.behavior === 'charge') {
+        if (d > 50) {
+          e.x += (dx / d) * (e.speed * 1.5);
+          e.y += (dy / d) * (e.speed * 1.5);
+        } else {
+          e.x -= (dx / d) * 0.5;
+          e.y -= (dy / d) * 0.5;
+        }
+      } else if (e.behavior === 'guard') {
+        if (d < 50) {
+          e.x -= (dx / d) * 0.3;
+          e.y -= (dy / d) * 0.3;
+        }
+      } else if (e.behavior === 'phase') {
+        if (e.timer % 40 < 20) {
+          e.x += (dx / d) * (e.speed * 0.7);
+          e.y += (dy / d) * (e.speed * 0.7);
+        }
+      } else if (e.behavior === 'web') {
+        if (d > 60) {
+          e.x += (dx / d) * e.speed;
+          e.y += (dy / d) * e.speed;
+        }
+        if (e.attackCooldown === 0 && d < 100) {
+          e.projectiles = e.projectiles || [];
+          e.projectiles.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2 });
+          e.attackCooldown = 40;
+        }
+      } else if (e.behavior === 'lurch') {
+        if (e.timer % 40 < 20) {
+          e.x += (dx / d) * e.speed;
+          e.y += (dy / d) * e.speed;
+        }
+      } else if (e.behavior === 'orbit') {
+        e.orbitAngle += 0.05;
+        e.x = S.heroX + Math.cos(e.orbitAngle) * 80;
+        e.y = S.heroY + Math.sin(e.orbitAngle) * 80;
+      } else if (e.behavior === 'smash') {
+        if (d < 150) {
+          e.x += (dx / d) * e.speed;
+          e.y += (dy / d) * e.speed;
+        }
+      } else if (e.behavior === 'hunt') {
+        e.huntPhase = (e.huntPhase + 1) % 120;
+        if (e.huntPhase < 60) {
+          e.x += (dx / d) * (e.speed * 1.2);
+          e.y += (dy / d) * (e.speed * 1.2);
+        }
+      } else if (e.behavior === 'strike') {
+        if (e.timer % 50 === 0) {
+          e.x += (dx / d) * e.speed;
+          e.y += (dy / d) * e.speed;
+        }
+      }
+    } else if (e.behavior === 'patrol') {
+      if (e.timer % 60 === 0) {
+        e.angle = Math.random() * Math.PI * 2;
+        e.vx = Math.cos(e.angle) * 0.5;
+        e.vy = Math.sin(e.angle) * 0.5;
+      }
+      e.x += e.vx;
+      e.y += e.vy;
+    }
+    e.x = clamp(e.x, 30, 210);
+    e.y = clamp(e.y, 40, 250);
+    if (e.projectiles) {
+      e.projectiles = e.projectiles.filter(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (S.invulnTicks === 0 && dist(p.x, p.y, S.heroX, S.heroY) < 10) {
+          S.hearts -= 1;
+          S.invulnTicks = 30;
+          S.shakeIntensity = 3;
+          playSound('hit');
+          addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, '#ff4444', 15);
+          return false;
+        }
+        return p.x > 0 && p.x < 240 && p.y > 40 && p.y < 250;
+      });
+    }
+    if (S.invulnTicks === 0 && d < 15) {
+      const armorReduction = S.items.includes('armor') ? 1 : 0;
+      const shieldReduction = S.items.includes('shield') ? 1 : 0;
+      const dmg = Math.max(1, e.dmg - armorReduction - shieldReduction);
+      S.hearts -= dmg;
+      S.invulnTicks = 30;
+      S.shakeIntensity = 3;
+      playSound('hit');
+      addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, '#ff4444', 15);
+    }
+  });
+  S.invulnTicks = Math.max(0, S.invulnTicks - 1);
+}
+
+function updateBoss() {
+  if (!S.boss) return;
+  S.boss.charge = (S.boss.charge + 1) % 180;
+  S.boss.charge2 = (S.boss.charge2 + 1) % 300;
+  const dx = S.heroX - S.boss.x, dy = S.heroY - S.boss.y;
+  const d = dist(S.boss.x, S.boss.y, S.heroX, S.heroY);
+  if (S.boss.charge < 90) {
+    const speed = 1.5 + (S.boss.phase * 0.4);
+    S.boss.x += (dx / d) * speed;
+    S.boss.y += (dy / d) * speed;
+  } else {
+    S.boss.x -= (dx / d) * 0.5;
+    S.boss.y -= (dy / d) * 0.5;
+  }
+  if (S.boss.charge % 60 === 0 && S.boss.phase > 0) {
+    const summonCount = 2 + S.boss.phase * 2;
+    for (let i = 0; i < summonCount; i++) {
+      const a = (Math.PI * 2 * i) / summonCount;
+      S.enemies.push({
+        name: 'summon', emoji: '💀', hp: 1, maxHp: 1, speed: 1.2, behavior: 'chase', range: 150, dmg: 1, xp: 3, rarity: 'common', pattern: 'standard',
+        x: S.boss.x + Math.cos(a) * 25,
+        y: S.boss.y + Math.sin(a) * 25,
+        vx: 0, vy: 0, timer: 0, projectiles: [], angle: 0, attackCooldown: 0, orbitAngle: 0, bounceX: 0, bounceY: 0, huntPhase: 0, armor: 0, resistances: {},
+      });
+    }
+  }
+  S.boss.x = clamp(S.boss.x, 30, 210);
+  S.boss.y = clamp(S.boss.y, 40, 250);
+  if (S.invulnTicks === 0 && d < 20) {
+    S.hearts -= 2;
+    S.invulnTicks = 30;
+    S.shakeIntensity = 4;
+    playSound('hit');
+    addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, '#ff0000', 20);
+  }
+  if (S.boss.hp <= 10 && S.boss.phase < 1) {
+    S.boss.phase = 1;
+    S.boss.attackPattern = 1;
+    speak('Phase 2!');
+  } else if (S.boss.hp <= 5 && S.boss.phase < 2) {
+    S.boss.phase = 2;
+    S.boss.attackPattern = 2;
+    speak('Final Phase!');
+  }
+}
+
+function updateMiniBoss() {
+  if (!S.miniBoss) return;
+  const dx = S.heroX - S.miniBoss.x, dy = S.heroY - S.miniBoss.y;
+  const d = dist(S.miniBoss.x, S.miniBoss.y, S.heroX, S.heroY);
+  if (d < 100) {
+    S.miniBoss.x += (dx / d) * (1.3 + S.miniBoss.phase * 0.2);
+    S.miniBoss.y += (dy / d) * (1.3 + S.miniBoss.phase * 0.2);
+  }
+  S.miniBoss.x = clamp(S.miniBoss.x, 30, 210);
+  S.miniBoss.y = clamp(S.miniBoss.y, 40, 250);
+  if (S.invulnTicks === 0 && d < 18) {
+    S.hearts -= 2;
+    S.invulnTicks = 30;
+    S.shakeIntensity = 3;
+    playSound('hit');
+    addParticle(S.heroX, S.heroY, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, '#ff8844', 15);
+  }
+  if (S.miniBoss.hp <= 3 && S.miniBoss.phase < 1) {
+    S.miniBoss.phase = 1;
+    S.miniBoss.attackPattern = 1;
+    speak('Second form!');
+  }
+}
+
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+}
+
+function goToGame() {
+  S.phase = 'explore';
+  switchScreen('game');
+}
+
+function goToTitle() {
+  S.phase = 'title';
+  switchScreen('title');
+}
+
+async function startNewGame() {
+  S.hearts = 3;
+  S.maxHearts = 3;
+  S.rupees = 0;
+  S.keys = 0;
+  S.items = [];
+  S.worldX = 4;
+  S.worldY = 4;
+  S.bossDefeated = false;
+  S.miniBossDefeated = false;
+  S.won = false;
+  S.secretsFound = {};
+  S.numKills = 0;
+  S.invulnTicks = 0;
+  S.damageDealt = 0;
+  S.exploredCells = {};
+  S.particles = [];
+  S.achievements = {};
+  S.questsCompleted = 0;
+  S.itemsCollected = 0;
+  S.comboCounter = 0;
+  S.comboCooldown = 0;
+  S.xp = 0;
+  S.level = 1;
+  S.elementalDamage = { fire: 0, ice: 0, lightning: 0 };
+  S.treasureChestCount = 0;
+  S.specialAttackCharge = 0;
+  spawnEnemies();
+  goToGame();
+}
+
+async function init() {
+  const canvas = $('#game-canvas');
+  const ctx = canvas.getContext('2d');
+  $('#btn-start').addEventListener('click', startNewGame);
+  $('#btn-continue').addEventListener('click', async () => {
+    await loadState();
+    spawnEnemies();
+    goToGame();
+  });
+  const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  window.addEventListener('scrollUp', () => { S.heroDir = (S.heroDir - 1 + 4) % 4; });
+  window.addEventListener('scrollDown', () => { S.heroDir = (S.heroDir + 1) % 4; });
+  window.addEventListener('sideClick', () => { if (S.phase === 'explore') attackWithItem(); });
+  window.addEventListener('longPressStart', () => {
+    S.activeItemIdx = (S.activeItemIdx + 1) % ITEMS.length;
+    speak(`${ITEMS[S.activeItemIdx].emoji} ${ITEMS[S.activeItemIdx].name}`);
+  });
+  let moveDir = -1;
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp') moveDir = 0;
+    else if (e.key === 'ArrowRight') moveDir = 1;
+    else if (e.key === 'ArrowDown') moveDir = 2;
+    else if (e.key === 'ArrowLeft') moveDir = 3;
+    else if (e.key === 'h' || e.key === 'H') { if (S.phase === 'explore') openShop(randInt(0, 1)); }
+    else if (e.key === 'b' || e.key === 'B' || e.key === 'Escape') { if (S.phase === 'shop') goToGame(); else if (S.phase === 'explore') goToTitle(); }
+  });
+  document.addEventListener('keyup', () => { moveDir = -1; });
+  function gameLoop() {
+    if (S.phase === 'title') {
+      ctx.clearRect(0, 0, 240, 282);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 240, 282);
+      ctx.fillStyle = '#a8d85a';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('R1 LEGEND', 120, 80);
+      ctx.font = '10px sans-serif';
+      ctx.fillText('An epic adventure awaits', 120, 110);
+      ctx.fillText(`L${S.level} K${S.numKills} D${S.damageDealt} E${Object.keys(S.exploredCells).length}`, 120, 140);
+      ctx.font = '9px sans-serif';
+      ctx.fillText('Press START or CONTINUE', 120, 200);
+      ctx.fillText('scroll=aim PTT=attack longPress=items', 120, 250);
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+    if (S.phase === 'won') {
+      ctx.clearRect(0, 0, 240, 282);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 240, 282);
+      ctx.fillStyle = '#ffd700';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🏆 VICTORY! 🏆', 120, 50);
+      ctx.font = '10px sans-serif';
+      ctx.fillText('You are a LEGEND!', 120, 80);
+      ctx.fillText(`Final Level: ${S.level}`, 120, 105);
+      ctx.fillText(`Enemies: ${S.numKills} | Chests: ${S.treasureChestCount}`, 120, 125);
+      ctx.fillText(`Quests: ${S.questsCompleted} | Items: ${S.itemsCollected}`, 120, 145);
+      ctx.fillText(`Damage: ${S.damageDealt} | Final Rupees: ${S.rupees}`, 120, 165);
+      ctx.fillText('Press B to return to title', 120, 220);
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+    if (S.hearts <= 0) {
+      ctx.clearRect(0, 0, 240, 282);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 240, 282);
+      ctx.fillStyle = '#d85a5a';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💀 GAME OVER 💀', 120, 50);
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`Reached Level: ${S.level}`, 120, 80);
+      ctx.fillText(`Enemies Defeated: ${S.numKills}`, 120, 100);
+      ctx.fillText(`Damage Dealt: ${S.damageDealt}`, 120, 120);
+      ctx.fillText(`Final Rupees: ${S.rupees}`, 120, 140);
+      ctx.fillText('Press B to restart', 120, 200);
+      document.addEventListener('keydown', (e) => { if (e.key === 'b' || e.key === 'B') goToTitle(); }, { once: true });
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+    if (moveDir >= 0 && S.phase === 'explore') { moveHero(dirs[moveDir][0], dirs[moveDir][1]); }
+    updateEnemies();
+    updateBoss();
+    updateMiniBoss();
+    drawGame(ctx);
+    requestAnimationFrame(gameLoop);
+  }
+  gameLoop();
+}
+init();
+</script>
+</html>

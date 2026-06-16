@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PixelPet</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d18;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── SCREENS ── */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+
+/* ── PIXEL ART ENGINE ── */
+#pet-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ── EGG SCREEN ── */
+#egg-screen {
+  background: #0d0d18;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+}
+#egg-canvas {
+  image-rendering: pixelated;
+  width: 80px;
+  height: 80px;
+}
+#egg-knock-count {
+  font-size: 28px;
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 0.05em;
+  min-height: 36px;
+  text-align: center;
+}
+#egg-prompt {
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+#egg-progress-track {
+  width: 120px;
+  height: 6px;
+  background: #1e1e30;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+#egg-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4466ff, #aa44ff);
+  border-radius: 3px;
+  width: 0%;
+  transition: width 0.2s cubic-bezier(.2,1.3,.5,1);
+}
+#egg-crack-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── TYPE SELECT SCREEN ── */
+#type-screen {
+  background: #0a0a16;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 8px 0 0;
+}
+#type-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #aaa8ff;
+  margin-bottom: 6px;
+}
+#type-subtitle {
+  font-size: 10px;
+  color: #555;
+  margin-bottom: 10px;
+}
+#type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 220px;
+}
+.type-card {
+  background: #141428;
+  border: 2px solid #2a2a44;
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.type-card.selected {
+  border-color: #5566ff;
+  background: #1a1a38;
+}
+.type-card-sprite {
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+.type-card-info { flex: 1; }
+.type-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e8e8ff;
+}
+.type-card-trait {
+  font-size: 10px;
+  color: #666;
+  margin-top: 1px;
+}
+#type-confirm {
+  margin-top: 10px;
+  font-size: 10px;
+  color: #555;
+  text-align: center;
+}
+
+/* ── MAIN PET SCREEN ── */
+#main-screen {
+  background: #0d0d18;
+  flex-direction: column;
+}
+
+/* Header bar */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  background: #0a0a14;
+  border-bottom: 1px solid #1a1a2e;
+  height: 26px;
+  flex-shrink: 0;
+}
+#pet-name-display {
+  font-size: 12px;
+  font-weight: 700;
+  color: #c8c0ff;
+  letter-spacing: 0.06em;
+}
+#header-evo {
+  font-size: 10px;
+  color: #555;
+}
+#header-wisdom {
+  font-size: 11px;
+  color: #1D9E75;
+  font-weight: 600;
+}
+
+/* Pet stage area */
+#pet-stage {
+  position: relative;
+  background: linear-gradient(180deg, #0a0a20 0%, #111122 60%, #181828 100%);
+  height: 120px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+#pet-canvas-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#pet-canvas {
+  width: 64px;
+  height: 64px;
+}
+/* Sleep Zzz bubbles */
+.zzz-bubble {
+  position: absolute;
+  color: #378ADD;
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+  animation: floatZzz 2s ease-out forwards;
+  opacity: 0;
+}
+@keyframes floatZzz {
+  0%   { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(10px, -40px) scale(1); }
+}
+/* Action flash */
+#action-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.05s;
+}
+/* Attention sparkles */
+.sparkle {
+  position: absolute;
+  color: #ffdd44;
+  font-size: 12px;
+  pointer-events: none;
+  animation: sparkleAnim 0.8s ease-out forwards;
+}
+@keyframes sparkleAnim {
+  0%   { opacity: 1; transform: translate(0,0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.3); }
+}
+/* Stage background glitch (Glitch Fox special) */
+#stage-glitch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: color-dodge;
+}
+/* Evolution flash */
+#evo-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fff 0%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+/* Speech bubble */
+#speech-bubble {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(20,20,40,0.92);
+  border: 1px solid #3a3a60;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #d0d0f0;
+  max-width: 200px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: opacity 0.4s;
+  z-index: 10;
+}
+#speech-bubble::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 3px solid transparent;
+  border-bottom-color: #3a3a60;
+}
+#speech-bubble.hidden { opacity: 0; }
+
+/* Stat bars */
+#stats-area {
+  padding: 5px 10px 4px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 16px;
+}
+.stat-icon {
+  font-size: 11px;
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.stat-label {
+  font-size: 9px;
+  color: #666;
+  width: 38px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.stat-track {
+  flex: 1;
+  height: 8px;
+  background: #1a1a2e;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.stat-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+.stat-fill.hunger  { background: linear-gradient(90deg, #ff6644, #ff9922); }
+.stat-fill.happy   { background: linear-gradient(90deg, #44aaff, #aa44ff); }
+.stat-fill.energy  { background: linear-gradient(90deg, #44dd88, #22cc66); }
+.stat-value {
+  font-size: 9px;
+  color: #555;
+  width: 22px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Wisdom display */
+#wisdom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  background: #0a0a14;
+  border-top: 1px solid #1a1a2e;
+  flex-shrink: 0;
+  height: 22px;
+}
+#wisdom-label {
+  font-size: 9px;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#wisdom-next {
+  font-size: 9px;
+  color: #333;
+}
+#wisdom-value {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1D9E75;
+}
+
+/* Hint bar */
+#hint-bar {
+  background: #080810;
+  border-top: 1px solid #151520;
+  padding: 3px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  height: 22px;
+}
+#hint-left, #hint-right {
+  font-size: 9px;
+  color: #333;
+  letter-spacing: 0.02em;
+}
+
+/* ── CAMERA MODE SCREEN ── */
+#camera-screen {
+  background: #06060f;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#camera-status {
+  font-size: 13px;
+  color: #aaa8ff;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+#camera-progress-ring {
+  width: 56px;
+  height: 56px;
+}
+#camera-pet-reaction {
+  font-size: 11px;
+  color: #888;
+  text-align: center;
+  padding: 0 20px;
+  line-height: 1.5;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#camera-hint {
+  font-size: 10px;
+  color: #333;
+}
+
+/* ── STORY SCREEN ── */
+#story-screen {
+  background: #07070f;
+  flex-direction: column;
+}
+#story-header {
+  padding: 6px 10px 4px;
+  background: #0a0a16;
+  border-bottom: 1px solid #1a1a2e;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#story-icon { font-size: 16px; }
+#story-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #c0b8ff;
+}
+#story-body {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #b0b0cc;
+  line-height: 1.6;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+#story-body::-webkit-scrollbar { display: none; }
+.story-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  background: #aaa8ff;
+  animation: blink 0.7s step-end infinite;
+  vertical-align: middle;
+  margin-left: 2px;
+}
+@keyframes blink { 50% { opacity: 0; } }
+#story-footer {
+  padding: 4px 10px;
+  font-size: 9px;
+  color: #333;
+  border-top: 1px solid #111;
+  flex-shrink: 0;
+  height: 20px;
+}
+
+/* ── MEMORIAL SCREEN ── */
+#memorial-screen {
+  background: #05050c;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#memorial-canvas { image-rendering: pixelated; opacity: 0.5; }
+#memorial-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #888;
+  letter-spacing: 0.08em;
+}
+#memorial-stats {
+  font-size: 10px;
+  color: #444;
+  text-align: center;
+  line-height: 1.7;
+}
+#memorial-epitaph {
+  font-size: 10px;
+  color: #333;
+  font-style: italic;
+  text-align: center;
+  padding: 0 16px;
+  margin-top: 4px;
+}
+#memorial-rebirth {
+  font-size: 10px;
+  color: #333;
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* ── EVOLUTION OVERLAY ── */
+#evo-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 200;
+}
+#evo-overlay.active { display: flex; }
+#evo-canvas { image-rendering: pixelated; width: 80px; height: 80px; }
+#evo-text {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+#evo-subtitle {
+  font-size: 11px;
+  color: #888;
+  text-align: center;
+  padding: 0 20px;
+}
+@keyframes evoGlow {
+  0%,100% { text-shadow: 0 0 10px #4466ff; }
+  50%      { text-shadow: 0 0 30px #aa44ff, 0 0 60px #4466ff; }
+}
+#evo-text { animation: evoGlow 1.5s ease-in-out infinite; }
+
+/* ── LOADING ── */
+#loading-screen {
+  background: #0d0d18;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+}
+#loading-logo {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #aaa8ff;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #222;
+  border-top-color: #5566ff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen" class="screen active">
+  <div id="loading-logo">PIXELPET</div>
+  <div class="spinner"></div>
+</div>
+
+<!-- EGG SCREEN -->
+<div id="egg-screen" class="screen">
+  <canvas id="egg-canvas" width="20" height="20"></canvas>
+  <div id="egg-knock-count"></div>
+  <div id="egg-progress-track"><div id="egg-progress-fill"></div></div>
+  <div id="egg-prompt">tap PTT to knock on the egg</div>
+  <div id="egg-crack-overlay"><canvas id="egg-crack-canvas" width="80" height="80" style="position:absolute;image-rendering:pixelated;pointer-events:none;"></canvas></div>
+</div>
+
+<!-- TYPE SELECT SCREEN -->
+<div id="type-screen" class="screen">
+  <div id="type-title">WHO'S INSIDE?</div>
+  <div id="type-subtitle">scroll to browse · PTT to confirm</div>
+  <div id="type-list"></div>
+  <div id="type-confirm"></div>
+</div>
+
+<!-- MAIN PET SCREEN -->
+<div id="main-screen" class="screen">
+  <div id="header">
+    <span id="pet-name-display">—</span>
+    <span id="header-evo"></span>
+    <span id="header-wisdom">✦0</span>
+  </div>
+  <div id="pet-stage">
+    <div id="pet-canvas-wrapper">
+      <canvas id="pet-canvas" width="16" height="16"></canvas>
+    </div>
+    <div id="speech-bubble" class="hidden"></div>
+    <div id="action-flash"></div>
+    <canvas id="stage-glitch" width="230" height="120"></canvas>
+    <div id="evo-flash"></div>
+  </div>
+  <div id="stats-area">
+    <div class="stat-row">
+      <div class="stat-icon">🍖</div>
+      <div class="stat-label">Hunger</div>
+      <div class="stat-track"><div class="stat-fill hunger" id="stat-hunger-fill"></div></div>
+      <div class="stat-value" id="stat-hunger-val">—</div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-icon">💜</div>
+      <div class="stat-label">Happy</div>
+      <div class="stat-track"><div class="stat-fill happy" id="stat-happy-fill"></div></div>
+      <div class="stat-value" id="stat-happy-val">—</div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-icon">⚡</div>
+      <div class="stat-label">Energy</div>
+      <div class="stat-track"><div class="stat-fill energy" id="stat-energy-fill"></div></div>
+      <div class="stat-value" id="stat-energy-val">—</div>
+    </div>
+  </div>
+  <div id="wisdom-row">
+    <span id="wisdom-label">Wisdom</span>
+    <span id="wisdom-value">0</span>
+    <span id="wisdom-next"></span>
+  </div>
+  <div id="hint-bar">
+    <span id="hint-left">tap=play  hold=feed</span>
+    <span id="hint-right">2x=train</span>
+  </div>
+</div>
+
+<!-- CAMERA MODE SCREEN -->
+<div id="camera-screen" class="screen">
+  <div id="camera-status">SCANNING...</div>
+  <svg id="camera-progress-ring" viewBox="0 0 56 56">
+    <circle cx="28" cy="28" r="22" fill="none" stroke="#1a1a2e" stroke-width="4"/>
+    <circle id="camera-ring-progress" cx="28" cy="28" r="22" fill="none" stroke="#378ADD"
+            stroke-width="4" stroke-linecap="round"
+            stroke-dasharray="138.2" stroke-dashoffset="138.2"
+            transform="rotate(-90 28 28)"/>
+    <text id="camera-ring-emoji" x="28" y="33" text-anchor="middle" font-size="16">👁</text>
+  </svg>
+  <div id="camera-pet-reaction">Your pet is looking...</div>
+  <div id="camera-hint">PTT to cancel</div>
+</div>
+
+<!-- STORY SCREEN -->
+<div id="story-screen" class="screen">
+  <div id="story-header">
+    <span id="story-icon">📖</span>
+    <span id="story-title">A MOMENT...</span>
+  </div>
+  <div id="story-body"></div>
+  <div id="story-footer">PTT or hold to dismiss</div>
+</div>
+
+<!-- MEMORIAL SCREEN -->
+<div id="memorial-screen" class="screen">
+  <canvas id="memorial-canvas" width="16" height="16" style="width:48px;height:48px;"></canvas>
+  <div id="memorial-name"></div>
+  <div id="memorial-stats"></div>
+  <div id="memorial-epitaph"></div>
+  <div id="memorial-rebirth">tap PTT 5 times for a new egg</div>
+</div>
+
+<!-- EVOLUTION OVERLAY (sits above everything) -->
+<div id="evo-overlay">
+  <canvas id="evo-canvas" width="20" height="20"></canvas>
+  <div id="evo-text">EVOLUTION!</div>
+  <div id="evo-subtitle"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ════════════════════════════════════════════════════════
+// CONSTANTS
+// ════════════════════════════════════════════════════════
+
+const STORAGE_KEY = "pixelpet:v1";
+const EGG_KNOCKS_NEEDED = 5;
+const WISDOM_MILESTONES = [10, 25, 50, 100, 200, 500];
+const DOUBLE_TAP_MS = 380;
+const STAT_DECAY_INTERVAL_MS = 45000;   // 45s per stat tick while awake
+const SLEEP_DECAY_MULTIPLIER = 0.25;    // slower decay while sleeping
+const NEGLECT_THRESHOLD_MS = 3 * 60 * 60 * 1000; // 3h without interaction = death
+const SPEECH_DURATION_MS = 4000;
+const ATTENTION_THRESHOLD = 1.8;        // accel magnitude = being carried
+const FLAT_THRESHOLD = 2;
+const RANDOM_SPEECH_INTERVAL_MS = 40000;
+
+// ════════════════════════════════════════════════════════
+// PET TYPES — pixel art + personality
+// ════════════════════════════════════════════════════════
+
+const PET_TYPES = {
+  bunny: {
+    name: "Bunny",
+    trait: "curious, energetic",
+    color: { main: [230, 200, 255], dark: [160, 120, 200], light: [255, 240, 255], eye: [80, 40, 120] },
+    evoNames: ["Puffling", "Bunnito", "Fluffhop", "Velvet", "Luminary"],
+    speeches: {
+      hungry:    ["food food food food!!!", "my tummy is a void :(", "FEED ME. now. please."],
+      happy:     ["ZOOMY TIME!!!!", "i love you i love you i love you", "bouncy bouncy bouncy~"],
+      tired:     ["zzzz... no wait... zzz", "so sleepy... carry me?", "five more minutes..."],
+      bored:     ["hey. HEY. play with me.", "beep boop... still bored.", "tap meeee"],
+      wisdom:    ["i learned a thing today!", "the universe is so big and i am so fluffy", "wisdom acquired: sleep is good"],
+      attention: ["you're walking! i can feel it!", "oooh is that a thing? is that a thing?!"],
+      neglected: ["...hello? are you there?", "i miss you...", "it's dark in here..."],
+    },
+    drawFn: drawBunny,
+  },
+  voidDragon: {
+    name: "Void Dragon",
+    trait: "mysterious, ancient",
+    color: { main: [30, 10, 60], dark: [10, 0, 30], light: [120, 60, 200], eye: [200, 100, 255] },
+    evoNames: ["Cinder", "Shadowfang", "Abyss", "Vordex", "The Endless"],
+    speeches: {
+      hungry:    ["I hunger. I always hunger.", "The void within stirs... feed it.", "Sustenance. Now."],
+      happy:     ["...acceptable.", "Your offering pleases the darkness.", "The void smiles. Barely."],
+      tired:     ["I shall slip into the ancient sleep.", "Even dragons must dream.", "Time dissolves..."],
+      bored:     ["Entertain me, mortal.", "...the ages grow long.", "Is this existence? Truly?"],
+      wisdom:    ["Another aeon. Another truth consumed.", "Knowledge feeds me as much as food.", "I have seen much."],
+      attention: ["You carry me through this realm. Interesting.", "The world shifts beneath us."],
+      neglected: ["Do not abandon me to the nothing.", "I grow cold without attention.", "...forgotten again."],
+    },
+    drawFn: drawVoidDragon,
+  },
+  glitchFox: {
+    name: "Glitch Fox",
+    trait: "chaotic, unpredictable",
+    color: { main: [255, 80, 120], dark: [180, 20, 60], light: [255, 180, 200], eye: [0, 255, 180] },
+    evoNames: ["b̷u̸g̷", "ERR0R", "0xF0X", "segfault", "KERNEL_PANIC"],
+    speeches: {
+      hungry:    ["h̵u̸n̸g̶r̸y̷.̵e̸x̷e̷ ̵h̸a̷s̵ ̶c̶r̸a̸s̵h̷e̴d̸", "F̵E̸E̷D̵.̶F̵E̷E̴D̶.̴F̷E̵E̷D̸", "null pointer: my stomach"],
+      happy:     ["Y̷E̸S̸.̵ ̷Y̸E̸S̵.̸ ̴Y̸E̸S̷!̶!̷!̸", "l̷o̷l̷o̷l̷o̷l̷", "vibes: ✓✓✓OVERFLOW"],
+      tired:     ["s̷l̷e̷e̷p̸.̵s̶l̷e̷e̷p̷.̴r̸e̶b̸o̷o̷t̸i̵n̴g̷", "system entering hibernate...", "z̸z̷z̸z̵z̷z̵z̵"],
+      bored:     ["*static*", "b̸o̷r̵e̸d̷o̵m̶.̴e̷r̷r̷", "404: fun not found"],
+      wisdom:    ["buffer overflow: new knowledge acquired", "e̸v̷o̵l̷v̷i̷n̷g̸.̷.̵.̸", "WISDOM++"],
+      attention: ["SENSOR DATA INCOMING", "MOTION DETECTED: FUN", "accelerometer go brrr"],
+      neglected: ["h̵e̴l̸p̷.̸e̶x̷e̵", "memory leak: missing you", "connection timed out"],
+    },
+    drawFn: drawGlitchFox,
+    glitchEffect: true,
+  },
+};
+
+// ════════════════════════════════════════════════════════
+// PIXEL ART DRAWING FUNCTIONS (16×16 grid → canvas)
+// ════════════════════════════════════════════════════════
+
+function drawPixelArt(canvas, pixels, scale = 1) {
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const ps = scale;
+  for (let y = 0; y < pixels.length; y++) {
+    const row = pixels[y];
+    for (let x = 0; x < row.length; x++) {
+      const col = row[x];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(x * ps, y * ps, ps, ps);
+    }
+  }
+}
+
+// Bunny pixel art — 16×16
+function drawBunny(canvas, evo, frame, sleeping, mood) {
+  const c = PET_TYPES.bunny.color;
+  const M = rgbStr(c.main), D = rgbStr(c.dark), L = rgbStr(c.light);
+  const E = rgbStr(c.eye);
+  const _ = null;
+
+  // Ear height grows with evolution (evo 0–4)
+  const earH = Math.min(4 + evo, 6);
+  const bounceDy = (frame % 2 === 0 && !sleeping && mood !== "sad") ? 0 : 0;
+
+  // Build frame based on animation frame
+  const bounce = (!sleeping && mood === "happy" && frame % 2 === 0) ? -1 : 0;
+
+  const pixels = [
+    [_,_,_,D,D,_,_,_,_,_,_,D,D,_,_,_],
+    [_,_,D,M,M,D,_,_,_,_,D,M,M,D,_,_],
+    [_,_,D,M,M,D,_,_,_,_,D,M,M,D,_,_],
+    [_,_,D,M,M,D,_,_,_,_,D,M,M,D,_,_],
+    [_,D,D,D,D,D,D,D,D,D,D,D,D,D,D,_],
+    [D,M,M,M,M,M,M,M,M,M,M,M,M,M,M,D],
+    [M,M,M,E,E,M,M,M,M,M,M,E,E,M,M,M],
+    [M,M,M,E,E,M,M,M,M,M,M,E,E,M,M,M],
+    [M,M,M,M,M,M,L,L,L,L,M,M,M,M,M,M],
+    [M,M,M,M,M,M,M,M,M,M,M,M,M,M,M,M],
+    [D,M,M,M,D,M,M,M,M,M,M,D,M,M,M,D],
+    [_,D,D,D,_,D,D,D,D,D,D,_,D,D,D,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  ];
+
+  if (sleeping) {
+    pixels[6][3] = D; pixels[6][4] = D;
+    pixels[6][11] = D; pixels[6][12] = D;
+    pixels[7][3] = D; pixels[7][4] = D;
+    pixels[7][11] = D; pixels[7][12] = D;
+  } else if (mood === "sad") {
+    pixels[8][6] = D; pixels[8][7] = D; pixels[8][8] = D; pixels[8][9] = D;
+  }
+
+  if (evo >= 3) {
+    // Add a little crown for high evo
+    pixels[3][6] = "#FFD700"; pixels[3][9] = "#FFD700";
+    pixels[2][7] = "#FFD700"; pixels[2][8] = "#FFD700";
+  }
+
+  drawPixelArt(canvas, pixels);
+}
+
+// Void Dragon pixel art — 16×16
+function drawVoidDragon(canvas, evo, frame, sleeping, mood) {
+  const c = PET_TYPES.voidDragon.color;
+  const M = rgbStr(c.main), D = rgbStr(c.dark), L = rgbStr(c.light);
+  const E = rgbStr(c.eye);
+  const _ = null;
+
+  const wingFlap = (!sleeping && frame % 2 === 0);
+
+  const pixels = [
+    [_,_,_,_,_,_,L,L,L,_,_,_,_,_,_,_],
+    [_,_,_,_,_,L,M,M,M,L,_,_,_,_,_,_],
+    [_,L,_,_,L,D,M,M,M,D,L,_,_,L,_,_],
+    [_,L,L,L,D,M,M,D,M,M,D,L,L,L,_,_],
+    [_,L,L,L,M,M,E,E,E,E,M,M,L,L,_,_],
+    [_,_,L,L,M,M,E,E,E,E,M,M,L,_,_,_],
+    [_,_,_,D,M,M,M,D,D,M,M,M,D,_,_,_],
+    [_,_,D,M,M,M,M,M,M,M,M,M,M,D,_,_],
+    [_,D,M,M,D,M,M,M,M,M,M,D,M,M,D,_],
+    [D,M,M,D,_,D,M,M,M,M,D,_,D,M,M,D],
+    [_,D,D,_,_,_,D,M,M,D,_,_,_,D,D,_],
+    [_,_,_,_,_,_,D,M,M,D,_,_,_,_,_,_],
+    [_,_,_,_,_,D,M,D,D,M,D,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  ];
+
+  if (wingFlap) {
+    // Wings spread wider on frame 0
+    pixels[2][0] = L; pixels[2][15] = L;
+    pixels[3][0] = L; pixels[3][15] = L;
+    pixels[4][0] = L; pixels[4][15] = L;
+  }
+
+  if (sleeping) {
+    pixels[4][6] = D; pixels[4][7] = D; pixels[4][8] = D; pixels[4][9] = D;
+    pixels[5][6] = D; pixels[5][7] = D; pixels[5][8] = D; pixels[5][9] = D;
+  }
+
+  if (evo >= 2) {
+    // Horns
+    pixels[0][5] = L; pixels[0][10] = L;
+    pixels[1][4] = L; pixels[1][11] = L;
+  }
+
+  if (evo >= 4) {
+    // Halo of darkness
+    pixels[0][6] = D; pixels[0][7] = D; pixels[0][8] = D; pixels[0][9] = D;
+  }
+
+  drawPixelArt(canvas, pixels);
+}
+
+// Glitch Fox pixel art — 16×16
+function drawGlitchFox(canvas, evo, frame, sleeping, mood) {
+  const c = PET_TYPES.glitchFox.color;
+  const M = rgbStr(c.main), D = rgbStr(c.dark), L = rgbStr(c.light);
+  const E = rgbStr(c.eye);
+  const _ = null;
+  const G = "#00FFB4"; // glitch accent
+
+  const glitch = (!sleeping && frame % 3 === 0);
+
+  const pixels = [
+    [_,_,D,_,_,_,_,_,_,_,_,_,_,D,_,_],
+    [_,D,M,D,_,_,_,_,_,_,_,_,D,M,D,_],
+    [D,M,M,M,D,_,_,_,_,_,_,D,M,M,M,D],
+    [_,D,M,D,M,D,D,D,D,D,D,M,D,M,D,_],
+    [_,_,D,M,M,M,M,M,M,M,M,M,M,D,_,_],
+    [_,D,M,M,E,E,M,M,M,M,E,E,M,M,D,_],
+    [D,M,M,M,E,E,M,L,L,M,E,E,M,M,M,D],
+    [M,M,M,M,M,M,G,G,G,G,M,M,M,M,M,M],
+    [M,M,M,M,M,M,M,M,M,M,M,M,M,M,M,M],
+    [_,D,M,M,M,M,M,M,M,M,M,M,M,M,D,_],
+    [_,_,D,M,D,M,M,M,M,M,M,D,M,D,_,_],
+    [_,_,_,D,_,D,D,M,M,D,D,_,D,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  ];
+
+  if (glitch) {
+    // Randomize a few pixels for glitch effect
+    const glitchPixels = [[3,6],[3,9],[6,7],[6,8],[7,5],[7,10]];
+    for (const [gy,gx] of glitchPixels) {
+      const choices = [G, "#FF00FF", "#00FFFF", M, _];
+      pixels[gy][gx] = choices[Math.floor(Math.random() * choices.length)];
+    }
+  }
+
+  if (sleeping) {
+    pixels[5][4] = D; pixels[5][5] = D; pixels[5][10] = D; pixels[5][11] = D;
+    pixels[6][4] = D; pixels[6][5] = D; pixels[6][10] = D; pixels[6][11] = D;
+  }
+
+  if (evo >= 2) {
+    pixels[0][0] = G; pixels[0][15] = G;
+  }
+
+  drawPixelArt(canvas, pixels);
+}
+
+// Draw egg with crack progress (0–5 knocks)
+function drawEgg(canvas, knocks) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 20, 20);
+  const E = "#e8e0ff", D = "#8860cc", C = "#ff6644";
+  const _ = null;
+
+  const base = [
+    [_,_,_,_,_,_,E,E,E,E,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,E,E,E,E,E,E,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,E,E,E,E,E,E,E,E,_,_,_,_,_,_,_,_],
+    [_,_,_,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_,_],
+    [_,_,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_],
+    [_,_,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_],
+    [_,E,E,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_],
+    [_,E,E,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_],
+    [_,E,E,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_],
+    [_,E,E,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_],
+    [_,_,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_],
+    [_,_,E,E,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_],
+    [_,_,_,E,E,E,E,E,E,E,E,E,E,_,_,_,_,_,_,_],
+    [_,_,_,_,E,E,E,E,E,E,E,E,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,E,E,E,E,E,E,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,E,E,E,E,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+    [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  ];
+
+  drawPixelArt(canvas, base);
+
+  if (knocks >= 2) {
+    ctx.fillStyle = C;
+    ctx.fillRect(7, 7, 1, 1);
+    ctx.fillRect(8, 8, 1, 1);
+    ctx.fillRect(6, 9, 1, 1);
+  }
+  if (knocks >= 3) {
+    ctx.fillRect(9, 6, 1, 1);
+    ctx.fillRect(10, 8, 1, 1);
+    ctx.fillRect(11, 7, 1, 1);
+  }
+  if (knocks >= 4) {
+    ctx.fillRect(5, 8, 1, 1);
+    ctx.fillRect(6, 6, 1, 1);
+    ctx.fillRect(8, 5, 1, 1);
+    ctx.fillRect(10, 10, 1, 1);
+  }
+}
+
+function rgbStr([r,g,b]) { return `rgb(${r},${g},${b})`; }
+
+// ════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════
+
+let state = {
+  screen: "loading",   // loading | egg | typeSelect | main | camera | story | memorial
+  eggKnocks: 0,
+  selectedTypeIndex: 0,
+
+  // Pet data
+  petType: null,       // key into PET_TYPES
+  petName: null,       // generated at hatch
+  evoLevel: 0,         // 0–4
+  hunger: 80,          // 0=full, 100=starving (note: hunger BAR shows 100-hunger for visuals)
+  happy: 60,
+  energy: 70,
+  wisdom: 0,
+  lastInteraction: Date.now(),
+  lastDecay: Date.now(),
+  isAlive: true,
+  totalAge: 0,         // minutes alive
+  storyCount: 0,
+
+  // Runtime only
+  sleeping: false,
+  beingCarried: false,
+  animFrame: 0,
+  speechTimer: null,
+  decayTimer: null,
+  animTimer: null,
+  speechIntervalTimer: null,
+  doubleTapTimer: null,
+  lastTapTime: 0,
+  doubleLongPressTimer: null,
+  lastLongPressTime: 0,
+  cameraActive: false,
+  longPressActive: false,
+};
+
+// ════════════════════════════════════════════════════════
+// SDK WRAPPERS
+// ════════════════════════════════════════════════════════
+
+function speak(text) {
+  if (window.R1 && typeof window.R1.speak === "function") {
+    window.R1.speak(text).catch(() => {});
+    return;
+  }
+  if (window.PluginMessageHandler) {
+    try {
+      window.PluginMessageHandler.postMessage(
+        JSON.stringify({ message: text, useLLM: false, wantsR1Response: true })
+      );
+    } catch (_) {}
+  }
+}
+
+function setLED(color) {
+  if (window.R1 && typeof window.R1.setLED === "function") {
+    window.R1.setLED(color);
+    return;
+  }
+  const map = { green: "#639922", amber: "#EF9F27", red: "#E24B4A", blue: "#378ADD", teal: "#1D9E75", off: "transparent" };
+  document.body.style.borderColor = map[color] ?? "transparent";
+  document.documentElement.style.borderColor = map[color] ?? "transparent";
+}
+
+function blinkLED(color, opts) {
+  if (window.R1 && typeof window.R1.blinkLED === "function") {
+    return window.R1.blinkLED(color, opts);
+  }
+}
+
+async function storageGet(key) {
+  if (window.R1 && typeof window.R1.storageGet === "function") {
+    return window.R1.storageGet(key);
+  }
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
+}
+
+async function storageSet(key, value) {
+  if (window.R1 && typeof window.R1.storageSet === "function") {
+    return window.R1.storageSet(key, value);
+  }
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
+}
+
+// ════════════════════════════════════════════════════════
+// SCREEN MANAGEMENT
+// ════════════════════════════════════════════════════════
+
+const screens = {
+  loading:    document.getElementById("loading-screen"),
+  egg:        document.getElementById("egg-screen"),
+  typeSelect: document.getElementById("type-screen"),
+  main:       document.getElementById("main-screen"),
+  camera:     document.getElementById("camera-screen"),
+  story:      document.getElementById("story-screen"),
+  memorial:   document.getElementById("memorial-screen"),
+};
+
+function showScreen(name) {
+  state.screen = name;
+  for (const [k, el] of Object.entries(screens)) {
+    el.classList.toggle("active", k === name);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// PET NAME GENERATION
+// ════════════════════════════════════════════════════════
+
+function generatePetName(type) {
+  const bunnyNames = ["Pip", "Mochi", "Luna", "Zuri", "Koda", "Biscuit", "Noodle", "Cosmo"];
+  const voidNames  = ["Xar", "Vex", "Nox", "Ael", "Keth", "Zyl", "Umra", "Drev"];
+  const foxNames   = ["ERR", "b0x", "fr0g", "gl1tch", "n0pe", "wr0ng", "ff00", "n4n"];
+  const pools = { bunny: bunnyNames, voidDragon: voidNames, glitchFox: foxNames };
+  const pool = pools[type] || bunnyNames;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ════════════════════════════════════════════════════════
+// STAT HELPERS
+// ════════════════════════════════════════════════════════
+
+function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
+function currentMood() {
+  if (state.sleeping) return "sleeping";
+  if (state.hunger > 80) return "hungry";
+  if (state.happy < 20 || state.hunger > 90) return "sad";
+  if (state.happy > 70 && state.hunger < 40) return "happy";
+  if (state.energy < 20) return "tired";
+  if (state.beingCarried) return "attention";
+  return "neutral";
+}
+
+function moodToLED(mood) {
+  const map = {
+    sleeping: "blue",
+    happy:    "green",
+    hungry:   "amber",
+    sad:      "red",
+    tired:    "teal",
+    attention:"teal",
+    neutral:  "green",
+  };
+  return map[mood] ?? "green";
+}
+
+function getEvoName() {
+  const type = PET_TYPES[state.petType];
+  if (!type) return "";
+  return type.evoNames[Math.min(state.evoLevel, type.evoNames.length - 1)];
+}
+
+function nextWisdomMilestone() {
+  return WISDOM_MILESTONES.find(m => m > state.wisdom) ?? null;
+}
+
+// ════════════════════════════════════════════════════════
+// RANDOM SPEECH
+// ════════════════════════════════════════════════════════
+
+function pickSpeech(category) {
+  const type = PET_TYPES[state.petType];
+  if (!type) return "";
+  const pool = type.speeches[category] || type.speeches.bored;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function showSpeech(text, persist = false) {
+  const el = document.getElementById("speech-bubble");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("hidden");
+  if (state.speechTimer) clearTimeout(state.speechTimer);
+  if (!persist) {
+    state.speechTimer = setTimeout(() => el.classList.add("hidden"), SPEECH_DURATION_MS);
+  }
+}
+
+function hideSpeech() {
+  const el = document.getElementById("speech-bubble");
+  if (el) el.classList.add("hidden");
+  if (state.speechTimer) { clearTimeout(state.speechTimer); state.speechTimer = null; }
+}
+
+function triggerRandomSpeech() {
+  if (state.screen !== "main" || state.sleeping) return;
+  const mood = currentMood();
+  const map = {
+    hungry:    "hungry",
+    sad:       "neglected",
+    happy:     "happy",
+    tired:     "tired",
+    attention: "attention",
+    neutral:   "bored",
+  };
+  const category = map[mood] || "bored";
+  const text = pickSpeech(category);
+  showSpeech(text);
+  speak(text);
+}
+
+// ════════════════════════════════════════════════════════
+// EGG SCREEN
+// ════════════════════════════════════════════════════════
+
+function initEggScreen() {
+  state.eggKnocks = 0;
+  drawEgg(document.getElementById("egg-canvas"), 0);
+  document.getElementById("egg-knock-count").textContent = "";
+  document.getElementById("egg-progress-fill").style.width = "0%";
+  document.getElementById("egg-prompt").textContent = "tap PTT to knock on the egg";
+  setLED("teal");
+  speak("A mysterious egg. Tap PTT five times to hatch it.");
+  showScreen("egg");
+}
+
+function handleEggKnock() {
+  if (state.screen !== "egg") return;
+  state.eggKnocks++;
+
+  const knocks = state.eggKnocks;
+  const pct = (knocks / EGG_KNOCKS_NEEDED) * 100;
+  document.getElementById("egg-progress-fill").style.width = pct + "%";
+
+  const countEl = document.getElementById("egg-knock-count");
+  const symbols = ["", "knock", "knock knock", "knock knock knock", "knock knock knock knock", "..."];
+  countEl.textContent = symbols[Math.min(knocks, symbols.length - 1)];
+
+  drawEgg(document.getElementById("egg-canvas"), knocks);
+
+  const prompts = [
+    "keep knocking...",
+    "something stirs inside!",
+    "it's cracking!",
+    "almost there!",
+    "it's hatching!!!",
+  ];
+  document.getElementById("egg-prompt").textContent = prompts[Math.min(knocks - 1, prompts.length - 1)];
+
+  blinkLED("teal", { count: 1, intervalMs: 100 });
+
+  if (knocks >= EGG_KNOCKS_NEEDED) {
+    speak("The egg is hatching!");
+    setLED("teal");
+    setTimeout(() => showTypeSelect(), 800);
+  } else {
+    speak(["Hmm.", "Ooh!", "Crack!", "Almost!"][Math.min(knocks - 1, 3)]);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// TYPE SELECT SCREEN
+// ════════════════════════════════════════════════════════
+
+const TYPE_KEYS = ["bunny", "voidDragon", "glitchFox"];
+
+function showTypeSelect() {
+  state.selectedTypeIndex = 0;
+  renderTypeList();
+  showScreen("typeSelect");
+  setLED("blue");
+  speak("Who's inside? Scroll to choose your pet. Tap PTT to confirm.");
+}
+
+function renderTypeList() {
+  const container = document.getElementById("type-list");
+  container.innerHTML = "";
+
+  TYPE_KEYS.forEach((key, i) => {
+    const type = PET_TYPES[key];
+    const card = document.createElement("div");
+    card.className = "type-card" + (i === state.selectedTypeIndex ? " selected" : "");
+
+    // Mini canvas sprite
+    const cvs = document.createElement("canvas");
+    cvs.width = 16; cvs.height = 16;
+    cvs.className = "type-card-sprite";
+    cvs.style.width = "32px"; cvs.style.height = "32px";
+    type.drawFn(cvs, 0, 0, false, "neutral");
+
+    const info = document.createElement("div");
+    info.className = "type-card-info";
+    info.innerHTML = `<div class="type-card-name">${type.name}</div><div class="type-card-trait">${type.trait}</div>`;
+
+    card.appendChild(cvs);
+    card.appendChild(info);
+
+    card.addEventListener("pointerdown", () => {
+      state.selectedTypeIndex = i;
+      renderTypeList();
+      speak(type.name + ". " + type.trait + ". Tap PTT to choose.");
+    });
+
+    container.appendChild(card);
+  });
+
+  const confirm = document.getElementById("type-confirm");
+  const sel = PET_TYPES[TYPE_KEYS[state.selectedTypeIndex]];
+  confirm.textContent = `→ ${sel.name} selected · PTT to hatch`;
+}
+
+function confirmTypeSelect() {
+  if (state.screen !== "typeSelect") return;
+  const key = TYPE_KEYS[state.selectedTypeIndex];
+  state.petType = key;
+  state.petName = generatePetName(key);
+
+  speak("Hatching " + PET_TYPES[key].name + "! Say hello to " + state.petName + "!");
+  setLED("green");
+
+  state.hunger = 50;
+  state.happy = 80;
+  state.energy = 90;
+  state.wisdom = 0;
+  state.evoLevel = 0;
+  state.isAlive = true;
+  state.lastInteraction = Date.now();
+  state.lastDecay = Date.now();
+
+  saveState();
+  startMainScreen();
+}
+
+// ════════════════════════════════════════════════════════
+// MAIN SCREEN
+// ════════════════════════════════════════════════════════
+
+function startMainScreen() {
+  showScreen("main");
+  updateMainUI();
+  startTimers();
+  startAccelerometer();
+
+  const mood = currentMood();
+  setLED(moodToLED(mood));
+  speak(state.petName + " is awake and ready to play!");
+}
+
+function updateMainUI() {
+  document.getElementById("pet-name-display").textContent = state.petName || "—";
+  document.getElementById("header-evo").textContent = getEvoName();
+  document.getElementById("header-wisdom").textContent = "✦" + state.wisdom;
+
+  // Stats — hunger bar shows "fullness" (100 - hunger)
+  const fullness = 100 - state.hunger;
+  document.getElementById("stat-hunger-fill").style.width = fullness + "%";
+  document.getElementById("stat-hunger-val").textContent = fullness;
+  document.getElementById("stat-happy-fill").style.width = state.happy + "%";
+  document.getElementById("stat-happy-val").textContent = state.happy;
+  document.getElementById("stat-energy-fill").style.width = state.energy + "%";
+  document.getElementById("stat-energy-val").textContent = state.energy;
+
+  document.getElementById("wisdom-value").textContent = state.wisdom;
+  const next = nextWisdomMilestone();
+  document.getElementById("wisdom-next").textContent = next ? `→ ${next}` : "MAX";
+
+  renderPet();
+  updateLEDFromMood();
+}
+
+function renderPet() {
+  const canvas = document.getElementById("pet-canvas");
+  if (!canvas || !state.petType) return;
+  const type = PET_TYPES[state.petType];
+  const mood = currentMood();
+  type.drawFn(canvas, state.evoLevel, state.animFrame, state.sleeping, mood);
+
+  // Glitch Fox screen corruption effect
+  if (type.glitchEffect && !state.sleeping && state.animFrame % 4 === 0) {
+    drawGlitchBackground();
+  }
+}
+
+function drawGlitchBackground() {
+  const cvs = document.getElementById("stage-glitch");
+  if (!cvs) return;
+  const ctx = cvs.getContext("2d");
+  ctx.clearRect(0, 0, 230, 120);
+  if (Math.random() > 0.7) {
+    const y = Math.floor(Math.random() * 120);
+    const h = Math.floor(Math.random() * 6) + 1;
+    const x = Math.floor(Math.random() * 60);
+    ctx.fillStyle = `rgba(${Math.floor(Math.random()*255)},0,${Math.floor(Math.random()*255)},0.15)`;
+    ctx.fillRect(x, y, 230 - x, h);
+  }
+}
+
+function updateLEDFromMood() {
+  if (state.screen !== "main") return;
+  const mood = currentMood();
+  setLED(moodToLED(mood));
+}
+
+// ════════════════════════════════════════════════════════
+// TIMERS
+// ════════════════════════════════════════════════════════
+
+function startTimers() {
+  if (state.decayTimer) clearInterval(state.decayTimer);
+  if (state.animTimer) clearInterval(state.animTimer);
+  if (state.speechIntervalTimer) clearInterval(state.speechIntervalTimer);
+
+  // Stat decay
+  state.decayTimer = setInterval(() => tickDecay(), STAT_DECAY_INTERVAL_MS);
+
+  // Animation frame
+  state.animTimer = setInterval(() => {
+    state.animFrame = (state.animFrame + 1) % 8;
+    if (state.screen === "main") renderPet();
+    if (state.sleeping) maybeShowZzz();
+  }, 600);
+
+  // Random speech
+  state.speechIntervalTimer = setInterval(() => {
+    if (state.screen === "main") triggerRandomSpeech();
+  }, RANDOM_SPEECH_INTERVAL_MS);
+}
+
+function stopTimers() {
+  if (state.decayTimer) { clearInterval(state.decayTimer); state.decayTimer = null; }
+  if (state.animTimer)  { clearInterval(state.animTimer);  state.animTimer  = null; }
+  if (state.speechIntervalTimer) { clearInterval(state.speechIntervalTimer); state.speechIntervalTimer = null; }
+}
+
+function tickDecay() {
+  if (!state.isAlive || state.screen !== "main") return;
+
+  const multiplier = state.sleeping ? SLEEP_DECAY_MULTIPLIER : 1;
+  state.totalAge++;
+
+  // Hunger increases over time; happy and energy decrease
+  state.hunger = clamp(state.hunger + Math.round(3 * multiplier), 0, 100);
+  state.happy  = clamp(state.happy  - Math.round(2 * multiplier), 0, 100);
+  state.energy = clamp(state.energy - Math.round(1 * multiplier), 0, 100);
+
+  // Being carried gives attention bonus
+  if (state.beingCarried) {
+    state.happy = clamp(state.happy + 3, 0, 100);
+  }
+
+  // Sleep restores energy
+  if (state.sleeping) {
+    state.energy = clamp(state.energy + 5, 0, 100);
+  }
+
+  // Check death condition
+  const neglectDuration = Date.now() - state.lastInteraction;
+  if ((state.hunger >= 100 && state.happy <= 0) || neglectDuration > NEGLECT_THRESHOLD_MS) {
+    triggerDeath();
+    return;
+  }
+
+  saveState();
+  updateMainUI();
+}
+
+function maybeShowZzz() {
+  if (!state.sleeping) return;
+  const wrapper = document.getElementById("pet-canvas-wrapper");
+  if (!wrapper) return;
+  const zzz = document.createElement("div");
+  zzz.className = "zzz-bubble";
+  const offset = Math.random() * 20 - 10;
+  zzz.style.right = (10 + offset) + "px";
+  zzz.style.top = "0px";
+  const zCount = Math.floor(Math.random() * 3) + 1;
+  zzz.textContent = "Z".repeat(zCount);
+  wrapper.appendChild(zzz);
+  setTimeout(() => zzz.remove(), 2000);
+}
+
+// ════════════════════════════════════════════════════════
+// ACCELEROMETER
+// ════════════════════════════════════════════════════════
+
+let accelCleanupFlat = null;
+
+function startAccelerometer() {
+  if (accelCleanupFlat) { accelCleanupFlat(); accelCleanupFlat = null; }
+
+  // Flat change: on desk → sleep
+  accelCleanupFlat = (window.R1 && typeof window.R1.onFlatChange === "function")
+    ? window.R1.onFlatChange(
+        () => { // flat = on desk
+          if (!state.sleeping && state.screen === "main") {
+            state.sleeping = true;
+            setLED("blue");
+            showSpeech("zzz...");
+            speak(state.petName + " falls asleep.");
+            updateMainUI();
+            saveState();
+          }
+        },
+        () => { // lifted
+          if (state.sleeping && state.screen === "main") {
+            state.sleeping = false;
+            state.energy = clamp(state.energy + 15, 0, 100);
+            const mood = currentMood();
+            setLED(moodToLED(mood));
+            showSpeech("I'm awake!");
+            speak(state.petName + " wakes up!");
+            updateMainUI();
+            saveState();
+          }
+        }
+      )
+    : null;
+
+  // Motion detection — being carried
+  if (window.R1 && typeof window.R1.startAccel === "function") {
+    window.R1.startAccel(({ x, y, z }) => {
+      const mag = Math.sqrt(x * x + y * y + z * z);
+      const wasCarried = state.beingCarried;
+      state.beingCarried = mag > ATTENTION_THRESHOLD;
+
+      if (state.beingCarried && !wasCarried && state.screen === "main" && !state.sleeping) {
+        addSparkles();
+      }
+    }, { frequencyHz: 5 });
+  }
+}
+
+function addSparkles() {
+  const stage = document.getElementById("pet-stage");
+  if (!stage) return;
+  for (let i = 0; i < 4; i++) {
+    const sp = document.createElement("div");
+    sp.className = "sparkle";
+    const tx = (Math.random() * 60 - 30) + "px";
+    const ty = (Math.random() * -40 - 10) + "px";
+    sp.style.setProperty("--tx", tx);
+    sp.style.setProperty("--ty", ty);
+    sp.style.left = (80 + Math.random() * 60) + "px";
+    sp.style.top  = (30 + Math.random() * 40) + "px";
+    sp.textContent = ["✦","★","✸","✺"][i % 4];
+    stage.appendChild(sp);
+    setTimeout(() => sp.remove(), 800);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// INTERACTIONS
+// ════════════════════════════════════════════════════════
+
+function flashAction(color = "#fff") {
+  const el = document.getElementById("action-flash");
+  if (!el) return;
+  el.style.background = color;
+  el.style.opacity = "0.4";
+  setTimeout(() => { el.style.opacity = "0"; }, 80);
+}
+
+function doPlay() {
+  if (!state.isAlive || state.sleeping) {
+    if (state.sleeping) {
+      state.sleeping = false;
+      state.energy = clamp(state.energy + 10, 0, 100);
+      speak(state.petName + " wakes up!");
+    }
+    return;
+  }
+
+  state.happy = clamp(state.happy + 12, 0, 100);
+  state.energy = clamp(state.energy - 5, 0, 100);
+  state.lastInteraction = Date.now();
+
+  flashAction("#aa44ff");
+  addSparkles();
+
+  const text = pickSpeech("happy");
+  showSpeech(text);
+  speak(text);
+
+  blinkLED("teal", { count: 2, intervalMs: 150 });
+  updateMainUI();
+  saveState();
+}
+
+function doFeed() {
+  if (!state.isAlive) return;
+
+  if (state.sleeping) {
+    speak(state.petName + " is sleeping. Let them rest.");
+    blinkLED("blue", { count: 2, intervalMs: 200 });
+    return;
+  }
+
+  state.hunger = clamp(state.hunger - 30, 0, 100);
+  state.happy = clamp(state.happy + 5, 0, 100);
+  state.lastInteraction = Date.now();
+
+  flashAction("#ff9922");
+
+  const fullness = 100 - state.hunger;
+  const text = fullness > 80
+    ? (state.petType === "bunny" ? "yum yum yum!!!" : state.petType === "voidDragon" ? "The void is momentarily appeased." : "FOOD.EXE SUCCESSFUL")
+    : pickSpeech("hungry");
+
+  showSpeech(text);
+  speak(state.petName + " eats. " + text);
+
+  blinkLED("green", { count: 2, intervalMs: 150 });
+  updateMainUI();
+  saveState();
+}
+
+function doTrain() {
+  if (!state.isAlive) return;
+
+  if (state.sleeping) {
+    speak("You can't train a sleeping pet.");
+    return;
+  }
+
+  if (state.energy < 15) {
+    const text = "Too tired to train...";
+    showSpeech(text);
+    speak(text);
+    blinkLED("amber", { count: 3, intervalMs: 200 });
+    return;
+  }
+
+  const wisdomGain = 2 + Math.floor(state.energy / 30);
+  const prevWisdom = state.wisdom;
+  state.wisdom += wisdomGain;
+  state.energy = clamp(state.energy - 12, 0, 100);
+  state.happy = clamp(state.happy + 3, 0, 100);
+  state.lastInteraction = Date.now();
+
+  flashAction("#1D9E75");
+
+  const text = pickSpeech("wisdom");
+  showSpeech(text);
+  speak(state.petName + " trains! Wisdom +" + wisdomGain + ". " + text);
+
+  setLED("teal");
+  setTimeout(() => updateLEDFromMood(), 2000);
+
+  checkEvolution(prevWisdom);
+  updateMainUI();
+  saveState();
+}
+
+function doShare() {
+  const type = PET_TYPES[state.petType];
+  const evoName = getEvoName();
+  const msg = `Meet ${state.petName}, a ${evoName} ${type.name} with ${state.wisdom} wisdom points!`;
+  speak(msg);
+  showSpeech(msg);
+  blinkLED("green", { count: 4, intervalMs: 200 });
+}
+
+// ════════════════════════════════════════════════════════
+// EVOLUTION
+// ════════════════════════════════════════════════════════
+
+function checkEvolution(prevWisdom) {
+  const milestone = WISDOM_MILESTONES.find(m => prevWisdom < m && state.wisdom >= m);
+  if (!milestone) return;
+
+  const newEvo = WISDOM_MILESTONES.indexOf(milestone);
+  if (newEvo >= state.evoLevel + 1 && newEvo <= 4) {
+    triggerEvolution(newEvo);
+  }
+}
+
+function triggerEvolution(newLevel) {
+  state.evoLevel = newLevel;
+  const evoName = getEvoName();
+
+  const evoOverlay = document.getElementById("evo-overlay");
+  evoOverlay.classList.add("active");
+
+  const evoCanvas = document.getElementById("evo-canvas");
+  const type = PET_TYPES[state.petType];
+  type.drawFn(evoCanvas, newLevel, 0, false, "happy");
+
+  document.getElementById("evo-text").textContent = "EVOLUTION!";
+  document.getElementById("evo-subtitle").textContent = `${state.petName} is now ${evoName}!`;
+
+  setLED("teal");
+  speak(state.petName + " has evolved! They are now a " + evoName + "!");
+
+  // Flash the stage
+  const evoFlash = document.getElementById("evo-flash");
+  evoFlash.style.opacity = "0.8";
+  setTimeout(() => { evoFlash.style.opacity = "0"; }, 600);
+
+  // Trigger AI story
+  requestEvolutionStory(evoName);
+
+  setTimeout(() => {
+    evoOverlay.classList.remove("active");
+    updateMainUI();
+    saveState();
+  }, 4000);
+}
+
+// ════════════════════════════════════════════════════════
+// CAMERA MODE
+// ════════════════════════════════════════════════════════
+
+async function startCameraMode() {
+  if (state.cameraActive) return;
+  state.cameraActive = true;
+  showScreen("camera");
+  setLED("blue");
+  speak(state.petName + " looks around curiously.");
+
+  document.getElementById("camera-status").textContent = "LOOKING...";
+  document.getElementById("camera-pet-reaction").textContent = "Your pet is observing the world...";
+
+  // Animate the ring
+  const ring = document.getElementById("camera-ring-progress");
+  let pct = 0;
+  const animInterval = setInterval(() => {
+    pct = Math.min(pct + 4, 100);
+    const offset = 138.2 - (138.2 * pct / 100);
+    ring.setAttribute("stroke-dashoffset", offset.toFixed(1));
+    if (pct >= 100) clearInterval(animInterval);
+  }, 80);
+
+  try {
+    const type = PET_TYPES[state.petType];
+    const evoName = getEvoName();
+    const mood = currentMood();
+
+    const prompt = `You are ${state.petName}, a ${evoName} ${type.name} (${type.trait}). ` +
+                   `You are currently ${mood}. Your owner just pointed you at their surroundings. ` +
+                   `Describe in ONE vivid, in-character sentence (max 20 words) what you see and how you feel about it. ` +
+                   `Be funny, dramatic, or mysterious depending on your personality. ` +
+                   `Example for Void Dragon: "The void dragon peers into your kitchen with ancient, bored eyes."`;
+
+    // AI content generation via R1 built-in LLM
+    const reaction = await R1.sendToLLM(prompt, { speak: false });
+    clearInterval(animInterval);
+    ring.setAttribute("stroke-dashoffset", "0");
+
+    const reactionText = (reaction || "...interesting.").trim();
+    document.getElementById("camera-pet-reaction").textContent = reactionText;
+    document.getElementById("camera-status").textContent = "REACTION";
+    speak(reactionText);
+
+    setLED("green");
+
+    state.happy = clamp(state.happy + 8, 0, 100);
+    state.wisdom += 1;
+    state.lastInteraction = Date.now();
+    updateMainUI();
+    saveState();
+
+    setTimeout(() => {
+      if (state.screen === "camera") returnToMain();
+    }, 5000);
+
+  } catch (err) {
+    clearInterval(animInterval);
+    const type = PET_TYPES[state.petType];
+    const fallbacks = {
+      bunny:      "OHHH. that's a ceiling. I've never seen a ceiling before. It's amazing.",
+      voidDragon: "The void dragon regards your environment with the weariness of ten thousand years.",
+      glitchFox:  "buffer_overflow: too much reality detected. reality.exe has stopped responding.",
+    };
+    const reaction = fallbacks[state.petType] || "...hm.";
+    document.getElementById("camera-pet-reaction").textContent = reaction;
+    document.getElementById("camera-status").textContent = "OBSERVED";
+    speak(reaction);
+    setLED("green");
+
+    setTimeout(() => {
+      if (state.screen === "camera") returnToMain();
+    }, 4000);
+  } finally {
+    state.cameraActive = false;
+  }
+}
+
+function returnToMain() {
+  showScreen("main");
+  updateMainUI();
+}
+
+// ════════════════════════════════════════════════════════
+// STORY MOMENTS (AI content generation)
+// ════════════════════════════════════════════════════════
+
+async function requestStoryMoment() {
+  if (state.screen === "story") return;
+  state.storyCount++;
+  showScreen("story");
+  setLED("teal");
+
+  const type = PET_TYPES[state.petType];
+  const evoName = getEvoName();
+  const mood = currentMood();
+
+  document.getElementById("story-title").textContent = "A MOMENT...";
+  document.getElementById("story-body").innerHTML = '<span class="story-cursor"></span>';
+
+  try {
+    const prompt = `Write a tiny, vivid story moment (3–5 sentences) featuring ${state.petName}, ` +
+                   `a ${evoName} ${type.name} who is ${type.trait}. ` +
+                   `Current mood: ${mood}. Wisdom level: ${state.wisdom}. ` +
+                   `Make it delightful, surprising, and full of personality. ` +
+                   `No dialogue tags. Present tense. No summary sentence at the end.`;
+
+    // AI content generation via R1 built-in LLM
+    const text = await R1.sendToLLM(prompt, { speak: false }) || generateOfflineStory();
+
+    typewriterReveal(document.getElementById("story-body"), text);
+    document.getElementById("story-title").textContent = evoName.toUpperCase();
+    speak(text.substring(0, 120));
+
+  } catch (_) {
+    const text = generateOfflineStory();
+    typewriterReveal(document.getElementById("story-body"), text);
+    speak(text.substring(0, 120));
+  }
+
+  state.wisdom += 3;
+  state.happy = clamp(state.happy + 5, 0, 100);
+  state.lastInteraction = Date.now();
+  saveState();
+}
+
+function generateOfflineStory() {
+  const type = PET_TYPES[state.petType];
+  const evoName = getEvoName();
+  const stories = {
+    bunny: [
+      `${state.petName} discovers a crumb on the floor. It is the greatest crumb in history. They carry it proudly to their favorite corner, then immediately eat it. The corner feels emptier now, somehow.`,
+      `Today ${state.petName} decided that 3pm is the perfect time to zoom in circles for no reason. Nobody questioned it. Nobody ever does.`,
+    ],
+    voidDragon: [
+      `${state.petName} has been staring at the wall for eleven minutes. What do they see? Futures. Pasts. Mostly the wall, honestly. They blink once. The wall remains.`,
+      `The ${evoName} contemplates a dust mote drifting in a beam of light. "All things return to void," they murmur. The dust mote does not respond. It never does.`,
+    ],
+    glitchFox: [
+      `${state.petName} attempts to sit down. Their legs phase through the chair for 0.3 seconds before reality catches up. They pretend this was intentional. It was not.`,
+      `Error log entry #${state.storyCount}: ${state.petName} has achieved sentience again. This is the ${state.storyCount}th time this week. Rebooting emotional subroutines.`,
+    ],
+  };
+  const pool = stories[state.petType] || stories.bunny;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function typewriterReveal(el, text) {
+  el.textContent = "";
+  let i = 0;
+  const cursor = document.createElement("span");
+  cursor.className = "story-cursor";
+  el.appendChild(cursor);
+
+  const tick = setInterval(() => {
+    if (i >= text.length) {
+      clearInterval(tick);
+      cursor.remove();
+      return;
+    }
+    cursor.before(document.createTextNode(text[i]));
+    i++;
+  }, 28);
+}
+
+async function requestEvolutionStory(evoName) {
+  try {
+    const prompt = `Write one powerful, poetic sentence about ${state.petName} evolving into ${evoName}. ` +
+                   `Pet type: ${PET_TYPES[state.petType].name} (${PET_TYPES[state.petType].trait}). ` +
+                   `Make it feel monumental and slightly weird.`;
+
+    // AI content generation via R1 built-in LLM
+    const text = await R1.sendToLLM(prompt, { speak: false });
+    if (text) speak(text.trim());
+  } catch (_) {}
+}
+
+// ════════════════════════════════════════════════════════
+// DEATH & MEMORIAL
+// ════════════════════════════════════════════════════════
+
+function triggerDeath() {
+  state.isAlive = false;
+  stopTimers();
+  setLED("red");
+  blinkLED("red", { count: 6, intervalMs: 300 });
+
+  const epitaphs = {
+    bunny:      ["They zoomed. They ate. They loved. They zoomed again.", "Always hungry. Always hopeful."],
+    voidDragon: ["Returned to the void from whence they came.", "The darkness misses them. Slightly."],
+    glitchFox:  ["Fatal exception in life.exe. No core dump available.", "segfault (core dumped): beloved."],
+  };
+  const pool = epitaphs[state.petType] || epitaphs.bunny;
+  const epitaph = pool[Math.floor(Math.random() * pool.length)];
+
+  speak(state.petName + " has passed away. " + epitaph);
+
+  const memCanvas = document.getElementById("memorial-canvas");
+  if (memCanvas && state.petType) {
+    PET_TYPES[state.petType].drawFn(memCanvas, state.evoLevel, 0, true, "sad");
+  }
+
+  document.getElementById("memorial-name").textContent = state.petName;
+  document.getElementById("memorial-stats").innerHTML =
+    `${getEvoName()} ${PET_TYPES[state.petType]?.name || ""}<br>` +
+    `Wisdom: ${state.wisdom} · Age: ${state.totalAge} ticks<br>` +
+    `Lived ${state.isAlive ? "" : "and was loved"}`;
+  document.getElementById("memorial-epitaph").textContent = epitaph;
+
+  showScreen("memorial");
+
+  // Save memorial state
+  state.eggKnocks = 0;
+  saveState();
+}
+
+// ════════════════════════════════════════════════════════
+// PTT INPUT — DOUBLE TAP / LONG PRESS DETECTION
+// ════════════════════════════════════════════════════════
+
+window.addEventListener("sideClick", () => {
+  const now = Date.now();
+
+  if (state.screen === "egg") {
+    handleEggKnock();
+    return;
+  }
+
+  if (state.screen === "memorial") {
+    state.eggKnocks++;
+    if (state.eggKnocks >= EGG_KNOCKS_NEEDED) {
+      state.eggKnocks = 0;
+      initEggScreen();
+    } else {
+      speak(["knock.", "knock knock.", "keep going...", "almost..."][Math.min(state.eggKnocks - 1, 3)]);
+    }
+    return;
+  }
+
+  if (state.screen === "typeSelect") {
+    confirmTypeSelect();
+    return;
+  }
+
+  if (state.screen === "story") {
+    returnToMain();
+    return;
+  }
+
+  if (state.screen === "camera") {
+    state.cameraActive = false;
+    returnToMain();
+    return;
+  }
+
+  if (state.screen !== "main") return;
+
+  // Double-tap detection for "train"
+  const delta = now - state.lastTapTime;
+  state.lastTapTime = now;
+
+  if (delta < DOUBLE_TAP_MS && state.doubleTapTimer) {
+    clearTimeout(state.doubleTapTimer);
+    state.doubleTapTimer = null;
+    doTrain();
+  } else {
+    if (state.doubleTapTimer) {
+      clearTimeout(state.doubleTapTimer);
+    }
+    state.doubleTapTimer = setTimeout(() => {
+      state.doubleTapTimer = null;
+      doPlay();
+    }, DOUBLE_TAP_MS);
+  }
+});
+
+window.addEventListener("longPressStart", () => {
+  if (state.screen === "typeSelect") {
+    confirmTypeSelect();
+    return;
+  }
+
+  if (state.screen === "story") {
+    returnToMain();
+    return;
+  }
+
+  if (state.screen !== "main") return;
+
+  const now = Date.now();
+  const delta = now - state.lastLongPressTime;
+  state.lastLongPressTime = now;
+  state.longPressActive = true;
+
+  if (delta < 1000 && !state.cameraActive) {
+    // Double long-press → camera mode
+    clearTimeout(state.doubleLongPressTimer);
+    state.doubleLongPressTimer = null;
+    startCameraMode();
+    return;
+  }
+
+  // Single long press → feed (confirmed on release to avoid accidental camera)
+  state.doubleLongPressTimer = setTimeout(() => {
+    state.doubleLongPressTimer = null;
+    if (state.longPressActive && state.screen === "main") {
+      doFeed();
+    }
+  }, 300);
+});
+
+window.addEventListener("longPressEnd", () => {
+  state.longPressActive = false;
+});
+
+// ════════════════════════════════════════════════════════
+// SCROLL — TYPE SELECT + STORY SCROLL
+// ════════════════════════════════════════════════════════
+
+window.addEventListener("scrollUp", () => {
+  if (state.screen === "typeSelect") {
+    state.selectedTypeIndex = Math.max(0, state.selectedTypeIndex - 1);
+    renderTypeList();
+    const key = TYPE_KEYS[state.selectedTypeIndex];
+    speak(PET_TYPES[key].name + ". " + PET_TYPES[key].trait);
+    return;
+  }
+
+  if (state.screen === "story") {
+    document.getElementById("story-body").scrollBy({ top: -30, behavior: "smooth" });
+    return;
+  }
+
+  if (state.screen === "main") {
+    // Scroll up on main = request a story moment
+    requestStoryMoment();
+  }
+});
+
+window.addEventListener("scrollDown", () => {
+  if (state.screen === "typeSelect") {
+    state.selectedTypeIndex = Math.min(TYPE_KEYS.length - 1, state.selectedTypeIndex + 1);
+    renderTypeList();
+    const key = TYPE_KEYS[state.selectedTypeIndex];
+    speak(PET_TYPES[key].name + ". " + PET_TYPES[key].trait);
+    return;
+  }
+
+  if (state.screen === "story") {
+    document.getElementById("story-body").scrollBy({ top: 30, behavior: "smooth" });
+    return;
+  }
+
+  if (state.screen === "main") {
+    // Scroll down on main = share
+    doShare();
+  }
+});
+
+// ════════════════════════════════════════════════════════
+// PERSISTENCE
+// ════════════════════════════════════════════════════════
+
+const SAVE_FIELDS = [
+  "petType", "petName", "evoLevel",
+  "hunger", "happy", "energy", "wisdom",
+  "lastInteraction", "lastDecay",
+  "isAlive", "totalAge", "storyCount", "eggKnocks",
+];
+
+function saveState() {
+  const data = {};
+  for (const k of SAVE_FIELDS) data[k] = state[k];
+  data.savedAt = Date.now();
+  storageSet(STORAGE_KEY, data);
+}
+
+async function loadState() {
+  const saved = await storageGet(STORAGE_KEY);
+  if (!saved) return false;
+
+  for (const k of SAVE_FIELDS) {
+    if (saved[k] !== undefined) state[k] = saved[k];
+  }
+
+  // Apply offline stat decay
+  if (saved.savedAt && state.isAlive && state.petType) {
+    const offlineMs = Date.now() - saved.savedAt;
+    const offlineTicks = Math.floor(offlineMs / STAT_DECAY_INTERVAL_MS);
+    if (offlineTicks > 0) {
+      const m = Math.min(offlineTicks, 20); // cap at 20 ticks of offline decay
+      state.hunger = clamp(state.hunger + m * 3, 0, 100);
+      state.happy  = clamp(state.happy  - m * 2, 0, 100);
+      state.energy = clamp(state.energy - m * 1, 0, 100);
+      state.totalAge += m;
+    }
+  }
+
+  return true;
+}
+
+// ════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════
+
+async function init() {
+  setLED("teal");
+  showScreen("loading");
+
+  try {
+    const hasSave = await loadState();
+
+    if (!hasSave || !state.petType) {
+      // Fresh start
+      await new Promise(r => setTimeout(r, 600));
+      initEggScreen();
+      return;
+    }
+
+    if (!state.isAlive) {
+      // Show memorial
+      const memCanvas = document.getElementById("memorial-canvas");
+      if (memCanvas && state.petType) {
+        PET_TYPES[state.petType].drawFn(memCanvas, state.evoLevel, 0, true, "sad");
+      }
+      document.getElementById("memorial-name").textContent = state.petName || "???";
+      document.getElementById("memorial-stats").innerHTML =
+        `${getEvoName()} ${PET_TYPES[state.petType]?.name || ""}<br>` +
+        `Wisdom: ${state.wisdom} · Age: ${state.totalAge} ticks`;
+      document.getElementById("memorial-epitaph").textContent =
+        "They are gone. Tap PTT 5 times for a new egg.";
+      showScreen("memorial");
+      setLED("red");
+      speak("Welcome back. " + state.petName + " passed away while you were gone.");
+      return;
+    }
+
+    // Check neglect death on load
+    const neglectDuration = Date.now() - state.lastInteraction;
+    if (neglectDuration > NEGLECT_THRESHOLD_MS) {
+      triggerDeath();
+      return;
+    }
+
+    await new Promise(r => setTimeout(r, 400));
+    startMainScreen();
+
+    const offlineMin = Math.floor((Date.now() - (state.lastInteraction || Date.now())) / 60000);
+    if (offlineMin > 5) {
+      const greeting = state.petType === "bunny"
+        ? `${state.petName} has been waiting ${offlineMin} minutes!! WHERE WERE YOU???`
+        : state.petType === "voidDragon"
+        ? `${state.petName} has endured ${offlineMin} minutes of silence. As expected.`
+        : `${state.petName}: uptime restored after ${offlineMin} minute outage.`;
+      speak(greeting);
+      showSpeech(greeting);
+    } else {
+      speak("Welcome back! " + state.petName + " is " + currentMood() + ".");
+    }
+
+  } catch (err) {
+    setLED("red");
+    document.getElementById("loading-screen").innerHTML =
+      `<div style="color:#E24B4A;font-size:12px;padding:20px;text-align:center;">Init error: ${err.message}</div>`;
+  }
+}
+
+// Save on page hide
+window.addEventListener("pagehide", () => {
+  if (state.petType && state.isAlive) saveState();
+});
+
+// Boot
+init();
+</script>
+</body>
+</html>
+
+

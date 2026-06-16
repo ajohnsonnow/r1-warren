@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SoundScape</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d12;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Root container ── */
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 4px;
+  flex-shrink: 0;
+}
+
+#app-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #888;
+}
+
+#status-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#play-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #1a2a1a;
+  color: #639922;
+  letter-spacing: 0.04em;
+  transition: all 0.3s;
+}
+
+#play-badge.playing {
+  background: #1a2e1a;
+  color: #7dcf2a;
+}
+
+#play-badge.paused {
+  background: #222;
+  color: #555;
+}
+
+#rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #E24B4A;
+  display: none;
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+#rec-dot.active { display: block; }
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.25; }
+}
+
+/* ── MOTION VIZ ── */
+#motion-viz {
+  padding: 3px 8px 2px;
+  flex-shrink: 0;
+}
+
+.axis-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.axis-label {
+  font-size: 10px;
+  color: #666;
+  width: 18px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.axis-track {
+  flex: 1;
+  height: 10px;
+  background: #1a1a22;
+  border-radius: 5px;
+  position: relative;
+  overflow: hidden;
+}
+
+.axis-bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.08s ease-out, left 0.08s ease-out, background 0.3s;
+}
+
+/* X-axis bar — centered, grows left/right */
+#bar-x {
+  background: #EF9F27;
+  left: 50%;
+  width: 2px;
+}
+
+/* Y-axis bar — fills from left */
+#bar-y {
+  background: #378ADD;
+  left: 0;
+  width: 2px;
+}
+
+/* Z-axis bar — fills from left */
+#bar-z {
+  background: #1D9E75;
+  left: 0;
+  width: 2px;
+}
+
+.axis-val {
+  font-size: 10px;
+  color: #444;
+  width: 28px;
+  text-align: right;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── STYLE SELECTOR ── */
+#style-section {
+  padding: 0 8px 3px;
+  flex-shrink: 0;
+}
+
+#style-label {
+  font-size: 10px;
+  color: #555;
+  margin-bottom: 3px;
+}
+
+#style-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #141420;
+  border-radius: 7px;
+  padding: 5px 8px;
+  border: 1px solid #222;
+}
+
+#style-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #c8c8e8;
+  letter-spacing: 0.02em;
+}
+
+#style-icon {
+  font-size: 16px;
+}
+
+/* ── PARAM CARDS ── */
+#params-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px 8px 3px;
+  flex-shrink: 0;
+}
+
+.param-card {
+  background: #141420;
+  border-radius: 6px;
+  padding: 4px 6px 3px;
+  border: 1px solid #1e1e2e;
+}
+
+.param-name {
+  font-size: 9px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+
+.param-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: #aaa;
+  transition: color 0.3s;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── FREEZE INDICATOR ── */
+#freeze-bar {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: #1a1a00;
+  border-top: 1px solid #2a2a00;
+  border-bottom: 1px solid #2a2a00;
+  flex-shrink: 0;
+}
+
+#freeze-bar.active { display: flex; }
+
+#freeze-icon { font-size: 12px; }
+#freeze-text {
+  font-size: 11px;
+  color: #EF9F27;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* ── BOTTOM CONTROLS HINT ── */
+#controls-hint {
+  margin-top: auto;
+  padding: 3px 8px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+#hint-left {
+  font-size: 9px;
+  color: #333;
+  line-height: 1.5;
+}
+
+#mag-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+#mag-label {
+  font-size: 9px;
+  color: #333;
+}
+
+#mag-bar-bg {
+  width: 50px;
+  height: 5px;
+  background: #1a1a22;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#mag-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: #639922;
+  transition: width 0.08s ease-out, background 0.3s;
+}
+
+/* ── RECORDING OVERLAY ── */
+#rec-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13,13,18,0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+#rec-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#rec-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #2a0808;
+  border: 2px solid #E24B4A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+#rec-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #E24B4A;
+}
+
+#rec-countdown {
+  font-size: 28px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+#rec-sub {
+  font-size: 11px;
+  color: #666;
+}
+
+/* ── LOCAL RENDERER OVERLAY ── */
+#agentic-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 5, 15, 0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+#agentic-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#agentic-orb {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2a1060, #080820);
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  animation: orbPulse 2.5s ease-in-out infinite;
+}
+
+@keyframes orbPulse {
+  0%, 100% { box-shadow: 0 0 8px #378ADD44; }
+  50%       { box-shadow: 0 0 22px #378ADD88; }
+}
+
+#agentic-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #378ADD;
+  letter-spacing: 0.05em;
+}
+
+#agentic-body {
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+  padding: 0 14px;
+  min-height: 36px;
+  line-height: 1.5;
+}
+
+#agentic-sub {
+  font-size: 11px;
+  color: #444;
+}
+
+/* ── TOAST ── */
+#toast {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a1a2e;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #bbb;
+  z-index: 40;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  white-space: nowrap;
+}
+
+#toast.visible { opacity: 1; }
+
+/* utility */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ── HEADER ── -->
+  <div id="header">
+    <div id="app-title">SoundScape</div>
+    <div id="status-row">
+      <div id="rec-dot"></div>
+      <div id="play-badge" class="paused">PAUSED</div>
+    </div>
+  </div>
+
+  <!-- ── MOTION VISUALIZER ── -->
+  <div id="motion-viz">
+    <div class="axis-row">
+      <div class="axis-label">X</div>
+      <div class="axis-track"><div class="axis-bar" id="bar-x"></div></div>
+      <div class="axis-val" id="val-x">0.00</div>
+    </div>
+    <div class="axis-row">
+      <div class="axis-label">Y</div>
+      <div class="axis-track"><div class="axis-bar" id="bar-y"></div></div>
+      <div class="axis-val" id="val-y">0.00</div>
+    </div>
+    <div class="axis-row">
+      <div class="axis-label">Z</div>
+      <div class="axis-track"><div class="axis-bar" id="bar-z"></div></div>
+      <div class="axis-val" id="val-z">0.00</div>
+    </div>
+  </div>
+
+  <!-- ── STYLE SELECTOR ── -->
+  <div id="style-section">
+    <div id="style-label">Style · scroll to change</div>
+    <div id="style-display">
+      <div id="style-name">Ambient</div>
+      <div id="style-icon">🌊</div>
+    </div>
+  </div>
+
+  <!-- ── PARAM CARDS ── -->
+  <div id="params-grid">
+    <div class="param-card">
+      <div class="param-name">Pitch</div>
+      <div class="param-val" id="param-pitch">C4</div>
+    </div>
+    <div class="param-card">
+      <div class="param-name">Density</div>
+      <div class="param-val" id="param-density">--</div>
+    </div>
+    <div class="param-card">
+      <div class="param-name">Reverb</div>
+      <div class="param-val" id="param-reverb">--</div>
+    </div>
+    <div class="param-card">
+      <div class="param-name">Volume</div>
+      <div class="param-val" id="param-volume">--</div>
+    </div>
+  </div>
+
+  <!-- ── FREEZE INDICATOR ── -->
+  <div id="freeze-bar">
+    <div id="freeze-icon">❄</div>
+    <div id="freeze-text">VIBE FROZEN</div>
+  </div>
+
+  <!-- ── CONTROLS HINT + MAG METER ── -->
+  <div id="controls-hint">
+    <div id="hint-left">
+      PTT: play/pause<br>
+      hold: record · 2× tap: freeze
+    </div>
+    <div id="mag-meter">
+      <div id="mag-label">motion</div>
+      <div id="mag-bar-bg">
+        <div id="mag-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RECORDING OVERLAY ── -->
+  <div id="rec-overlay">
+    <div id="rec-circle">🔴</div>
+    <div id="rec-title">RECORDING</div>
+    <div id="rec-countdown">30</div>
+    <div id="rec-sub">hold PTT to cancel</div>
+  </div>
+
+  <!-- ── LOCAL RENDERER OVERLAY ── -->
+  <div id="agentic-overlay">
+    <div id="agentic-orb">✦</div>
+    <div id="agentic-title">Local Renderer</div>
+    <div id="agentic-body">Describing a custom music style for you…</div>
+    <div id="agentic-sub">PTT to cancel</div>
+  </div>
+
+  <!-- ── TOAST ── -->
+  <div id="toast"></div>
+
+</div><!-- #app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Music Styles ─────────────────────────────────────────────────────────────
+
+const STYLES = [
+  {
+    name:  'Ambient',
+    icon:  '🌊',
+    base:  { tempo: 60,  rootNote: 60, scale: 'pentatonic', pad: true  },
+    color: '#1D9E75',
+  },
+  {
+    name:  'Electronic Pulse',
+    icon:  '⚡',
+    base:  { tempo: 130, rootNote: 48, scale: 'minor',      pad: false },
+    color: '#EF9F27',
+  },
+  {
+    name:  'Orchestral Swell',
+    icon:  '🎻',
+    base:  { tempo: 72,  rootNote: 57, scale: 'major',      pad: true  },
+    color: '#9b6ab8',
+  },
+  {
+    name:  'Jazz Improvisation',
+    icon:  '🎷',
+    base:  { tempo: 110, rootNote: 62, scale: 'dorian',     pad: false },
+    color: '#EF9F27',
+  },
+  {
+    name:  'Drone',
+    icon:  '🕉',
+    base:  { tempo: 40,  rootNote: 45, scale: 'phrygian',   pad: true  },
+    color: '#555599',
+  },
+  {
+    name:  'Glitch',
+    icon:  '⟨⟩',
+    base:  { tempo: 160, rootNote: 52, scale: 'chromatic',  pad: false },
+    color: '#E24B4A',
+  },
+];
+
+// Pitch classes (MIDI note → name)
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+function midiToName(midi) {
+  const note   = NOTE_NAMES[midi % 12];
+  const octave = Math.floor(midi / 12) - 1;
+  return note + octave;
+}
+
+// ─── Storage Keys ─────────────────────────────────────────────────────────────
+
+const SK = {
+  style:       'ss:style-idx',
+  clips:       'ss:clip-history',
+  calibration: 'ss:calibration',
+};
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+let playing        = false;       // music generation active
+let frozen         = false;       // freeze-vibe mode
+let recording      = false;       // 30s WAV capture active
+let agenticActive  = false;       // audio-synth in progress
+let customStyle    = null;        // { name, icon, color, params } from agentic
+
+let styleIdx       = 0;
+let recCountdown   = null;        // countdown handle
+let recStartMs     = 0;
+
+// Motion state
+let motionX = 0, motionY = 0, motionZ = 0;
+let magnitude = 0;
+let accelHandler = null;
+
+// Derived music params (sent to OpenClaw)
+let params = {
+  pitch:    60,   // MIDI note number (0-127)
+  density:  0.3,  // 0.0 (sparse) → 1.0 (dense)
+  reverb:   0.3,  // 0.0 → 1.0
+  volume:   0.5,  // 0.0 → 1.0
+};
+
+// PTT double-tap detection
+let lastPttMs  = 0;
+let pttTapCount = 0;
+let pttTapTimer = null;
+const DOUBLE_TAP_MS = 380;
+
+// Clip history (metadata only, WAV lives on local machine)
+let clipHistory = [];
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const playBadge     = document.getElementById('play-badge');
+const recDot        = document.getElementById('rec-dot');
+const styleNameEl   = document.getElementById('style-name');
+const styleIconEl   = document.getElementById('style-icon');
+const freezeBar     = document.getElementById('freeze-bar');
+const recOverlay    = document.getElementById('rec-overlay');
+const recCountdownEl = document.getElementById('rec-countdown');
+const agenticOverlay = document.getElementById('agentic-overlay');
+const agenticBody   = document.getElementById('agentic-body');
+const agenticSub    = document.getElementById('agentic-sub');
+const toastEl       = document.getElementById('toast');
+
+const barX  = document.getElementById('bar-x');
+const barY  = document.getElementById('bar-y');
+const barZ  = document.getElementById('bar-z');
+const valX  = document.getElementById('val-x');
+const valY  = document.getElementById('val-y');
+const valZ  = document.getElementById('val-z');
+
+const paramPitch   = document.getElementById('param-pitch');
+const paramDensity = document.getElementById('param-density');
+const paramReverb  = document.getElementById('param-reverb');
+const paramVolume  = document.getElementById('param-volume');
+
+const magFill = document.getElementById('mag-bar-fill');
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+
+let toastTimer = null;
+
+function showToast(msg, durationMs = 2000) {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), durationMs);
+}
+
+// ─── LED by pitch ─────────────────────────────────────────────────────────────
+
+function ledForPitch(midiNote) {
+  // Low (36-54) → red/amber, mid (55-71) → green, high (72-90) → blue/teal
+  if (midiNote < 48)  return 'red';
+  if (midiNote < 55)  return 'amber';
+  if (midiNote < 68)  return 'green';
+  if (midiNote < 78)  return 'teal';
+  return 'blue';
+}
+
+// ─── Motion → Params Mapping ──────────────────────────────────────────────────
+
+function clampN(v, min, max) {
+  return Math.min(Math.max(v, min), max);
+}
+
+function mapMotionToParams(x, y, z, mag) {
+  const style = customStyle ? customStyle.base : STYLES[styleIdx].base;
+
+  // X axis (-1 to 1) → pitch center ± 24 semitones from base note
+  const xNorm   = clampN(x, -1, 1);
+  const newPitch = Math.round(style.rootNote + xNorm * 24);
+  params.pitch   = clampN(newPitch, 24, 96);
+
+  // Y axis (0 to 1 normalized, forward = denser) → density
+  const yNorm   = clampN((y + 1) / 2, 0, 1);
+  params.density = Math.round(yNorm * 100) / 100;
+
+  // Z axis (-1 to 1) → reverb depth (negative z = face-up = more reverb)
+  const zNorm   = clampN((-z + 1) / 2, 0, 1);
+  params.reverb  = Math.round(zNorm * 100) / 100;
+
+  // Magnitude → volume envelope
+  const magNorm = clampN(mag / 15, 0, 1);
+  // Gentle falloff so zero motion gives quiet, not silence
+  params.volume  = Math.round((0.2 + magNorm * 0.8) * 100) / 100;
+}
+
+// ─── Display Update ───────────────────────────────────────────────────────────
+
+function renderMotionBars(x, y, z, mag) {
+  // X — bi-directional from center
+  const xNorm = clampN((x + 1) / 2, 0, 1); // 0.0–1.0
+  const xCenter = 50; // %
+  const xWidth  = Math.abs(x) * 50;
+  if (x >= 0) {
+    barX.style.left  = xCenter + '%';
+    barX.style.width = xWidth + '%';
+  } else {
+    barX.style.left  = (xCenter - xWidth) + '%';
+    barX.style.width = xWidth + '%';
+  }
+  const xIntensity = Math.abs(x);
+  barX.style.background = xIntensity > 0.6 ? '#E24B4A' : '#EF9F27';
+
+  // Y — left-fill
+  const yPct = clampN((y + 1) / 2, 0, 1) * 100;
+  barY.style.width = yPct + '%';
+  barY.style.background = yPct > 75 ? '#E24B4A' : '#378ADD';
+
+  // Z — left-fill, inverted (face-up = high)
+  const zPct = clampN((-z + 1) / 2, 0, 1) * 100;
+  barZ.style.width = zPct + '%';
+  barZ.style.background = zPct > 75 ? '#9b6ab8' : '#1D9E75';
+
+  valX.textContent = x.toFixed(2);
+  valY.textContent = y.toFixed(2);
+  valZ.textContent = z.toFixed(2);
+
+  // Magnitude meter
+  const magPct = clampN(mag / 15, 0, 1) * 100;
+  magFill.style.width = magPct + '%';
+  const magColor = magPct > 66 ? '#E24B4A' : magPct > 33 ? '#EF9F27' : '#639922';
+  magFill.style.background = magColor;
+}
+
+function renderParams() {
+  paramPitch.textContent   = midiToName(params.pitch);
+  paramDensity.textContent = Math.round(params.density * 100) + '%';
+  paramReverb.textContent  = Math.round(params.reverb  * 100) + '%';
+  paramVolume.textContent  = Math.round(params.volume  * 100) + '%';
+
+  // Pitch card color hint
+  paramPitch.style.color = (() => {
+    if (params.pitch < 48)  return '#E24B4A';
+    if (params.pitch < 55)  return '#EF9F27';
+    if (params.pitch < 68)  return '#7dcf2a';
+    if (params.pitch < 78)  return '#1D9E75';
+    return '#378ADD';
+  })();
+}
+
+function renderStyle() {
+  const s = customStyle ?? STYLES[styleIdx];
+  styleNameEl.textContent = s.name;
+  styleIconEl.textContent = s.icon;
+  styleNameEl.style.color = s.color ?? '#c8c8e8';
+}
+
+// ─── Send params to OpenClaw ───────────────────────────────────────────────────
+
+let lastOcSendMs = 0;
+const OC_THROTTLE_MS = 80; // ~12 Hz to local machine
+
+async function sendParamsToLocal() {
+  if (!playing) return;
+  const now = Date.now();
+  if (now - lastOcSendMs < OC_THROTTLE_MS) return;
+  lastOcSendMs = now;
+
+  const style = customStyle ?? STYLES[styleIdx];
+  await R1.ocSend('sound-scape', 'update-params', {
+    pitch:   params.pitch,
+    density: params.density,
+    reverb:  params.reverb,
+    volume:  params.volume,
+    style:   style.name,
+    base:    style.base,
+    frozen:  frozen,
+  });
+}
+
+// ─── Accelerometer ────────────────────────────────────────────────────────────
+
+function startMotion() {
+  if (accelHandler) return;
+  accelHandler = ({ x, y, z }) => {
+    motionX = x; motionY = y; motionZ = z;
+    magnitude = Math.sqrt(x*x + y*y + z*z);
+    renderMotionBars(x, y, z, magnitude);
+
+    if (!frozen) {
+      mapMotionToParams(x, y, z, magnitude);
+      renderParams();
+      if (playing) {
+        // LED shifts with pitch when playing
+        R1.setLED(ledForPitch(params.pitch));
+        sendParamsToLocal();
+      }
+    }
+  };
+  R1.startAccel(accelHandler, { frequencyHz: 20 });
+}
+
+function stopMotion() {
+  if (!accelHandler) return;
+  R1.stopAccel(accelHandler);
+  accelHandler = null;
+}
+
+// ─── Play / Pause ─────────────────────────────────────────────────────────────
+
+async function startPlaying() {
+  playing = true;
+  playBadge.textContent = 'PLAYING';
+  playBadge.className   = 'playing';
+
+  const style = customStyle ?? STYLES[styleIdx];
+  await R1.ocSend('sound-scape', 'start', {
+    style:  style.name,
+    base:   style.base,
+    params: params,
+  });
+
+  R1.setLED(ledForPitch(params.pitch));
+  R1.speak('Playing ' + style.name);
+}
+
+async function stopPlaying() {
+  playing = false;
+  playBadge.textContent = 'PAUSED';
+  playBadge.className   = 'paused';
+
+  await R1.ocSend('sound-scape', 'stop', {});
+  R1.setLED('off');
+  R1.speak('Paused');
+}
+
+// ─── Freeze Vibe ──────────────────────────────────────────────────────────────
+
+function toggleFreeze() {
+  frozen = !frozen;
+  freezeBar.classList.toggle('active', frozen);
+
+  if (frozen) {
+    R1.setLED('amber');
+    showToast('Vibe frozen');
+    R1.speak('Vibe frozen. Parameters locked.');
+    R1.ocSend('sound-scape', 'freeze', { frozen: true, params: params });
+  } else {
+    if (playing) R1.setLED(ledForPitch(params.pitch));
+    else         R1.setLED('off');
+    showToast('Vibe unfrozen');
+    R1.speak('Vibe unfrozen. Responding to motion again.');
+    R1.ocSend('sound-scape', 'freeze', { frozen: false });
+  }
+}
+
+// ─── Recording ────────────────────────────────────────────────────────────────
+
+async function startRecording() {
+  if (recording || agenticActive) return;
+  recording = true;
+  recStartMs = Date.now();
+
+  recOverlay.classList.add('visible');
+  recDot.classList.add('active');
+  recCountdownEl.textContent = '30';
+
+  R1.setLED('red');
+  R1.speak('Recording. 30 seconds.');
+
+  await R1.ocSend('sound-scape', 'record-start', {
+    style:  (customStyle ?? STYLES[styleIdx]).name,
+    params: params,
+  });
+
+  recCountdown = R1.countdown(30, {
+    onTick: (remaining) => {
+      recCountdownEl.textContent = remaining;
+    },
+    onDone: () => {
+      finishRecording(true);
+    },
+  });
+}
+
+async function cancelRecording() {
+  if (!recording) return;
+  recording = false;
+  if (recCountdown) { recCountdown.stop(); recCountdown = null; }
+  recOverlay.classList.remove('visible');
+  recDot.classList.remove('active');
+  if (playing) R1.setLED(ledForPitch(params.pitch));
+  else         R1.setLED('off');
+  await R1.ocSend('sound-scape', 'record-cancel', {});
+  R1.speak('Recording cancelled.');
+  showToast('Recording cancelled');
+}
+
+async function finishRecording(completed) {
+  if (!recording) return;
+  recording = false;
+  if (recCountdown) { recCountdown.stop(); recCountdown = null; }
+  recOverlay.classList.remove('visible');
+  recDot.classList.remove('active');
+
+  const elapsed = Math.round((Date.now() - recStartMs) / 1000);
+  const ts      = new Date().toISOString();
+  const style   = (customStyle ?? STYLES[styleIdx]).name;
+
+  const clipMeta = { ts, style, durationSec: elapsed };
+  clipHistory.unshift(clipMeta);
+  if (clipHistory.length > 50) clipHistory.pop();
+  await R1.storageSet(SK.clips, clipHistory);
+
+  await R1.ocSend('sound-scape', 'record-finish', { ts, style, durationSec: elapsed });
+
+  if (playing) R1.setLED(ledForPitch(params.pitch));
+  else         R1.setLED('off');
+
+  if (completed) {
+    R1.speak('Recording saved.');
+    showToast('Clip saved ✓');
+  }
+}
+
+// ─── Style Selector ───────────────────────────────────────────────────────────
+
+function changeStyle(delta) {
+  if (agenticActive) return;
+  customStyle = null;
+  styleIdx    = (styleIdx + delta + STYLES.length) % STYLES.length;
+  renderStyle();
+  saveStylePref();
+
+  const s = STYLES[styleIdx];
+  showToast(s.name);
+
+  if (playing) {
+    R1.ocSend('sound-scape', 'change-style', { style: s.name, base: s.base });
+    R1.speak(s.name);
+  }
+}
+
+async function saveStylePref() {
+  await R1.storageSet(SK.style, styleIdx);
+}
+
+// ─── Audio-Synth Custom Style ─────────────────────────────────────────────────
+
+async function requestAgenticStyle() {
+  if (agenticActive || recording) return;
+  agenticActive = true;
+
+  agenticBody.textContent  = 'Dreaming up a custom music style for you…';
+  agenticSub.textContent   = 'PTT to cancel';
+  agenticOverlay.classList.add('visible');
+
+  R1.setLED('blue');
+  R1.speak('Asking local renderer for a custom style.');
+
+  const motionContext = `Current motion: X=${motionX.toFixed(2)}, Y=${motionY.toFixed(2)}, Z=${motionZ.toFixed(2)}, magnitude=${magnitude.toFixed(2)}`;
+
+  try {
+    await R1.ocSend('audio-synth', 'generate', {
+      type:   'music-style',
+      prompt: `Describe a unique, evocative ambient/generative music style in 2 sentences.
+               Then provide synthesis parameters as JSON:
+               {"name": "...", "icon": "...(single emoji)", "tempo": 40-180, "rootNote": 36-84, "scale": "major|minor|pentatonic|dorian|phrygian|chromatic|lydian", "pad": true|false, "description": "..."}.
+               Current device motion context: ${motionContext}.
+               Be creative and poetic — name the style something evocative.`,
+    });
+
+    agenticBody.textContent = 'Waiting for inspiration…';
+
+    const result = await R1.ocReceive({ timeoutMs: 45000 });
+    const raw    = result.data ?? result.response ?? '';
+
+    // Parse JSON block from response
+    const jsonMatch = raw.match(/\{[\s\S]*?\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      customStyle = {
+        name:  parsed.name   || 'Custom',
+        icon:  parsed.icon   || '✦',
+        color: '#c8a0e8',
+        description: parsed.description || '',
+        base: {
+          tempo:    Number(parsed.tempo)    || 80,
+          rootNote: Number(parsed.rootNote) || 60,
+          scale:    parsed.scale            || 'pentatonic',
+          pad:      Boolean(parsed.pad),
+        },
+      };
+
+      agenticBody.textContent = `"${customStyle.name}" — ${customStyle.description}`;
+      agenticSub.textContent  = 'PTT to activate';
+
+      renderStyle();
+      R1.setLED('teal');
+      R1.speak('Custom style ready: ' + customStyle.name + '. ' + (customStyle.description || ''));
+
+      // Auto-dismiss overlay after 5s
+      setTimeout(() => {
+        if (agenticActive) dismissAgentic();
+      }, 5000);
+    } else {
+      throw new Error('No JSON in response');
+    }
+  } catch (err) {
+    agenticBody.textContent = 'Could not reach audio-synth. Check OpenClaw connection.';
+    agenticSub.textContent  = 'PTT to dismiss';
+    R1.setLED('red');
+    R1.speak('Could not get custom style. Please check your OpenClaw connection.');
+    setTimeout(() => {
+      if (agenticActive) dismissAgentic();
+    }, 3500);
+  }
+}
+
+function dismissAgentic() {
+  agenticActive = false;
+  agenticOverlay.classList.remove('visible');
+  if (playing) R1.setLED(ledForPitch(params.pitch));
+  else         R1.setLED('off');
+}
+
+// ─── PTT Button Handlers ──────────────────────────────────────────────────────
+
+// Single tap → play/pause, or dismiss overlays
+window.addEventListener('sideClick', () => {
+  // Handle overlays first
+  if (agenticActive) {
+    dismissAgentic();
+    return;
+  }
+  if (recording) {
+    // single tap during recording does nothing (hold to cancel)
+    return;
+  }
+
+  // Double-tap detection
+  const now = Date.now();
+  if (now - lastPttMs < DOUBLE_TAP_MS) {
+    pttTapCount = 0;
+    if (pttTapTimer) clearTimeout(pttTapTimer);
+    pttTapTimer = null;
+    // Double tap → freeze/unfreeze
+    toggleFreeze();
+    lastPttMs = 0;
+    return;
+  }
+
+  lastPttMs    = now;
+  pttTapCount  = 1;
+  if (pttTapTimer) clearTimeout(pttTapTimer);
+  pttTapTimer = setTimeout(() => {
+    pttTapTimer = null;
+    pttTapCount = 0;
+    // Single confirmed tap → play/pause
+    if (playing) stopPlaying();
+    else         startPlaying();
+  }, DOUBLE_TAP_MS);
+});
+
+// ─── Scroll Wheel → Style Selection ──────────────────────────────────────────
+
+// lastScrollMs tracks when scroll last fired, used to distinguish
+// "long-press in style-select context" from "long-press = record".
+let lastScrollMs = 0;
+
+window.addEventListener('scrollUp', () => {
+  if (recording || agenticActive) return;
+  lastScrollMs = Date.now();
+  changeStyle(1);
+});
+
+window.addEventListener('scrollDown', () => {
+  if (recording || agenticActive) return;
+  lastScrollMs = Date.now();
+  changeStyle(-1);
+});
+
+// ─── Long Press → Record or Agentic Style ────────────────────────────────────
+
+let longPressInRecording   = false;
+let longPressInStyleSelect = false;
+
+window.addEventListener('longPressStart', () => {
+  if (agenticActive) return;
+  // Cancel any pending single-tap timer so it doesn't fire as play/pause
+  if (pttTapTimer) { clearTimeout(pttTapTimer); pttTapTimer = null; pttTapCount = 0; }
+
+  const scrolledRecently = (Date.now() - lastScrollMs) < 800;
+
+  if (scrolledRecently && !recording) {
+    // Long press after a recent scroll = audio-synth custom style
+    longPressInStyleSelect = true;
+    requestAgenticStyle();
+  } else if (!recording) {
+    // Long press with no recent scroll = start 30s recording
+    longPressInRecording = true;
+    startRecording();
+  } else {
+    // Already recording — mark for cancellation on release
+    longPressInRecording = true;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (longPressInRecording && recording) {
+    cancelRecording();
+  }
+  longPressInRecording   = false;
+  longPressInStyleSelect = false;
+});
+
+// ─── Boot / Init ──────────────────────────────────────────────────────────────
+
+async function init() {
+  R1.setLED('amber');
+
+  // Load persisted preferences
+  const [savedStyle, savedClips, savedCal] = await Promise.all([
+    R1.storageGet(SK.style),
+    R1.storageGet(SK.clips),
+    R1.storageGet(SK.calibration),
+  ]);
+
+  if (savedStyle !== null && savedStyle >= 0 && savedStyle < STYLES.length) {
+    styleIdx = savedStyle;
+  }
+  clipHistory = savedClips ?? [];
+
+  renderStyle();
+  renderParams();
+
+  // Seed initial param display with zeroed motion
+  mapMotionToParams(0, 0, -1, 0); // z=-1 is device face-up resting
+  renderParams();
+
+  // Start accelerometer always — gives live viz even when paused
+  startMotion();
+
+  R1.setLED('off');
+  showToast('scroll to pick style · PTT to play');
+  R1.speak('SoundScape ready. Scroll to select a style, then press PTT to start.');
+}
+
+init();
+</script>
+</body>
+</html>
+
+

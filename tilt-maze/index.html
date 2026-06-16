@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TiltMaze</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d14;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── SCREENS ── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+.screen.active { display: flex; }
+
+/* ── MAIN MENU ── */
+#screen-menu {
+  background: #0d0d14;
+  align-items: center;
+  justify-content: center;
+}
+#menu-logo {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -1px;
+  color: #4fc3f7;
+  text-shadow: 0 0 18px #4fc3f7aa, 0 0 36px #4fc3f744;
+  margin-bottom: 1px;
+}
+#menu-sub {
+  font-size: 11px;
+  color: #555;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+#menu-items { width: 200px; }
+.menu-item {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #999;
+  gap: 10px;
+  transition: background 0.12s, color 0.12s;
+}
+.menu-item.sel {
+  background: #162233;
+  color: #4fc3f7;
+}
+.menu-item .ico { width: 20px; text-align: center; }
+#menu-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #3a3a3a;
+}
+
+/* ── DIFFICULTY ── */
+#screen-diff {
+  background: #0d0d14;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#diff-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4fc3f7;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.diff-card {
+  width: 210px;
+  height: 54px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s;
+}
+.diff-card.sel { transform: scale(1.03); }
+.diff-easy   { background: #0a1f0a; }
+.diff-medium { background: #1a180a; }
+.diff-hard   { background: #1f0a0a; }
+.diff-easy.sel   { background: #14381a; }
+.diff-medium.sel { background: #2a2a10; }
+.diff-hard.sel   { background: #3a1414; }
+.diff-name { font-size: 17px; font-weight: 700; }
+.diff-easy   .diff-name { color: #6dbf6d; }
+.diff-medium .diff-name { color: #ffa726; }
+.diff-hard   .diff-name { color: #ef5350; }
+.diff-desc { font-size: 11px; color: #777; }
+#diff-hint { font-size: 11px; color: #3a3a3a; margin-top: 4px; }
+
+/* ── LEADERBOARD ── */
+#screen-lb {
+  background: #0d0d14;
+  padding: 8px;
+}
+#lb-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+#lb-title { font-size: 14px; font-weight: 700; color: #4fc3f7; }
+#lb-badge { font-size: 10px; padding: 2px 7px; border-radius: 7px; font-weight: 700; }
+.bge { background: #143a14; color: #6dbf6d; }
+.bgm { background: #2a2810; color: #ffa726; }
+.bgh { background: #3a1414; color: #ef5350; }
+#lb-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.lb-tab {
+  flex: 1; height: 26px; border-radius: 6px;
+  background: #181818; color: #777; font-size: 11px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.12s, color 0.12s;
+}
+.lb-tab.sel { background: #162233; color: #4fc3f7; }
+#lb-list { flex: 1; }
+.lb-row {
+  display: flex; align-items: center;
+  height: 34px; padding: 0 6px; border-radius: 6px; margin-bottom: 3px;
+  background: #111;
+}
+.lb-gold   { background: #181400; }
+.lb-silver { background: #111520; }
+.lb-bronze { background: #181000; }
+.lb-rank { width: 22px; font-size: 13px; font-weight: 700; color: #444; }
+.rk1 { color: #ffd700; } .rk2 { color: #c0c0c0; } .rk3 { color: #cd7f32; }
+.lb-time { flex: 1; font-size: 14px; font-weight: 600; color: #ddd; font-variant-numeric: tabular-nums; }
+.lb-seed { font-size: 10px; color: #444; }
+#lb-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 0; }
+#lb-empty-icon { font-size: 28px; }
+#lb-empty-msg { font-size: 12px; color: #555; }
+#lb-hint { font-size: 11px; color: #3a3a3a; text-align: center; margin-top: 4px; }
+
+/* ── COUNTDOWN ── */
+#screen-countdown {
+  background: #0d0d14;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#cd-num {
+  font-size: 76px;
+  font-weight: 900;
+  color: #4fc3f7;
+  text-shadow: 0 0 28px #4fc3f7cc;
+  line-height: 1;
+  transition: transform 0.12s;
+}
+#cd-label { font-size: 13px; color: #555; letter-spacing: 0.12em; text-transform: uppercase; }
+#cd-seed { font-size: 11px; color: #333; margin-top: 4px; }
+
+/* ── GAME ── */
+#screen-game { flex-direction: column; background: #0d0d14; }
+#game-hud {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 24px; padding: 0 5px;
+  background: #07070f; border-bottom: 1px solid #16162a;
+  flex-shrink: 0;
+}
+#hud-timer { font-size: 13px; font-weight: 700; color: #4fc3f7; font-variant-numeric: tabular-nums; }
+#hud-gems  { font-size: 12px; color: #e6c619; font-weight: 600; }
+#hud-seed  { font-size: 10px; color: #333; }
+#canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+#maze-canvas { display: block; }
+
+/* ── PAUSE OVERLAY ── */
+#pause-overlay {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0.87);
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+}
+#pause-overlay.vis { display: flex; }
+#pause-title { font-size: 20px; font-weight: 900; color: #4fc3f7; }
+#pause-elapsed { font-size: 13px; color: #666; margin-bottom: 4px; }
+.pause-opt {
+  width: 180px; height: 40px;
+  display: flex; align-items: center;
+  padding: 0 12px; border-radius: 8px;
+  font-size: 14px; color: #888; gap: 8px;
+}
+.pause-opt.sel { background: #162233; color: #4fc3f7; }
+
+/* ── OVERVIEW OVERLAY ── */
+#ov-overlay {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0.93);
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 5px;
+}
+#ov-overlay.vis { display: flex; }
+#ov-label { font-size: 11px; color: #4fc3f7; letter-spacing: 0.1em; text-transform: uppercase; }
+#ov-canvas { border: 1px solid #1a2a3a; border-radius: 2px; }
+#ov-hint { font-size: 10px; color: #444; }
+
+/* ── COMPLETE ── */
+#screen-complete {
+  background: #0d0d14;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px;
+}
+#done-title { font-size: 18px; font-weight: 900; color: #4fc3f7; text-shadow: 0 0 18px #4fc3f7; }
+#done-time { font-size: 28px; font-weight: 700; color: #ffd700; font-variant-numeric: tabular-nums; }
+#done-record { font-size: 12px; color: #6dbf6d; min-height: 16px; }
+#done-gems { font-size: 13px; color: #e6c619; }
+#done-seed { font-size: 10px; color: #444; margin-top: 2px; }
+#done-hint { font-size: 10px; color: #3a3a3a; text-align: center; margin-top: 2px; }
+.done-opts { width: 205px; margin-top: 6px; }
+.done-opt {
+  height: 38px; display: flex; align-items: center;
+  padding: 0 12px; border-radius: 8px;
+  font-size: 13px; color: #888; gap: 8px;
+}
+.done-opt.sel { background: #162233; color: #4fc3f7; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- MAIN MENU -->
+  <div id="screen-menu" class="screen active">
+    <div id="menu-logo">TiltMaze</div>
+    <div id="menu-sub">tilt · roll · escape</div>
+    <div id="menu-items">
+      <div class="menu-item sel" data-idx="0"><span class="ico">▶</span>Play</div>
+      <div class="menu-item"    data-idx="1"><span class="ico">◈</span>Difficulty</div>
+      <div class="menu-item"    data-idx="2"><span class="ico">★</span>Best Times</div>
+    </div>
+    <div id="menu-hint">scroll · PTT to select</div>
+  </div>
+
+  <!-- DIFFICULTY -->
+  <div id="screen-diff" class="screen">
+    <div id="diff-title">Difficulty</div>
+    <div class="diff-card diff-easy sel" data-diff="easy">
+      <div class="diff-name">Easy</div>
+      <div class="diff-desc">8×8 · 3 gems</div>
+    </div>
+    <div class="diff-card diff-medium" data-diff="medium">
+      <div class="diff-name">Medium</div>
+      <div class="diff-desc">12×12 · 5 gems</div>
+    </div>
+    <div class="diff-card diff-hard" data-diff="hard">
+      <div class="diff-name">Hard</div>
+      <div class="diff-desc">18×18 · 8 gems</div>
+    </div>
+    <div id="diff-hint">scroll · PTT confirm</div>
+  </div>
+
+  <!-- LEADERBOARD -->
+  <div id="screen-lb" class="screen">
+    <div id="lb-hdr">
+      <div id="lb-title">Best Times</div>
+      <div id="lb-badge" class="bge">EASY</div>
+    </div>
+    <div id="lb-tabs">
+      <div class="lb-tab sel" data-diff="easy">Easy</div>
+      <div class="lb-tab"    data-diff="medium">Med</div>
+      <div class="lb-tab"    data-diff="hard">Hard</div>
+    </div>
+    <div id="lb-list"></div>
+    <div id="lb-hint">scroll diff · PTT back</div>
+  </div>
+
+  <!-- COUNTDOWN -->
+  <div id="screen-countdown" class="screen">
+    <div id="cd-num">3</div>
+    <div id="cd-label">Get Ready</div>
+    <div id="cd-seed"></div>
+  </div>
+
+  <!-- GAME -->
+  <div id="screen-game" class="screen">
+    <div id="game-hud">
+      <div id="hud-timer">00:00.0</div>
+      <div id="hud-gems">◆ 0/0</div>
+      <div id="hud-seed">#000000</div>
+    </div>
+    <div id="canvas-wrap">
+      <canvas id="maze-canvas" width="230" height="248"></canvas>
+
+      <!-- pause overlay -->
+      <div id="pause-overlay">
+        <div id="pause-title">PAUSED</div>
+        <div id="pause-elapsed"></div>
+        <div class="pause-opt sel" data-idx="0">▶  Resume</div>
+        <div class="pause-opt"    data-idx="1">↺  Restart</div>
+        <div class="pause-opt"    data-idx="2">⌂  Menu</div>
+      </div>
+
+      <!-- overview overlay -->
+      <div id="ov-overlay">
+        <div id="ov-label">Map Overview</div>
+        <canvas id="ov-canvas" width="200" height="200"></canvas>
+        <div id="ov-hint">PTT or scroll↓ to close</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPLETE -->
+  <div id="screen-complete" class="screen">
+    <div id="done-title">MAZE CLEAR!</div>
+    <div id="done-time">00:00.0</div>
+    <div id="done-record"></div>
+    <div id="done-gems">◆ 0/0 gems</div>
+    <div id="done-seed">#000000</div>
+    <div id="done-hint">long-press PTT → hear seed code</div>
+    <div class="done-opts">
+      <div class="done-opt sel" data-idx="0">▶  Play Again</div>
+      <div class="done-opt"    data-idx="1">⌀  New Maze</div>
+      <div class="done-opt"    data-idx="2">⌂  Menu</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+// ─────────────────────────────────────────────────────────────────────────────
+//  SEEDED PRNG — Mulberry32
+// ─────────────────────────────────────────────────────────────────────────────
+function makePRNG(seed) {
+  let s = seed >>> 0;
+  return function rand() {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MAZE GENERATION — recursive backtracker (DFS)
+// ─────────────────────────────────────────────────────────────────────────────
+function generateMaze(cols, rows, seed) {
+  const rand = makePRNG(seed);
+
+  // walls[row][col] = {N,S,E,W}: true = wall present
+  const walls = Array.from({length: rows}, () =>
+    Array.from({length: cols}, () => ({N:true, S:true, E:true, W:true}))
+  );
+  const visited = Array.from({length: rows}, () => new Uint8Array(cols));
+
+  const DIRS = [
+    {dr:-1, dc: 0, from:'N', to:'S'},
+    {dr: 1, dc: 0, from:'S', to:'N'},
+    {dr: 0, dc: 1, from:'E', to:'W'},
+    {dr: 0, dc:-1, from:'W', to:'E'},
+  ];
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  // Iterative DFS (avoids stack overflow on large mazes)
+  const stack = [{r:0, c:0}];
+  visited[0][0] = 1;
+  while (stack.length) {
+    const {r, c} = stack[stack.length - 1];
+    const nbrs = shuffle(DIRS.slice()).filter(({dr, dc}) => {
+      const nr = r + dr, nc = c + dc;
+      return nr >= 0 && nr < rows && nc >= 0 && nc < cols && !visited[nr][nc];
+    });
+    if (nbrs.length) {
+      const {dr, dc, from, to} = nbrs[0];
+      const nr = r + dr, nc = c + dc;
+      walls[r][c][from] = false;
+      walls[nr][nc][to] = false;
+      visited[nr][nc] = 1;
+      stack.push({r: nr, c: nc});
+    } else {
+      stack.pop();
+    }
+  }
+  return walls;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  GEM PLACEMENT
+// ─────────────────────────────────────────────────────────────────────────────
+function placeGems(cols, rows, count, seed) {
+  const rand = makePRNG(seed ^ 0xDEADBEEF);
+  const gems = [];
+  const used = new Set(['0,0', `${rows-1},${cols-1}`]);
+  let tries = 0;
+  while (gems.length < count && tries < 2000) {
+    tries++;
+    const r = Math.floor(rand() * rows);
+    const c = Math.floor(rand() * cols);
+    const key = `${r},${c}`;
+    if (!used.has(key)) {
+      used.add(key);
+      gems.push({r, c, collected: false});
+    }
+  }
+  return gems;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  CONFIG
+// ─────────────────────────────────────────────────────────────────────────────
+const DIFF_CFG = {
+  easy:   {cols: 8,  rows: 8,  gems: 3, label: 'Easy',   ballR: 6.5, badgeCls: 'bge'},
+  medium: {cols: 12, rows: 12, gems: 5, label: 'Medium', ballR: 5,   badgeCls: 'bgm'},
+  hard:   {cols: 18, rows: 18, gems: 8, label: 'Hard',   ballR: 3.5, badgeCls: 'bgh'},
+};
+
+const DIGIT_WORDS = ['zero','one','two','three','four','five','six','seven','eight','nine'];
+
+const LED = {
+  GAME:     'green',
+  PAUSE:    'amber',
+  GEM:      'amber',
+  HIT:      'red',
+  WIN:      'blue',
+  MENU:     'green',
+  OVERVIEW: 'teal',
+  DIFF:     'teal',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  APP STATE (single source of truth)
+// ─────────────────────────────────────────────────────────────────────────────
+const G = {
+  // Screen & menus
+  screen: 'menu',
+  menuIdx: 0,
+  diffIdx: 0,
+  pauseIdx: 0,
+  doneIdx: 0,
+  lbDiff: 'easy',
+
+  // Difficulty / maze
+  diff: 'easy',
+  seed: 0,
+  walls: null,
+  gems: [],
+  gemsTotal: 0,
+  cellW: 0,
+  cellH: 0,
+
+  // Ball physics
+  ball: {x:0, y:0, vx:0, vy:0},
+  trail: [],       // [{x,y}]
+  accelX: 0,
+  accelY: 0,
+
+  // Timing
+  startTime: 0,
+  pausedMs: 0,
+  pauseAt: 0,
+  paused: false,
+
+  // Visual feedback
+  hitFlash: 0,     // frames remaining
+  wallGlow: new Map(), // "r,c,side" → 0..1
+
+  // Overlays
+  inOverview: false,
+  rafId: null,
+  lastTs: 0,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  DOM SHORTCUTS
+// ─────────────────────────────────────────────────────────────────────────────
+const q = (id) => document.getElementById(id);
+const canvas  = q('maze-canvas');
+const ctx     = canvas.getContext('2d');
+const ovCvs   = q('ov-canvas');
+const ovCtx   = ovCvs.getContext('2d');
+
+const CW = canvas.width;   // 230
+const CH = canvas.height;  // 248
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SCREEN SWITCHER
+// ─────────────────────────────────────────────────────────────────────────────
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  const el = q(`screen-${name}`);
+  if (el) el.classList.add('active');
+  G.screen = name;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SEED UTILITIES
+// ─────────────────────────────────────────────────────────────────────────────
+function newSeed() { return Math.floor(Math.random() * 900000) + 100000; }
+function seedLabel(s) { return `#${s}`; }
+function seedWords(s) { return String(s).split('').map(d => DIGIT_WORDS[+d]).join(' '); }
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  LEADERBOARD
+// ─────────────────────────────────────────────────────────────────────────────
+async function lbLoad(diff) {
+  const data = await R1.storageGet(`tm-lb-${diff}`);
+  return Array.isArray(data) ? data : [];
+}
+
+async function lbSave(diff, seed, elapsed) {
+  const lb = await lbLoad(diff);
+  lb.push({time: elapsed, seed, ts: Date.now()});
+  lb.sort((a,b) => a.time - b.time);
+  const top5 = lb.slice(0, 5);
+  await R1.storageSet(`tm-lb-${diff}`, top5);
+  // Is this entry the current best?
+  return top5[0].seed === seed && Math.abs(top5[0].time - elapsed) < 0.001;
+}
+
+async function lbRender(diff) {
+  G.lbDiff = diff;
+  const cfg = DIFF_CFG[diff];
+  q('lb-badge').textContent = cfg.label.toUpperCase();
+  q('lb-badge').className = cfg.badgeCls;
+  document.querySelectorAll('.lb-tab').forEach(t => {
+    t.classList.toggle('sel', t.dataset.diff === diff);
+  });
+
+  const entries = await lbLoad(diff);
+  const list = q('lb-list');
+
+  if (!entries.length) {
+    list.innerHTML = `
+      <div id="lb-empty">
+        <div id="lb-empty-icon">◈</div>
+        <div id="lb-empty-msg">No times yet — go play!</div>
+      </div>`;
+    return;
+  }
+
+  const RK_CLS  = ['rk1','rk2','rk3','',''];
+  const ROW_CLS = ['lb-gold','lb-silver','lb-bronze','',''];
+  list.innerHTML = entries.map((e, i) => {
+    const t   = e.time;
+    const dec = Math.floor((t % 1) * 10);
+    return `<div class="lb-row ${ROW_CLS[i]}">
+      <div class="lb-rank ${RK_CLS[i]}">${i+1}</div>
+      <div class="lb-time">${R1.formatTime(t)}.${dec}</div>
+      <div class="lb-seed">#${e.seed}</div>
+    </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ELAPSED TIME HELPER
+// ─────────────────────────────────────────────────────────────────────────────
+function getElapsed() {
+  if (G.paused) return (G.pauseAt - G.startTime - G.pausedMs) / 1000;
+  return (performance.now() - G.startTime - G.pausedMs) / 1000;
+}
+
+function fmtElapsed(s) {
+  const dec = Math.floor((s % 1) * 10);
+  return `${R1.formatTime(s)}.${dec}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  COUNTDOWN → GAME
+// ─────────────────────────────────────────────────────────────────────────────
+function startCountdown(seed, diff) {
+  if (diff) G.diff = diff;
+  G.seed = seed;
+  if (G.rafId) { cancelAnimationFrame(G.rafId); G.rafId = null; }
+  showScreen('countdown');
+  q('cd-seed').textContent = seedLabel(seed);
+  q('cd-num').textContent = '3';
+  q('cd-label').textContent = 'Get Ready';
+  R1.setLED('teal');
+
+  let n = 3;
+  const tick = () => {
+    q('cd-num').textContent = n;
+    q('cd-num').style.transform = 'scale(1.25)';
+    setTimeout(() => { q('cd-num').style.transform = 'scale(1)'; }, 140);
+    n--;
+    if (n > 0) setTimeout(tick, 850);
+    else {
+      setTimeout(() => {
+        q('cd-num').textContent = 'GO!';
+        q('cd-label').textContent = 'Tilt to roll!';
+        R1.setLED('green');
+        setTimeout(() => launchGame(seed, diff), 550);
+      }, 850);
+    }
+  };
+  setTimeout(tick, 300);
+}
+
+function launchGame(seed, diff) {
+  if (diff) G.diff = diff;
+  G.seed = seed;
+
+  const cfg = DIFF_CFG[G.diff];
+  G.cellW = CW / cfg.cols;
+  G.cellH = CH / cfg.rows;
+
+  G.walls     = generateMaze(cfg.cols, cfg.rows, seed);
+  G.gems      = placeGems(cfg.cols, cfg.rows, cfg.gems, seed);
+  G.gemsTotal = cfg.gems;
+
+  const sp = cellCenter(0, 0);
+  G.ball  = {x: sp.x, y: sp.y, vx: 0, vy: 0};
+  G.trail = [];
+  G.wallGlow.clear();
+
+  G.startTime  = performance.now();
+  G.pausedMs   = 0;
+  G.paused     = false;
+  G.pauseIdx   = 0;
+  G.hitFlash   = 0;
+  G.inOverview = false;
+
+  q('hud-timer').textContent = '00:00.0';
+  q('hud-gems').textContent  = `◆ 0/${cfg.gems}`;
+  q('hud-seed').textContent  = seedLabel(seed);
+  q('pause-overlay').classList.remove('vis');
+  q('ov-overlay').classList.remove('vis');
+  syncPauseMenu();
+
+  R1.setLED(LED.GAME);
+  showScreen('game');
+  R1.speak(`Maze ${seedLabel(seed)} start!`);
+
+  G.lastTs = performance.now();
+  G.rafId = requestAnimationFrame(gameLoop);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PHYSICS
+// ─────────────────────────────────────────────────────────────────────────────
+const GRAV     = 195;   // px/s² per unit of accel
+const FRICTION = 0.87;  // velocity retained per physics tick (60fps base)
+const BOUNCE   = 0.06;  // velocity after wall collision
+const MAX_SPD  = 130;   // px/s
+
+function cellCenter(row, col) {
+  return {x: col * G.cellW + G.cellW / 2, y: row * G.cellH + G.cellH / 2};
+}
+
+function updateBall(dt) {
+  const cfg = DIFF_CFG[G.diff];
+  const r   = DIFF_CFG[G.diff].ballR;
+
+  G.ball.vx += G.accelX * GRAV * dt;
+  G.ball.vy += G.accelY * GRAV * dt;
+  G.ball.vx *= Math.pow(FRICTION, dt * 60);
+  G.ball.vy *= Math.pow(FRICTION, dt * 60);
+
+  const spd = Math.hypot(G.ball.vx, G.ball.vy);
+  if (spd > MAX_SPD) {
+    G.ball.vx = G.ball.vx / spd * MAX_SPD;
+    G.ball.vy = G.ball.vy / spd * MAX_SPD;
+  }
+
+  let nx = G.ball.x + G.ball.vx * dt;
+  let ny = G.ball.y + G.ball.vy * dt;
+
+  // Current cell
+  const col = R1.clamp(Math.floor(G.ball.x / G.cellW), 0, cfg.cols - 1);
+  const row = R1.clamp(Math.floor(G.ball.y / G.cellH), 0, cfg.rows - 1);
+  const wall = G.walls[row][col];
+
+  const cL = col * G.cellW,  cR = cL + G.cellW;
+  const cT = row * G.cellH,  cB = cT + G.cellH;
+
+  let hitWall = false;
+
+  if (wall.N && ny - r < cT) { ny = cT + r; G.ball.vy = Math.abs(G.ball.vy) * BOUNCE; hitWall = true; flashWall(row, col, 'N'); }
+  if (wall.S && ny + r > cB) { ny = cB - r; G.ball.vy = -Math.abs(G.ball.vy) * BOUNCE; hitWall = true; flashWall(row, col, 'S'); }
+  if (wall.W && nx - r < cL) { nx = cL + r; G.ball.vx = Math.abs(G.ball.vx) * BOUNCE; hitWall = true; flashWall(row, col, 'W'); }
+  if (wall.E && nx + r > cR) { nx = cR - r; G.ball.vx = -Math.abs(G.ball.vx) * BOUNCE; hitWall = true; flashWall(row, col, 'E'); }
+
+  // Hard boundary
+  nx = R1.clamp(nx, r, CW - r);
+  ny = R1.clamp(ny, r, CH - r);
+
+  G.ball.x = nx;
+  G.ball.y = ny;
+
+  // Trail
+  G.trail.push({x: nx, y: ny});
+  if (G.trail.length > 50) G.trail.shift();
+
+  if (hitWall) {
+    G.hitFlash = 7;
+    R1.blinkLED('red', {count: 1, intervalMs: 80});
+    setTimeout(() => R1.setLED(LED.GAME), 160);
+  }
+
+  // Gem collection
+  const bRow = Math.floor(ny / G.cellH);
+  const bCol = Math.floor(nx / G.cellW);
+  G.gems.forEach(gem => {
+    if (gem.collected) return;
+    if (gem.r === bRow && gem.c === bCol) {
+      gem.collected = true;
+      const cnt = G.gems.filter(g => g.collected).length;
+      q('hud-gems').textContent = `◆ ${cnt}/${G.gemsTotal}`;
+      R1.blinkLED('amber', {count: 2, intervalMs: 90});
+      setTimeout(() => R1.setLED(LED.GAME), 400);
+      R1.speak(`Gem ${cnt}`);
+    }
+  });
+
+  // Exit check — ball center within 45% of cell center at bottom-right
+  const exitR = cfg.rows - 1, exitC = cfg.cols - 1;
+  const ec    = cellCenter(exitR, exitC);
+  if (Math.hypot(nx - ec.x, ny - ec.y) < G.cellW * 0.44) {
+    completeMaze();
+  }
+}
+
+function flashWall(row, col, side) {
+  G.wallGlow.set(`${row},${col},${side}`, 1);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MAZE COMPLETE
+// ─────────────────────────────────────────────────────────────────────────────
+async function completeMaze() {
+  if (G.screen !== 'game') return;  // prevent double-fire
+  if (G.rafId) { cancelAnimationFrame(G.rafId); G.rafId = null; }
+
+  const elapsed = getElapsed();
+  G.doneIdx = 0;
+
+  const gems = G.gems.filter(g => g.collected).length;
+
+  q('done-time').textContent = fmtElapsed(elapsed);
+  q('done-gems').textContent = `◆ ${gems}/${G.gemsTotal} gems`;
+  q('done-seed').textContent = seedLabel(G.seed);
+  q('done-record').textContent = '';
+  syncDoneMenu();
+
+  R1.blinkLED('blue', {count: 8, intervalMs: 130});
+  showScreen('complete');
+
+  const isRecord = await lbSave(G.diff, G.seed, elapsed);
+  q('done-record').textContent = isRecord ? '★ New Best Time!' : '';
+
+  const spoken = isRecord ? 'New best time!' : '';
+  R1.speak(`Maze clear! ${fmtElapsedSpoken(elapsed)}. ${spoken} Long press PTT for the seed code.`);
+}
+
+function fmtElapsedSpoken(s) {
+  const m   = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  const dec = Math.floor((s % 1) * 10);
+  if (m > 0) return `${m} minute ${sec} seconds`;
+  return `${sec} point ${dec} seconds`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────────────────────────────────────────
+const C = {
+  bg:        '#0d0d14',
+  floor:     '#0f1220',
+  exitFloor: '#0a1f0a',
+  wall:      '#253050',
+  wallGlow:  '#5ab8f5',
+  ball:      '#4fc3f7',
+  ballHi:    '#aee8ff',
+  ballLo:    '#1a6a8a',
+  trail:     '79, 195, 247',   // RGB for rgba()
+  gem:       '#ffd700',
+  gemGlow:   'rgba(255,215,0,0.18)',
+  gemDone:   '#2a2820',
+  exitRing:  '#4a9a4a',
+};
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function lerpHex(h1, h2, t) {
+  const p = h => [Number.parseInt(h.slice(1,3),16), Number.parseInt(h.slice(3,5),16), Number.parseInt(h.slice(5,7),16)];
+  const [r1,g1,b1] = p(h1), [r2,g2,b2] = p(h2);
+  return `rgb(${Math.round(lerp(r1,r2,t))},${Math.round(lerp(g1,g2,t))},${Math.round(lerp(b1,b2,t))})`;
+}
+
+function drawWallSegment(r, c, side, x1, y1, x2, y2) {
+  const glow = G.wallGlow.get(`${r},${c},${side}`) ?? 0;
+  ctx.strokeStyle = glow > 0 ? lerpHex(C.wall, C.wallGlow, glow) : C.wall;
+  ctx.lineWidth   = glow > 0 ? 2 + 1.5 * glow : 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+function renderCellWalls(r, c) {
+  const wall = G.walls[r][c];
+  const x = c * G.cellW, y = r * G.cellH;
+  const w = G.cellW, h = G.cellH;
+  if (wall.N) drawWallSegment(r, c, 'N', x,   y,   x+w, y);
+  if (wall.S) drawWallSegment(r, c, 'S', x,   y+h, x+w, y+h);
+  if (wall.W) drawWallSegment(r, c, 'W', x,   y,   x,   y+h);
+  if (wall.E) drawWallSegment(r, c, 'E', x+w, y,   x+w, y+h);
+}
+
+function decayWallGlows() {
+  for (const [key, v] of G.wallGlow) {
+    const nv = v - 0.07;
+    if (nv <= 0) G.wallGlow.delete(key);
+    else G.wallGlow.set(key, nv);
+  }
+}
+
+function renderWalls(cfg) {
+  ctx.lineCap = 'square';
+  for (let r = 0; r < cfg.rows; r++) {
+    for (let c = 0; c < cfg.cols; c++) {
+      renderCellWalls(r, c);
+    }
+  }
+  decayWallGlows();
+}
+
+function renderGems(pulse) {
+  G.gems.forEach(gem => {
+    const gx = gem.c * G.cellW + G.cellW / 2;
+    const gy = gem.r * G.cellH + G.cellH / 2;
+    if (gem.collected) {
+      ctx.fillStyle = C.gemDone;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    const gr = 4 * pulse;
+    const grd = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr * 3.5);
+    grd.addColorStop(0, C.gemGlow);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(gx, gy, gr * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = C.gem;
+    ctx.beginPath();
+    ctx.moveTo(gx,       gy - gr * 1.5);
+    ctx.lineTo(gx + gr,  gy);
+    ctx.lineTo(gx,       gy + gr * 1.5);
+    ctx.lineTo(gx - gr,  gy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,200,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(gx - gr*0.2, gy - gr*0.8);
+    ctx.lineTo(gx + gr*0.5, gy - gr*0.1);
+    ctx.lineTo(gx - gr*0.1, gy + gr*0.2);
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+function renderBall() {
+  const {x: bx, y: by} = G.ball;
+  const br = DIFF_CFG[G.diff].ballR;
+
+  G.trail.forEach((pt, i) => {
+    const alpha = (i / G.trail.length) * 0.38;
+    if (alpha < 0.01) return;
+    const r = br * (i / G.trail.length) * 0.55;
+    ctx.fillStyle = `rgba(${C.trail},${alpha})`;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, Math.max(r, 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  if (G.hitFlash > 0) {
+    ctx.fillStyle = `rgba(226,75,74,${G.hitFlash / 7 * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(bx, by, br * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    G.hitFlash = Math.max(0, G.hitFlash - 1);
+  }
+
+  const grd = ctx.createRadialGradient(bx, by, 0, bx, by, br * 2.8);
+  grd.addColorStop(0, 'rgba(79,195,247,0.45)');
+  grd.addColorStop(1, 'transparent');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(bx, by, br * 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bGrd = ctx.createRadialGradient(bx - br*0.3, by - br*0.35, 0, bx, by, br);
+  bGrd.addColorStop(0, C.ballHi);
+  bGrd.addColorStop(0.6, C.ball);
+  bGrd.addColorStop(1, C.ballLo);
+  ctx.fillStyle = bGrd;
+  ctx.beginPath();
+  ctx.arc(bx, by, br, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function renderMaze(ts) {
+  const cfg = DIFF_CFG[G.diff];
+
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, CW, CH);
+
+  for (let r = 0; r < cfg.rows; r++) {
+    for (let c = 0; c < cfg.cols; c++) {
+      const isExit = r === cfg.rows-1 && c === cfg.cols-1;
+      ctx.fillStyle = isExit ? C.exitFloor : C.floor;
+      ctx.fillRect(c * G.cellW + 1, r * G.cellH + 1, G.cellW - 2, G.cellH - 2);
+    }
+  }
+
+  const ec = cellCenter(cfg.rows-1, cfg.cols-1);
+  ctx.strokeStyle = C.exitRing;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(ec.x, ec.y, G.cellW * 0.3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = C.exitRing;
+  ctx.font = `${Math.max(8, G.cellW * 0.4)}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('▸', ec.x, ec.y);
+
+  renderWalls(cfg);
+  renderGems(0.82 + 0.18 * Math.sin(ts * 0.0025));
+  renderBall();
+
+  q('hud-timer').textContent = fmtElapsed(getElapsed());
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  OVERVIEW MAP
+// ─────────────────────────────────────────────────────────────────────────────
+function renderOverview() {
+  const cfg = DIFF_CFG[G.diff];
+  const W = ovCvs.width, H = ovCvs.height;
+  const cw = W / cfg.cols;
+  const ch = H / cfg.rows;
+
+  ovCtx.fillStyle = '#07070f';
+  ovCtx.fillRect(0, 0, W, H);
+
+  // Floors
+  for (let r = 0; r < cfg.rows; r++) {
+    for (let c = 0; c < cfg.cols; c++) {
+      ovCtx.fillStyle = (r === cfg.rows-1 && c === cfg.cols-1) ? '#0a1f0a' : '#0f1220';
+      ovCtx.fillRect(c*cw+0.5, r*ch+0.5, cw-1, ch-1);
+    }
+  }
+
+  // Walls
+  ovCtx.strokeStyle = '#253050';
+  ovCtx.lineWidth = 0.8;
+  for (let r = 0; r < cfg.rows; r++) {
+    for (let c = 0; c < cfg.cols; c++) {
+      const wall = G.walls[r][c];
+      const x = c * cw, y = r * ch;
+      if (wall.N) { ovCtx.beginPath(); ovCtx.moveTo(x,y);     ovCtx.lineTo(x+cw,y);     ovCtx.stroke(); }
+      if (wall.S) { ovCtx.beginPath(); ovCtx.moveTo(x,y+ch);  ovCtx.lineTo(x+cw,y+ch);  ovCtx.stroke(); }
+      if (wall.W) { ovCtx.beginPath(); ovCtx.moveTo(x,y);     ovCtx.lineTo(x,y+ch);     ovCtx.stroke(); }
+      if (wall.E) { ovCtx.beginPath(); ovCtx.moveTo(x+cw,y);  ovCtx.lineTo(x+cw,y+ch);  ovCtx.stroke(); }
+    }
+  }
+
+  // Trail
+  G.trail.forEach(pt => {
+    const px = pt.x / CW * W;
+    const py = pt.y / CH * H;
+    ovCtx.fillStyle = 'rgba(79,195,247,0.22)';
+    ovCtx.beginPath();
+    ovCtx.arc(px, py, 1, 0, Math.PI*2);
+    ovCtx.fill();
+  });
+
+  // Gems
+  G.gems.forEach(gem => {
+    ovCtx.fillStyle = gem.collected ? '#2a2820' : '#ffd700';
+    ovCtx.beginPath();
+    ovCtx.arc(gem.c*cw + cw/2, gem.r*ch + ch/2, 2, 0, Math.PI*2);
+    ovCtx.fill();
+  });
+
+  // Ball
+  const bx = G.ball.x / CW * W;
+  const by = G.ball.y / CH * H;
+  ovCtx.fillStyle = '#4fc3f7';
+  ovCtx.beginPath();
+  ovCtx.arc(bx, by, 3, 0, Math.PI*2);
+  ovCtx.fill();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  GAME LOOP
+// ─────────────────────────────────────────────────────────────────────────────
+function gameLoop(ts) {
+  const dt = Math.min((ts - G.lastTs) / 1000, 0.05);
+  G.lastTs = ts;
+
+  if (!G.paused && G.screen === 'game') {
+    updateBall(dt);
+    renderMaze(ts);
+  }
+
+  if (G.inOverview) renderOverview();
+
+  if (G.screen === 'game') {
+    G.rafId = requestAnimationFrame(gameLoop);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MENU SYNC HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function syncMenuSel() {
+  document.querySelectorAll('.menu-item').forEach(el => {
+    el.classList.toggle('sel', +el.dataset.idx === G.menuIdx);
+  });
+}
+
+function syncDiffSel() {
+  const diffs = ['easy','medium','hard'];
+  document.querySelectorAll('.diff-card').forEach((el, i) => {
+    el.classList.toggle('sel', i === G.diffIdx);
+  });
+}
+
+function syncPauseMenu() {
+  document.querySelectorAll('.pause-opt').forEach(el => {
+    el.classList.toggle('sel', +el.dataset.idx === G.pauseIdx);
+  });
+}
+
+function syncDoneMenu() {
+  document.querySelectorAll('.done-opt').forEach(el => {
+    el.classList.toggle('sel', +el.dataset.idx === G.doneIdx);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ACTION HANDLERS
+// ─────────────────────────────────────────────────────────────────────────────
+function goMenu() {
+  if (G.rafId) { cancelAnimationFrame(G.rafId); G.rafId = null; }
+  G.menuIdx = 0;
+  syncMenuSel();
+  showScreen('menu');
+  R1.setLED(LED.MENU);
+}
+
+function handleMenuPTT() {
+  switch (G.menuIdx) {
+    case 0:
+      startCountdown(newSeed(), G.diff);
+      break;
+    case 1:
+      G.diffIdx = ['easy','medium','hard'].indexOf(G.diff);
+      syncDiffSel();
+      showScreen('diff');
+      R1.setLED(LED.DIFF);
+      R1.speak('Choose difficulty. Scroll to pick, PTT to confirm.');
+      break;
+    case 2:
+      lbRender(G.diff).then(() => {
+        showScreen('lb');
+        R1.setLED('off');
+        R1.speak('Best times. Scroll to change difficulty. PTT to go back.');
+      });
+      break;
+  }
+}
+
+function handleDiffPTT() {
+  const diffs = ['easy','medium','hard'];
+  G.diff = diffs[G.diffIdx];
+  R1.storageSet('tm-diff', G.diff);
+  R1.speak(`${DIFF_CFG[G.diff].label} selected.`);
+  goMenu();
+}
+
+function handleGamePTT() {
+  if (G.inOverview) {
+    closeOverview();
+    return;
+  }
+  if (G.paused) {
+    switch (G.pauseIdx) {
+      case 0: resumeGame(); break;
+      case 1: startCountdown(G.seed, G.diff); break;
+      case 2: goMenu(); break;
+    }
+  } else {
+    G.paused  = true;
+    G.pauseAt = performance.now();
+    G.pauseIdx = 0;
+    syncPauseMenu();
+    q('pause-elapsed').textContent = fmtElapsed(getElapsed());
+    q('pause-overlay').classList.add('vis');
+    R1.setLED(LED.PAUSE);
+    R1.speak('Paused. Scroll to choose, PTT to select.');
+  }
+}
+
+function resumeGame() {
+  G.pausedMs += performance.now() - G.pauseAt;
+  G.paused = false;
+  q('pause-overlay').classList.remove('vis');
+  R1.setLED(LED.GAME);
+}
+
+function showOverview() {
+  G.inOverview = true;
+  G.paused     = true;
+  G.pauseAt    = performance.now();
+  q('ov-overlay').classList.add('vis');
+  renderOverview();
+  R1.setLED(LED.OVERVIEW);
+  R1.speak('Map view.');
+}
+
+function closeOverview() {
+  G.pausedMs += performance.now() - G.pauseAt;
+  G.inOverview = false;
+  G.paused     = false;
+  q('ov-overlay').classList.remove('vis');
+  R1.setLED(LED.GAME);
+}
+
+function handleDonePTT() {
+  switch (G.doneIdx) {
+    case 0: startCountdown(G.seed, G.diff); break;
+    case 1: startCountdown(newSeed(), G.diff); break;
+    case 2: goMenu(); break;
+  }
+}
+
+function cycleLbDiff(dir) {
+  const diffs = ['easy','medium','hard'];
+  const i = R1.clamp(diffs.indexOf(G.lbDiff) + dir, 0, 2);
+  if (diffs[i] !== G.lbDiff) lbRender(diffs[i]);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  UNIFIED INPUT LISTENERS (single set, no duplicates)
+// ─────────────────────────────────────────────────────────────────────────────
+window.addEventListener('sideClick', () => {
+  switch (G.screen) {
+    case 'menu':     handleMenuPTT(); break;
+    case 'diff':     handleDiffPTT(); break;
+    case 'lb':       goMenu(); break;
+    case 'game':     handleGamePTT(); break;
+    case 'complete': handleDonePTT(); break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  switch (G.screen) {
+    case 'menu':
+      G.menuIdx = R1.clamp(G.menuIdx - 1, 0, 2);
+      syncMenuSel();
+      break;
+    case 'diff':
+      G.diffIdx = R1.clamp(G.diffIdx - 1, 0, 2);
+      syncDiffSel();
+      break;
+    case 'lb':
+      cycleLbDiff(-1);
+      break;
+    case 'game':
+      if (!G.paused && !G.inOverview) showOverview();
+      else if (G.paused && !G.inOverview) {
+        G.pauseIdx = R1.clamp(G.pauseIdx - 1, 0, 2);
+        syncPauseMenu();
+      }
+      break;
+    case 'complete':
+      G.doneIdx = R1.clamp(G.doneIdx - 1, 0, 2);
+      syncDoneMenu();
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  switch (G.screen) {
+    case 'menu':
+      G.menuIdx = R1.clamp(G.menuIdx + 1, 0, 2);
+      syncMenuSel();
+      break;
+    case 'diff':
+      G.diffIdx = R1.clamp(G.diffIdx + 1, 0, 2);
+      syncDiffSel();
+      break;
+    case 'lb':
+      cycleLbDiff(1);
+      break;
+    case 'game':
+      if (G.inOverview) closeOverview();
+      else if (G.paused) {
+        G.pauseIdx = R1.clamp(G.pauseIdx + 1, 0, 2);
+        syncPauseMenu();
+      }
+      break;
+    case 'complete':
+      G.doneIdx = R1.clamp(G.doneIdx + 1, 0, 2);
+      syncDoneMenu();
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (G.screen === 'complete' || G.screen === 'game') {
+    R1.speak(`Maze code: ${seedWords(G.seed)}`);
+    R1.blinkLED('teal', {count: 3, intervalMs: 220});
+    const ledGame = G.paused ? LED.PAUSE : LED.GAME;
+    const ledAfterSpeak = G.screen === 'game' ? ledGame : 'off';
+    setTimeout(() => R1.setLED(ledAfterSpeak), 1400);
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  // no action needed
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ACCELEROMETER
+// ─────────────────────────────────────────────────────────────────────────────
+R1.startAccel(({x, y}) => {
+  G.accelX = x;
+  G.accelY = y;
+}, {frequencyHz: 30});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────────────────────────────
+async function init() {
+  const savedDiff = await R1.storageGet('tm-diff');
+  if (savedDiff && DIFF_CFG[savedDiff]) {
+    G.diff = savedDiff;
+    G.diffIdx = ['easy','medium','hard'].indexOf(savedDiff);
+    syncDiffSel();
+  }
+
+  R1.setLED(LED.MENU);
+  showScreen('menu');
+  syncMenuSel();
+
+  // Pointer-based tab switching in leaderboard (never touchstart)
+  document.querySelectorAll('.lb-tab').forEach(tab => {
+    tab.addEventListener('pointerdown', () => lbRender(tab.dataset.diff));
+  });
+
+  R1.speak('TiltMaze. Tilt the R1 to roll the ball through the maze. PTT to start.');
+}
+
+init();
+</script>
+</body>
+</html>
+
+

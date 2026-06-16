@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hop Kart</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #dc5a42;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#hud {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  font-size: 9px;
+  color: #c8705a;
+  display: flex;
+  justify-content: space-between;
+}
+#lap-info {
+  text-align: left;
+}
+#time-info {
+  text-align: right;
+}
+#position-info {
+  position: absolute;
+  top: 4px;
+  left: 120px;
+  font-size: 9px;
+  color: #ffff00;
+  font-weight: bold;
+}
+#speed-gauge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  font-size: 7px;
+  color: #ff6b35;
+  font-family: monospace;
+}
+#mini-standings {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  font-size: 6px;
+  color: #ffaa00;
+  font-family: monospace;
+  line-height: 1.2;
+}
+#screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #0d0608;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #e8ddd4;
+  font-size: 12px;
+  text-align: center;
+  z-index: 100;
+}
+#screen.active {
+  display: flex;
+}
+#screen h1 {
+  font-size: 20px;
+  margin-bottom: 16px;
+  color: #dc5a42;
+}
+#screen p {
+  margin-bottom: 8px;
+}
+#standings {
+  margin-top: 12px;
+  font-size: 8px;
+  font-family: monospace;
+  text-align: left;
+}
+.standing-row {
+  margin-bottom: 2px;
+}
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="hud">
+  <div id="lap-info">Lap: 1/3 | Best: --</div>
+  <div id="position-info">P: 1</div>
+  <div id="time-info">Time: 0:00</div>
+</div>
+<div id="speed-gauge"></div>
+<div id="mini-standings"></div>
+<div id="screen"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Hop Kart', appIcon: '🏎️' };
+
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let audioCtx = null;
+let engineGain = null;
+
+const TRACKS = [
+  {
+    name: 'Rainbow Run',
+    length: 3500,
+    hills: [800, 1600, 2400],
+    curves: 0.003,
+    desc: 'Classic beginner track with gentle curves',
+    theme: '#ff6b9d'
+  },
+  {
+    name: 'Twilight Circuit',
+    length: 4000,
+    hills: [600, 1400, 2200, 3200],
+    curves: 0.0035,
+    desc: 'Fast circuit with sharp turns and elevation',
+    theme: '#2d2d44'
+  },
+  {
+    name: 'Sunset Sprint',
+    length: 3200,
+    hills: [400, 1200, 2000],
+    curves: 0.0025,
+    desc: 'Short and smooth - perfect for speed',
+    theme: '#ff8c42'
+  },
+  {
+    name: 'Midnight Mile',
+    length: 4500,
+    hills: [700, 1600, 2400, 3400],
+    curves: 0.004,
+    desc: 'Challenge track - tight turns and long hills',
+    theme: '#1a1a2e'
+  }
+];
+
+const AI_COLORS = ['#e91e63', '#2196f3', '#4caf50', '#ff9800', '#9c27b0'];
+
+const G = {
+  gameState: 'trackSelect',
+  currentTrackIdx: 0,
+  playerPos: 0,
+  playerSpeed: 0,
+  playerLaneX: 0,
+  accel: 0,
+  lapNum: 1,
+  lapStartTime: 0,
+  lapTime: 0,
+  bestLapTime: Infinity,
+  bestLapRecord: {},
+  trackLength: 3500,
+  gameActive: true,
+  accelX: 0,
+  scroll: 0,
+  boostCharge: 0,
+  boostActive: false,
+  screenShake: 0,
+  speedLines: 0,
+  raceFinished: false,
+  cupStandings: {},
+  currentCupRound: 0,
+  aiCars: [],
+  playerFinishPos: 0,
+  playerFinishTime: 0,
+  raceRoundTimes: {},
+  boostPads: [],
+  lastBoostTime: 0,
+  collisionCooldown: 0,
+  lapDistances: {},
+  maxSpeed: 0,
+  totalDistance: 0,
+  collisionsThisRace: 0,
+  boostsUsed: 0,
+  particles: [],
+  driftAmount: 0,
+  lastTurnAngle: 0,
+  turnFactor: 0,
+  racesCompleted: 0,
+  totalWins: 0,
+  totalScore: 0,
+  achievements: {},
+  personalBests: {}
+};
+
+const createAICars = () => {
+  G.aiCars = [];
+  const skills = [2.8, 3.2, 2.5, 3, 2.6];
+  for (let i = 0; i < 5; i++) {
+    G.aiCars.push({
+      pos: -500 - i * 800,
+      speed: 2.5 + Math.random() * 1.2,
+      laneX: (i % 2) * 40 - 20,
+      color: AI_COLORS[i],
+      name: `AI${i + 1}`,
+      laps: 0,
+      boostCharge: Math.random() * 0.5,
+      boostActive: false,
+      collisionCooldown: 0,
+      skill: skills[i],
+      targetLane: (i % 2) * 40 - 20,
+      aggression: 0.5 + Math.random() * 0.3
+    });
+  }
+};
+
+const createBoostPads = () => {
+  G.boostPads = [];
+  const track = TRACKS[G.currentTrackIdx];
+  const interval = Math.floor(track.length / 6);
+  for (let i = 0; i < 6; i++) {
+    const basePos = i * interval + interval / 2;
+    const offset = Math.sin(i * 0.7) * 100;
+    G.boostPads.push({
+      pos: basePos + offset,
+      used: false,
+      width: 30,
+      height: 8,
+      value: 0.5 + Math.random() * 0.3
+    });
+  }
+};
+
+const getRacerPosition = (racerPos) => {
+  const standings = [{ pos: G.playerPos, idx: -1 }];
+  G.aiCars.forEach((c, i) => standings.push({ pos: c.pos, idx: i }));
+  standings.sort((a, b) => b.pos - a.pos);
+  const playerRank = standings.findIndex(s => s.idx === -1) + 1;
+  return playerRank;
+};
+
+const initAudio = () => {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  engineGain = audioCtx.createGain();
+  engineGain.connect(audioCtx.destination);
+  engineGain.gain.value = 0.1;
+};
+
+const playEngineSound = () => {
+  if (!audioCtx) initAudio();
+  const vol = 0.04 + (G.playerSpeed / 15) * 0.08;
+  const freq = 180 + (G.playerSpeed / 15) * 250;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.9, audioCtx.currentTime + 0.03);
+  osc.type = 'sawtooth';
+  osc.connect(g);
+  g.connect(engineGain);
+  g.gain.value = vol;
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.03);
+};
+
+const playBoostSound = () => {
+  if (!audioCtx) initAudio();
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.15);
+  osc.type = 'sine';
+  osc.connect(g);
+  g.connect(audioCtx.destination);
+  g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.15);
+};
+
+const playScreechSound = () => {
+  if (!audioCtx) initAudio();
+  const noise = audioCtx.createBufferSource();
+  const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.1, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < buf.length; i++) data[i] = Math.random() * 2 - 1;
+  noise.buffer = buf;
+  const g = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.value = 2000;
+  noise.connect(filter);
+  filter.connect(g);
+  g.connect(audioCtx.destination);
+  g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+  noise.start(audioCtx.currentTime);
+};
+
+const playLapChime = () => {
+  if (!audioCtx) initAudio();
+  for (let i = 0; i < 2; i++) {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.frequency.value = 800 + i * 400;
+    osc.type = 'sine';
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.1);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3 + i * 0.1);
+    osc.start(audioCtx.currentTime + i * 0.1);
+    osc.stop(audioCtx.currentTime + 0.3 + i * 0.1);
+  }
+};
+
+const updateLapInfo = () => {
+  const elapsed = G.lapTime;
+  const minutes = Math.floor(elapsed / 60000);
+  const seconds = Math.floor((elapsed % 60000) / 1000);
+  const ms = Math.floor((elapsed % 1000) / 100);
+  const timeStr = `${minutes}:${String(seconds).padStart(2, '0')}.${ms}`;
+  const bestMin = Math.floor(G.bestLapTime / 60000);
+  const bestSec = Math.floor((G.bestLapTime % 60000) / 1000);
+  const bestStr = G.bestLapTime === Infinity ? '--:--' : `${bestMin}:${String(bestSec).padStart(2, '0')}`;
+  document.getElementById('lap-info').textContent = `Lap: ${G.lapNum}/3 | Best: ${bestStr}`;
+  document.getElementById('time-info').textContent = `Time: ${timeStr}`;
+  const pos = getRacerPosition();
+  let posStr = `P${pos}th`;
+  if (pos === 1) posStr = 'P1st';
+  else if (pos === 2) posStr = 'P2nd';
+  document.getElementById('position-info').textContent = posStr;
+
+  const speedGauge = document.getElementById('speed-gauge');
+  if (speedGauge && G.gameState === 'racing') {
+    const speed = Math.round(G.playerSpeed);
+    const boost = Math.round(G.boostCharge * 100);
+    speedGauge.textContent = `SPD:${speed} BOOST:${boost}%`;
+  }
+
+  const standings = document.getElementById('mini-standings');
+  if (standings && G.gameState === 'racing') {
+    const racers = [{ pos: G.playerPos, name: 'YOU', color: '#ffff00' }];
+    G.aiCars.forEach((c, i) => racers.push({ pos: c.pos, name: `AI${i + 1}`, color: c.color }));
+    racers.sort((a, b) => b.pos - a.pos);
+    let text = 'STANDINGS:\n';
+    racers.slice(0, 4).forEach((r, i) => {
+      text += `${i + 1}. ${r.name.slice(0, 3)}\n`;
+    });
+    standings.textContent = text;
+  }
+};
+
+const drawSky = () => {
+  let topCol = '#1a0f15';
+  let botCol = '#2d1620';
+  let atmosphere = 'normal';
+
+  if (G.currentTrackIdx === 0) {
+    topCol = '#2a1a4a';
+    botCol = '#4a3a6a';
+    atmosphere = 'purple';
+  } else if (G.currentTrackIdx === 1) {
+    topCol = '#1a1a2e';
+    botCol = '#16213e';
+    atmosphere = 'dark';
+  } else if (G.currentTrackIdx === 2) {
+    topCol = '#4a3a1a';
+    botCol = '#6a5a2a';
+    atmosphere = 'warm';
+  } else if (G.currentTrackIdx === 3) {
+    topCol = '#0a0a1a';
+    botCol = '#1a1a2a';
+    atmosphere = 'midnight';
+  }
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 100);
+  gradient.addColorStop(0, topCol);
+  gradient.addColorStop(1, botCol);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, 100);
+
+  const numStars = 8 + G.currentTrackIdx * 2;
+  for (let i = 0; i < numStars; i++) {
+    const seed = i * 997 + G.currentTrackIdx;
+    const x = (seed * 73) % canvas.width;
+    const y = (seed * 43) % 80 + 10;
+    const size = (seed % 3) * 0.5 + 0.3;
+    const brightness = ((seed * 11) % 100) / 100 * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(255, 255, 255, ${brightness})`;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (atmosphere === 'warm') {
+    for (let i = 0; i < 2; i++) {
+      const x = (Math.sin(G.playerPos * 0.001 + i) * 100 + 120) % canvas.width;
+      const y = 30 + i * 20;
+      const size = Math.abs(Math.sin(G.playerPos * 0.0005 + i)) * 8 + 4;
+      ctx.fillStyle = `rgba(255, 150, 50, ${0.3 + Math.abs(Math.sin(G.playerPos * 0.002 + i)) * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+};
+
+const drawRoad = () => {
+  const roadSegments = 50;
+  const horizon = 100;
+  const roadW = 80;
+  const scale = 2.8;
+  const track = TRACKS[G.currentTrackIdx];
+  const hillElevations = {};
+  track.hills.forEach(h => {
+    for (let i = 0; i < 100; i++) {
+      const pos = h + i;
+      if (pos >= 0 && pos < track.length) {
+        const d = Math.sin((i / 100) * Math.PI);
+        hillElevations[Math.floor(pos)] = d * 12;
+      }
+    }
+  });
+
+  for (let i = roadSegments; i > 0; i--) {
+    const dist = G.playerPos + (roadSegments - i) * scale;
+    const curve = Math.sin(dist * track.curves) * 25;
+    const zPos = i / roadSegments;
+    let screenY = horizon + (1 - zPos) * 130;
+    const elevation = hillElevations[Math.floor(dist)] || 0;
+    screenY -= elevation * zPos * 0.3;
+    const screenW = zPos * roadW;
+    const laneOffset = G.playerLaneX * zPos * 0.5;
+    const centerX = 120 + curve + laneOffset;
+
+    const shadeFactor = 1 - (i / roadSegments) * 0.3;
+    const shadedColor = i % 2 === 0 ? `rgb(${Math.trunc(42 * shadeFactor)}, ${Math.trunc(32 * shadeFactor)}, ${Math.trunc(32 * shadeFactor)})` : `rgb(${Math.trunc(58 * shadeFactor)}, ${Math.trunc(48 * shadeFactor)}, ${Math.trunc(48 * shadeFactor)})`;
+    ctx.fillStyle = shadedColor;
+    ctx.beginPath();
+    ctx.moveTo(centerX - screenW, screenY);
+    ctx.lineTo(centerX + screenW, screenY);
+    if (i > 1) {
+      const nextDist = G.playerPos + (roadSegments - i + 1) * scale;
+      const nextCurve = Math.sin(nextDist * track.curves) * 25;
+      const nextZPos = (i - 1) / roadSegments;
+      let nextScreenY = horizon + (1 - nextZPos) * 130;
+      const nextElev = hillElevations[Math.floor(nextDist)] || 0;
+      nextScreenY -= nextElev * nextZPos * 0.3;
+      const nextScreenW = nextZPos * roadW;
+      const nextOffset = G.playerLaneX * nextZPos * 0.5;
+      const nextCenterX = 120 + nextCurve + nextOffset;
+      ctx.lineTo(nextCenterX + nextScreenW, nextScreenY);
+      ctx.lineTo(nextCenterX - nextScreenW, nextScreenY);
+    }
+    ctx.fill();
+
+    if (i % 4 === 0 && zPos > 0.2) {
+      const gradFactor = 0.3 + Math.sin(dist * 0.01) * 0.1;
+      ctx.fillStyle = `rgba(150, 100, 50, ${gradFactor})`;
+      ctx.fillRect(centerX - screenW, screenY + 1, screenW * 2, 1);
+    }
+  }
+
+  ctx.strokeStyle = '#ffff00';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < roadSegments; i += 3) {
+    const dist = G.playerPos + (roadSegments - i) * scale;
+    const curve = Math.sin(dist * track.curves) * 25;
+    const zPos = i / roadSegments;
+    let screenY = horizon + (1 - zPos) * 130;
+    const elevation = hillElevations[Math.floor(dist)] || 0;
+    screenY -= elevation * zPos * 0.3;
+    const screenW = zPos * roadW;
+    const laneOffset = G.playerLaneX * zPos * 0.5;
+    const centerX = 120 + curve + laneOffset;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 2, screenY);
+    ctx.lineTo(centerX + 2, screenY);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.5;
+  for (let i = 2; i < roadSegments; i += 8) {
+    const dist = G.playerPos + (roadSegments - i) * scale;
+    const curve = Math.sin(dist * track.curves) * 25;
+    const zPos = i / roadSegments;
+    let screenY = horizon + (1 - zPos) * 130;
+    const elevation = hillElevations[Math.floor(dist)] || 0;
+    screenY -= elevation * zPos * 0.3;
+    const screenW = zPos * roadW;
+    const laneOffset = G.playerLaneX * zPos * 0.5;
+    const centerX = 120 + curve + laneOffset;
+    ctx.beginPath();
+    ctx.moveTo(centerX - screenW - 2, screenY);
+    ctx.lineTo(centerX - screenW + 2, screenY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(centerX + screenW - 2, screenY);
+    ctx.lineTo(centerX + screenW + 2, screenY);
+    ctx.stroke();
+  }
+
+  drawRoadside();
+
+  if (G.speedLines > 0) {
+    ctx.strokeStyle = `rgba(255, 255, 0, ${G.speedLines * 0.5})`;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      const y = 100 + i * 30 + (G.speedLines * 100) % 30;
+      ctx.beginPath();
+      ctx.moveTo(50, y);
+      ctx.lineTo(190, y);
+      ctx.stroke();
+    }
+    G.speedLines = Math.max(0, G.speedLines - 0.02);
+  }
+};
+
+const drawRoadside = () => {
+  const horizon = 100;
+  const scale = 2.8;
+  const trackIdx = G.currentTrackIdx;
+
+  for (let i = 40; i > 0; i -= 5) {
+    const dist = G.playerPos + (50 - i) * scale;
+    const zPos = i / 50;
+    const screenY = horizon + (1 - zPos) * 130 - 8;
+
+    const seed = Math.floor(dist / 200) + trackIdx * 73;
+    let objType = seed % 4;
+
+    if (trackIdx === 1 || trackIdx === 3) objType = (objType + 1) % 4;
+
+    if (objType === 0 && zPos > 0.15) {
+      ctx.fillStyle = trackIdx === 2 ? '#338833' : '#228822';
+      const tw = zPos * 12;
+      const th = zPos * 20;
+      ctx.beginPath();
+      ctx.moveTo(30 - tw, screenY);
+      ctx.lineTo(30, screenY - th);
+      ctx.lineTo(30 + tw, screenY);
+      ctx.lineTo(30 + tw / 2, screenY + th / 3);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(210 + tw, screenY);
+      ctx.lineTo(210, screenY - th);
+      ctx.lineTo(210 - tw, screenY);
+      ctx.lineTo(210 - tw / 2, screenY + th / 3);
+      ctx.fill();
+    } else if (objType === 1 && zPos > 0.2) {
+      ctx.fillStyle = trackIdx === 3 ? '#664422' : '#884422';
+      const w = zPos * 3;
+      const h = zPos * 15;
+      ctx.fillRect(20 - w / 2, screenY - h, w, h);
+      ctx.fillRect(220 - w / 2, screenY - h, w, h);
+      const lightCol = trackIdx === 3 ? '#999999' : '#ffff00';
+      ctx.fillStyle = lightCol;
+      ctx.fillRect(20 - w / 2 - 2, screenY - h - 3, w + 4, 2);
+      ctx.fillRect(220 - w / 2 - 2, screenY - h - 3, w + 4, 2);
+    } else if (objType === 2 && zPos > 0.25) {
+      ctx.fillStyle = '#666666';
+      const sz = zPos * 8;
+      ctx.fillRect(25 - sz / 2, screenY - sz, sz, sz);
+      ctx.fillRect(215 - sz / 2, screenY - sz, sz, sz);
+      const highlightCol = trackIdx === 1 ? '#cccccc' : '#aaaaaa';
+      ctx.fillStyle = highlightCol;
+      ctx.fillRect(25 - sz / 4, screenY - sz / 2, sz / 2, sz / 3);
+      ctx.fillRect(215 - sz / 4, screenY - sz / 2, sz / 2, sz / 3);
+    } else if (objType === 3 && zPos > 0.2) {
+      ctx.fillStyle = '#aa6633';
+      const bw = zPos * 4;
+      const bh = zPos * 12;
+      ctx.fillRect(15 - bw / 2, screenY - bh, bw, bh);
+      ctx.fillRect(225 - bw / 2, screenY - bh, bw, bh);
+      ctx.fillStyle = '#dd8844';
+      ctx.fillRect(15 - bw / 4, screenY - bh / 2, bw / 2, 1);
+      ctx.fillRect(225 - bw / 4, screenY - bh / 2, bw / 2, 1);
+    }
+  }
+};
+
+const drawAICars = () => {
+  const roadSegments = 50;
+  const horizon = 100;
+  const roadW = 80;
+  const scale = 2.8;
+  const track = TRACKS[G.currentTrackIdx];
+
+  G.aiCars.forEach((car, idx) => {
+    const relDist = car.pos - G.playerPos;
+    if (relDist > -300 && relDist < roadSegments * scale) {
+      const segIdx = Math.floor(relDist / scale);
+      const zPos = Math.max(0.1, (roadSegments - segIdx) / roadSegments);
+      if (zPos > 0.1) {
+        const screenY = horizon + (1 - zPos) * 130 - 15;
+        const screenW = zPos * 30;
+        const dist = car.pos;
+        const curve = Math.sin(dist * track.curves) * 25;
+        const laneOffset = car.laneX * zPos * 0.5;
+        const centerX = 120 + curve + laneOffset;
+
+        ctx.fillStyle = car.boostActive ? '#ffff00' : car.color;
+        ctx.fillRect(centerX - screenW / 2, screenY, screenW, 12);
+        ctx.fillStyle = '#333';
+        ctx.fillRect(centerX - screenW / 2 + 2, screenY + 2, screenW - 4, 4);
+
+        if (car.boostCharge > 0.3) {
+          ctx.fillStyle = '#ffff00';
+          ctx.fillRect(centerX - screenW / 2, screenY - 3, car.boostCharge * screenW, 1);
+        }
+
+        if (zPos > 0.3) {
+          ctx.fillStyle = car.color;
+          ctx.font = '6px monospace';
+          ctx.fillText(`${idx + 1}`, centerX - 2, screenY + 7);
+        }
+      }
+    }
+  });
+};
+
+const drawBoostPads = () => {
+  const roadSegments = 50;
+  const horizon = 100;
+  const scale = 2.8;
+
+  G.boostPads.forEach(pad => {
+    const relDist = pad.pos - G.playerPos;
+    if (relDist > 0 && relDist < roadSegments * scale) {
+      const segIdx = Math.floor(relDist / scale);
+      const zPos = (roadSegments - segIdx) / roadSegments;
+      if (zPos > 0.12) {
+        const screenY = horizon + (1 - zPos) * 130;
+        const screenW = zPos * pad.width;
+        ctx.fillStyle = pad.used ? '#333333' : '#ffcc00';
+        ctx.fillRect(120 - screenW / 2, screenY, screenW, zPos * pad.height);
+        if (pad.used === false) {
+          ctx.strokeStyle = '#ffff00';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(120 - screenW / 2, screenY, screenW, zPos * pad.height);
+        }
+      }
+    }
+  });
+};
+
+const drawPlayer = () => {
+  const centerX = 120;
+  const centerY = 220 + G.screenShake;
+
+  G.driftAmount = Math.max(0, G.driftAmount - 0.05);
+  G.driftAmount = Math.min(1, G.driftAmount + Math.abs(G.scroll) * 0.1);
+
+  if (G.driftAmount > 0.1) {
+    ctx.fillStyle = `rgba(200, 100, 0, ${G.driftAmount * 0.3})`;
+    ctx.beginPath();
+    ctx.arc(centerX - 12 - G.scroll * 5, centerY + 18, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(centerX + 12 - G.scroll * 5, centerY + 18, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#ff6b35';
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.rotate(G.scroll * 0.05);
+  ctx.fillRect(-16, 0, 32, 20);
+  ctx.restore();
+
+  ctx.fillStyle = '#333';
+  ctx.fillRect(centerX - 14, centerY + 2, 7, 6);
+  ctx.fillRect(centerX + 7, centerY + 2, 7, 6);
+
+  if (G.boostActive) {
+    ctx.fillStyle = '#ffff00';
+  } else {
+    ctx.fillStyle = '#ffaa00';
+  }
+  ctx.fillRect(centerX - 12, centerY + 10, 8, 3);
+  ctx.fillRect(centerX + 4, centerY + 10, 8, 3);
+
+  if (G.boostCharge > 0.2) {
+    ctx.fillStyle = '#ff4444';
+    ctx.fillRect(centerX - 16, centerY - 6, 32, 1);
+    ctx.fillStyle = G.boostActive ? '#ffff00' : '#ffaa00';
+    ctx.fillRect(centerX - 16, centerY - 6, G.boostCharge * 32, 1);
+  }
+
+  if (G.playerSpeed > 10) {
+    ctx.fillStyle = 'rgba(255, 255, 100, 0.4)';
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(centerX - 20 - i * 8, centerY + 8, 4, 12);
+      ctx.fillRect(centerX + 20 + i * 8, centerY + 8, 4, 12);
+    }
+  }
+};
+
+const drawHorizon = () => {
+  ctx.fillStyle = '#0a0507';
+  ctx.fillRect(0, 95, canvas.width, 5);
+};
+
+const drawParticles = () => {
+  G.particles = G.particles.filter(p => p.life > 0);
+  G.particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.1;
+    p.life -= 1;
+    const alpha = p.life / 30;
+    ctx.fillStyle = p.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+};
+
+const checkPlayerBoostPads = () => {
+  G.boostPads.forEach(pad => {
+    if (pad.used === false && Math.abs(G.playerPos - pad.pos) < 50) {
+      pad.used = true;
+      G.boostCharge = Math.min(1, G.boostCharge + (pad.value || 0.6));
+      playBoostSound();
+      for (let i = 0; i < 3; i++) {
+        G.particles.push({
+          x: 120,
+          y: 220,
+          vx: (Math.random() - 0.5) * 4,
+          vy: Math.random() * 2 - 2,
+          life: 20,
+          color: '#ffff00'
+        });
+      }
+    }
+  });
+};
+
+const checkAIBoostPads = () => {
+  G.aiCars.forEach(car => {
+    G.boostPads.forEach(pad => {
+      if (!pad.used && Math.abs(car.pos - pad.pos) < 50) {
+        pad.used = true;
+        car.boostCharge = Math.min(1, car.boostCharge + 0.4);
+      }
+    });
+  });
+};
+
+const checkCollisions = () => {
+  G.collisionCooldown = Math.max(0, G.collisionCooldown - 1);
+  if (G.collisionCooldown > 0) return;
+
+  G.aiCars.forEach(car => {
+    const relPos = Math.abs(G.playerPos - car.pos);
+    const relLane = Math.abs(G.playerLaneX - car.laneX);
+    if (relPos < 100 && relLane < 40) {
+      G.playerSpeed = Math.max(0, G.playerSpeed - 2);
+      G.screenShake = 0.5;
+      G.collisionCooldown = 20;
+      G.collisionsThisRace += 1;
+      car.speed = Math.max(0, car.speed - 1.5);
+      for (let i = 0; i < 5; i++) {
+        G.particles.push({
+          x: 120,
+          y: 220,
+          vx: (Math.random() - 0.5) * 3,
+          vy: Math.random() * 2 - 1,
+          life: 30,
+          color: car.color
+        });
+      }
+    }
+  });
+};
+
+const updateAICars = () => {
+  const track = TRACKS[G.currentTrackIdx];
+  const difficulty = 1 + (G.totalWins * 0.1);
+
+  G.aiCars.forEach(car => {
+    if (car.boostActive) {
+      car.speed = Math.min(17, car.speed + 0.4);
+      car.boostCharge -= 0.012;
+      if (car.boostCharge <= 0) car.boostActive = false;
+    }
+
+    const relPos = G.playerPos - car.pos;
+    const relDist = Math.abs(relPos);
+    let targetSpeed = car.skill * difficulty;
+
+    if (relPos > -400 && relPos < 0 && relDist < 300) {
+      targetSpeed = car.skill * difficulty * (1 + car.aggression * 0.5);
+      const diff = G.playerLaneX - car.laneX;
+      if (Math.abs(diff) < 50) {
+        car.targetLane += diff * car.aggression * 0.1;
+      }
+    } else if (relPos > -600 && relPos < -100) {
+      targetSpeed = car.skill * difficulty * 1.15;
+      car.targetLane = 0;
+    } else {
+      car.targetLane += (Math.random() - 0.5) * 1.5;
+    }
+
+    car.targetLane = Math.max(-25, Math.min(25, car.targetLane));
+    car.speed += (targetSpeed - car.speed) * 0.02;
+    car.speed = Math.min(car.speed, 3.5 * difficulty);
+
+    car.pos += car.speed;
+    car.laneX += (car.targetLane - car.laneX) * 0.05;
+
+    const boostThreshold = 0.5 - (difficulty - 1) * 0.1;
+    if (car.boostCharge > boostThreshold && Math.random() < 0.025 && relPos < 500) {
+      car.boostActive = true;
+    }
+
+    if (car.pos >= track.length) {
+      car.pos = 0;
+      car.laps += 1;
+    }
+  });
+};
+
+const showScreen = (title, content, standings = null) => {
+  const screen = document.getElementById('screen');
+  screen.innerHTML = `<h1>${title}</h1>`;
+  content.forEach(line => {
+    const p = document.createElement('p');
+    p.textContent = line;
+    screen.appendChild(p);
+  });
+  if (standings) {
+    const div = document.createElement('div');
+    div.id = 'standings';
+    standings.forEach((row, idx) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'standing-row';
+      rowEl.textContent = row;
+      div.appendChild(rowEl);
+    });
+    screen.appendChild(div);
+  }
+  screen.classList.add('active');
+};
+
+const hideScreen = () => {
+  document.getElementById('screen').classList.remove('active');
+};
+
+const gameLoop = () => {
+  if (G.gameState !== 'racing') {
+    requestAnimationFrame(gameLoop);
+    return;
+  }
+
+  G.playerSpeed = Math.max(0, Math.min(15, G.playerSpeed + G.accel));
+  if (G.boostActive) {
+    G.playerSpeed = Math.min(18, G.playerSpeed + 0.5);
+    G.boostCharge -= 0.015;
+    if (G.boostCharge <= 0) G.boostActive = false;
+  }
+
+  G.maxSpeed = Math.max(G.maxSpeed, G.playerSpeed);
+  G.playerPos += G.playerSpeed;
+  G.totalDistance += G.playerSpeed;
+  const sharpTurn = Math.abs(G.scroll) > 0.5;
+  if (sharpTurn && G.playerSpeed > 8) {
+    playScreechSound();
+  }
+
+  G.playerLaneX = Math.max(-25, Math.min(25, G.playerLaneX + G.scroll * 0.5));
+  G.scroll = 0;
+  G.accel = 0;
+
+  if (G.playerSpeed > 12) {
+    G.speedLines = Math.min(1, G.speedLines + 0.05);
+  }
+
+  if (G.screenShake > 0) {
+    G.screenShake = (Math.random() - 0.5) * G.screenShake;
+    G.screenShake *= 0.8;
+  }
+
+  checkPlayerBoostPads();
+  checkAIBoostPads();
+  checkCollisions();
+  updateAICars();
+
+  const track = TRACKS[G.currentTrackIdx];
+  if (G.gameActive) {
+    G.lapTime = Date.now() - G.lapStartTime;
+    if (G.playerPos >= track.length) {
+      if (G.lapNum === 3) {
+        G.playerFinishTime = G.lapTime;
+        G.playerFinishPos = getRacerPosition();
+        G.raceRoundTimes[G.currentTrackIdx] = G.lapTime;
+        finishRace();
+      } else {
+        G.lapNum += 1;
+        if (G.lapTime < G.bestLapTime) {
+          G.bestLapTime = G.lapTime;
+          G.bestLapRecord[G.currentTrackIdx] = G.lapTime;
+          playLapChime();
+          speak('New Best Lap');
+        } else {
+          playLapChime();
+          speak(`Lap ${G.lapNum}`);
+        }
+        G.playerPos = 0;
+        G.lapStartTime = Date.now();
+      }
+    }
+    updateLapInfo();
+    if (G.playerSpeed > 0) {
+      playEngineSound();
+    }
+  }
+
+  ctx.fillStyle = '#0d0608';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawSky();
+  drawRoad();
+  drawBoostPads();
+  drawAICars();
+  drawPlayer();
+  drawParticles();
+  drawHorizon();
+
+  requestAnimationFrame(gameLoop);
+};
+
+const finishRace = () => {
+  G.gameActive = false;
+  G.raceFinished = true;
+  G.gameState = 'raceResult';
+  G.racesCompleted += 1;
+
+  const posPoints = [10, 7, 5, 3, 2, 1];
+  const points = posPoints[G.playerFinishPos - 1] || 0;
+  G.totalScore += points;
+  if (G.playerFinishPos === 1) G.totalWins += 1;
+
+  const trackKey = `track_${G.currentTrackIdx}`;
+  if (!G.personalBests[trackKey] || G.bestLapTime < G.personalBests[trackKey]) {
+    G.personalBests[trackKey] = G.bestLapTime;
+    G.achievements['personalBest'] = (G.achievements['personalBest'] || 0) + 1;
+  }
+
+  if (G.playerFinishPos === 1) {
+    G.achievements['firstPlace'] = (G.achievements['firstPlace'] || 0) + 1;
+  }
+
+  if (G.collisionsThisRace === 0 && G.playerFinishPos <= 3) {
+    G.achievements['cleanRace'] = (G.achievements['cleanRace'] || 0) + 1;
+  }
+
+  if (G.boostsUsed > 10) {
+    G.achievements['boostMaster'] = true;
+  }
+
+  const posStr = G.playerFinishPos === 1 ? '1st' : G.playerFinishPos === 2 ? '2nd' : `${G.playerFinishPos}th`;
+  speak(`Race Complete! ${posStr} place`);
+  saveProgress();
+  setTimeout(() => {
+    showRaceStats();
+  }, 500);
+};
+
+const startRace = (trackIdx) => {
+  G.currentTrackIdx = trackIdx;
+  G.gameState = 'racing';
+  G.playerPos = 0;
+  G.playerSpeed = 0;
+  G.playerLaneX = 0;
+  G.lapNum = 1;
+  G.lapStartTime = Date.now();
+  G.lapTime = 0;
+  G.bestLapTime = Infinity;
+  G.gameActive = true;
+  G.raceFinished = false;
+  G.boostCharge = 0;
+  G.boostActive = false;
+  G.trackLength = TRACKS[trackIdx].length;
+  G.screenShake = 0;
+  G.speedLines = 0;
+  G.collisionCooldown = 0;
+  G.maxSpeed = 0;
+  G.totalDistance = 0;
+  G.collisionsThisRace = 0;
+  G.boostsUsed = 0;
+  G.particles = [];
+  createAICars();
+  createBoostPads();
+  hideScreen();
+  updateLapInfo();
+  speak(`Racing on ${TRACKS[trackIdx].name}! 3... 2... 1... Go!`);
+  gameLoop();
+};
+
+const showTrackSelect = () => {
+  G.gameState = 'trackSelect';
+  const track = TRACKS[G.currentTrackIdx];
+  const trackNum = G.currentTrackIdx + 1;
+  const trackDetails = [];
+  trackDetails.push(`╔ TRACK ${trackNum}/4 ╗`);
+  trackDetails.push('');
+  trackDetails.push(`${track.name}`);
+  trackDetails.push(`${track.desc}`);
+  trackDetails.push('');
+  trackDetails.push(`Distance: ${track.length}m`);
+  trackDetails.push(`Hills: ${track.hills.length}`);
+  let difficulty = 'Easy';
+  if (track.curves > 0.0035) difficulty = 'Hard';
+  else if (track.curves > 0.003) difficulty = 'Medium';
+  trackDetails.push(`Difficulty: ${difficulty}`);
+  trackDetails.push('');
+  trackDetails.push('⬆ ⬇ Select | Click Race');
+  showScreen('Track Selection', trackDetails);
+};
+
+const showCupStandings = () => {
+  G.gameState = 'cupView';
+  const standings = [];
+  standings.push('╔═ CHAMPIONSHIP ═╗');
+  standings.push('');
+  let totalTime = 0;
+  let racesCompleted = 0;
+  Object.values(G.raceRoundTimes).forEach(t => {
+    totalTime += t;
+    racesCompleted += 1;
+  });
+  standings.push(`PROGRESS: ${racesCompleted}/4 Races`);
+  standings.push(`WINS: ${G.totalWins} | PTS: ${G.totalScore}`);
+  standings.push('');
+  const totalMin = Math.floor(totalTime / 60000);
+  const totalSec = Math.floor((totalTime % 60000) / 1000);
+  standings.push(`Cumulative Time:`);
+  standings.push(`${totalMin}:${String(totalSec).padStart(2, '0')}`);
+  standings.push('');
+  standings.push('BEST LAPS:');
+  let allBest = 0;
+  let completedTracks = 0;
+  TRACKS.forEach((t, i) => {
+    const time = G.bestLapRecord[i];
+    if (time !== undefined) {
+      allBest += time;
+      completedTracks += 1;
+      const m = Math.floor((time % 60000) / 1000);
+      standings.push(`Track ${i + 1}: ${m}s`);
+    } else {
+      standings.push(`Track ${i + 1}: --`);
+    }
+  });
+  standings.push('');
+  if (racesCompleted === 4) {
+    const avgMin = Math.floor(allBest / 4 / 60000);
+    const avgSec = Math.floor((allBest / 4) % 60000 / 1000);
+    standings.push(`Avg: ${avgMin}:${String(avgSec).padStart(2, '0')}`);
+    standings.push('Cup Complete! 🏆');
+  } else {
+    standings.push(`${4 - racesCompleted} track(s) left`);
+  }
+  standings.push('');
+  standings.push('sideClick: Back');
+  showScreen('Championship Cup', [], standings);
+};
+
+const showRaceStats = () => {
+  const minutes = Math.floor(G.playerFinishTime / 60000);
+  const seconds = Math.floor((G.playerFinishTime % 60000) / 1000);
+  let posEmoji = '·';
+  if (G.playerFinishPos === 1) posEmoji = '🥇';
+  else if (G.playerFinishPos === 2) posEmoji = '🥈';
+  else if (G.playerFinishPos === 3) posEmoji = '🥉';
+  let posOrd = 'th';
+  if (G.playerFinishPos === 1) posOrd = 'st';
+  else if (G.playerFinishPos === 2) posOrd = 'nd';
+  const posStr = `${G.playerFinishPos}${posOrd} ${posEmoji}`;
+  const trackName = TRACKS[G.currentTrackIdx].name;
+  const stats = [];
+  stats.push(`═ ${trackName} ═`);
+  stats.push('');
+  stats.push(`Position: ${posStr}`);
+  stats.push(`Time: ${minutes}:${String(seconds).padStart(2, '0')}`);
+  const bestLapMin = Math.floor(G.bestLapTime / 60000);
+  const bestLapSec = Math.floor((G.bestLapTime % 60000) / 1000);
+  stats.push(`Best Lap: ${bestLapMin}:${String(bestLapSec).padStart(2, '0')}`);
+  stats.push(`Top Speed: ${Math.round(G.maxSpeed)}m/s`);
+  stats.push(`Collisions: ${G.collisionsThisRace}`);
+  stats.push('');
+  let tracksLeft = 4 - Object.keys(G.raceRoundTimes).length;
+  if (tracksLeft > 0) {
+    stats.push(`${tracksLeft} track(s) left`);
+    stats.push('sideClick: Next Race');
+  } else {
+    stats.push('Cup Complete!');
+    stats.push('sideClick: Final Cup');
+  }
+  showScreen('Race Results', stats);
+};
+
+const handleAccel = (event) => {
+  const { x, y, z } = event;
+  if (Math.abs(x) > 0.5) {
+    const tilt = Math.max(-1, Math.min(1, x / 10));
+    G.scroll = tilt;
+  }
+  if (z > 5) {
+    G.accel = 0.3;
+  }
+};
+
+const handleSideClick = () => {
+  if (G.gameState === 'racing') {
+    if (!G.boostActive && G.boostCharge < 0.3) {
+      G.boostCharge = Math.min(1, G.boostCharge + 0.5);
+    }
+    if (G.boostCharge > 0.3) {
+      G.boostActive = true;
+      playBoostSound();
+      G.screenShake = 0.3;
+      G.boostsUsed += 1;
+    }
+  } else if (G.gameState === 'menu') {
+    showTrackSelect();
+  } else if (G.gameState === 'trackSelect') {
+    startRace(G.currentTrackIdx);
+  } else if (G.gameState === 'raceResult') {
+    if (Object.keys(G.raceRoundTimes).length < 4) {
+      showTrackSelect();
+    } else {
+      showCupStandings();
+    }
+  } else if (G.gameState === 'cupView') {
+    showMainMenu();
+  }
+};
+
+const showAchievements = () => {
+  G.gameState = 'achievements';
+  const lines = [];
+  lines.push('═════ ACHIEVEMENTS ═════');
+  lines.push('');
+  lines.push(`Total Races: ${G.racesCompleted}`);
+  lines.push(`Total Wins: ${G.totalWins}`);
+  lines.push(`Points: ${G.totalScore}`);
+  lines.push('');
+  lines.push('UNLOCKED:');
+  if (G.achievements['firstPlace']) {
+    lines.push(`✓ Winner x${G.achievements['firstPlace']}`);
+  }
+  if (G.achievements['cleanRace']) {
+    lines.push(`✓ Clean Races x${G.achievements['cleanRace']}`);
+  }
+  if (G.achievements['personalBest']) {
+    lines.push(`✓ Personal Bests x${G.achievements['personalBest']}`);
+  }
+  if (G.achievements['boostMaster']) {
+    lines.push('✓ Boost Master');
+  }
+  if (Object.keys(G.achievements).length === 0) {
+    lines.push('(none yet - race to unlock!)');
+  }
+  lines.push('');
+  lines.push('sideClick: Back');
+  showScreen('Stats', lines);
+};
+
+const handleScroll = (dir) => {
+  if (G.gameState === 'menu') {
+    if (dir < 0) showTrackSelect();
+  } else if (G.gameState === 'trackSelect') {
+    G.currentTrackIdx = (G.currentTrackIdx + (dir > 0 ? -1 : 1) + TRACKS.length) % TRACKS.length;
+    showTrackSelect();
+  } else if (G.gameState === 'racing') {
+    G.scroll = dir > 0 ? 1 : -1;
+  } else if (G.gameState === 'cupView') {
+    if (dir > 0) showMainMenu();
+  } else if (G.gameState === 'achievements') {
+    if (dir > 0) showMainMenu();
+  }
+};
+
+const getMenuContent = () => {
+  const menu = [];
+  menu.push('HOP KART v2.0');
+  menu.push('🏎️ RACING CHAMPIONSHIP 🏎️');
+  menu.push('');
+  menu.push('═══ FEATURES ═══');
+  menu.push('4 Unique Tracks');
+  menu.push('5 Smart AI Racers');
+  menu.push('Boost Pad System');
+  menu.push('Drift & Collision Physics');
+  menu.push('Full Championship Mode');
+  menu.push('Synthesized Audio');
+  menu.push('Particle Effects');
+  menu.push('Achievement System');
+  menu.push('Dynamic Difficulty');
+  menu.push('');
+  menu.push('═══ CONTROLS ═══');
+  menu.push('Tilt: Steer Left/Right');
+  menu.push('Side Click: Boost');
+  menu.push('Scroll: Steer (fallback)');
+  menu.push('');
+  menu.push('Stats: ');
+  menu.push(`Races: ${G.racesCompleted} Wins: ${G.totalWins}`);
+  menu.push('');
+  menu.push('Press sideClick to race!');
+  return menu;
+};
+
+const showMainMenu = () => {
+  G.gameState = 'menu';
+  showScreen('Welcome', getMenuContent());
+};
+
+const saveProgress = async () => {
+  try {
+    await R1.storageSet('hop-kart-v2', {
+      bestLapRecord: G.bestLapRecord,
+      raceRoundTimes: G.raceRoundTimes,
+      timestamp: Date.now()
+    });
+  } catch (_) {}
+};
+
+async function init() {
+  try {
+    const saved = await R1.storageGet('hop-kart-v2');
+    if (saved) {
+      if (saved.bestLapRecord) G.bestLapRecord = saved.bestLapRecord;
+      if (saved.raceRoundTimes) G.raceRoundTimes = saved.raceRoundTimes;
+    }
+  } catch (_) {}
+
+  if (globalThis.creationSensors && globalThis.creationSensors.accelerometer) {
+    globalThis.creationSensors.accelerometer.addEventListener('rotate', handleAccel);
+  } else {
+    globalThis.addEventListener('devicemotion', (e) => {
+      const a = e.accelerationIncludingGravity;
+      if (a && Math.abs(a.x) > 1) {
+        const tilt = Math.max(-1, Math.min(1, a.x / 15));
+        G.scroll = tilt;
+      }
+      if (a && a.z < -5) {
+        G.accel = 0.3;
+      }
+    });
+  }
+
+  globalThis.addEventListener('sideClick', handleSideClick);
+  globalThis.addEventListener('scrollUp', () => handleScroll(1));
+  globalThis.addEventListener('scrollDown', () => handleScroll(-1));
+
+  showMainMenu();
+}
+
+init();
+</script>
+
+</body>
+</html>

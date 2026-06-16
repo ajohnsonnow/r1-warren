@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warren Keep v2</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #2a2a2a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #050505;
+  border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5a5a5a;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a1a1a;
+  color: #6a6a6a;
+  font-weight: 600;
+}
+.hint {
+  font-size: 8px;
+  color: #3a3a3a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #050505;
+}
+#screen-game {
+  background: #0a0a0a;
+  position: relative;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+}
+#screen-title {
+  background: #050505;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 20px;
+}
+.title-text {
+  font-size: 32px;
+  font-weight: 700;
+  color: #a8d85a;
+  text-align: center;
+  letter-spacing: 0.1em;
+}
+.subtitle {
+  font-size: 12px;
+  color: #5a5a5a;
+  text-align: center;
+}
+#screen-death {
+  background: #050505;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+}
+.death-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ff5555;
+}
+.death-stat {
+  font-size: 11px;
+  color: #a8d85a;
+  text-align: center;
+}
+#screen-shop {
+  background: #050505;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+}
+.shop-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd700;
+}
+.shop-item {
+  font-size: 10px;
+  color: #a8d85a;
+  padding: 4px 8px;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-title" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Warren Keep</div>
+    <div class="hdr-badge">v2</div>
+  </div>
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;">
+    <div class="title-text">⚔️ WARREN KEEP</div>
+    <div class="subtitle">A roguelike dungeon crawler</div>
+    <div class="subtitle" style="font-size: 9px; margin-top: 20px;">Scroll = Move · PTT = Attack · Hold = Inv</div>
+  </div>
+  <div class="hint" id="title-hint">Starting run...</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Warren Keep</div>
+    <div class="hdr-badge" id="hdr-depth">D1</div>
+  </div>
+  <canvas id="game-canvas"></canvas>
+  <div class="hint" id="game-hint">scroll = move · PTT = attack · hold = inventory</div>
+</div>
+
+<div id="screen-shop" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Between Floors</div>
+    <div class="hdr-badge">Shop</div>
+  </div>
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+    <div class="shop-title">⚔️ MERCHANT'S REST ⚔️</div>
+    <div class="shop-item" id="shop-info"></div>
+    <div class="shop-item" style="margin-top: 12px; font-size: 9px; color: #666;">1. Heal Potion (30g)</div>
+    <div class="shop-item" style="font-size: 9px; color: #666;">2. Sword (60g)</div>
+    <div class="shop-item" style="font-size: 9px; color: #666;">3. Armor (40g)</div>
+    <div class="shop-item" style="font-size: 9px; color: #666;">4. Scroll (50g)</div>
+  </div>
+  <div class="hint" id="shop-hint">Press key 1-4 to buy, or wait to continue...</div>
+</div>
+
+<div id="screen-death" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game Over</div>
+    <div class="hdr-badge">Death</div>
+  </div>
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+    <div class="death-title">You Died</div>
+    <div class="death-stat" id="death-depth">Reached Depth 3</div>
+    <div class="death-stat" id="death-gold">Gold Collected: 42</div>
+    <div class="death-stat" id="death-kills">Enemies Slain: 15</div>
+    <div class="death-stat" id="death-level" style="font-size: 10px;">Max Level: 5</div>
+    <div class="death-stat" id="death-best" style="margin-top: 6px; font-size: 9px; color: #888;">Best Run: Depth 5 (250g)</div>
+    <div class="death-stat" id="death-stats" style="font-size: 9px; color: #5a8aff;">Combo: 12 | Items: 8</div>
+    <div class="death-stat" id="death-unlocks" style="margin-top: 6px; font-size: 9px; color: #ffd700;"></div>
+  </div>
+  <div class="hint" id="death-hint">Restarting...</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Warren Keep', appIcon: '⚔️' };
+
+const TILE_SIZE = 10;
+const GRID_W = 24;
+const GRID_H = 28;
+const ROOM_MIN_W = 5;
+const ROOM_MIN_H = 5;
+const ROOM_MAX_W = 9;
+const ROOM_MAX_H = 9;
+const FOV_RADIUS = 6;
+const MAX_DEPTH = 12;
+
+const ENEMY_TYPES = {
+  goblin: { hp: 1, dmg: 1, speed: 0.5, name: 'G', color: '#5a8a5a', xp: 10, freq: 0.6, aggressive: false, ranged: false },
+  orc: { hp: 2, dmg: 2, speed: 0.6, name: 'O', color: '#8a5a3a', xp: 25, freq: 0.4, aggressive: true, ranged: false },
+  skeleton: { hp: 1, dmg: 1, speed: 0.7, name: 'S', color: '#aaaaaa', xp: 15, freq: 0.5, aggressive: false, ranged: true },
+  troll: { hp: 3, dmg: 3, speed: 0.4, name: 'T', color: '#3a8a3a', xp: 50, freq: 0.2, aggressive: true, ranged: false },
+  wraith: { hp: 2, dmg: 2, speed: 1.0, name: 'W', color: '#888aff', xp: 35, freq: 0.25, aggressive: true, ranged: false },
+  dragon: { hp: 8, dmg: 5, speed: 0.3, name: 'D', color: '#ffaa00', xp: 200, freq: 0.05, aggressive: true, ranged: true },
+  bat: { hp: 1, dmg: 1, speed: 1.2, name: 'B', color: '#5a5a8a', xp: 8, freq: 0.45, aggressive: false, ranged: false },
+  imp: { hp: 1, dmg: 2, speed: 0.8, name: 'I', color: '#aa3a5a', xp: 20, freq: 0.3, aggressive: true, ranged: true },
+};
+
+const ITEM_TYPES = {
+  potion: {
+    name: 'Potion', icon: '🧪',
+    use: (s) => { s.hp = Math.min(s.maxHp, s.hp + 3); },
+    rare: false,
+    desc: 'Restore 3 HP'
+  },
+  scroll: {
+    name: 'Scroll', icon: '📜',
+    use: (s) => { s.scrollPower = 1; },
+    rare: false,
+    desc: 'Next attack +2 dmg'
+  },
+  sword: {
+    name: 'Sword', icon: '⚔️',
+    use: (s) => { s.dmg += 1; s.maxDmg += 1; },
+    rare: false,
+    desc: '+1 base damage'
+  },
+  armor: {
+    name: 'Armor', icon: '🛡️',
+    use: (s) => { s.armor = Math.min(s.maxArmor, s.armor + 1); },
+    rare: false,
+    desc: '+1 defense'
+  },
+  rune: {
+    name: 'Rune', icon: '✦',
+    use: (s) => { s.maxHp += 2; s.hp = s.maxHp; },
+    rare: true,
+    desc: '+2 max HP'
+  },
+  artifact: {
+    name: 'Artifact', icon: '◆',
+    use: (s) => { s.maxDmg += 2; s.dmg = s.maxDmg; },
+    rare: true,
+    desc: '+2 max damage'
+  },
+  crystal: {
+    name: 'Crystal', icon: '✧',
+    use: (s) => { s.maxArmor++; },
+    rare: true,
+    desc: '+1 max defense'
+  },
+};
+
+const TRAP_TYPES = {
+  spike: { name: 'Spike', dmg: 2, triggered: false, desc: 'Deals 2 damage' },
+  pit: { name: 'Pit', dmg: 3, triggered: false, desc: 'Deals 3 damage' },
+  fire: { name: 'Fire', dmg: 2, triggered: false, desc: 'Deals 2 damage' },
+  blaze: { name: 'Blaze', dmg: 4, triggered: false, desc: 'Deals 4 damage' },
+  stone: { name: 'Stone', dmg: 1, triggered: false, desc: 'Deals 1 damage' },
+};
+
+const SHOP_ITEMS = [
+  { key: 'potion', name: 'Potion', price: 30, desc: 'Restore 3 HP', tier: 'common' },
+  { key: 'sword', name: 'Sword', price: 60, desc: 'Boost damage', tier: 'common' },
+  { key: 'armor', name: 'Armor', price: 40, desc: 'Increase defense', tier: 'common' },
+  { key: 'scroll', name: 'Scroll', price: 50, desc: 'Power next attack', tier: 'common' },
+  { key: 'rune', name: 'Rune', price: 80, desc: 'Gain 2 max HP', tier: 'rare' },
+  { key: 'artifact', name: 'Artifact', price: 100, desc: 'Boost max damage', tier: 'rare' },
+];
+
+let S = {
+  depth: 1,
+  hp: 5,
+  maxHp: 5,
+  xp: 0,
+  level: 1,
+  dmg: 1,
+  maxDmg: 1,
+  armor: 0,
+  maxArmor: 2,
+  gold: 0,
+  kills: 0,
+  heroX: 0,
+  heroY: 0,
+  heroDir: 0,
+  rooms: [],
+  currentRoom: null,
+  enemies: [],
+  items: [],
+  traps: [],
+  inventory: [],
+  gameOver: false,
+  inShop: false,
+  fov: new Set(),
+  invOpen: false,
+  screenFlash: 0,
+  damageFlash: false,
+  scale: 1,
+  scrollPower: 0,
+  hasKey: false,
+};
+
+let META = {
+  deepestDepth: 1,
+  bestGold: 0,
+  totalRuns: 0,
+  totalKills: 0,
+  unlockedSpeed: false,
+  unlockedVision: false,
+  unlockedRestore: false,
+  unlockedShield: false,
+  completedRuns: 0,
+  bestKillStreak: 0,
+  totalGoldEarned: 0,
+  totalXPGained: 0,
+  mostEnemiesKilled: 0,
+  bossesDefeated: 0,
+  trapsTriggered: 0,
+  itemsFound: 0,
+  shopPurchases: 0,
+  levelUpsEarned: 0,
+  lastRunDepth: 0,
+  lastRunGold: 0,
+  elitesKilled: 0,
+  criticalHits: 0,
+  maxComboKills: 0,
+  currentCombo: 0,
+  roomsClearedTotal: 0,
+  bossesEncountered: 0,
+};
+
+let AUDIO = {
+  ctx: null,
+  hit: null,
+  pickup: null,
+  levelup: null,
+  descend: null,
+  death: null,
+  splash: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const rng = (seed) => {
+  const x = Math.sin(seed) * 10000;
+  return x - Math.floor(x);
+};
+
+function seedFloor(depth) {
+  let seed = depth * 73856093 ^ 19349663;
+  return (seed >>> 0) % 0x7fffffff;
+}
+
+function initAudio() {
+  if (AUDIO.ctx) return;
+  try {
+    AUDIO.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const playSynth = (freq, dur, type) => {
+      const osc = AUDIO.ctx.createOscillator();
+      const gain = AUDIO.ctx.createGain();
+      osc.connect(gain);
+      gain.connect(AUDIO.ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = type || 'square';
+      gain.gain.setValueAtTime(0.1, AUDIO.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, AUDIO.ctx.currentTime + dur);
+      osc.start(AUDIO.ctx.currentTime);
+      osc.stop(AUDIO.ctx.currentTime + dur);
+    };
+    AUDIO.hit = () => playSynth(200, 0.1, 'square');
+    AUDIO.pickup = () => playSynth(400, 0.15, 'square');
+    AUDIO.levelup = () => { playSynth(300, 0.1, 'sine'); setTimeout(() => playSynth(450, 0.15, 'sine'), 100); };
+    AUDIO.descend = () => playSynth(150, 0.2, 'sine');
+    AUDIO.death = () => { playSynth(100, 0.3, 'square'); };
+    AUDIO.splash = () => playSynth(250, 0.12, 'triangle');
+  } catch (_) {}
+}
+
+function playSound(name) {
+  if (AUDIO[name]) try { AUDIO[name](); } catch (_) {}
+}
+
+function generateCorridor(r1, r2, rooms, baseSeed, idx) {
+  const seed = baseSeed + idx * 13;
+  const rooms_x = Math.floor(rng(seed) * GRID_W);
+  const rooms_y = Math.floor(rng(seed + 1) * GRID_H);
+  if (rooms.some(r => checkCollisionRect(rooms_x, rooms_y, 0.5, r.x, r.y, r.w, r.h))) return;
+  const corW = Math.abs(r1.x - r2.x) + 2;
+  const corH = Math.abs(r1.y - r2.y) + 2;
+  const corX = Math.min(r1.x, r2.x) - 1;
+  const corY = Math.min(r1.y, r2.y) - 1;
+  return { x: corX, y: corY, w: corW, h: corH, type: 'corridor' };
+}
+
+function getDepthBiome(depth) {
+  if (depth <= 2) return 'surface';
+  if (depth <= 4) return 'shallow';
+  if (depth <= 6) return 'middle';
+  if (depth <= 8) return 'deep';
+  if (depth <= 10) return 'dark';
+  return 'abyss';
+}
+
+function getBiomeEnemyPool(biome, basePool) {
+  const biomeModifiers = {
+    surface: ['goblin', 'bat'],
+    shallow: ['goblin', 'skeleton', 'bat'],
+    middle: ['skeleton', 'orc', 'goblin'],
+    deep: ['orc', 'wraith', 'troll'],
+    dark: ['wraith', 'imp', 'troll'],
+    abyss: ['dragon', 'wraith', 'imp', 'troll'],
+  };
+  return biomeModifiers[biome] || basePool;
+}
+
+function getBiomeCharacteristics(biome) {
+  const characteristics = {
+    surface: { light: 'high', danger: 'low', desc: 'Safe grounds', threatLevel: 1 },
+    shallow: { light: 'medium', danger: 'low', desc: 'Transitional zone', threatLevel: 2 },
+    middle: { light: 'medium', danger: 'medium', desc: 'Mid-level dungeon', threatLevel: 3 },
+    deep: { light: 'low', danger: 'medium', desc: 'Deep caverns', threatLevel: 4 },
+    dark: { light: 'very low', danger: 'high', desc: 'Darkness reigns', threatLevel: 5 },
+    abyss: { light: 'none', danger: 'extreme', desc: 'Chaos awaits', threatLevel: 6 },
+  };
+  return characteristics[biome] || characteristics.surface;
+}
+
+function pickRoomDesign(seed, depth) {
+  const standardDesigns = [
+    { type: 'standard', w: 7, h: 7 },
+    { type: 'wide', w: 9, h: 5 },
+    { type: 'tall', w: 5, h: 9 },
+    { type: 'small', w: 5, h: 5 },
+    { type: 'large', w: 8, h: 8 },
+  ];
+  const advancedDesigns = [
+    { type: 'complex', w: 9, h: 9 },
+    { type: 'narrow', w: 4, h: 8 },
+    { type: 'wide_open', w: 9, h: 6 },
+    { type: 'irregular', w: 7, h: 6 },
+    { type: 'sprawling', w: 8, h: 7 },
+  ];
+  const epicDesigns = [
+    { type: 'chamber', w: 9, h: 9 },
+    { type: 'vault', w: 8, h: 8 },
+    { type: 'chasm', w: 6, h: 9 },
+  ];
+  let designs = standardDesigns;
+  if (depth >= 10) designs = epicDesigns;
+  else if (depth >= 7) designs = advancedDesigns;
+  const idx = Math.floor(rng(seed) * designs.length);
+  return designs[idx];
+}
+
+function placeRoom(i, baseSeed, depth, rooms) {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const seed = baseSeed + i * 7 + attempt;
+    const design = pickRoomDesign(seed + 10, depth);
+    const x = Math.floor(rng(seed) * (GRID_W - design.w));
+    const y = Math.floor(rng(seed + 1) * (GRID_H - design.h - 2));
+    const w = Math.min(design.w, GRID_W - x);
+    const h = Math.min(design.h, GRID_H - y - 2);
+    const isChallenge = depth > 6 && rng(seed + 5) > 0.8;
+    const roomType = isChallenge ? 'challenge' : 'room';
+    const cand = { x, y, w, h, type: roomType, enemies: [], items: [], traps: [], visited: false, clearCount: 0, design: design.type };
+    const overlaps = rooms.some(r => checkCollisionRect(x, y, 1, r.x, r.y, r.w, r.h));
+    if (!overlaps) return cand;
+  }
+  return null;
+}
+
+function generateRooms(depth) {
+  const baseSeed = seedFloor(depth);
+  const baseRoomCount = 4 + Math.floor(depth / 3);
+  const depthVariance = Math.floor(rng(baseSeed + 1) * Math.floor(1 + depth / 4));
+  const numRooms = baseRoomCount + depthVariance;
+  const rooms = [];
+  const biome = getDepthBiome(depth);
+  for (let i = 0; i < numRooms; i++) {
+    const room = placeRoom(i, baseSeed, depth, rooms);
+    if (room) {
+      room.seed = baseSeed + i;
+      room.index = i;
+      room.biome = biome;
+      rooms.push(room);
+    }
+  }
+  const linkedRooms = Math.min(rooms.length - 1, Math.floor(depth / 2));
+  for (let i = 0; i < linkedRooms; i++) {
+    if (i + 1 < rooms.length) {
+      const cor = generateCorridor(rooms[i], rooms[i + 1], rooms, baseSeed, i);
+      if (cor) {
+        cor.biome = biome;
+        rooms.push(cor);
+      }
+    }
+  }
+  return rooms;
+}
+
+function getDepthEnemyPool(depth) {
+  const pool = [];
+  if (depth >= 1) pool.push('goblin', 'bat');
+  if (depth >= 2) pool.push('skeleton', 'orc');
+  if (depth >= 4) pool.push('wraith', 'imp');
+  if (depth >= 6) pool.push('troll');
+  if (depth >= 10) pool.push('dragon');
+  return pool.length > 0 ? pool : ['goblin'];
+}
+
+function selectEnemyType(depth, typeRand) {
+  const availableTypes = getDepthEnemyPool(depth);
+  const typeKeys = Object.keys(ENEMY_TYPES);
+  let cumFreq = 0;
+  for (const tk of typeKeys) {
+    if (!availableTypes.includes(tk)) continue;
+    cumFreq += ENEMY_TYPES[tk].freq;
+    if (typeRand < cumFreq) return tk;
+  }
+  return availableTypes[0] || 'goblin';
+}
+
+function getDepthScalingFactors(depth) {
+  const baseFactor = 1 + (depth / 3) * 0.4;
+  const depthAdjustment = 1 + Math.floor(depth / 2) * 0.08;
+  const hpMult = baseFactor * (1 + Math.floor(depth / 6) * 0.2) * depthAdjustment;
+  const dmgMult = baseFactor * (1 + Math.floor(depth / 5) * 0.15) * (1 + depth / 12);
+  const speedMult = 1 + Math.floor(depth / 4) * 0.1 + depth / 20;
+  return { hpMult, dmgMult, speedMult };
+}
+
+function scaleEnemyStats(type, depth, isElite) {
+  const factors = getDepthScalingFactors(depth);
+  let hp = Math.max(1, Math.floor(type.hp * factors.hpMult));
+  let dmg = Math.max(1, Math.floor(type.dmg * factors.dmgMult));
+  const speed = type.speed * factors.speedMult;
+  if (isElite) {
+    hp = Math.floor(hp * 1.5);
+    dmg = Math.floor(dmg * 1.3);
+  }
+  const eliteBonus = isElite ? 0.15 : 0;
+  const depthBonus = depth >= 6 ? 0.1 : 0;
+  const hpAdjustment = 1 + eliteBonus + depthBonus;
+  hp = Math.floor(hp * hpAdjustment);
+  return { hp, dmg, speed };
+}
+
+function generateEnemyGroup(depth, seed, room, groupIndex) {
+  const baseCount = 1 + Math.floor(depth / 2.5);
+  const depthBonus = Math.floor(depth / 4);
+  const numEnemies = baseCount + depthBonus + Math.floor(rng(seed + groupIndex) * 2);
+  const enemies = [];
+  const eliteThreshold = 0.15 + (depth >= 7 ? 0.05 : 0) + (depth >= 10 ? 0.05 : 0);
+  const formationSeed = seed + 77;
+  const formationRoll = rng(formationSeed);
+  let formationType;
+  if (formationRoll < 0.33) {
+    formationType = 'scattered';
+  } else if (formationRoll < 0.66) {
+    formationType = 'line';
+  } else {
+    formationType = 'cluster';
+  }
+  for (let i = 0; i < numEnemies; i++) {
+    const positionSeed = seed + i * 7 + groupIndex;
+    const spacing = Math.max(1.5, 3 - depth / 5);
+    let ex, ey;
+    if (formationType === 'line') {
+      ex = room.x + 1 + (i % Math.max(1, room.w - 2));
+      ey = room.y + 1 + Math.floor(i / (room.w - 2)) * 1.5;
+    } else if (formationType === 'cluster') {
+      ex = room.x + room.w / 2 + (Math.random() - 0.5) * 2;
+      ey = room.y + room.h / 2 + (Math.random() - 0.5) * 2;
+    } else {
+      ex = room.x + 1 + Math.floor(rng(positionSeed) * Math.max(1, room.w - 2));
+      ey = room.y + 1 + Math.floor(rng(positionSeed + 1) * Math.max(1, room.h - 2));
+    }
+    const typeKey = selectEnemyType(depth, rng(positionSeed + 2));
+    const type = ENEMY_TYPES[typeKey];
+    const isElite = rng(positionSeed + 4) < eliteThreshold;
+    const stats = scaleEnemyStats(type, depth, isElite);
+    const enemy = {
+      x: ex,
+      y: ey,
+      type: typeKey,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      dmg: stats.dmg,
+      speed: stats.speed,
+      alert: false,
+      moveCounter: 0,
+      behavior: 'idle',
+      spacing: spacing,
+    };
+    if (isElite) {
+      enemy.elite = true;
+      enemy.xpReward = Math.floor(ENEMY_TYPES[typeKey].xp * (2.5 + depth / 10));
+    } else {
+      enemy.xpReward = Math.floor(ENEMY_TYPES[typeKey].xp * (1 + depth / 15));
+    }
+    enemies.push(enemy);
+  }
+  return enemies;
+}
+
+function generateEnemies(depth, room) {
+  const baseSeed = seedFloor(depth);
+  const isChallenge = room.type === 'challenge';
+  const groupCount = isChallenge ? 2 : 1;
+  const groupSeed = baseSeed + room.x * 11 + room.y * 13;
+  let enemies = [];
+  for (let g = 0; g < groupCount; g++) {
+    const group = generateEnemyGroup(depth, groupSeed + g * 7, room, g);
+    enemies = enemies.concat(group);
+  }
+  return enemies;
+}
+
+function getTrapWeighting(depth) {
+  const weights = {
+    spike: 0.3,
+    pit: 0.3,
+    fire: 0.2,
+    blaze: depth >= 8 ? 0.1 : 0,
+    stone: depth >= 5 ? 0.1 : 0,
+  };
+  return weights;
+}
+
+function getTrapDescription(trapType) {
+  const descriptions = {
+    spike: 'Sharp spikes protruding from ground',
+    pit: 'Deep pit trap concealed by darkness',
+    fire: 'Smoldering flames in cracks',
+    blaze: 'Intense magical fire barrier',
+    stone: 'Minor falling rocks hazard',
+  };
+  return descriptions[trapType] || 'Unknown trap';
+}
+
+function calculateRunDifficulty(depth, killCount, level) {
+  const depthFactor = depth / 2;
+  const killFactor = killCount / 50;
+  const levelFactor = level / 5;
+  const difficulty = depthFactor + killFactor + levelFactor;
+  return Math.floor(difficulty);
+}
+
+function getEnemyTierBonus(depth) {
+  if (depth >= 10) return 0.5;
+  if (depth >= 8) return 0.4;
+  if (depth >= 6) return 0.3;
+  if (depth >= 4) return 0.2;
+  return 0.1;
+}
+
+function getProgressionMilestones(depth) {
+  const milestones = [
+    { d: 3, name: 'Novice', unlocks: 'Speed' },
+    { d: 6, name: 'Veteran', unlocks: 'Vision' },
+    { d: 9, name: 'Expert', unlocks: 'Shield' },
+    { d: 12, name: 'Legend', unlocks: 'Victory' },
+  ];
+  return milestones.filter(m => m.d >= depth);
+}
+
+function selectTrapType(seed, depth) {
+  const weights = getTrapWeighting(depth);
+  const trapKeys = Object.keys(weights).filter(k => weights[k] > 0);
+  const trapRand = rng(seed);
+  let cumWeight = 0;
+  for (const key of trapKeys) {
+    cumWeight += weights[key];
+    if (trapRand < cumWeight) return key;
+  }
+  return 'spike';
+}
+
+function generateTraps(depth, room) {
+  const seed = seedFloor(depth) + room.x * 13 + room.y * 17;
+  const traps = [];
+  const baseCount = Math.floor(depth / 3);
+  const numTraps = baseCount + Math.floor(rng(seed) * (1 + Math.floor(depth / 5)));
+  for (let i = 0; i < numTraps; i++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const tx = room.x + 1 + Math.floor(rng(seed + i * 5 + attempt) * Math.max(1, room.w - 2));
+      const ty = room.y + 1 + Math.floor(rng(seed + i * 5 + attempt + 1) * Math.max(1, room.h - 2));
+      const overlaps = traps.some(t => Math.hypot(t.x - tx, t.y - ty) < 1);
+      if (!overlaps) {
+        const trapType = selectTrapType(seed + i * 5 + attempt + 2, depth);
+        traps.push({ x: tx, y: ty, type: trapType, triggered: false });
+        break;
+      }
+    }
+  }
+  return traps;
+}
+
+function selectItemType(seed, depth) {
+  const commonItems = ['potion', 'scroll', 'sword', 'armor'];
+  const rareItems = ['rune', 'artifact', 'crystal'];
+  const epicItems = ['rune', 'artifact'];
+  const legendaryItems = ['artifact', 'rune'];
+  const rarityRoll = rng(seed);
+  const epicThreshold = 0.08 + (depth >= 11 ? 0.05 : 0);
+  const rareThreshold = 0.18 + (depth >= 8 ? 0.07 : 0);
+
+  let selectedPool = commonItems;
+  if (depth >= 10 && rarityRoll < epicThreshold) {
+    selectedPool = legendaryItems;
+  } else if (depth >= 9 && rarityRoll < epicThreshold) {
+    selectedPool = epicItems;
+  } else if (depth >= 6 && rarityRoll < rareThreshold) {
+    selectedPool = rareItems;
+  }
+
+  const idx = Math.floor(rng(seed + 1) * selectedPool.length);
+  return selectedPool[idx];
+}
+
+function getTreasureTable(depth, roomType, seed) {
+  const isChallengeRoom = roomType === 'challenge';
+  const tierMult = 1 + Math.floor(depth / 4) * 0.3;
+  const baseItems = 1 + Math.floor(depth / 2.5) + (isChallengeRoom ? 1 : 0);
+  const bonusItems = Math.floor(rng(seed + 1) * 2);
+  const numItems = Math.min(baseItems + bonusItems, 8);
+  const goldMult = (1 + Math.floor(depth / 3) * 0.5) * tierMult;
+  const baseGold = 8 + depth * 5;
+  let gold = Math.floor(baseGold * goldMult);
+  if (isChallengeRoom) gold = Math.floor(gold * 1.5);
+  if (depth >= 6) gold = Math.floor(gold * 1.15);
+  if (depth >= 9) gold = Math.floor(gold * 1.3);
+  if (depth === MAX_DEPTH) gold = Math.floor(gold * 1.8);
+  const rarity = 'standard';
+  return { numItems, gold, tierMult, rarity };
+}
+
+function generateItems(depth, room) {
+  const seed = seedFloor(depth) + room.x * 7 + room.y * 11;
+  const items = [];
+  const treasure = getTreasureTable(depth, room.type, seed);
+  const targetItemCount = Math.min(treasure.numItems, 8);
+  for (let i = 0; i < targetItemCount; i++) {
+    let placed = false;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const ix = room.x + 1 + Math.floor(rng(seed + i * 5 + attempt) * Math.max(1, room.w - 2));
+      const iy = room.y + 1 + Math.floor(rng(seed + i * 5 + attempt + 1) * Math.max(1, room.h - 2));
+      const overlaps = items.some(it => Math.hypot(it.x - ix, it.y - iy) < 0.8);
+      if (!overlaps) {
+        const itemType = selectItemType(seed + i * 7 + attempt, depth);
+        items.push({ x: ix, y: iy, type: itemType, depth });
+        placed = true;
+        break;
+      }
+    }
+    if (!placed && depth <= 3) {
+      const backupX = room.x + (room.w / (i + 2));
+      const backupY = room.y + (room.h / (i + 2));
+      const itemType = selectItemType(seed + i * 11, depth);
+      items.push({ x: backupX, y: backupY, type: itemType, depth });
+    }
+  }
+  const gx = room.x + 2 + Math.floor(rng(seed + 101) * Math.max(1, room.w - 4));
+  const gy = room.y + 2 + Math.floor(rng(seed + 102) * Math.max(1, room.h - 4));
+  items.push({ x: gx, y: gy, type: 'gold', amount: treasure.gold });
+  return items;
+}
+
+function applyRoomModifier(room, depth, seed) {
+  const modRoll = rng(seed);
+  const modThresholds = [
+    { threshold: 0.2, minDepth: 3, name: 'fortified', desc: 'Enemies have +25% HP', apply: (e) => ({ ...e, hp: Math.floor(e.hp * 1.25), maxHp: Math.floor(e.maxHp * 1.25) }) },
+    { threshold: 0.45, minDepth: 5, name: 'swift', desc: 'Enemies move +30% faster', apply: (e) => ({ ...e, speed: e.speed * 1.3 }) },
+    { threshold: 0.7, minDepth: 7, name: 'venomous', desc: 'Enemies deal +20% damage', apply: (e) => ({ ...e, dmg: Math.floor(e.dmg * 1.2) }) },
+    { threshold: 0.9, minDepth: 9, name: 'dark', desc: 'Enemies +15% stronger', apply: (e) => ({ ...e, hp: Math.floor(e.hp * 1.15), dmg: Math.floor(e.dmg * 1.15) }) },
+  ];
+  for (const mod of modThresholds) {
+    if (depth >= mod.minDepth && modRoll < mod.threshold) {
+      room.enemies = room.enemies.map(mod.apply);
+      room.modifier = mod.name;
+      room.modifierDesc = mod.desc;
+      return;
+    }
+  }
+}
+
+function initDepth(depth) {
+  S.depth = depth;
+  S.hp = Math.min(S.hp, S.maxHp);
+  S.rooms = generateRooms(depth);
+  const baseSeed = seedFloor(depth);
+  S.rooms.forEach((room, roomIdx) => {
+    if (room.type === 'room') {
+      room.enemies = generateEnemies(depth, room);
+      room.traps = generateTraps(depth, room);
+      room.items = generateItems(depth, room);
+      room.modifier = '';
+      const modSeed = baseSeed + roomIdx * 19;
+      applyRoomModifier(room, depth, modSeed);
+      const isBossRoom = depth === MAX_DEPTH && roomIdx === 0;
+      if (isBossRoom) {
+        room.enemies = [{
+          x: room.x + room.w / 2,
+          y: room.y + room.h / 2,
+          type: 'dragon',
+          hp: 20,
+          maxHp: 20,
+          dmg: 7,
+          speed: 0.35,
+          alert: false,
+          moveCounter: 0,
+          isBoss: true,
+          elite: false,
+          behavior: 'hunt',
+        }];
+        room.items = [
+          { x: room.x + 2, y: room.y + 2, type: 'gold', amount: 500 },
+          { x: room.x + room.w - 2, y: room.y + 2, type: 'potion' },
+          { x: room.x + room.w / 2, y: room.y + room.h - 2, type: 'rune' },
+        ];
+        room.modifier = 'boss';
+      }
+    }
+  });
+  S.currentRoom = S.rooms.find(r => r.type === 'room') || S.rooms[0];
+  S.heroX = S.currentRoom.x + (S.currentRoom.w / 2);
+  S.heroY = S.currentRoom.y + (S.currentRoom.h / 2);
+  S.heroDir = 0;
+  S.enemies = S.currentRoom.enemies || [];
+  S.items = S.currentRoom.items || [];
+  S.traps = S.currentRoom.traps || [];
+  S.fov = new Set();
+  updateFOV();
+  $('hdr-depth').textContent = `D${depth}`;
+}
+
+function updateFOV() {
+  S.fov.clear();
+  const hx = Math.floor(S.heroX);
+  const hy = Math.floor(S.heroY);
+  let visionRange = FOV_RADIUS;
+  if (META.unlockedVision && S.depth >= 6) visionRange += 2;
+  for (let y = hy - visionRange; y <= hy + visionRange; y++) {
+    for (let x = hx - visionRange; x <= hx + visionRange; x++) {
+      const dx = x - hx;
+      const dy = y - hy;
+      if (Math.sqrt(dx * dx + dy * dy) <= visionRange) {
+        S.fov.add(`${x},${y}`);
+      }
+    }
+  }
+}
+
+async function saveMetaProgress() {
+  try {
+    await R1.storageSet('warren-meta-v2', META);
+  } catch (_) {}
+}
+
+async function loadMetaProgress() {
+  try {
+    const data = await R1.storageGet('warren-meta-v2');
+    if (data) {
+      META.deepestDepth = data.deepestDepth || 1;
+      META.bestGold = data.bestGold || 0;
+      META.totalRuns = data.totalRuns || 0;
+      META.totalKills = data.totalKills || 0;
+      META.unlockedSpeed = data.unlockedSpeed || false;
+      META.unlockedVision = data.unlockedVision || false;
+      META.unlockedRestore = data.unlockedRestore || false;
+      META.unlockedShield = data.unlockedShield || false;
+      META.completedRuns = data.completedRuns || 0;
+    }
+  } catch (_) {}
+}
+
+function checkCollisionRect(x, y, r, rx, ry, rw, rh) {
+  return x + r > rx && x - r < rx + rw && y + r > ry && y - r < ry + rh;
+}
+
+function checkCollisionCircle(x1, y1, r1, x2, y2, r2) {
+  const dx = x1 - x2;
+  const dy = y1 - y2;
+  return Math.hypot(dx, dy) < r1 + r2;
+}
+
+function moveHero(dx, dy) {
+  let speedMult = 1;
+  if (META.unlockedSpeed && S.depth >= 4) speedMult = 1.15;
+  const adjDx = dx * speedMult;
+  const adjDy = dy * speedMult;
+  const finalX = S.heroX + adjDx;
+  const finalY = S.heroY + adjDy;
+  if (checkCollisionRect(finalX, finalY, 0.4, S.currentRoom.x, S.currentRoom.y, S.currentRoom.w, S.currentRoom.h)) {
+    S.heroX = finalX;
+    S.heroY = finalY;
+    updateFOV();
+    checkTrapTrigger();
+  }
+}
+
+function checkTrapTrigger() {
+  for (let i = S.traps.length - 1; i >= 0; i--) {
+    const trap = S.traps[i];
+    if (!trap.triggered && checkCollisionCircle(S.heroX, S.heroY, 0.5, trap.x, trap.y, 0.3)) {
+      trap.triggered = true;
+      const trapDef = TRAP_TYPES[trap.type];
+      let dmgTaken = trapDef.dmg;
+      if (META.unlockedShield && S.depth >= 8) dmgTaken = Math.max(1, dmgTaken - 1);
+      S.hp -= dmgTaken;
+      playSound('splash');
+      S.screenFlash = 10;
+      speak(`Trap!`);
+    }
+  }
+}
+
+function grantXP(xpReward) {
+  S.xp += xpReward;
+  if (S.xp >= 100) {
+    S.xp -= 100;
+    S.level++;
+    S.maxHp++;
+    S.hp = Math.min(S.hp + 1, S.maxHp);
+    S.dmg = S.maxDmg = 1 + Math.floor(S.level / 2.5);
+    playSound('levelup');
+    speak('Level up!');
+    META.levelUpsEarned++;
+  }
+}
+
+function killEnemy(enemy, i) {
+  S.kills++;
+  META.currentCombo++;
+  if (META.currentCombo > META.maxComboKills) {
+    META.maxComboKills = META.currentCombo;
+  }
+  const xpReward = enemy.xpReward || ENEMY_TYPES[enemy.type].xp;
+  grantXP(xpReward);
+  META.totalKills++;
+  if (enemy.elite) {
+    META.elitesKilled++;
+  }
+  META.totalGoldEarned += Math.floor(xpReward / 2);
+  S.enemies.splice(i, 1);
+  if (enemy.elite) speak('Elite!');
+  else speak('Kill!');
+}
+
+function attack() {
+  const range = 1.5;
+  const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const [dx, dy] = dirs[S.heroDir];
+  const aimX = S.heroX + dx * 1.2;
+  const aimY = S.heroY + dy * 1.2;
+
+  for (let i = 0; i < S.enemies.length; i++) {
+    const enemy = S.enemies[i];
+    if (checkCollisionCircle(aimX, aimY, range, enemy.x, enemy.y, 0.3)) {
+      const dmg = S.dmg + (S.scrollPower ? 2 : 0);
+      enemy.hp -= dmg;
+      S.scrollPower = 0;
+      playSound('hit');
+      S.screenFlash = 5;
+      if (enemy.hp <= 0) {
+        killEnemy(enemy, i);
+      } else {
+        enemy.alert = true;
+        speak('Hit!');
+      }
+      return;
+    }
+  }
+}
+
+function getEnemyAlertRange(enemy, type, depth) {
+  const baseRange = type.aggressive ? 5 : 4;
+  const depthBonus = Math.floor(depth / 3) * 0.3;
+  const eliteBonus = enemy.elite ? 0.5 : 0;
+  return baseRange + depthBonus + eliteBonus;
+}
+
+function shouldChasePlacer(enemy, type, dist, depth) {
+  const alertRange = getEnemyAlertRange(enemy, type, depth);
+  return dist < alertRange;
+}
+
+function movEnemyTowards(enemy, dx, dy, dist, type) {
+  if (dist < 0.1) return;
+  enemy.moveCounter++;
+  let moveThreshold = type.aggressive ? 2 : 3;
+  if (META.unlockedSpeed) moveThreshold--;
+  if (enemy.elite) moveThreshold--;
+  if (enemy.moveCounter <= moveThreshold) return;
+
+  const moveX = (dx / dist) * enemy.speed * 0.1;
+  const moveY = (dy / dist) * enemy.speed * 0.1;
+  const testX = enemy.x + moveX;
+  const testY = enemy.y + moveY;
+  if (checkCollisionRect(testX, testY, 0.3, S.currentRoom.x, S.currentRoom.y, S.currentRoom.w, S.currentRoom.h)) {
+    enemy.x = testX;
+    enemy.y = testY;
+  }
+  enemy.moveCounter = 0;
+}
+
+function updateEnemyAI(enemy) {
+  const dx = S.heroX - enemy.x;
+  const dy = S.heroY - enemy.y;
+  const dist = Math.hypot(dx, dy);
+  const type = ENEMY_TYPES[enemy.type];
+  enemy.behavior = enemy.behavior || 'idle';
+  if (shouldChasePlacer(enemy, type, dist, S.depth)) {
+    enemy.alert = true;
+    enemy.behavior = 'chase';
+    movEnemyTowards(enemy, dx, dy, dist, type);
+  } else if (enemy.alert && dist > 6) {
+    enemy.behavior = 'idle';
+    enemy.alert = false;
+  }
+}
+
+function checkEnemyCollision(enemy) {
+  const hitRange = 0.4;
+  if (checkCollisionCircle(S.heroX, S.heroY, hitRange, enemy.x, enemy.y, 0.3)) {
+    let dmgTaken = Math.max(1, enemy.dmg - S.armor);
+    if (META.unlockedShield && S.depth >= 8) dmgTaken = Math.max(1, dmgTaken - 1);
+    S.hp -= dmgTaken;
+    S.heroX = S.currentRoom.x + 0.5;
+    S.heroY = S.currentRoom.y + 0.5;
+    playSound('hit');
+    S.screenFlash = 8;
+    speak('Ow!');
+  }
+}
+
+function updateEnemies() {
+  S.enemies.forEach(enemy => {
+    updateEnemyAI(enemy);
+    checkEnemyCollision(enemy);
+  });
+}
+
+function checkPickups() {
+  for (let i = S.items.length - 1; i >= 0; i--) {
+    const item = S.items[i];
+    if (checkCollisionCircle(S.heroX, S.heroY, 0.5, item.x, item.y, 0.3)) {
+      if (item.type === 'gold') {
+        S.gold += item.amount;
+        META.totalGoldEarned += item.amount;
+        speak('Gold!');
+      } else {
+        S.inventory.push(item.type);
+        META.itemsFound++;
+        const itemDef = ITEM_TYPES[item.type];
+        const rarity = itemDef.rare ? 'rare' : 'common';
+        speak(`${rarity === 'rare' ? 'Rare' : 'Item'}!`);
+      }
+      playSound('pickup');
+      S.items.splice(i, 1);
+    }
+  }
+}
+
+function checkStairs() {
+  const allCleared = S.rooms.every(r => r.type !== 'room' || r.enemies.length === 0);
+  if (allCleared && S.currentRoom.enemies.length === 0 && !S.currentRoom.visited) {
+    const stairX = S.currentRoom.x + S.currentRoom.w - 1;
+    const stairY = S.currentRoom.y + S.currentRoom.h - 1;
+    if (checkCollisionCircle(S.heroX, S.heroY, 0.5, stairX, stairY, 0.4)) {
+      S.currentRoom.visited = true;
+      if (S.depth === MAX_DEPTH) {
+        winGame();
+      } else {
+        playSound('descend');
+        speak('Descend!');
+        showShop();
+      }
+    }
+  }
+}
+
+function useItem(idx) {
+  if (idx >= S.inventory.length) return;
+  const type = S.inventory[idx];
+  const item = ITEM_TYPES[type];
+  if (item) {
+    item.use(S);
+    S.inventory.splice(idx, 1);
+    speak(`Used ${item.name}`);
+  }
+}
+
+function buyItem(idx) {
+  if (idx >= SHOP_ITEMS.length) return;
+  const shopItem = SHOP_ITEMS[idx];
+  if (S.gold < shopItem.price) {
+    speak('Not enough gold!');
+    return;
+  }
+  S.gold -= shopItem.price;
+  META.shopPurchases++;
+  if (shopItem.key === 'potion') {
+    S.hp = Math.min(S.maxHp, S.hp + 3);
+  } else if (shopItem.key === 'sword') {
+    S.dmg += 1;
+    S.maxDmg += 1;
+  } else if (shopItem.key === 'armor') {
+    S.armor = Math.min(S.maxArmor, S.armor + 1);
+  } else if (shopItem.key === 'scroll') {
+    S.inventory.push('scroll');
+  } else if (shopItem.key === 'rune') {
+    S.maxHp += 2;
+    S.hp = S.maxHp;
+  } else if (shopItem.key === 'artifact') {
+    S.maxDmg += 2;
+    S.dmg = S.maxDmg;
+  }
+  speak(`Bought ${shopItem.name}`);
+  playSound('pickup');
+}
+
+function showShop() {
+  S.inShop = true;
+  $('screen-game').classList.remove('active');
+  $('screen-shop').classList.add('active');
+  const depthBonus = S.depth >= 6 ? ' [+Elite Items Available]' : '';
+  let shopStatus;
+  if (S.gold >= 100) {
+    shopStatus = '💰 Well Funded';
+  } else if (S.gold >= 50) {
+    shopStatus = '💵 Moderate';
+  } else {
+    shopStatus = '💸 Limited';
+  }
+  $('shop-info').textContent = `Gold: ${S.gold} | HP: ${S.hp}/${S.maxHp} | Status: ${shopStatus}${depthBonus}`;
+  setTimeout(() => exitShop(), 8000);
+}
+
+function exitShop() {
+  if (!S.inShop) return;
+  S.inShop = false;
+  $('screen-shop').classList.remove('active');
+  $('screen-game').classList.add('active');
+  setTimeout(() => initDepth(S.depth + 1), 300);
+}
+
+function drawDungeon(ctx) {
+  S.rooms.forEach(room => {
+    if (room.type === 'corridor') {
+      ctx.strokeStyle = '#1a2a1a';
+      ctx.lineWidth = 0.2;
+      ctx.strokeRect(room.x, room.y, room.w, room.h);
+    } else {
+      const isVisited = room.visited;
+      const isChallengeRoom = room.type === 'challenge';
+      ctx.strokeStyle = isChallengeRoom ? '#3a5a2a' : '#2a4a3a';
+      ctx.lineWidth = 0.3;
+      ctx.strokeRect(room.x, room.y, room.w, room.h);
+      ctx.fillStyle = isChallengeRoom ? '#0a2a0a' : '#0a1a0a';
+      ctx.fillRect(room.x + 0.1, room.y + 0.1, room.w - 0.2, room.h - 0.2);
+      if (isVisited) {
+        ctx.fillStyle = 'rgba(168, 216, 90, 0.05)';
+        ctx.fillRect(room.x + 0.1, room.y + 0.1, room.w - 0.2, room.h - 0.2);
+      }
+      if (isChallengeRoom) {
+        ctx.fillStyle = '#3a5a2a';
+        ctx.fillText('⚡', room.x + room.w - 0.5, room.y + 0.5);
+      }
+    }
+  });
+}
+
+function drawFOG(ctx) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const key = `${x},${y}`;
+      if (!S.fov.has(key)) {
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+function drawTraps(ctx) {
+  S.traps.forEach(trap => {
+    if (!S.fov.has(`${Math.floor(trap.x)},${Math.floor(trap.y)}`)) return;
+    const color = trap.triggered ? '#333' : '#ff6a3a';
+    ctx.fillStyle = color;
+    ctx.font = '0.45px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✱', trap.x, trap.y);
+  });
+}
+
+function drawItems(ctx) {
+  S.items.forEach(item => {
+    if (!S.fov.has(`${Math.floor(item.x)},${Math.floor(item.y)}`)) return;
+    if (item.type === 'gold') {
+      ctx.fillStyle = '#ffd700';
+      ctx.font = 'bold 0.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$', item.x, item.y);
+    } else {
+      const icon = ITEM_TYPES[item.type].icon;
+      ctx.font = '0.6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, item.x, item.y);
+    }
+  });
+}
+
+function drawEnemies(ctx) {
+  S.enemies.forEach(enemy => {
+    if (!S.fov.has(`${Math.floor(enemy.x)},${Math.floor(enemy.y)}`)) return;
+    const hpRatio = enemy.hp / enemy.maxHp;
+    const baseColor = ENEMY_TYPES[enemy.type].color;
+    let color;
+    if (enemy.elite) {
+      color = '#ffff00';
+    } else if (hpRatio > 0.5) {
+      color = enemy.alert ? '#ff6a6a' : baseColor;
+    } else {
+      color = '#ff3a3a';
+    }
+    ctx.fillStyle = color;
+    const radius = enemy.elite ? 0.35 : 0.3;
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    if (enemy.elite) {
+      ctx.strokeStyle = '#ff8800';
+      ctx.lineWidth = 0.08;
+      ctx.stroke();
+    }
+    const name = ENEMY_TYPES[enemy.type].name;
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 0.3px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, enemy.x, enemy.y);
+  });
+}
+
+function drawHero(ctx) {
+  const dirs = ['⬆️', '➡️', '⬇️', '⬅️'];
+  ctx.fillStyle = '#a8d85a';
+  ctx.beginPath();
+  ctx.arc(S.heroX, S.heroY, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '0.6px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(dirs[S.heroDir], S.heroX, S.heroY);
+}
+
+function drawStairs(ctx) {
+  const allCleared = S.rooms.every(r => r.type !== 'room' || r.enemies.length === 0);
+  if (allCleared && S.currentRoom.enemies.length === 0) {
+    const sx = S.currentRoom.x + S.currentRoom.w - 1;
+    const sy = S.currentRoom.y + S.currentRoom.h - 1;
+    if (S.fov.has(`${Math.floor(sx)},${Math.floor(sy)}`)) {
+      ctx.fillStyle = '#ffaa00';
+      ctx.font = 'bold 0.6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('>', sx, sy);
+    }
+  }
+}
+
+function drawHUD(ctx) {
+  const hudY = GRID_H - 0.8;
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, hudY - 0.15, GRID_W, 0.9);
+  ctx.strokeStyle = '#2a2a2a';
+  ctx.lineWidth = 0.05;
+  ctx.strokeRect(0, hudY - 0.15, GRID_W, 0.9);
+  ctx.fillStyle = '#a8d85a';
+  ctx.font = 'bold 0.35px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const hpStr = `❤ ${S.hp}/${S.maxHp}`;
+  const lvlStr = `Lv${S.level}`;
+  const gldStr = `$${S.gold}`;
+  const invStr = `Inv ${S.inventory.length}`;
+  const xpStr = `XP${S.xp}`;
+  ctx.fillText(hpStr, 0.2, hudY - 0.2);
+  ctx.fillText(lvlStr, 3.5, hudY - 0.2);
+  ctx.fillText(gldStr, 6.5, hudY - 0.2);
+  ctx.fillText(invStr, 10, hudY - 0.2);
+  ctx.fillText(xpStr, 13.5, hudY - 0.2);
+  ctx.fillText(`D${S.depth}`, 16.5, hudY - 0.2);
+  if (S.armor > 0) {
+    ctx.fillStyle = '#5a8aff';
+    ctx.fillText(`ARM${S.armor}`, 19, hudY - 0.2);
+  }
+}
+
+function drawGame(ctx) {
+  ctx.clearRect(0, 0, GRID_W, GRID_H);
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 0, GRID_W, GRID_H);
+  drawDungeon(ctx);
+  drawTraps(ctx);
+  drawItems(ctx);
+  drawEnemies(ctx);
+  drawHero(ctx);
+  drawStairs(ctx);
+  drawHUD(ctx);
+  drawFOG(ctx);
+  if (S.screenFlash > 0) {
+    ctx.fillStyle = `rgba(255, 100, 100, ${S.screenFlash / 15})`;
+    ctx.fillRect(0, 0, GRID_W, GRID_H);
+    S.screenFlash--;
+  }
+}
+
+function drawInventory(ctx) {
+  const invX = 4;
+  const invY = 6;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.95)';
+  ctx.fillRect(invX - 0.5, invY - 0.5, 8, 10);
+  ctx.strokeStyle = '#a8d85a';
+  ctx.lineWidth = 0.1;
+  ctx.strokeRect(invX - 0.5, invY - 0.5, 8, 10);
+  ctx.fillStyle = '#a8d85a';
+  ctx.font = 'bold 0.4px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('INVENTORY', invX, invY);
+  ctx.font = '0.3px sans-serif';
+  for (let i = 0; i < S.inventory.length && i < 9; i++) {
+    const type = S.inventory[i];
+    const item = ITEM_TYPES[type];
+    const yPos = invY + 0.6 + i * 0.5;
+    ctx.fillText(`${i + 1}. ${item.name}`, invX + 0.1, yPos);
+  }
+  if (S.inventory.length === 0) {
+    ctx.fillStyle = '#666';
+    ctx.fillText('(empty)', invX + 0.1, invY + 0.6);
+  }
+}
+
+function showTitle() {
+  $('screen-game').classList.remove('active');
+  $('screen-death').classList.remove('active');
+  $('screen-shop').classList.remove('active');
+  $('screen-title').classList.add('active');
+  setTimeout(() => startNewGame(), 2500);
+}
+
+function startNewGame() {
+  S = {
+    depth: 1, hp: 5, maxHp: 5, xp: 0, level: 1, dmg: 1, maxDmg: 1, armor: 0, maxArmor: 2,
+    gold: 0, kills: 0, heroX: 0, heroY: 0, heroDir: 0, rooms: [], currentRoom: null, enemies: [],
+    items: [], traps: [], inventory: [], gameOver: false, inShop: false, fov: new Set(), invOpen: false,
+    screenFlash: 0, damageFlash: false, scale: 1, scrollPower: 0, hasKey: false,
+  };
+  META.totalRuns++;
+  saveMetaProgress();
+  $('screen-title').classList.remove('active');
+  $('screen-game').classList.add('active');
+  initDepth(1);
+}
+
+function getDepthDescription(depth) {
+  const depthNames = [
+    'Surface Warren', 'Goblin Lair', 'Stone Halls', 'Dark Depths',
+    'Wraith Caverns', 'Troll Tunnels', 'Creature Vaults', 'Beast Chambers',
+    'Abyss Gate', 'Chaos Realm', 'Dragon Throne', 'Final Nexus',
+  ];
+  return depthNames[Math.min(depth - 1, 11)];
+}
+
+function getDepthDifficulty(depth) {
+  if (depth <= 2) return { tier: 'Novice', color: '#5a8a5a' };
+  if (depth <= 4) return { tier: 'Apprentice', color: '#5a7a8a' };
+  if (depth <= 6) return { tier: 'Veteran', color: '#8a7a5a' };
+  if (depth <= 8) return { tier: 'Expert', color: '#8a5a7a' };
+  if (depth <= 10) return { tier: 'Master', color: '#8a5a5a' };
+  return { tier: 'Legendary', color: '#ffaa00' };
+}
+
+function getRunAchievements(depth, kills, level, gold) {
+  const badges = [];
+  if (level >= 10) badges.push('Sage');
+  if (kills >= 100) badges.push('Slayer');
+  if (kills >= 50) badges.push('Hunter');
+  if (gold >= 1000) badges.push('Wealthy');
+  if (gold >= 500) badges.push('Rich');
+  if (depth >= 9) badges.push('Adventurer');
+  if (depth >= 12) badges.push('Champion');
+  if (depth >= 6) badges.push('Veteran');
+  return badges;
+}
+
+function checkUnlocks() {
+  let unlocks = '';
+  if (S.depth >= 4 && !META.unlockedSpeed) {
+    META.unlockedSpeed = true;
+    unlocks += 'Speed Boost ';
+  }
+  if (S.depth >= 6 && !META.unlockedVision) {
+    META.unlockedVision = true;
+    unlocks += 'Enhanced Vision ';
+  }
+  if (S.depth >= 8 && !META.unlockedShield) {
+    META.unlockedShield = true;
+    unlocks += 'Damage Mitigation ';
+  }
+  if (S.depth >= 10 && !META.unlockedRestore) {
+    META.unlockedRestore = true;
+    unlocks += 'Health Recovery ';
+  }
+  return unlocks;
+}
+
+function showDeathScreen() {
+  $('screen-game').classList.remove('active');
+  $('screen-shop').classList.remove('active');
+  $('screen-title').classList.remove('active');
+  $('screen-death').classList.add('active');
+  const depthName = getDepthDescription(S.depth);
+  const isDeepRun = S.depth >= 6;
+  $('death-depth').textContent = `${depthName} (Depth ${S.depth})`;
+  $('death-gold').textContent = `Gold Collected: ${S.gold}${isDeepRun ? ' ⭐' : ''}`;
+  $('death-kills').textContent = `Enemies Slain: ${S.kills}${S.kills >= 50 ? ' ⭐' : ''}`;
+  $('death-level').textContent = `Max Level: ${S.level}${S.level >= 8 ? ' ⭐' : ''}`;
+  const itemsCollected = S.inventory.length;
+  const roomsCleared = S.rooms.filter(r => r.type === 'room' && r.visited).length;
+  const totalRooms = S.rooms.filter(r => r.type === 'room').length;
+  $('death-stats').textContent = `Combo: ${META.maxComboKills} | Items: ${itemsCollected} | Rooms: ${roomsCleared}/${totalRooms}`;
+  $('death-best').textContent = `Best Run: Depth ${META.deepestDepth} (${META.bestGold}g) | Elites: ${META.elitesKilled}`;
+  const unlocks = checkUnlocks();
+  if (unlocks) $('death-unlocks').textContent = `Unlocked: ${unlocks}`;
+  if (S.depth > META.deepestDepth) META.deepestDepth = S.depth;
+  if (S.gold > META.bestGold) META.bestGold = S.gold;
+  META.lastRunDepth = S.depth;
+  META.lastRunGold = S.gold;
+  META.roomsClearedTotal += roomsCleared;
+  saveMetaProgress();
+  setTimeout(() => showTitle(), 3500);
+}
+
+function winGame() {
+  S.gameOver = true;
+  speak('Victory!');
+  META.completedRuns++;
+  META.bossesDefeated++;
+  saveMetaProgress();
+  const finalBiome = getDepthDescription(MAX_DEPTH);
+  let runQuality;
+  if (S.gold >= 1000) {
+    runQuality = '⭐⭐⭐ Legendary';
+  } else if (S.gold >= 500) {
+    runQuality = '⭐⭐ Epic';
+  } else {
+    runQuality = '⭐ Victory';
+  }
+  $('death-depth').textContent = `✨ ${finalBiome} CONQUERED ✨`;
+  $('death-gold').textContent = `Total Gold: ${S.gold}`;
+  $('death-kills').textContent = `Total Kills: ${S.kills}`;
+  $('death-level').textContent = `Final Level: ${S.level}`;
+  $('death-stats').textContent = `Victory Combo: ${META.maxComboKills} | Items: ${S.inventory.length} | ${runQuality}`;
+  $('death-best').textContent = `Completions: ${META.completedRuns} | Bosses Slain: ${META.bossesDefeated}`;
+  $('death-unlocks').textContent = 'VICTORY - ALL DEPTHS CLEARED! Congratulations!';
+  $('screen-game').classList.remove('active');
+  $('screen-shop').classList.remove('active');
+  $('screen-title').classList.remove('active');
+  $('screen-death').classList.add('active');
+  setTimeout(() => showTitle(), 4000);
+}
+
+async function init() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = 240 / GRID_W;
+  const scaleY = (rect.height - 26) / GRID_H;
+  S.scale = Math.min(scaleX, scaleY);
+  canvas.width = Math.floor(GRID_W * S.scale);
+  canvas.height = Math.floor(GRID_H * S.scale);
+  ctx.scale(S.scale, S.scale);
+
+  await loadMetaProgress();
+  initAudio();
+
+  let moveDir = -1;
+  let holdStart = 0;
+
+  window.addEventListener('sideClick', () => {
+    if (!S.inShop && !S.gameOver) attack();
+  });
+
+  window.addEventListener('scrollUp', () => {
+    if (!S.inShop && !S.gameOver) {
+      S.heroDir = (S.heroDir - 1 + 4) % 4;
+    }
+  });
+
+  window.addEventListener('scrollDown', () => {
+    if (!S.inShop && !S.gameOver) {
+      S.heroDir = (S.heroDir + 1) % 4;
+    }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    if (!S.inShop && !S.gameOver) holdStart = Date.now();
+  });
+
+  window.addEventListener('longPressEnd', () => {
+    if (!S.inShop && !S.gameOver) {
+      const holdDur = Date.now() - holdStart;
+      if (holdDur > 500) {
+        S.invOpen = !S.invOpen;
+      }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (S.inShop) {
+      if (e.key >= '1' && e.key <= '4') {
+        buyItem(Number.parseInt(e.key) - 1);
+      }
+    } else if (!S.gameOver) {
+      if (e.key === 'ArrowUp') moveDir = 0;
+      else if (e.key === 'ArrowRight') moveDir = 1;
+      else if (e.key === 'ArrowDown') moveDir = 2;
+      else if (e.key === 'ArrowLeft') moveDir = 3;
+      else if (e.key >= '1' && e.key <= '9') {
+        useItem(Number.parseInt(e.key) - 1);
+      }
+    }
+  });
+
+  document.addEventListener('keyup', () => {
+    moveDir = -1;
+  });
+
+  function gameLoop() {
+    if (S.inShop) {
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+
+    if (S.hp <= 0) {
+      S.gameOver = true;
+      playSound('death');
+      speak('Death!');
+      showDeathScreen();
+      return;
+    }
+
+    if (moveDir >= 0 && !S.gameOver) {
+      const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      const [dx, dy] = dirs[moveDir];
+      moveHero(dx * 0.15, dy * 0.15);
+    }
+
+    updateEnemies();
+    checkPickups();
+    checkStairs();
+
+    drawGame(ctx);
+    if (S.invOpen) drawInventory(ctx);
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  showTitle();
+  gameLoop();
+}
+
+init();
+</script>
+
+</body>
+</html>

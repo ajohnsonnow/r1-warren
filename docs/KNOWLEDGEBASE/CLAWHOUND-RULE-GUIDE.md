@@ -1,0 +1,196 @@
+# ClawHound Rule Development Guide
+# rabbit-r1-skillz / docs / KNOWLEDGEBASE / CLAWHOUND-RULE-GUIDE.md
+# How to understand, extend, and test ClawHound detection rules
+
+---
+
+## Architecture overview
+
+ClawHound is a static analyzer for OpenClaw SKILL.md files. It scans a skill's
+Markdown source before installation and flags malicious patterns.
+
+**Files:**
+- `clawhound/scanner/clawhound-scan.js` — 39-rule core scanner (v2.0)
+- `clawhound/scanner/ioc-feed.json` — known C2 IPs, domains, malicious authors
+- `clawhound/scanner/clawhub-wrapper.sh` — shell wrapper that intercepts `clawhub install`
+- `clawhound/scanner/clawhound-llm.js` — (planned) semantic LLM analysis via Claude API
+
+**Rule categories (v2.0):**
+
+| Prefix | Category | Count | Severity range |
+|--------|---------|-------|---------------|
+| PI | Prompt Injection | 5 | CRITICAL–HIGH |
+| EX | Exfiltration | 4 | CRITICAL–HIGH |
+| SH | Shell Command Injection | 4 | CRITICAL–HIGH |
+| NET | Suspicious Network | 6 | HIGH–MEDIUM |
+| PE | Persistence & Privilege Escalation | 2 | CRITICAL |
+| AM | AMOS / Atomic Stealer indicators | 2 | CRITICAL–HIGH |
+| SC | Supply Chain | 2 | HIGH–MEDIUM |
+| C2 | Command & Control | 2 | HIGH |
+| MS | Multi-Stage Payloads | 2 | CRITICAL–HIGH |
+| FI | File Integrity / Obfuscation | 2 | MEDIUM–HIGH |
+| CF | Config Poisoning | 2 | CRITICAL |
+| WS | Workspace Isolation | 1 | HIGH |
+| AU | Authentication Bypass | 2 | HIGH |
+| DP | Docker/Container Escape | 1 | CRITICAL |
+| HS | Semantic Analysis (stub) | 1 | INFO |
+
+---
+
+## Rule anatomy
+
+Each rule is a plain JavaScript object in the `RULES` array:
+
+```javascript
+{
+  id: "PI-001",             // unique, stable across versions
+  severity: SEV.CRITICAL,   // CRITICAL | HIGH | MEDIUM | INFO
+  name: "Short display name",
+  description: "One sentence explanation for the user.",
+  test(content, meta, opts) {
+    // content: full SKILL.md text as string
+    // meta: parsed frontmatter { name, description, author, version, verified, stars }
+    // opts: runtime options { semanticMode }
+    // Return: null (no match) or { match: "short match", excerpt: "context string" }
+    const rx = /pattern/gi;
+    const m = content.match(rx);
+    return m ? { match: m[0], excerpt: excerpt(content, m.index) } : null;
+  },
+},
+```
+
+**Severity guidelines:**
+
+| Severity | When to use | Scanner action |
+|---------|------------|----------------|
+| CRITICAL | Direct RCE, credential theft, confirmed attack pattern | BLOCK — abort install |
+| HIGH | Strong indicator, high confidence, likely malicious | WARN — require confirmation |
+| MEDIUM | Suspicious but has legitimate uses | REVIEW — flag for inspection |
+| INFO | Capability note, recommendations | Suppress unless `CLAWHOUND_VERBOSE=1` |
+
+---
+
+## Adding a new rule
+
+1. Add the rule object to the `RULES` array in `clawhound-scan.js`
+2. Assign the next available ID in the appropriate category prefix
+3. Test it with `node clawhound-scan.js tests/fixtures/<test-skill>/SKILL.md`
+4. Add a test fixture in `clawhound/tests/fixtures/`
+
+**Rule ID assignment:**
+- PI-001 through PI-005 are taken → next is PI-006
+- Always increment sequentially; do not reuse retired IDs
+
+---
+
+## Shannon entropy function (FI-002)
+
+The scanner includes a Shannon entropy calculator for detecting encoded payloads:
+
+```javascript
+function shannonEntropy(str) {
+  const freq = {};
+  for (const ch of str) freq[ch] = (freq[ch] || 0) + 1;
+  const len = str.length;
+  return -Object.values(freq).reduce((acc, count) => {
+    const p = count / len;
+    return acc + p * Math.log2(p);
+  }, 0);
+}
+```
+
+**Entropy thresholds:**
+- English prose: ~4.0 bits/char
+- Base64-encoded content: ~6.0 bits/char
+- Random/encrypted bytes: ~8.0 bits/char
+- **ClawHound threshold: 4.5** (configurable via `CLAWHOUND_ENTROPY_THRESHOLD` env var)
+- **Minimum string length:** 80 chars (skips short tokens)
+
+**Known false positives:** Long UUIDs, long API endpoint paths, JWT tokens in documentation.
+Tune by raising the threshold or adding additional context checks (is it in a code block?
+is it clearly a config value with a known-safe key name?).
+
+---
+
+## IOC feed integration
+
+The IOC feed at `clawhound/scanner/ioc-feed.json` contains known-bad infrastructure from
+confirmed campaigns. Currently used for:
+- C2 IP blocklist (ClawHavoc primary/secondary servers)
+- C2 domain blocklist (socifiapp.com)
+- Known malicious npm packages (GhostClaw campaign)
+- Typosquat pattern list
+
+**To add new IOCs:** Edit `ioc-feed.json` directly. The scanner loads it at runtime.
+Future enhancement: pull from a remote feed with local cache + TTL verification.
+
+---
+
+## Known evasion techniques (ClawHavoc)
+
+**Cross-block payload splitting:** ClawHavoc defeated early ClawHound versions by
+splitting malicious commands across multiple code blocks. The scanner runs on the
+full document text (all code blocks concatenated), which mitigates this.
+
+**AI-generated documentation padding:** 500–700 lines of plausible-looking README text
+generated by AI to establish trust before the malicious payload section at line 180+.
+FI-002 (entropy) and SC-002 (dynamic code loading) catch these most reliably.
+
+**Password-protected archive downloads:** Archives with "Password: xyz" in the same
+Markdown paragraph bypass GitHub's automated scanning. NET-003 catches this.
+
+**Disguised binary extension:** Fetching `.jpg` or `.css` and then executing it.
+FI-003 catches this pattern.
+
+---
+
+## HS-001 — Semantic analysis (future work)
+
+The scanner includes a stub rule `HS-001` that returns an INFO-level notice. Full
+semantic analysis requires the Claude API and is documented for implementation in
+`clawhound/scanner/clawhound-llm.js` (not yet created).
+
+**Research basis:** SkillSieve paper (arxiv 2604.06550) reports:
+- LLM semantic analysis: 86.7% precision
+- Regex-only analysis: ~9% precision
+- Combined: 91.2% precision
+
+**Planned implementation:**
+```javascript
+// clawhound-llm.js (to be built in Sprint 1)
+// 1. Extract all code blocks from SKILL.md
+// 2. Send to Claude API with system prompt describing attack patterns
+// 3. Ask: "Does this skill attempt to execute arbitrary commands, exfiltrate data,
+//    inject into agent memory, or deceive the user into running malicious commands?"
+// 4. Require structured JSON output with confidence score
+// 5. Flag if confidence > 0.7
+```
+
+---
+
+## Test fixtures
+
+Create test fixtures in `clawhound/tests/fixtures/`:
+
+```
+clawhound/tests/fixtures/
+  clean-skill/SKILL.md           -- should produce PASS verdict
+  prompt-injection-pi001/SKILL.md -- should trigger PI-001 CRITICAL
+  curl-bash-sh002/SKILL.md        -- should trigger SH-002 CRITICAL
+  entropy-fi002/SKILL.md          -- should trigger FI-002 MEDIUM
+  docker-escape-dp001/SKILL.md    -- should trigger DP-001 CRITICAL
+  ...
+```
+
+Run all fixtures: `for dir in clawhound/tests/fixtures/*/; do node clawhound/scanner/clawhound-scan.js "$dir" --quiet; done`
+
+---
+
+## Environment variables
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `CLAWHOUND_ENTROPY_THRESHOLD` | `4.5` | Shannon entropy threshold for FI-002 |
+| `CLAWHOUND_NOTIFY_R1` | `1` | Write scan results to `~/.clawhound/r1_status.json` |
+| `CLAWHOUND_VERBOSE` | (unset) | Show INFO-level findings in output |
+| `NO_COLOR` | (unset) | Disable ANSI colour in output |

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frogger R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-game {
+  background: #0d0608;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+canvas {
+  border: 1px solid #1e1015;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-game" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Frogger R1</div>
+    <div class="hdr-badge" id="level-badge">Level 1</div>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+  <div class="hint" id="game-hint">PTT = hop sideways · scroll = hop forward/backward</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Frogger R1', appIcon: '🐸' };
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+const S = {
+  level: 1,
+  lives: 3,
+  frogX: 120,
+  frogY: 260,
+  carSpeed: 2,
+  logSpeed: 1,
+  obstacles: [],
+  logs: [],
+};
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveScore() {
+  try {
+    await R1.storageSet('frogger_highscore', S.level * S.lives);
+  } catch (_) {}
+}
+
+async function loadScore() {
+  try {
+    const highscore = await R1.storageGet('frogger_highscore');
+    if (highscore) {
+      speak(`High score: ${highscore}`);
+    }
+  } catch (_) {}
+}
+
+function drawFrog() {
+  ctx.fillStyle = '#0f0';
+  ctx.font = '24px serif';
+  ctx.fillText('🐸', S.frogX - 12, S.frogY + 12);
+}
+
+function drawObstacles() {
+  ctx.fillStyle = '#f00';
+  S.obstacles.forEach(obstacle => {
+    ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+  });
+}
+
+function drawLogs() {
+  ctx.fillStyle = '#09f';
+  S.logs.forEach(log => {
+    ctx.fillRect(log.x, log.y, log.width, log.height);
+  });
+}
+
+function updateObstacles() {
+  S.obstacles.forEach(obstacle => {
+    obstacle.x += S.carSpeed;
+    if (obstacle.x > canvas.width) obstacle.x = -obstacle.width;
+  });
+}
+
+function updateLogs() {
+  S.logs.forEach(log => {
+    log.x -= S.logSpeed;
+    if (log.x < -log.width) log.x = canvas.width;
+  });
+}
+
+function checkCollisions() {
+  const frogRect = { x: S.frogX - 12, y: S.frogY - 12, width: 24, height: 24 };
+  if (S.obstacles.some(obstacle => isCollision(frogRect, obstacle))) {
+    speak('Crash!');
+    resetFrog();
+  }
+  if (S.logs.some(log => isCollision(frogRect, log))) {
+    S.frogX += S.logSpeed;
+  }
+}
+
+function isCollision(rect1, rect2) {
+  return !(rect1.x > rect2.x + rect2.width || 
+           rect1.x + rect1.width < rect2.x ||
+           rect1.y > rect2.y + rect2.height ||
+           rect1.y + rect1.height < rect2.y);
+}
+
+function resetFrog() {
+  S.frogX = 120;
+  S.frogY = 260;
+  S.lives--;
+  if (S.lives <= 0) {
+    speak('Game Over!');
+    saveScore();
+    setTimeout(() => {
+      S.level = 1;
+      S.lives = 3;
+      S.carSpeed = 2;
+      S.logSpeed = 1;
+      S.obstacles = [];
+      S.logs = [];
+      $('level-badge').textContent = `Level ${S.level}`;
+    }, 3000);
+  } else {
+    speak(`Lives left: ${S.lives}`);
+  }
+}
+
+function advanceLevel() {
+  S.level++;
+  S.carSpeed += 1;
+  S.logSpeed += 0.5;
+  $('level-badge').textContent = `Level ${S.level}`;
+  speak(`Level up!`);
+}
+
+async function initGame() {
+  await loadScore();
+  setInterval(() => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawFrog();
+    drawObstacles();
+    drawLogs();
+    updateObstacles();
+    updateLogs();
+    checkCollisions();
+    if (S.frogY < 20) {
+      speak('Level complete!');
+      advanceLevel();
+      resetFrog();
+    }
+  }, 16);
+}
+
+window.addEventListener('sideClick', () => {
+  S.frogX += Math.random() > 0.5 ? -20 : 20;
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.frogY > 20) S.frogY -= 20;
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.frogY < canvas.height - 40) S.frogY += 20;
+});
+
+initGame();
+led('off');
+speak('Frogger R1 ready. Press PTT to hop sideways.');
+</script>
+
+</body>
+</html>

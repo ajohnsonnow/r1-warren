@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UUID Generator R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+
+.canvas-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+
+canvas {
+  font-size: 16px;
+  font-weight: 700;
+  color: #c0d0f0;
+  background: #0d0608;
+  border: 1px solid #1e1015;
+  padding: 10px;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- UUID GENERATOR SCREEN -->
+<div id="screen-uuid" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">UUID Generator R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div class="canvas-container">
+    <canvas id="uuid-canvas"></canvas>
+  </div>
+
+  <div class="hint" id="uuid-hint">PTT = generate UUID · scroll = format · tap = copy</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'UUID Generator R1', appIcon: '🔐' };
+
+const S = {
+  formatMode: 0, // 0: default, 1: no dashes, 2: uppercase, 3: base58
+};
+
+const $ = (id) => document.getElementById(id);
+
+function drawCanvas() {
+  const canvas = $('uuid-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  let uuidText = S.uuid;
+  if (S.formatMode === 1) {
+    uuidText = uuidText.replace(/-/g, '');
+  } else if (S.formatMode === 2) {
+    uuidText = uuidText.toUpperCase();
+  } else if (S.formatMode === 3) {
+    uuidText = base58(S.uuid);
+  }
+
+  ctx.font = '16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(uuidText, canvas.width / 2, canvas.height / 2 + 5);
+
+  const formatText = ['Default', 'No Dashes', 'Uppercase', 'Base58'][S.formatMode];
+  ctx.font = '10px sans-serif';
+  ctx.fillText(formatText, canvas.width / 2, canvas.height - 5);
+}
+
+function base58(uuid) {
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let num = BigInt('0x' + uuid.replace(/-/g, ''));
+  let result = '';
+  while (num > 0n) {
+    result = alphabet[Number(num % 58n)] + result;
+    num /= 58n;
+  }
+  return result;
+}
+
+function generateUUID() {
+  S.uuid = crypto.randomUUID();
+  drawCanvas();
+}
+
+window.addEventListener('sideClick', () => {
+  generateUUID();
+});
+
+window.addEventListener('scrollUp', () => {
+  S.formatMode = (S.formatMode + 1) % 4;
+  drawCanvas();
+});
+
+window.addEventListener('scrollDown', () => {
+  S.formatMode = (S.formatMode - 1 + 4) % 4;
+  drawCanvas();
+});
+
+function copyToClipboard() {
+  const canvas = $('uuid-canvas');
+  const ctx = canvas.getContext('2d');
+  const uuidText = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  
+  const dataURL = canvas.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = dataURL;
+  a.download = 'uuid.png';
+  a.click();
+}
+
+window.addEventListener('touchstart', () => {
+  copyToClipboard();
+});
+
+generateUUID();
+</script>
+
+</html>

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Breath Metronome</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-breath {
+  background: #0d0608;
+  padding: 0;
+}
+
+#breath-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#target-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#target-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#divider {
+  font-size: 14px;
+  color: #3a4050;
+  margin: 6px 0;
+}
+
+#breath-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#breath-display {
+  font-size: 32px;
+  font-weight: 700;
+  color: #6ea8fe;
+  font-variant-numeric: tabular-nums;
+}
+
+#breath-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Breath Metronome</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">💨</div>
+    <div id="home-title">Breath Metronome</div>
+    <div id="home-subtitle">
+      Start a breath session with PTT. Scroll to set target breath rate.
+      The circle will expand/contract based on your breathing rhythm.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start/stop</div>
+</div>
+
+<!-- BREATH SCREEN -->
+<div id="screen-breath" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Breath</div>
+    <div class="hdr-badge" id="target-badge">8</div>
+  </div>
+
+  <div id="breath-content">
+    <canvas id="breath-canvas" width="200" height="200"></canvas>
+    <div>
+      <div id="target-label">Target Rate</div>
+      <div id="target-display">8 breaths/min</div>
+    </div>
+
+    <div>
+      <div id="breath-label">Breaths Detected</div>
+      <div id="breath-display">0</div>
+    </div>
+  </div>
+
+  <div id="breath-hint">PTT = start/stop · scroll = target rate</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Breath Metronome', appIcon: '💨' };
+
+const S = {
+  screen: 'home',
+  targetRate: 8,
+  breathsDetected: 0,
+  isRunning: false,
+  lastTimestamp: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  $('target-display').textContent = `${S.targetRate} breaths/min`;
+  $('breath-display').textContent = S.breathsDetected;
+  const canvas = $('breath-canvas');
+  const ctx = canvas.getContext('2d');
+  const radius = Math.min(canvas.width, canvas.height) / 2 - 10;
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * (S.breathsDetected > 0 ? S.breathsDetected / S.targetRate : 0), 0, Math.PI * 2);
+  ctx.strokeStyle = '#6ea8fe';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+}
+
+async function saveSession() {
+  try {
+    const log = await R1.storageGet('breath_log') || [];
+    log.push({ targetRate: S.targetRate, breathsDetected: S.breathsDetected });
+    await R1.storageSet('breath_log', log);
+  } catch (_) {}
+}
+
+async function loadSession() {
+  try {
+    const log = await R1.storageGet('breath_log') || [];
+    if (log.length > 0) {
+      const lastSession = log[log.length - 1];
+      S.targetRate = lastSession.targetRate;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('breath');
+    speak('Starting breath session.');
+    startBreath();
+  } else if (S.screen === 'breath') {
+    speak(S.isRunning ? 'Stopping breath session.' : 'Starting breath session.');
+    S.isRunning = !S.isRunning;
+    updateDisplay();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'breath') {
+    S.targetRate = Math.max(1, S.targetRate - 1);
+    updateDisplay();
+    speak(`${S.targetRate} breaths per minute.`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'breath') {
+    S.targetRate = Math.min(20, S.targetRate + 1);
+    updateDisplay();
+    speak(`${S.targetRate} breaths per minute.`);
+  }
+});
+
+function startBreath() {
+  S.isRunning = true;
+  S.breathsDetected = 0;
+  S.lastTimestamp = null;
+  window.addEventListener('devicemotion', handleMotion);
+}
+
+function stopBreath() {
+  S.isRunning = false;
+  window.removeEventListener('devicemotion', handleMotion);
+  saveSession();
+}
+
+function handleMotion(event) {
+  if (!S.isRunning) return;
+
+  const { x, y, z } = event.accelerationIncludingGravity;
+  const magnitude = Math.sqrt(x * x + y * y + z * z);
+
+  if (S.lastTimestamp === null) {
+    S.lastTimestamp = Date.now();
+    return;
+  }
+
+  const now = Date.now();
+  const timeDelta = now - S.lastTimestamp;
+
+  if (timeDelta > 100) { // Sample at 100Hz
+    S.lastTimestamp = now;
+
+    if (magnitude > 9.8 && magnitude < 10.2) {
+      S.breathsDetected++;
+      updateDisplay();
+      speak(`Breath detected.`);
+    }
+  }
+}
+
+led('off');
+speak('Breath Metronome ready. Press PTT to start.');
+loadSession();
+</script>
+
+</html>

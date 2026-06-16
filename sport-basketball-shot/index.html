@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3-Point</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#game-canvas {
+  width: 100%;
+  height: 100%;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">3-Point</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🏀</div>
+    <div id="home-title">3-Point</div>
+    <div id="home-subtitle">
+      Tilt device to aim, press PTT to shoot.
+      Score multiplier for consecutive shots.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = shoot</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="score-badge">x1</div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: '3-Point', appIcon: '🏀' };
+
+const S = {
+  screen: 'home',
+  angle: 0,
+  velocity: 20,
+  gravity: 0.5,
+  scoreMultiplier: 1,
+  streak: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveStreak() {
+  try {
+    await R1.storageSet('3point_streak', S.streak);
+  } catch (_) {}
+}
+
+async function loadStreak() {
+  try {
+    const last = await R1.storageGet('3point_streak');
+    if (last) {
+      S.streak = last;
+    }
+  } catch (_) {}
+}
+
+function updateScoreBadge() {
+  $('score-badge').textContent = `x${S.scoreMultiplier}`;
+}
+
+function resetGame() {
+  S.angle = 0;
+  S.velocity = 20;
+  S.scoreMultiplier = 1;
+  updateScoreBadge();
+}
+
+function drawHoop(ctx) {
+  ctx.fillStyle = '#4a2a35';
+  ctx.beginPath();
+  ctx.arc(120, 20, 10, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+async function initGame() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let ballX = 120;
+  let ballY = 240;
+  let ballVelocityY = 0;
+  let ballOnGround = true;
+
+  function drawBall() {
+    ctx.fillStyle = '#c8705a';
+    ctx.beginPath();
+    ctx.arc(ballX, ballY, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function updatePhysics() {
+    if (!ballOnGround) {
+      ballVelocityY += S.gravity;
+      ballY += ballVelocityY;
+      if (ballY > 240) {
+        ballY = 240;
+        ballVelocityY = -Math.min(ballVelocityY, 10);
+        ballOnGround = true;
+      }
+    } else {
+      ballX += S.angle * 0.5;
+    }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawHoop(ctx);
+    drawBall();
+    requestAnimationFrame(render);
+  }
+
+  window.addEventListener('deviceorientation', (event) => {
+    if (S.screen === 'game') {
+      S.angle = event.gamma;
+    }
+  });
+
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') {
+      showScreen('game');
+      speak('Tilt device to aim, press PTT to shoot.');
+    } else if (S.screen === 'game' && ballOnGround) {
+      ballVelocityY = -S.velocity;
+      ballOnGround = false;
+    }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    if (S.screen === 'game') {
+      resetGame();
+      speak('Game reset.');
+    }
+  });
+
+  render();
+}
+
+window.addEventListener('load', async () => {
+  await loadStreak();
+  initGame();
+});
+
+led('off');
+speak('3-Point ready. Tilt device to aim, press PTT to shoot.');
+</script>
+
+</html>

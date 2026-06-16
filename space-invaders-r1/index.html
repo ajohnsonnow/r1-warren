@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Space Invaders R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Space Invaders R1', appIcon: '👾' };
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+canvas.width = 240;
+canvas.height = 282;
+
+let score = 0;
+let highScore = 0;
+let wave = 1;
+let shipX = canvas.width / 2;
+let shipY = canvas.height - 30;
+let shipSpeed = 5;
+let aliens = [];
+let bullets = [];
+let alienSpeed = 1;
+let fireRate = 1000; // milliseconds
+let lastFireTime = Date.now();
+
+function init() {
+  loadHighScore();
+  createAliens();
+  requestAnimationFrame(gameLoop);
+}
+
+async function loadHighScore() {
+  try {
+    const savedScore = await R1.storageGet('space_invaders_high_score');
+    highScore = savedScore || 0;
+  } catch (_) {}
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('space_invaders_high_score', highScore);
+  } catch (_) {}
+}
+
+function createAliens() {
+  aliens = [];
+  const rows = 3;
+  const cols = 8;
+  const alienWidth = 20;
+  const alienHeight = 15;
+  const spacingX = (canvas.width - cols * alienWidth) / (cols + 1);
+  const spacingY = 40;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      aliens.push({
+        x: spacingX + col * (alienWidth + spacingX),
+        y: spacingY + row * (alienHeight + spacingY),
+        width: alienWidth,
+        height: alienHeight
+      });
+    }
+  }
+}
+
+function drawShip() {
+  ctx.fillStyle = '#00ff00';
+  ctx.fillRect(shipX - 5, shipY, 10, 10);
+}
+
+function drawAliens() {
+  ctx.fillStyle = '#ff0000';
+  aliens.forEach(alien => {
+    ctx.fillRect(alien.x, alien.y, alien.width, alien.height);
+  });
+}
+
+function drawBullets() {
+  ctx.fillStyle = '#ffff00';
+  bullets.forEach(bullet => {
+    ctx.fillRect(bullet.x - 1, bullet.y - 5, 2, 10);
+  });
+}
+
+function updateAliens() {
+  aliens.forEach(alien => {
+    alien.y += alienSpeed;
+  });
+
+  if (aliens.some(alien => alien.y + alien.height >= canvas.height)) {
+    speak('Game Over!');
+    resetGame();
+  }
+}
+
+function moveShip(direction) {
+  shipX = Math.max(0, Math.min(canvas.width, shipX + direction * shipSpeed));
+}
+
+function fireBullet() {
+  const now = Date.now();
+  if (now - lastFireTime >= fireRate) {
+    bullets.push({ x: shipX, y: shipY });
+    lastFireTime = now;
+    playLaserSound();
+  }
+}
+
+function updateBullets() {
+  bullets.forEach((bullet, index) => {
+    bullet.y -= 5;
+    if (bullet.y < 0) {
+      bullets.splice(index, 1);
+    }
+  });
+
+  checkCollisions();
+}
+
+function checkCollisions() {
+  bullets = bullets.filter(bullet => {
+    const hit = aliens.some((alien, alienIndex) => {
+      return bullet.x > alien.x && bullet.x < alien.x + alien.width &&
+             bullet.y > alien.y && bullet.y < alien.y + alien.height;
+    });
+
+    if (hit) {
+      playExplosionSound();
+      score += 10 * wave;
+      highScore = Math.max(highScore, score);
+      saveHighScore();
+      speak(`Score: ${score}`);
+    }
+
+    return !hit;
+  });
+}
+
+function gameLoop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawShip();
+  drawAliens();
+  drawBullets();
+
+  updateAliens();
+  updateBullets();
+
+  requestAnimationFrame(gameLoop);
+}
+
+function resetGame() {
+  score = 0;
+  wave = 1;
+  alienSpeed = 1;
+  fireRate = 1000;
+  createAliens();
+}
+
+window.addEventListener('sideClick', () => {
+  fireBullet();
+});
+
+window.addEventListener('scrollUp', () => {
+  moveShip(-1);
+});
+
+window.addEventListener('scrollDown', () => {
+  moveShip(1);
+});
+
+function playLaserSound() {
+  const oscillator = new OscillatorNode(ctx, { type: 'sine' });
+  oscillator.frequency.setValueAtTime(400, ctx.currentTime);
+  oscillator.connect(ctx.destination);
+  oscillator.start();
+  oscillator.stop(ctx.currentTime + 0.1);
+}
+
+function playExplosionSound() {
+  const oscillator = new OscillatorNode(ctx, { type: 'square' });
+  oscillator.frequency.setValueAtTime(800, ctx.currentTime);
+  oscillator.connect(ctx.destination);
+  oscillator.start();
+  oscillator.stop(ctx.currentTime + 0.2);
+}
+
+init();
+</script>
+
+</html>

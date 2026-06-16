@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SecureNote</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d12;
+  color: #e0e0ec;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #E24B4A;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.hidden { display: none !important; }
+
+/* ── App wrapper ──────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header (always visible) ──────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  background: #111118;
+  border-bottom: 1px solid #1e1e2e;
+  flex-shrink: 0;
+}
+
+#app-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5a5a7a;
+}
+
+#state-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+#state-badge.locked    { background: #200a0a; color: #cc4444; border: 1px solid #441010; }
+#state-badge.setup     { background: #0a1020; color: #4488cc; border: 1px solid #103060; }
+#state-badge.notes     { background: #0a1a08; color: #55aa33; border: 1px solid #1a4010; }
+#state-badge.recording { background: #0a1430; color: #5599ff; border: 1px solid #1a3070; }
+#state-badge.busy      { background: #1a1500; color: #cc9933; border: 1px solid #443300; }
+#state-badge.error     { background: #200a0a; color: #cc4444; border: 1px solid #441010; }
+
+/* ── Main content (fills remaining space) ─────────────────── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: WELCOME (first-ever launch)
+   ══════════════════════════════════════════════════════════ */
+#panel-welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  text-align: center;
+}
+
+#welcome-icon  { font-size: 32px; line-height: 1; }
+
+#welcome-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #c8c8e0;
+}
+
+#welcome-notice {
+  font-size: 10px;
+  color: #444460;
+  line-height: 1.65;
+  padding: 6px 8px;
+  border: 1px solid #1e1e30;
+  border-radius: 4px;
+  background: #111118;
+}
+
+#welcome-cta {
+  font-size: 10px;
+  color: #3a3a5a;
+  margin-top: 2px;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: PIN ENTRY / SETUP
+   ══════════════════════════════════════════════════════════ */
+#panel-pin {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+#pin-icon  { font-size: 28px; line-height: 1; }
+
+#pin-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #7070a0;
+  text-align: center;
+}
+
+/* Four dots showing PIN progress */
+#pin-dots {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 30px;
+}
+
+.pin-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #252535;
+  background: transparent;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.pin-dot.active {
+  border-color: #4488cc;
+  box-shadow: 0 0 8px rgba(68, 136, 204, 0.4);
+}
+
+.pin-dot.filled {
+  background: #4488cc;
+  border-color: #4488cc;
+}
+
+.pin-dot.filled.wrong {
+  background: #cc4444;
+  border-color: #cc4444;
+  box-shadow: 0 0 8px rgba(204, 68, 68, 0.5);
+}
+
+/* Current digit selector */
+#digit-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+#digit-up   { font-size: 10px; color: #2a2a44; }
+#digit-val  {
+  font-size: 40px;
+  font-weight: 200;
+  color: #4488cc;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  width: 44px;
+  text-align: center;
+}
+#digit-down { font-size: 10px; color: #2a2a44; }
+
+#pin-hint {
+  font-size: 10px;
+  color: #30304a;
+  text-align: center;
+  line-height: 1.65;
+}
+
+#pin-feedback {
+  font-size: 10px;
+  color: #882222;
+  text-align: center;
+  min-height: 14px;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: NOTE LIST
+   ══════════════════════════════════════════════════════════ */
+#panel-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#list-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #111118;
+  border-bottom: 1px solid #1a1a28;
+  flex-shrink: 0;
+  height: 24px;
+}
+
+#list-count    { font-size: 10px; color: #2a2a40; font-weight: 600; }
+#list-hint-top { font-size: 9px;  color: #222232; }
+
+#notes-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+#notes-scroll::-webkit-scrollbar { display: none; }
+
+.note-item {
+  padding: 6px 8px;
+  border-bottom: 1px solid #131320;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.note-item.selected {
+  background: #141422;
+  border-left: 2px solid #4488cc;
+  padding-left: 6px;
+}
+
+.note-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7070a0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.note-item.selected .note-title { color: #a0a0cc; }
+
+.note-meta {
+  font-size: 9px;
+  color: #282840;
+  margin-top: 2px;
+}
+
+.list-empty {
+  padding: 24px 14px;
+  font-size: 11px;
+  color: #282840;
+  text-align: center;
+  line-height: 1.7;
+}
+
+/* New-note sentinel row */
+.note-new-row {
+  padding: 6px 8px;
+  border-bottom: 1px solid #131320;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.note-new-row.selected {
+  background: #0a1a0a;
+  border-left: 2px solid #639922;
+  padding-left: 6px;
+}
+
+.note-new-icon  { font-size: 14px; color: #1a3a1a; }
+.note-new-label { font-size: 11px; font-weight: 600; color: #336633; }
+
+#list-footer {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  background: #111118;
+  border-top: 1px solid #1a1a28;
+  flex-shrink: 0;
+}
+
+#list-footer-hint { font-size: 9px; color: #202030; text-align: center; }
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: NOTE DETAIL
+   ══════════════════════════════════════════════════════════ */
+#panel-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#detail-hdr {
+  padding: 5px 8px;
+  background: #111118;
+  border-bottom: 1px solid #1a1a28;
+  flex-shrink: 0;
+}
+
+#detail-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9898c0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 212px;
+}
+
+#detail-meta { font-size: 9px; color: #282840; margin-top: 2px; }
+
+#detail-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  scrollbar-width: none;
+}
+#detail-scroll::-webkit-scrollbar { display: none; }
+
+#detail-body {
+  font-size: 11px;
+  color: #6868a0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#detail-footer {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: #111118;
+  border-top: 1px solid #1a1a28;
+  flex-shrink: 0;
+}
+
+.detail-hint { font-size: 9px; color: #202030; }
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: RECORDING
+   ══════════════════════════════════════════════════════════ */
+#panel-recording {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+#rec-icon { font-size: 30px; line-height: 1; }
+
+#rec-timer {
+  font-size: 34px;
+  font-weight: 200;
+  color: #5599ff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+#rec-wave {
+  width: 190px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  justify-content: center;
+}
+
+.wave-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: #2255aa;
+  opacity: 0.7;
+  animation: waveAnim var(--dur) ease-in-out infinite alternate;
+}
+
+@keyframes waveAnim {
+  from { height: 2px; opacity: 0.2; }
+  to   { height: var(--h); opacity: 0.85; }
+}
+
+#rec-mode-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #4488cc;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#rec-hint {
+  font-size: 10px;
+  color: #222840;
+  text-align: center;
+  line-height: 1.55;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: BUSY / PROCESSING
+   ══════════════════════════════════════════════════════════ */
+#panel-busy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+}
+
+#busy-icon {
+  font-size: 26px;
+  animation: busyPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes busyPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.94); }
+  50%       { opacity: 1;   transform: scale(1.06); }
+}
+
+#busy-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #aa8833;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+#busy-sub {
+  font-size: 10px;
+  color: #3a3010;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: SEARCH RESULTS
+   ══════════════════════════════════════════════════════════ */
+#panel-search {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#search-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #111118;
+  border-bottom: 1px solid #1a1a28;
+  flex-shrink: 0;
+  height: 24px;
+}
+
+#search-label { font-size: 10px; color: #4477aa; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+#search-count { font-size: 9px;  color: #282840; flex-shrink: 0; }
+
+#search-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+#search-scroll::-webkit-scrollbar { display: none; }
+
+#search-footer {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #111118;
+  border-top: 1px solid #1a1a28;
+  flex-shrink: 0;
+}
+#search-footer-hint { font-size: 9px; color: #202030; }
+
+/* ══════════════════════════════════════════════════════════
+   PANEL: ERROR
+   ══════════════════════════════════════════════════════════ */
+#panel-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+}
+
+#error-icon { font-size: 26px; }
+#error-msg  { font-size: 12px; color: #aa3333; text-align: center; line-height: 1.5; font-weight: 600; }
+#error-sub  { font-size: 10px; color: #331818; text-align: center; }
+
+/* ══════════════════════════════════════════════════════════
+   CONFIRM OVERLAY
+   ══════════════════════════════════════════════════════════ */
+#confirm-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 242px; /* header (30px) + main (242px) = 272 */
+  background: rgba(8, 8, 14, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  z-index: 100;
+}
+
+#confirm-overlay.open { display: flex; }
+
+#confirm-title { font-size: 13px; font-weight: 700; color: #cc4444; text-align: center; }
+#confirm-body  { font-size: 11px; color: #553333; text-align: center; line-height: 1.65; }
+
+.confirm-btn {
+  width: 196px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.confirm-btn.danger  { background: #280808; color: #ff6060; border: 1px solid #551010; }
+.confirm-btn.neutral { background: #141420; color: #404060; border: 1px solid #252545; }
+
+/* ══════════════════════════════════════════════════════════
+   AUTO-LOCK WARNING STRIP (sits above footer)
+   ══════════════════════════════════════════════════════════ */
+#lock-warn {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 18px;
+  background: #2a1800;
+  border-top: 1px solid #441800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+#lock-warn.visible { display: flex; }
+#lock-warn-txt { font-size: 9px; color: #cc6600; font-weight: 600; letter-spacing: 0.03em; }
+
+/* ══════════════════════════════════════════════════════════
+   ANIMATIONS
+   ══════════════════════════════════════════════════════════ */
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-6px); }
+  40%       { transform: translateX(6px); }
+  60%       { transform: translateX(-4px); }
+  80%       { transform: translateX(4px); }
+}
+
+.shake { animation: shakeX 0.42s ease; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Header (always visible) -->
+  <div id="header">
+    <div id="app-name">SecureNote</div>
+    <div id="state-badge" class="locked">LOCKED</div>
+  </div>
+
+  <div id="main">
+
+    <!-- WELCOME: shown once on first launch -->
+    <div id="panel-welcome" class="hidden">
+      <div id="welcome-icon">&#128274;</div>
+      <div id="welcome-title">SecureNote</div>
+      <div id="welcome-notice">
+        All data is stored locally.<br>
+        Encryption is client-side.<br>
+        No backup. No cloud.
+      </div>
+      <div id="welcome-cta">Scroll to set a digit &bull; PTT to advance</div>
+    </div>
+
+    <!-- PIN: entry and setup -->
+    <div id="panel-pin" class="hidden">
+      <div id="pin-icon">&#128274;</div>
+      <div id="pin-title">Enter PIN</div>
+      <div id="pin-dots">
+        <div class="pin-dot" id="dot-0"></div>
+        <div class="pin-dot" id="dot-1"></div>
+        <div class="pin-dot" id="dot-2"></div>
+        <div class="pin-dot" id="dot-3"></div>
+      </div>
+      <div id="digit-wrap">
+        <div id="digit-up">&#9650;</div>
+        <div id="digit-val">0</div>
+        <div id="digit-down">&#9660;</div>
+      </div>
+      <div id="pin-hint">Scroll to change &bull; PTT to advance<br>Hold PTT to submit</div>
+      <div id="pin-feedback"></div>
+    </div>
+
+    <!-- LIST: note browser -->
+    <div id="panel-list" class="hidden">
+      <div id="list-topbar">
+        <span id="list-count">0 notes</span>
+        <span id="list-hint-top">PTT=open &bull; hold=search</span>
+      </div>
+      <div id="notes-scroll"></div>
+      <div id="list-footer">
+        <span id="list-footer-hint">scroll up past top = record new note</span>
+      </div>
+    </div>
+
+    <!-- DETAIL: single note view -->
+    <div id="panel-detail" class="hidden">
+      <div id="detail-hdr">
+        <div id="detail-title"></div>
+        <div id="detail-meta"></div>
+      </div>
+      <div id="detail-scroll">
+        <div id="detail-body"></div>
+      </div>
+      <div id="detail-footer">
+        <span class="detail-hint">PTT=speak</span>
+        <span class="detail-hint">2&#215;PTT=list</span>
+        <span class="detail-hint">hold=delete</span>
+      </div>
+    </div>
+
+    <!-- RECORDING: voice capture -->
+    <div id="panel-recording" class="hidden">
+      <div id="rec-icon">&#127908;</div>
+      <div id="rec-timer">0:00</div>
+      <div id="rec-wave"></div>
+      <div id="rec-mode-label">NOTE</div>
+      <div id="rec-hint">Speak your note<br>Hold PTT to finish</div>
+    </div>
+
+    <!-- BUSY: LLM / crypto in progress -->
+    <div id="panel-busy" class="hidden">
+      <div id="busy-icon">&#9881;</div>
+      <div id="busy-label">Working...</div>
+      <div id="busy-sub"></div>
+    </div>
+
+    <!-- SEARCH: results list -->
+    <div id="panel-search" class="hidden">
+      <div id="search-topbar">
+        <span id="search-label">Results</span>
+        <span id="search-count">0 found</span>
+      </div>
+      <div id="search-scroll"></div>
+      <div id="search-footer">
+        <span id="search-footer-hint">scroll=browse &bull; PTT=open &bull; hold=back</span>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div id="panel-error" class="hidden">
+      <div id="error-icon">&#9888;</div>
+      <div id="error-msg"></div>
+      <div id="error-sub">Press PTT to continue</div>
+    </div>
+
+    <!-- CONFIRM overlay -->
+    <div id="confirm-overlay">
+      <div id="confirm-title">Confirm?</div>
+      <div id="confirm-body"></div>
+      <div class="confirm-btn danger">Hold PTT to confirm</div>
+      <div class="confirm-btn neutral">PTT to cancel</div>
+    </div>
+
+    <!-- Auto-lock warning -->
+    <div id="lock-warn">
+      <span id="lock-warn-txt">Auto-locking in 30s &bull; tap PTT</span>
+    </div>
+
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ════════════════════════════════════════════════════════
+     STORAGE KEYS
+     ════════════════════════════════════════════════════════ */
+  const SK_SETUP = 'sn:setup';   // {salt:hex, iv:hex, cipher:hex} — verifier
+  const SK_NOTES = 'sn:notes';   // [{id, title, ts, iv, cipher}]
+  const SK_INIT  = 'sn:init';    // true once setup is complete
+
+  /* ════════════════════════════════════════════════════════
+     STATE CONSTANTS
+     ════════════════════════════════════════════════════════ */
+  const S = Object.freeze({
+    WELCOME:   'welcome',
+    SETUP:     'setup',
+    LOCKED:    'locked',
+    LIST:      'list',
+    DETAIL:    'detail',
+    REC_NOTE:  'rec_note',   // voice → new note
+    REC_SRCH:  'rec_srch',   // voice → search query
+    BUSY:      'busy',
+    SEARCH:    'search',
+    CONFIRM:   'confirm',
+    ERROR:     'error',
+  });
+
+  /* ════════════════════════════════════════════════════════
+     APP STATE
+     ════════════════════════════════════════════════════════ */
+  let state         = S.LOCKED;
+  let prevState     = S.LOCKED;
+
+  // Crypto
+  let cryptoKey     = null;    // AES-GCM CryptoKey — null when locked
+
+  // PIN entry
+  let pinDigits     = [0, 0, 0, 0];
+  let pinCursor     = 0;       // 0–4; 4 = ready to submit
+  let isSetupMode   = false;   // true = creating a new PIN
+  let setupFirstPin = null;    // digits of first-pass entry
+  let setupPass     = 0;       // 0=first, 1=confirm
+  let wrongAttempts = 0;
+  const MAX_WRONG   = 3;
+
+  // Notes (index stored encrypted, full body decrypted per-access)
+  let noteIndex     = [];      // [{id, title, ts, iv, cipher}]
+  let listCursor    = -1;      // -1 = "New note" row selected; 0+ = note index
+  let currentNote   = null;    // {id, title, ts, body} — decrypted in memory
+
+  // Search
+  let searchResults = [];
+  let searchCursor  = 0;
+  let searchQuery   = '';
+
+  // Recording
+  let recStartTs    = 0;
+  let recTimerHnd   = null;
+  let rawTranscript = '';
+  let isSttActive   = false;
+
+  // Auto-lock
+  const AUTOLOCK_MS  = 120000;  // 2 minutes
+  const WARN_OFFSET  = 30000;   // warn at 90s
+  let autoLockHnd    = null;
+  let warnHnd        = null;
+
+  // Confirm
+  let confirmAction  = null;
+  let confirmHoldHnd = null;
+
+  // PTT double-tap
+  let tapPending     = false;
+  let tapHnd         = null;
+
+  // LLM
+  let llmResolve     = null;
+
+  /* ════════════════════════════════════════════════════════
+     DOM REFS
+     ════════════════════════════════════════════════════════ */
+  const $badge       = document.getElementById('state-badge');
+
+  // Panels
+  const $pWelcome    = document.getElementById('panel-welcome');
+  const $pPin        = document.getElementById('panel-pin');
+  const $pList       = document.getElementById('panel-list');
+  const $pDetail     = document.getElementById('panel-detail');
+  const $pRec        = document.getElementById('panel-recording');
+  const $pBusy       = document.getElementById('panel-busy');
+  const $pSearch     = document.getElementById('panel-search');
+  const $pError      = document.getElementById('panel-error');
+  const $pConfirm    = document.getElementById('confirm-overlay');
+  const $lockWarn    = document.getElementById('lock-warn');
+
+  const ALL_PANELS   = [$pWelcome, $pPin, $pList, $pDetail, $pRec, $pBusy, $pSearch, $pError];
+
+  // PIN panel
+  const $pinIcon     = document.getElementById('pin-icon');
+  const $pinTitle    = document.getElementById('pin-title');
+  const $pinDots     = [0, 1, 2, 3].map(i => document.getElementById('dot-' + i));
+  const $digitVal    = document.getElementById('digit-val');
+  const $pinHint     = document.getElementById('pin-hint');
+  const $pinFb       = document.getElementById('pin-feedback');
+
+  // List panel
+  const $notesScrl   = document.getElementById('notes-scroll');
+  const $listCount   = document.getElementById('list-count');
+
+  // Detail panel
+  const $detailTitle = document.getElementById('detail-title');
+  const $detailMeta  = document.getElementById('detail-meta');
+  const $detailBody  = document.getElementById('detail-body');
+  const $detailScrl  = document.getElementById('detail-scroll');
+
+  // Recording panel
+  const $recTimer    = document.getElementById('rec-timer');
+  const $recWave     = document.getElementById('rec-wave');
+  const $recMode     = document.getElementById('rec-mode-label');
+  const $recHint     = document.getElementById('rec-hint');
+
+  // Busy panel
+  const $busyLabel   = document.getElementById('busy-label');
+  const $busySub     = document.getElementById('busy-sub');
+
+  // Search panel
+  const $srchLabel   = document.getElementById('search-label');
+  const $srchCount   = document.getElementById('search-count');
+  const $srchScrl    = document.getElementById('search-scroll');
+
+  // Error panel
+  const $errorMsg    = document.getElementById('error-msg');
+
+  // Confirm overlay
+  const $confTitle   = document.getElementById('confirm-title');
+  const $confBody    = document.getElementById('confirm-body');
+
+  /* ════════════════════════════════════════════════════════
+     PANEL SWITCHER
+     ════════════════════════════════════════════════════════ */
+  function showPanel(el) {
+    ALL_PANELS.forEach(p => { p.classList.add('hidden'); });
+    $pConfirm.classList.remove('open');
+    el.classList.remove('hidden');
+  }
+
+  /* ════════════════════════════════════════════════════════
+     LED
+     ════════════════════════════════════════════════════════ */
+  function led(color) {
+    const MAP = {
+      red:   '#E24B4A', green: '#639922', amber: '#EF9F27',
+      blue:  '#378ADD', teal:  '#1D9E75', off:   'transparent',
+    };
+    document.documentElement.style.border = `5px solid ${MAP[color] || 'transparent'}`;
+  }
+
+  function badge(text, cls) {
+    $badge.textContent = text;
+    $badge.className   = 'state-badge ' + cls;
+  }
+
+  /* ════════════════════════════════════════════════════════
+     TTS / LLM
+     ════════════════════════════════════════════════════════ */
+  function speak(text) {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: text, useLLM: false, wantsR1Response: true
+      }));
+    } catch (e) { console.warn('speak unavailable', e); }
+  }
+
+  function callLLM(prompt) {
+    return new Promise(resolve => {
+      llmResolve = resolve;
+      try {
+        PluginMessageHandler.postMessage(JSON.stringify({
+          message: prompt, useLLM: true, wantsR1Response: false
+        }));
+      } catch (e) {
+        console.warn('LLM unavailable', e);
+        llmResolve = null;
+        resolve('');
+      }
+      // Timeout safety
+      setTimeout(() => {
+        if (llmResolve) { llmResolve = null; resolve(''); }
+      }, 60000);
+    });
+  }
+
+  globalThis.onPluginMessage = function (data) {
+    if (!data) return;
+    // STT partial transcript
+    if (data.type === 'sttEnded') {
+      const part = (data.transcript || '').trim();
+      if (part) rawTranscript = (rawTranscript + ' ' + part).trim();
+      return;
+    }
+    // LLM response
+    if (typeof data.message === 'string' && llmResolve) {
+      const fn = llmResolve;
+      llmResolve = null;
+      fn(data.message);
+    }
+  };
+
+  /* ════════════════════════════════════════════════════════
+     WEB CRYPTO — PBKDF2 + AES-GCM 256
+     ════════════════════════════════════════════════════════ */
+  function hexToU8(hex) {
+    const b = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < b.length; i++)
+      b[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return b;
+  }
+
+  function u8ToHex(u8) {
+    return Array.from(u8).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function rndHex(n) { return u8ToHex(crypto.getRandomValues(new Uint8Array(n))); }
+
+  async function deriveKey(pinStr, saltHex) {
+    const raw = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(pinStr),
+      'PBKDF2', false, ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: hexToU8(saltHex), iterations: 200000, hash: 'SHA-256' },
+      raw,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function aeEncrypt(plaintext, key) {
+    const iv  = crypto.getRandomValues(new Uint8Array(12));
+    const buf = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      new TextEncoder().encode(plaintext)
+    );
+    return { iv: u8ToHex(iv), cipher: u8ToHex(new Uint8Array(buf)) };
+  }
+
+  async function aeDecrypt(ivHex, cipherHex, key) {
+    const dec = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: hexToU8(ivHex) },
+      key,
+      hexToU8(cipherHex)
+    );
+    return new TextDecoder().decode(dec);
+  }
+
+  // Verifier sentinel: encrypt a known string; correct PIN = decrypt succeeds.
+  const VERIFIER_SENTINEL = 'SN_VERIFIED_v1';
+
+  async function makeVerifier(pinStr, saltHex) {
+    const key = await deriveKey(pinStr, saltHex);
+    return aeEncrypt(VERIFIER_SENTINEL, key);
+  }
+
+  async function checkVerifier(pinStr, saltHex, verifier) {
+    try {
+      const key  = await deriveKey(pinStr, saltHex);
+      const text = await aeDecrypt(verifier.iv, verifier.cipher, key);
+      if (text === VERIFIER_SENTINEL) return key;
+    } catch (_) {}
+    return null;
+  }
+
+  /* ════════════════════════════════════════════════════════
+     STORAGE
+     ════════════════════════════════════════════════════════ */
+  async function storeSave(k, v) {
+    try {
+      await globalThis.creationStorage.plain.setItem(k, btoa(JSON.stringify(v)));
+    } catch (e) { console.warn('storeSave failed', k, e); }
+  }
+
+  async function storeLoad(k) {
+    try {
+      const r = await globalThis.creationStorage.plain.getItem(k);
+      return r ? JSON.parse(atob(r)) : null;
+    } catch (e) {
+      console.warn('storeLoad failed', k, e);
+      return null;
+    }
+  }
+
+  async function storeRemove(k) {
+    try {
+      await globalThis.creationStorage.plain.removeItem(k);
+    } catch (e) { console.warn('storeRemove failed', k, e); }
+  }
+
+  /* ════════════════════════════════════════════════════════
+     AUTO-LOCK
+     ════════════════════════════════════════════════════════ */
+  function resetAutoLock() {
+    clearTimeout(autoLockHnd);
+    clearTimeout(warnHnd);
+    $lockWarn.classList.remove('visible');
+
+    if (!cryptoKey) return;  // already locked — don't arm
+
+    warnHnd = setTimeout(() => {
+      if (!cryptoKey) return;
+      $lockWarn.classList.add('visible');
+      led('amber');
+      speak('Locking in 30 seconds. Tap PTT to stay unlocked.');
+    }, AUTOLOCK_MS - WARN_OFFSET);
+
+    autoLockHnd = setTimeout(() => {
+      if (!cryptoKey) return;
+      lock(true);
+    }, AUTOLOCK_MS);
+  }
+
+  function clearAutoLock() {
+    clearTimeout(autoLockHnd);
+    clearTimeout(warnHnd);
+    $lockWarn.classList.remove('visible');
+  }
+
+  /* ════════════════════════════════════════════════════════
+     LOCK
+     ════════════════════════════════════════════════════════ */
+  function lock(announce) {
+    cryptoKey   = null;
+    currentNote = null;
+    clearAutoLock();
+    if (announce) speak('Locked.');
+    goLocked();
+  }
+
+  /* ════════════════════════════════════════════════════════
+     STATE TRANSITIONS
+     ════════════════════════════════════════════════════════ */
+
+  function goWelcome() {
+    state = S.WELCOME;
+    badge('SETUP', 'setup');
+    led('blue');
+    showPanel($pWelcome);
+    speak('Welcome to SecureNote. All notes are encrypted locally on this device. No backup, no cloud. You will now set a 4-digit PIN. Scroll to change each digit, then tap PTT to advance.');
+  }
+
+  function goSetupPin() {
+    state       = S.SETUP;
+    isSetupMode = true;
+    setupPass   = 0;
+    setupFirstPin = null;
+    badge('SETUP', 'setup');
+    led('blue');
+    pinDigits   = [0, 0, 0, 0];
+    pinCursor   = 0;
+    $pinIcon.textContent  = '&#128273;';
+    $pinTitle.textContent = 'Create PIN  (1 of 2)';
+    $pinHint.innerHTML    = 'Scroll to change digit<br>PTT to advance &bull; Hold to submit';
+    $pinFb.textContent    = '';
+    renderPinDots();
+    renderDigit();
+    showPanel($pPin);
+  }
+
+  function goLocked() {
+    state         = S.LOCKED;
+    isSetupMode   = false;
+    badge('LOCKED', 'locked');
+    led('red');
+    pinDigits     = [0, 0, 0, 0];
+    pinCursor     = 0;
+    $pinIcon.textContent  = '&#128274;';
+    $pinTitle.textContent = 'Enter PIN';
+    $pinHint.innerHTML    = 'Scroll to change digit<br>PTT to advance &bull; Hold to submit';
+    $pinFb.textContent    = wrongAttempts > 0
+      ? `${wrongAttempts} wrong attempt${wrongAttempts > 1 ? 's' : ''} (${MAX_WRONG - wrongAttempts} left)`
+      : '';
+    renderPinDots();
+    renderDigit();
+    showPanel($pPin);
+  }
+
+  function goList() {
+    state      = S.LIST;
+    listCursor = noteIndex.length > 0 ? 0 : -1;
+    badge('NOTES', 'notes');
+    led('green');
+    renderNoteList();
+    showPanel($pList);
+    resetAutoLock();
+
+    const n = noteIndex.length;
+    if (n === 0) {
+      speak('Unlocked. No notes yet. Scroll up to record your first note.');
+    } else {
+      speak(`Unlocked. ${n} note${n !== 1 ? 's' : ''}. Scroll to browse, PTT to open. Scroll up past top to record new note.`);
+    }
+  }
+
+  async function goDetail(meta) {
+    goBusy('Opening...', '');
+    try {
+      const body = await aeDecrypt(meta.iv, meta.cipher, cryptoKey);
+      currentNote = { id: meta.id, title: meta.title, ts: meta.ts, body };
+    } catch (_) {
+      goError('Could not decrypt note. Wrong key?');
+      return;
+    }
+
+    state = S.DETAIL;
+    badge('NOTE', 'notes');
+    led('green');
+
+    $detailTitle.textContent = currentNote.title || 'Untitled';
+    $detailMeta.textContent  = fmtDate(currentNote.ts);
+    $detailBody.textContent  = currentNote.body || '';
+    $detailScrl.scrollTop    = 0;
+
+    showPanel($pDetail);
+    resetAutoLock();
+    speak(currentNote.title + '. ' + currentNote.body.slice(0, 120));
+  }
+
+  function goRecNote() {
+    state         = S.REC_NOTE;
+    rawTranscript = '';
+    badge('REC', 'recording');
+    led('blue');
+
+    $recMode.textContent = 'NEW NOTE';
+    $recHint.innerHTML   = 'Speak your note<br>Hold PTT to finish';
+    buildWave();
+    startSttTimer();
+    showPanel($pRec);
+    clearAutoLock();
+
+    try { CreationVoiceHandler.postMessage('start'); isSttActive = true; } catch (_) {}
+    speak('Recording. Speak your note. Hold PTT when done.');
+  }
+
+  function goRecSearch() {
+    state         = S.REC_SRCH;
+    rawTranscript = '';
+    badge('SEARCH', 'recording');
+    led('blue');
+
+    $recMode.textContent = 'SEARCH';
+    $recHint.innerHTML   = 'Say what to search for<br>Hold PTT to finish';
+    buildWave();
+    startSttTimer();
+    showPanel($pRec);
+    clearAutoLock();
+
+    try { CreationVoiceHandler.postMessage('start'); isSttActive = true; } catch (_) {}
+    speak('Search mode. Say what you want to find. Hold PTT when done.');
+  }
+
+  function stopStt() {
+    clearInterval(recTimerHnd);
+    recTimerHnd = null;
+    if (isSttActive) {
+      isSttActive = false;
+      try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+    }
+  }
+
+  async function finishRecNote() {
+    stopStt();
+    const raw = rawTranscript.trim();
+    if (!raw || raw.length < 3) {
+      speak('No speech captured. Tap PTT to try again.');
+      goList();
+      return;
+    }
+
+    goBusy('Cleaning note...', 'Improving grammar and structure');
+
+    const prompt =
+      `You are a note-taking assistant. The user spoke a voice note. ` +
+      `Clean up the grammar, fix punctuation, and lightly structure it. ` +
+      `Produce a short title (5 words or fewer) on the first line, then a blank line, ` +
+      `then the cleaned body. No markdown, no bullet points. Natural prose only. ` +
+      `Output ONLY: title on line 1, blank line 2, body starting line 3. ` +
+      `Raw transcript: "${raw}"`;
+
+    const llmOut = await callLLM(prompt);
+
+    let title = '';
+    let body  = '';
+
+    if (llmOut && llmOut.trim()) {
+      const lines = llmOut.trim().split('\n');
+      title = lines[0].trim().replace(/^["'*#]+|["'*#]+$/g, '').slice(0, 60);
+      const bodyStart = lines.length > 1 && lines[1].trim() === '' ? 2 : 1;
+      body  = lines.slice(bodyStart).join('\n').trim();
+    }
+
+    if (!title) {
+      title = raw.split(/\s+/).slice(0, 8).join(' ');
+    }
+    if (!body) body = raw;
+
+    await saveNote(title, body);
+    speak(`Note saved: ${title}`);
+    goList();
+  }
+
+  async function finishRecSearch() {
+    stopStt();
+    const query = rawTranscript.trim();
+    if (!query || query.length < 2) {
+      speak('No query heard. Returning to notes.');
+      goList();
+      return;
+    }
+
+    searchQuery = query;
+    goBusy('Searching...', 'Scanning encrypted notes');
+
+    // Decrypt all note bodies for search
+    const decrypted = [];
+    for (const meta of noteIndex) {
+      try {
+        const body = await aeDecrypt(meta.iv, meta.cipher, cryptoKey);
+        decrypted.push({ id: meta.id, title: meta.title, ts: meta.ts, body });
+      } catch (_) {
+        decrypted.push({ id: meta.id, title: meta.title, ts: meta.ts, body: '' });
+      }
+    }
+
+    if (decrypted.length === 0) {
+      speak('No notes to search.');
+      goList();
+      return;
+    }
+
+    const listing = decrypted.map((n, i) =>
+      `Note ${i + 1}: "${n.title}" — ${n.body.slice(0, 80)}`
+    ).join('\n');
+
+    const prompt =
+      `The user searched for: "${query}"\n\n` +
+      `Their notes:\n${listing}\n\n` +
+      `Reply with only the note numbers (e.g. "1, 3") that are relevant. ` +
+      `If none match, reply "none". No other text.`;
+
+    const result = await callLLM(prompt);
+
+    const nums = (result || '').replace(/none/i, '').match(/\d+/g);
+    searchResults = nums
+      ? nums.map(n => decrypted[parseInt(n, 10) - 1]).filter(Boolean)
+      : [];
+
+    state        = S.SEARCH;
+    searchCursor = 0;
+    badge('FOUND', 'notes');
+    led('green');
+
+    $srchLabel.textContent = query.length > 22 ? query.slice(0, 21) + '…' : query;
+    $srchCount.textContent = searchResults.length + ' found';
+    renderSearchList();
+    showPanel($pSearch);
+    resetAutoLock();
+
+    if (searchResults.length === 0) {
+      speak('No notes found for: ' + query);
+    } else {
+      speak(`${searchResults.length} note${searchResults.length !== 1 ? 's' : ''} found.`);
+    }
+  }
+
+  function goBusy(label, sub) {
+    prevState       = state;
+    state           = S.BUSY;
+    badge('BUSY', 'busy');
+    led('amber');
+    $busyLabel.textContent = label;
+    $busySub.textContent   = sub;
+    showPanel($pBusy);
+  }
+
+  function goError(msg) {
+    state = S.ERROR;
+    badge('ERROR', 'error');
+    led('red');
+    $errorMsg.textContent = msg || 'Something went wrong.';
+    showPanel($pError);
+    speak('Error. ' + (msg || 'Something went wrong.') + ' Press PTT to continue.');
+  }
+
+  function goConfirm(title, body, action) {
+    prevState      = state;
+    state          = S.CONFIRM;
+    confirmAction  = action;
+    $confTitle.textContent = title;
+    $confBody.textContent  = body;
+    $pConfirm.classList.add('open');
+    led('red');
+    speak(`${title}. ${body}. Hold PTT to confirm, or tap PTT to cancel.`);
+  }
+
+  function cancelConfirm() {
+    $pConfirm.classList.remove('open');
+    confirmAction = null;
+    state = prevState;
+    if (cryptoKey) led('green'); else led('red');
+    speak('Cancelled.');
+  }
+
+  async function executeConfirm() {
+    $pConfirm.classList.remove('open');
+    const action = confirmAction;
+    confirmAction = null;
+
+    if (action === 'delete') {
+      await deleteCurrentNote();
+    } else if (action === 'wipe') {
+      await emergencyWipe();
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════
+     RECORDING UTILITIES
+     ════════════════════════════════════════════════════════ */
+  function startSttTimer() {
+    recStartTs = Date.now();
+    $recTimer.textContent = '0:00';
+    recTimerHnd = setInterval(() => {
+      const sec = Math.floor((Date.now() - recStartTs) / 1000);
+      $recTimer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    }, 500);
+  }
+
+  function buildWave() {
+    $recWave.innerHTML = '';
+    for (let i = 0; i < 38; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'wave-bar';
+      const h = 3 + Math.floor(Math.random() * 20);
+      bar.style.setProperty('--h', h + 'px');
+      bar.style.setProperty('--dur', (0.35 + Math.random() * 0.65).toFixed(2) + 's');
+      bar.style.animationDelay = (Math.random() * 0.5).toFixed(2) + 's';
+      $recWave.appendChild(bar);
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════
+     NOTE CRUD
+     ════════════════════════════════════════════════════════ */
+  async function saveNote(title, body) {
+    const { iv, cipher } = await aeEncrypt(body, cryptoKey);
+    noteIndex.unshift({
+      id:     Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      title:  title.slice(0, 60),
+      ts:     Date.now(),
+      iv,
+      cipher,
+    });
+    await storeSave(SK_NOTES, noteIndex);
+  }
+
+  async function deleteCurrentNote() {
+    if (!currentNote) { goList(); return; }
+    noteIndex = noteIndex.filter(n => n.id !== currentNote.id);
+    await storeSave(SK_NOTES, noteIndex);
+    currentNote = null;
+    speak('Note deleted.');
+    goList();
+  }
+
+  async function emergencyWipe() {
+    await storeRemove(SK_NOTES);
+    await storeRemove(SK_SETUP);
+    await storeRemove(SK_INIT);
+    noteIndex     = [];
+    cryptoKey     = null;
+    currentNote   = null;
+    wrongAttempts = 0;
+    speak('All data wiped. Device cleared.');
+    goWelcome();
+    // Brief delay then go to setup
+    setTimeout(goSetupPin, 4000);
+  }
+
+  /* ════════════════════════════════════════════════════════
+     PIN UI
+     ════════════════════════════════════════════════════════ */
+  function renderPinDots() {
+    $pinDots.forEach((dot, i) => {
+      dot.classList.remove('filled', 'active', 'wrong');
+      if (i < pinCursor)   dot.classList.add('filled');
+      if (i === pinCursor) dot.classList.add('active');
+    });
+  }
+
+  function renderDigit() {
+    const idx = Math.min(pinCursor, 3);
+    $digitVal.textContent = String(pinDigits[idx]);
+  }
+
+  function pinUp()   { pinDigits[pinCursor] = (pinDigits[pinCursor] + 1) % 10; renderDigit(); }
+  function pinDown() { pinDigits[pinCursor] = (pinDigits[pinCursor] + 9) % 10; renderDigit(); }
+
+  function pinAdvance() {
+    // Lock in current dot
+    $pinDots[pinCursor].classList.remove('active');
+    $pinDots[pinCursor].classList.add('filled');
+    pinCursor++;
+
+    if (pinCursor < 4) {
+      $pinDots[pinCursor].classList.add('active');
+      $digitVal.textContent = String(pinDigits[pinCursor]);
+    } else {
+      pinSubmitAll();
+    }
+  }
+
+  async function pinSubmitAll() {
+    const pinStr = pinDigits.join('');
+
+    if (isSetupMode) {
+      if (setupPass === 0) {
+        setupFirstPin = [...pinDigits];
+        setupPass     = 1;
+        pinDigits     = [0, 0, 0, 0];
+        pinCursor     = 0;
+        $pinTitle.textContent = 'Confirm PIN  (2 of 2)';
+        $pinHint.innerHTML    = 'Re-enter PIN to confirm<br>Scroll &bull; PTT to advance';
+        $pinFb.textContent    = '';
+        renderPinDots();
+        renderDigit();
+        speak('Confirm PIN. Enter the same digits again.');
+        return;
+      }
+
+      // Second pass — check match
+      const match = setupFirstPin.every((d, i) => d === pinDigits[i]);
+      if (!match) {
+        flashPinError('PINs did not match. Starting over.');
+        setupPass     = 0;
+        setupFirstPin = null;
+        pinDigits     = [0, 0, 0, 0];
+        pinCursor     = 0;
+        $pinTitle.textContent = 'Create PIN  (1 of 2)';
+        return;
+      }
+
+      // Save setup
+      goBusy('Setting up...', 'Generating encryption key');
+      const salt      = rndHex(32);
+      const verifier  = await makeVerifier(pinStr, salt);
+      cryptoKey       = await deriveKey(pinStr, salt);
+      noteIndex       = [];
+      await storeSave(SK_SETUP, { salt, iv: verifier.iv, cipher: verifier.cipher });
+      await storeSave(SK_NOTES, []);
+      await storeSave(SK_INIT,  true);
+      speak('PIN set. SecureNote is ready.');
+      goList();
+
+    } else {
+      // Unlock attempt
+      goBusy('Checking PIN...', '');
+      const setup = await storeLoad(SK_SETUP);
+      if (!setup) {
+        goSetupPin();
+        speak('No setup found. Please create a PIN.');
+        return;
+      }
+
+      const key = await checkVerifier(pinStr, setup.salt, { iv: setup.iv, cipher: setup.cipher });
+      if (key) {
+        cryptoKey     = key;
+        wrongAttempts = 0;
+        const stored  = await storeLoad(SK_NOTES);
+        noteIndex     = Array.isArray(stored) ? stored : [];
+        goList();
+      } else {
+        wrongAttempts++;
+        if (wrongAttempts >= MAX_WRONG) {
+          wrongAttempts = 0;
+          goConfirm(
+            'Too many wrong PINs',
+            `${MAX_WRONG} failed attempts. Hold PTT to wipe ALL data permanently. PTT to cancel.`,
+            'wipe'
+          );
+        } else {
+          flashPinError(`Wrong PIN. ${MAX_WRONG - wrongAttempts} attempt${MAX_WRONG - wrongAttempts !== 1 ? 's' : ''} left.`);
+          pinDigits  = [0, 0, 0, 0];
+          pinCursor  = 0;
+          $pinFb.textContent = `${wrongAttempts} wrong attempt${wrongAttempts > 1 ? 's' : ''} (${MAX_WRONG - wrongAttempts} left)`;
+          badge('LOCKED', 'locked');
+          led('red');
+          showPanel($pPin);
+          renderPinDots();
+          renderDigit();
+        }
+      }
+    }
+  }
+
+  function flashPinError(msg) {
+    $pinDots.forEach(d => { d.classList.add('wrong', 'filled'); d.classList.remove('active'); });
+    $pinDots[0].classList.add('shake');
+    speak(msg);
+    setTimeout(() => {
+      $pinDots.forEach(d => d.classList.remove('wrong', 'filled', 'shake'));
+      renderPinDots();
+      renderDigit();
+    }, 600);
+  }
+
+  /* ════════════════════════════════════════════════════════
+     LIST RENDER
+     ════════════════════════════════════════════════════════ */
+  function renderNoteList() {
+    $notesScrl.innerHTML = '';
+
+    // "New note" row at the top (cursor === -1)
+    const newRow = document.createElement('div');
+    newRow.className = 'note-new-row' + (listCursor === -1 ? ' selected' : '');
+    newRow.innerHTML =
+      '<span class="note-new-icon">&#10133;</span>' +
+      '<span class="note-new-label">New Note</span>';
+    $notesScrl.appendChild(newRow);
+
+    $listCount.textContent = noteIndex.length + ' note' + (noteIndex.length !== 1 ? 's' : '');
+
+    if (noteIndex.length === 0) {
+      const el = document.createElement('div');
+      el.className = 'list-empty';
+      el.textContent = 'No notes yet.\nScroll up to the top and tap PTT to record.';
+      $notesScrl.appendChild(el);
+      return;
+    }
+
+    noteIndex.forEach((note, i) => {
+      const el = document.createElement('div');
+      el.className = 'note-item' + (i === listCursor ? ' selected' : '');
+
+      const t = document.createElement('div');
+      t.className   = 'note-title';
+      t.textContent = note.title || 'Untitled';
+
+      const m = document.createElement('div');
+      m.className   = 'note-meta';
+      m.textContent = fmtDate(note.ts);
+
+      el.appendChild(t);
+      el.appendChild(m);
+      $notesScrl.appendChild(el);
+    });
+
+    scrollToListCursor();
+  }
+
+  function scrollToListCursor() {
+    requestAnimationFrame(() => {
+      const items = $notesScrl.querySelectorAll('.note-item');
+      // listCursor === -1 means "New Note" row
+      if (listCursor === -1) {
+        $notesScrl.scrollTop = 0;
+      } else if (items[listCursor]) {
+        items[listCursor].scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  /* ════════════════════════════════════════════════════════
+     SEARCH RESULTS RENDER
+     ════════════════════════════════════════════════════════ */
+  function renderSearchList() {
+    $srchScrl.innerHTML = '';
+    if (searchResults.length === 0) {
+      const el = document.createElement('div');
+      el.className = 'list-empty';
+      el.textContent = 'No matching notes found.';
+      $srchScrl.appendChild(el);
+      return;
+    }
+    searchResults.forEach((note, i) => {
+      const el = document.createElement('div');
+      el.className = 'note-item' + (i === searchCursor ? ' selected' : '');
+
+      const t = document.createElement('div');
+      t.className   = 'note-title';
+      t.textContent = note.title || 'Untitled';
+
+      const m = document.createElement('div');
+      m.className   = 'note-meta';
+      m.textContent = fmtDate(note.ts);
+
+      el.appendChild(t);
+      el.appendChild(m);
+      $srchScrl.appendChild(el);
+    });
+    requestAnimationFrame(() => {
+      const items = $srchScrl.querySelectorAll('.note-item');
+      if (items[searchCursor]) items[searchCursor].scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  /* ════════════════════════════════════════════════════════
+     UTILITIES
+     ════════════════════════════════════════════════════════ */
+  function fmtDate(ts) {
+    const d   = new Date(ts);
+    const now = new Date();
+    const sd  = (x) => x.getFullYear() === now.getFullYear() &&
+                        x.getMonth()    === now.getMonth() &&
+                        x.getDate()     === now.getDate();
+    if (sd(d)) {
+      return 'Today ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    }
+    const diffD = Math.floor((now - d) / 86400000);
+    if (diffD === 1) return 'Yesterday';
+    if (diffD < 7)  return `${diffD}d ago`;
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  /* ════════════════════════════════════════════════════════
+     EVENT HANDLERS
+     ════════════════════════════════════════════════════════ */
+
+  // Single PTT tap
+  function onTap() {
+    resetAutoLock();
+
+    switch (state) {
+      case S.WELCOME:
+        // Acknowledge notice, advance to PIN setup
+        showPanel($pPin);
+        state = S.SETUP;
+        break;
+
+      case S.SETUP:
+      case S.LOCKED:
+        pinAdvance();
+        break;
+
+      case S.LIST:
+        if (listCursor === -1) {
+          // "New Note" row selected → record
+          goRecNote();
+        } else {
+          // Open selected note
+          const meta = noteIndex[listCursor];
+          if (meta) goDetail(meta);
+        }
+        break;
+
+      case S.DETAIL:
+        // PTT = speak note
+        if (currentNote) speak(currentNote.title + '. ' + currentNote.body);
+        break;
+
+      case S.SEARCH:
+        // PTT = open selected result
+        if (searchResults.length > 0) {
+          goDetail(searchResults[searchCursor]);
+        }
+        break;
+
+      case S.CONFIRM:
+        cancelConfirm();
+        break;
+
+      case S.ERROR:
+        if (cryptoKey) goList(); else goLocked();
+        break;
+
+      case S.BUSY:
+        // No action during async work
+        break;
+    }
+  }
+
+  // Double PTT tap
+  function onDoubleTap() {
+    resetAutoLock();
+
+    switch (state) {
+      case S.LIST:
+        // Double-tap = immediate lock
+        speak('Locking.');
+        lock(false);
+        break;
+
+      case S.DETAIL:
+        // Double-tap = back to list
+        currentNote = null;
+        goList();
+        break;
+
+      case S.SEARCH:
+        // Double-tap = back to list
+        goList();
+        break;
+
+      default:
+        onTap();
+        break;
+    }
+  }
+
+  // Long-press START
+  function onLongStart() {
+    resetAutoLock();
+
+    switch (state) {
+      case S.SETUP:
+      case S.LOCKED: {
+        // Long-press = submit current PIN immediately
+        // Fill remaining digits and submit
+        while (pinCursor < 4) {
+          $pinDots[pinCursor].classList.remove('active');
+          $pinDots[pinCursor].classList.add('filled');
+          pinCursor++;
+        }
+        pinSubmitAll();
+        break;
+      }
+
+      case S.LIST:
+        // Long-press = search by voice
+        goRecSearch();
+        break;
+
+      case S.DETAIL:
+        // Long-press = delete (confirm gate)
+        goConfirm(
+          'Delete this note?',
+          `"${currentNote ? currentNote.title.slice(0, 34) : 'this note'}" — cannot be undone.`,
+          'delete'
+        );
+        break;
+
+      case S.SEARCH:
+        // Long-press = back to list
+        goList();
+        break;
+
+      case S.CONFIRM:
+        // Long-press on confirm overlay = execute
+        confirmHoldHnd = setTimeout(executeConfirm, 800);
+        break;
+
+      case S.ERROR:
+        if (cryptoKey) goList(); else goLocked();
+        break;
+    }
+  }
+
+  // Long-press END
+  function onLongEnd() {
+    if (confirmHoldHnd) {
+      clearTimeout(confirmHoldHnd);
+      confirmHoldHnd = null;
+    }
+
+    if (state === S.REC_NOTE) {
+      finishRecNote();
+    } else if (state === S.REC_SRCH) {
+      finishRecSearch();
+    }
+  }
+
+  // Scroll UP
+  function onScrollUp() {
+    resetAutoLock();
+
+    switch (state) {
+      case S.SETUP:
+      case S.LOCKED:
+        pinUp();
+        break;
+
+      case S.LIST:
+        if (noteIndex.length === 0) {
+          // Nothing to scroll — just go record
+          goRecNote();
+          return;
+        }
+        if (listCursor === -1) {
+          // Already at "New Note" row — trigger recording
+          goRecNote();
+        } else if (listCursor === 0) {
+          // Scroll up past first note = move to "New Note" row
+          listCursor = -1;
+          renderNoteList();
+          speak('New note. Tap PTT to record.');
+        } else {
+          listCursor--;
+          renderNoteList();
+          const n = noteIndex[listCursor];
+          if (n) speak(n.title);
+        }
+        break;
+
+      case S.DETAIL:
+        $detailScrl.scrollTop -= 50;
+        break;
+
+      case S.SEARCH:
+        if (searchResults.length > 0) {
+          searchCursor = Math.max(0, searchCursor - 1);
+          renderSearchList();
+          speak(searchResults[searchCursor].title);
+        }
+        break;
+    }
+  }
+
+  // Scroll DOWN
+  function onScrollDown() {
+    resetAutoLock();
+
+    switch (state) {
+      case S.SETUP:
+      case S.LOCKED:
+        pinDown();
+        break;
+
+      case S.LIST:
+        if (noteIndex.length === 0) return;
+        if (listCursor === -1) {
+          listCursor = 0;
+          renderNoteList();
+          const n = noteIndex[0];
+          if (n) speak(n.title);
+        } else if (listCursor < noteIndex.length - 1) {
+          listCursor++;
+          renderNoteList();
+          const n = noteIndex[listCursor];
+          if (n) speak(n.title);
+        }
+        break;
+
+      case S.DETAIL:
+        $detailScrl.scrollTop += 50;
+        break;
+
+      case S.SEARCH:
+        if (searchResults.length > 0) {
+          searchCursor = Math.min(searchResults.length - 1, searchCursor + 1);
+          renderSearchList();
+          speak(searchResults[searchCursor].title);
+        }
+        break;
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════
+     EVENT WIRING
+     ════════════════════════════════════════════════════════ */
+  window.addEventListener('sideClick', () => {
+    if (tapPending) {
+      clearTimeout(tapHnd);
+      tapPending = false;
+      onDoubleTap();
+      return;
+    }
+    tapPending = true;
+    tapHnd = setTimeout(() => {
+      tapPending = false;
+      onTap();
+    }, 340);
+  });
+
+  window.addEventListener('longPressStart', onLongStart);
+  window.addEventListener('longPressEnd',   onLongEnd);
+  window.addEventListener('scrollUp',       onScrollUp);
+  window.addEventListener('scrollDown',     onScrollDown);
+
+  /* ════════════════════════════════════════════════════════
+     BOOT
+     ════════════════════════════════════════════════════════ */
+  async function boot() {
+    const init  = await storeLoad(SK_INIT);
+    const setup = await storeLoad(SK_SETUP);
+
+    if (!init || !setup) {
+      // First launch: show welcome notice then go to PIN setup
+      goWelcome();
+      setTimeout(goSetupPin, 4500);
+    } else {
+      wrongAttempts = 0;
+      goLocked();
+      speak('SecureNote. Enter your PIN to unlock.');
+    }
+  }
+
+  boot().catch(err => {
+    goError('Startup failed: ' + (err && err.message ? err.message.slice(0, 50) : String(err).slice(0, 50)));
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Exposure Math</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-exposure {
+  background: #0d0608;
+  padding: 0;
+}
+
+#exposure-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#aperture-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#aperture-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#shutter-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#shutter-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#iso-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#iso-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#ev-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#ev-display {
+  font-size: 32px;
+  font-weight: 700;
+  color: #6ea8fe;
+  font-variant-numeric: tabular-nums;
+}
+
+#equivalents-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#equivalents-display {
+  font-size: 14px;
+  color: #f0f4ff;
+  max-width: 240px;
+  text-align: left;
+}
+
+#exposure-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Exposure Math</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">⚖️</div>
+    <div id="home-title">Exposure Math</div>
+    <div id="home-subtitle">
+      Input aperture, shutter speed, ISO.
+      Compute EV and see equivalents.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = input values</div>
+</div>
+
+<!-- EXPOSURE SCREEN -->
+<div id="screen-exposure" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Exposure</div>
+    <div class="hdr-badge" id="exposure-badge">EV</div>
+  </div>
+
+  <div id="exposure-content">
+    <div>
+      <div id="aperture-label">Aperture (f-stop)</div>
+      <input type="number" id="aperture-input" step="0.1" value="2.8">
+    </div>
+
+    <div>
+      <div id="shutter-label">Shutter Speed (s)</div>
+      <input type="number" id="shutter-input" step="0.1" value="1/60">
+    </div>
+
+    <div>
+      <div id="iso-label">ISO</div>
+      <input type="number" id="iso-input" step="100" value="100">
+    </div>
+
+    <div>
+      <div id="ev-label">EV</div>
+      <div id="ev-display">0.00</div>
+    </div>
+
+    <div>
+      <div id="equivalents-label">Equivalents</div>
+      <div id="equivalents-display"></div>
+    </div>
+  </div>
+
+  <div id="exposure-hint">PTT = calculate · scroll = adjust · hold = reset</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Exposure Math', appIcon: '⚖️' };
+
+const S = {
+  screen: 'home',
+  aperture: 2.8,
+  shutterSpeed: 1/60,
+  iso: 100,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  const ev = calculateEV(S.aperture, S.shutterSpeed, S.iso);
+  $('ev-display').textContent = ev.toFixed(2);
+
+  const equivalents = getEquivalents(ev);
+  $('equivalents-display').textContent = equivalents.join('\n');
+}
+
+function calculateEV(aperture, shutterSpeed, iso) {
+  return Math.log2(iso / (aperture * aperture)) + Math.log2(shutterSpeed);
+}
+
+function getEquivalents(ev) {
+  const equivalents = [];
+  for (let i = -1; i <= 1; i++) {
+    equivalents.push(`EV ${ev + i}: f/${getAperture(ev + i)}, 1/${getShutterSpeed(ev + i)}s, ISO ${getISO(ev + i)}`);
+  }
+  return equivalents;
+}
+
+function getAperture(ev) {
+  return Math.sqrt(2 ** (ev - 8));
+}
+
+function getShutterSpeed(ev) {
+  return 2 ** (16 - ev);
+}
+
+function getISO(ev) {
+  return 2 ** (ev + 4);
+}
+
+async function saveExposure() {
+  try {
+    await R1.storageSet('exposure_last', { aperture: S.aperture, shutterSpeed: S.shutterSpeed, iso: S.iso });
+  } catch (_) {}
+}
+
+async function loadExposure() {
+  try {
+    const last = await R1.storageGet('exposure_last');
+    if (last) {
+      S.aperture = last.aperture || 2.8;
+      S.shutterSpeed = last.shutterSpeed || 1/60;
+      S.iso = last.iso || 100;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('exposure');
+    speak('Input aperture, shutter speed, and ISO.');
+    startSTT();
+  } else if (S.screen === 'exposure') {
+    calculateEVAndShowEquivalents();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'exposure') {
+    S.aperture = Math.max(1.0, S.aperture - 0.1);
+    updateDisplay();
+    speak(`Aperture set to f/${S.aperture.toFixed(1)}`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'exposure') {
+    S.aperture = Math.min(22.0, S.aperture + 0.1);
+    updateDisplay();
+    speak(`Aperture set to f/${S.aperture.toFixed(1)}`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'exposure') {
+    S.aperture = 2.8;
+    S.shutterSpeed = 1/60;
+    S.iso = 100;
+    updateDisplay();
+    speak('Exposure reset');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim().toLowerCase();
+    if (S.screen === 'exposure' && transcript) {
+      parseTranscript(transcript);
+    }
+  }
+};
+
+function startSTT() {
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTT() {
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+function calculateEVAndShowEquivalents() {
+  updateDisplay();
+  saveExposure();
+  speak(`Current EV is ${$('ev-display').textContent}.`);
+}
+
+function parseTranscript(transcript) {
+  const apertureMatch = transcript.match(/aperture (\d+(\.\d+)?)?/);
+  const shutterMatch = transcript.match(/shutter speed (1\/(\d+(\.\d+)?))?s/);
+  const isoMatch = transcript.match(/iso (\d+)/);
+
+  if (apertureMatch) {
+    S.aperture = parseFloat(apertureMatch[1]);
+  }
+  if (shutterMatch) {
+    S.shutterSpeed = 1 / parseFloat(shutterMatch[2] || '60');
+  }
+  if (isoMatch) {
+    S.iso = parseInt(isoMatch[1], 10);
+  }
+
+  calculateEVAndShowEquivalents();
+}
+
+led('off');
+speak('Exposure Math ready. Press PTT to start.');
+loadExposure();
+</script>
+
+</html>

@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MoveSnap</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #111;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── Shared layout ── */
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Main monitor screen ── */
+#main-screen {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 7px 10px 5px;
+}
+
+/* Header row */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+#app-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #639922;
+}
+
+#quiet-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #888;
+  background: #1c1c1c;
+  padding: 1px 6px;
+  border-radius: 8px;
+  transition: color 0.3s, background 0.3s;
+}
+#quiet-badge.active {
+  color: #378ADD;
+  background: #0d1f30;
+}
+
+/* Big time display */
+#time-since-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+#time-label {
+  font-size: 10px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 1px;
+}
+
+#time-since {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.5s;
+}
+
+#time-since.near    { color: #EF9F27; }
+#time-since.overdue { color: #E24B4A; }
+
+/* Countdown bar */
+#countdown-bar-wrap {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+#countdown-bar-bg {
+  width: 100%;
+  height: 5px;
+  background: #1e1e1e;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#countdown-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 3px;
+  background: #639922;
+  transition: width 1s linear, background 0.5s;
+}
+
+/* Stats grid */
+#stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.stat-cell {
+  background: #1c1c1c;
+  border-radius: 7px;
+  padding: 5px 4px 4px;
+  text-align: center;
+}
+
+.stat-val {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+.stat-lbl {
+  font-size: 9px;
+  color: #555;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Next prompt / interval row */
+#next-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #181818;
+  border-radius: 7px;
+  padding: 5px 9px;
+  margin-bottom: 5px;
+}
+
+#next-label {
+  font-size: 11px;
+  color: #555;
+}
+
+#next-countdown {
+  font-size: 13px;
+  font-weight: 600;
+  color: #EF9F27;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Interval display row */
+#interval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #141414;
+  border-radius: 7px;
+  padding: 4px 9px;
+}
+
+#interval-label {
+  font-size: 10px;
+  color: #444;
+}
+
+#interval-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+}
+
+/* Footer hint */
+#hint {
+  font-size: 9px;
+  color: #333;
+  text-align: center;
+  margin-top: 4px;
+  letter-spacing: 0.02em;
+}
+
+/* ── Movement alert overlay ── */
+#alert-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 14, 14, 0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+#alert-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#alert-icon {
+  font-size: 46px;
+  line-height: 1;
+}
+
+#alert-heading {
+  font-size: 18px;
+  font-weight: 800;
+  color: #EF9F27;
+  text-align: center;
+}
+
+#alert-exercise {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  text-align: center;
+  padding: 0 12px;
+  line-height: 1.3;
+}
+
+#alert-divider {
+  width: 60%;
+  height: 1px;
+  background: #2a2a2a;
+}
+
+#alert-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+#alert-done-hint {
+  font-size: 12px;
+  color: #639922;
+  font-weight: 600;
+}
+
+#alert-snooze-hint {
+  font-size: 11px;
+  color: #444;
+}
+
+/* ── Snooze confirmation flash ── */
+#snooze-toast {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #1a1a1a;
+  border: 1px solid #378ADD;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #378ADD;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  white-space: nowrap;
+}
+#snooze-toast.visible { opacity: 1; }
+
+/* ── Interval change toast ── */
+#interval-toast {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #1a1a1a;
+  border: 1px solid #EF9F27;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #EF9F27;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  white-space: nowrap;
+}
+#interval-toast.visible { opacity: 1; }
+
+/* ── Celebration overlay ── */
+#celebrate-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0a0a0a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 40;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+#celebrate-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#celebrate-stars {
+  font-size: 38px;
+  line-height: 1;
+  animation: spin-slow 4s linear infinite;
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg) scale(1); }
+  50%  { transform: rotate(180deg) scale(1.1); }
+  to   { transform: rotate(360deg) scale(1); }
+}
+
+#celebrate-streak {
+  font-size: 32px;
+  font-weight: 900;
+  color: #EF9F27;
+  text-shadow: 0 0 12px #EF9F2788;
+}
+
+#celebrate-msg {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  text-align: center;
+  padding: 0 14px;
+  line-height: 1.35;
+}
+
+#celebrate-sub {
+  font-size: 11px;
+  color: #555;
+}
+
+/* ── Settings screen ── */
+#settings-screen {
+  position: absolute;
+  inset: 0;
+  background: #111;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 8px;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#settings-screen.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#settings-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #639922;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #1e1e1e;
+}
+
+.settings-key {
+  font-size: 13px;
+  color: #aaa;
+}
+
+.settings-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+#settings-hint {
+  font-size: 10px;
+  color: #333;
+  text-align: center;
+  margin-top: auto;
+}
+
+/* Utility */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ── Main monitoring screen ── -->
+  <div id="main-screen">
+
+    <div id="header">
+      <div id="app-title">MoveSnap</div>
+      <div id="quiet-badge">VOICE</div>
+    </div>
+
+    <div id="time-since-wrap">
+      <div id="time-label">still for</div>
+      <div id="time-since">00:00</div>
+    </div>
+
+    <div id="countdown-bar-wrap">
+      <div id="countdown-bar-bg">
+        <div id="countdown-bar-fill"></div>
+      </div>
+    </div>
+
+    <div id="stats-grid">
+      <div class="stat-cell">
+        <div class="stat-val" id="stat-done">0</div>
+        <div class="stat-lbl">done</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-val" id="stat-prompts">0</div>
+        <div class="stat-lbl">prompts</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-val" id="stat-streak">0</div>
+        <div class="stat-lbl">streak</div>
+      </div>
+    </div>
+
+    <div id="next-row">
+      <div id="next-label">next prompt in</div>
+      <div id="next-countdown">--:--</div>
+    </div>
+
+    <div id="interval-row">
+      <div id="interval-label">interval</div>
+      <div id="interval-val">45 min</div>
+    </div>
+
+    <div id="hint">PTT=done · hold=stats · scroll=interval/snooze</div>
+
+  </div><!-- #main-screen -->
+
+  <!-- ── Movement alert overlay ── -->
+  <div id="alert-overlay">
+    <div id="alert-icon">🏃</div>
+    <div id="alert-heading">Time to move!</div>
+    <div id="alert-exercise">10 squats</div>
+    <div id="alert-divider"></div>
+    <div id="alert-actions">
+      <div id="alert-done-hint">PTT = Done</div>
+      <div id="alert-snooze-hint">Scroll = Snooze 10 min</div>
+    </div>
+  </div>
+
+  <!-- ── Celebration overlay ── -->
+  <div id="celebrate-overlay">
+    <div id="celebrate-stars">⭐</div>
+    <div id="celebrate-streak">7 days!</div>
+    <div id="celebrate-msg">Perfect week! You're unstoppable.</div>
+    <div id="celebrate-sub">PTT to continue</div>
+  </div>
+
+  <!-- ── Toasts ── -->
+  <div id="snooze-toast">Snoozed 10 min</div>
+  <div id="interval-toast">45 min</div>
+
+</div><!-- #app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Exercise library ─────────────────────────────────────────────────────────
+
+const EXERCISES = [
+  { icon: "🦵", name: "10 squats",           speech: "10 squats. Feet shoulder-width apart, sit back and down, then rise." },
+  { icon: "🙆", name: "Shoulder rolls",       speech: "10 shoulder rolls. Slowly roll both shoulders backwards, then forward." },
+  { icon: "⭐", name: "15 jumping jacks",     speech: "15 jumping jacks. Arms up, legs wide, then back together." },
+  { icon: "🗣️", name: "Neck rolls",           speech: "Neck rolls. Gently drop your chin and circle your head slowly, 5 each direction." },
+  { icon: "🤲", name: "Wrist circles",        speech: "Wrist circles. Extend both arms and rotate wrists 10 times each direction." },
+  { icon: "🚶", name: "5-minute walk",        speech: "Take a 5-minute walk. Step away from your desk and get your blood moving." },
+  { icon: "🧘", name: "Full body stretch",    speech: "Full body stretch. Reach both arms overhead, hold for 10, then touch your toes." },
+  { icon: "💪", name: "10 wall push-ups",     speech: "10 wall push-ups. Stand arm's length from the wall and push off." },
+  { icon: "🦶", name: "Calf raises",          speech: "20 calf raises. Rise up on your toes, hold one second, lower slowly." },
+  { icon: "🌀", name: "Hip circles",          speech: "Hip circles. Hands on hips, draw 10 big circles in each direction." },
+  { icon: "🖐️", name: "Hand stretches",       speech: "Hand stretches. Spread fingers wide, hold 5 seconds, then make a fist. Repeat 5 times." },
+  { icon: "🪑", name: "Chair squats",         speech: "Chair squats. Stand from your chair and sit back down slowly, 10 times." },
+  { icon: "🔄", name: "Torso twists",         speech: "Torso twists. Sitting tall, rotate your upper body left and right, 10 each side." },
+  { icon: "🏋️", name: "Desk push-ups",        speech: "10 desk push-ups. Hands on your desk edge, lean in and push back out." },
+  { icon: "👣", name: "March in place",       speech: "March in place for 30 seconds. Lift those knees high!" },
+];
+
+// Interval options in minutes
+const INTERVAL_OPTIONS = [30, 45, 60, 90];
+
+// Stillness threshold — average acceleration magnitude change below this = still
+const STILLNESS_THRESHOLD = 0.3;   // g units
+const ACCEL_SAMPLE_HZ     = 4;
+// Rolling window of samples to average
+const ACCEL_WINDOW_SIZE   = ACCEL_SAMPLE_HZ * 6;  // 6 seconds of samples
+
+// LED brightness schedule: % of interval elapsed → LED state
+// 0-70%: green, 70-90%: amber, 90%+: red
+const LED_NEAR_PCT    = 0.7;
+const LED_OVERDUE_PCT = 1;
+
+// Storage keys
+const SK = {
+  history:      'ms:history',      // array of { date, prompts, done }
+  streak:       'ms:streak',       // number
+  streakDate:   'ms:streak-date',  // YYYY-MM-DD
+  intervalIdx:  'ms:interval-idx', // index into INTERVAL_OPTIONS
+  quietMode:    'ms:quiet-mode',   // boolean
+  exerciseIdx:  'ms:exercise-idx', // rotating exercise counter
+  lastMoveTs:   'ms:last-move-ts', // timestamp of last confirmed movement
+};
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+let intervalIdx     = 1;           // default 45 min (index 1)
+let intervalMin     = 45;
+let quietMode       = false;
+let exerciseIdx     = 0;
+
+// Session counters (today)
+let todayPrompts    = 0;
+let todayDone       = 0;
+let streakCount     = 0;
+
+// Timers and clocks
+let stillnessStartMs  = 0;         // when last stillness period began
+let isStill           = false;
+let lastMoveTs        = Date.now(); // last confirmed movement detection
+let promptActiveTs    = 0;         // when current prompt was shown
+let snoozeUntilMs     = 0;         // timestamp: snoozed until
+let snoozedThisPrompt = false;
+
+// Accel state
+let accelSamples    = [];          // ring buffer of magnitudes
+let lastAccelMag    = 0;
+
+// UI state
+let alertVisible      = false;
+let celebrateVisible  = false;
+let blinkStopFn       = null;
+
+// Double-tap tracking (for quiet mode toggle)
+let lastPttMs         = 0;
+let pttTapCount       = 0;
+let pttTapTimer       = null;
+
+// Display update interval handle
+let displayTimer      = null;
+let ledUpdateTimer    = null;
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const elTimeSince      = document.getElementById('time-since');
+const elTimeSinceWrap  = document.getElementById('time-since-wrap');
+const elTimeLabel      = document.getElementById('time-label');
+const elCountdownFill  = document.getElementById('countdown-bar-fill');
+const elStatDone       = document.getElementById('stat-done');
+const elStatPrompts    = document.getElementById('stat-prompts');
+const elStatStreak     = document.getElementById('stat-streak');
+const elNextCountdown  = document.getElementById('next-countdown');
+const elIntervalVal    = document.getElementById('interval-val');
+const elQuietBadge     = document.getElementById('quiet-badge');
+const elAlertOverlay   = document.getElementById('alert-overlay');
+const elAlertIcon      = document.getElementById('alert-icon');
+const elAlertHeading   = document.getElementById('alert-heading');
+const elAlertExercise  = document.getElementById('alert-exercise');
+const elCelebrateOverlay = document.getElementById('celebrate-overlay');
+const elCelebrateStreak  = document.getElementById('celebrate-streak');
+const elCelebrateMsg     = document.getElementById('celebrate-msg');
+const elSnoozeToast    = document.getElementById('snooze-toast');
+const elIntervalToast  = document.getElementById('interval-toast');
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatMmSs(totalSeconds) {
+  const m = Math.floor(Math.abs(totalSeconds) / 60);
+  const s = Math.floor(Math.abs(totalSeconds) % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatMinSec(ms) {
+  return formatMmSs(Math.round(ms / 1000));
+}
+
+function cancelBlink() {
+  if (blinkStopFn) { blinkStopFn(); blinkStopFn = null; }
+}
+
+function setLED(color) {
+  cancelBlink();
+  R1.setLED(color);
+}
+
+function pulseLED(color, count, intervalMs) {
+  cancelBlink();
+  blinkStopFn = R1.blinkLED(color, { count, intervalMs });
+}
+
+function celebrationLightShow() {
+  cancelBlink();
+  const colors = ['amber', 'green', 'teal', 'blue', 'amber', 'green'];
+  let i = 0;
+  const t = setInterval(() => {
+    R1.setLED(colors[i % colors.length]);
+    i++;
+    if (i >= colors.length * 4) {
+      clearInterval(t);
+      R1.setLED('off');
+    }
+  }, 220);
+}
+
+function showToast(el, durationMs) {
+  el.classList.add('visible');
+  setTimeout(() => el.classList.remove('visible'), durationMs);
+}
+
+// ─── LED color based on how close we are to the stillness threshold ───────────
+
+function updateLEDForStillness() {
+  if (!isStill) {
+    setLED('green');
+    return;
+  }
+  if (alertVisible || celebrateVisible) return;
+
+  const elapsed       = Date.now() - stillnessStartMs;
+  const intervalMs    = intervalMin * 60 * 1000;
+  const fraction      = elapsed / intervalMs;
+
+  if (fraction >= LED_OVERDUE_PCT) {
+    // Already fired — red pulse
+    if (!blinkStopFn) pulseLED('red', 999, 700);
+  } else if (fraction >= LED_NEAR_PCT) {
+    // Getting close — amber
+    if (!blinkStopFn) pulseLED('amber', 999, 1200);
+  } else {
+    setLED('green');
+  }
+}
+
+// ─── Display update ───────────────────────────────────────────────────────────
+
+function barColorForFrac(frac) {
+  if (frac >= 1)    return '#E24B4A';
+  if (frac >= 0.7)  return '#EF9F27';
+  return '#639922';
+}
+
+function nextCountdownText(now, intervalMs, stillMs) {
+  if (snoozeUntilMs > now) return formatMinSec(snoozeUntilMs - now);
+  if (!isStill)             return `${intervalMin}m 00s`;
+  const remaining = intervalMs - stillMs;
+  return remaining <= 0 ? 'NOW' : formatMinSec(remaining);
+}
+
+function updateTimerBlock(frac, stillMs) {
+  const stillSec = Math.floor(stillMs / 1000);
+  elTimeSince.textContent = formatMmSs(stillSec);
+  elTimeSince.classList.remove('near', 'overdue');
+  if (frac >= 1)    elTimeSince.classList.add('overdue');
+  else if (frac >= 0.7) elTimeSince.classList.add('near');
+  elTimeLabel.textContent = isStill ? 'still for' : 'last move';
+}
+
+function updateCountdownBar(frac) {
+  const barPct = isStill ? Math.max(0, Math.round(100 - frac * 100)) : 100;
+  elCountdownFill.style.width      = barPct + '%';
+  elCountdownFill.style.background = barColorForFrac(frac);
+}
+
+function updateQuietBadge() {
+  elQuietBadge.textContent = quietMode ? 'QUIET' : 'VOICE';
+  elQuietBadge.classList.toggle('active', quietMode);
+}
+
+function updateDisplay() {
+  if (alertVisible || celebrateVisible) return;
+
+  const now        = Date.now();
+  const intervalMs = intervalMin * 60 * 1000;
+  const stillMs    = isStill ? now - stillnessStartMs : 0;
+  const frac       = isStill ? stillMs / intervalMs : 0;
+
+  updateTimerBlock(frac, stillMs);
+  updateCountdownBar(frac);
+
+  elStatDone.textContent    = todayDone;
+  elStatPrompts.textContent = todayPrompts;
+  elStatStreak.textContent  = streakCount;
+
+  elNextCountdown.textContent = nextCountdownText(now, intervalMs, stillMs);
+  elIntervalVal.textContent   = `${intervalMin} min`;
+
+  updateQuietBadge();
+}
+
+// ─── Accelerometer processing ─────────────────────────────────────────────────
+
+function processAccelSample({ x, y, z }) {
+  const mag = Math.sqrt(x * x + y * y + z * z);
+
+  accelSamples.push(mag);
+  if (accelSamples.length > ACCEL_WINDOW_SIZE) {
+    accelSamples.shift();
+  }
+
+  if (accelSamples.length < 3) return;
+
+  // Compute variance over the rolling window — variance catches micro-movements
+  const mean = accelSamples.reduce((a, b) => a + b, 0) / accelSamples.length;
+  const variance = accelSamples.reduce((sum, v) => sum + (v - mean) * (v - mean), 0) / accelSamples.length;
+  const stdDev = Math.sqrt(variance);
+
+  const wasStill = isStill;
+
+  if (stdDev < STILLNESS_THRESHOLD) {
+    // Considered still
+    if (!isStill) {
+      isStill = true;
+      stillnessStartMs = Date.now();
+    }
+  } else {
+    // Movement detected
+    if (isStill) {
+      isStill = false;
+      lastMoveTs = Date.now();
+      setLED('green');
+      R1.storageSet(SK.lastMoveTs, lastMoveTs);
+    }
+  }
+
+  // Check if movement prompt should fire
+  checkPromptCondition();
+}
+
+// ─── Prompt firing logic ──────────────────────────────────────────────────────
+
+function checkPromptCondition() {
+  if (!isStill) return;
+  if (alertVisible) return;
+  if (celebrateVisible) return;
+
+  const now = Date.now();
+  if (snoozeUntilMs > now) return;
+
+  const stillMs = now - stillnessStartMs;
+  const intervalMs = intervalMin * 60 * 1000;
+
+  if (stillMs >= intervalMs) {
+    fireMovementPrompt();
+  }
+}
+
+function fireMovementPrompt() {
+  alertVisible    = true;
+  snoozedThisPrompt = false;
+  promptActiveTs  = Date.now();
+  todayPrompts++;
+
+  // Pick next exercise (rotating)
+  const ex = EXERCISES[exerciseIdx % EXERCISES.length];
+
+  // Update overlay
+  elAlertIcon.textContent     = ex.icon;
+  elAlertHeading.textContent  = 'Time to move!';
+  elAlertExercise.textContent = ex.name;
+
+  elAlertOverlay.classList.add('visible');
+
+  // LED: amber pulse
+  pulseLED('amber', 999, 600);
+
+  // Speak if not in quiet mode
+  if (!quietMode) {
+    R1.speak(`Time to move! ${ex.speech}`);
+  }
+
+  // Save today's prompt count
+  saveHistory();
+}
+
+// ─── Complete movement ────────────────────────────────────────────────────────
+
+async function completeMovement() {
+  if (!alertVisible) return;
+
+  alertVisible = false;
+  elAlertOverlay.classList.remove('visible');
+
+  // Advance exercise rotation
+  exerciseIdx++;
+  R1.storageSet(SK.exerciseIdx, exerciseIdx);
+
+  todayDone++;
+  isStill = false;
+  stillnessStartMs = 0;
+  lastMoveTs = Date.now();
+  accelSamples = [];
+
+  setLED('green');
+
+  if (!quietMode) {
+    R1.speak('Great job! Movement logged. Keep it up.');
+  }
+
+  await saveHistory();
+  await checkStreak();
+  updateDisplay();
+}
+
+// ─── Snooze ───────────────────────────────────────────────────────────────────
+
+function snoozePrompt() {
+  if (!alertVisible) return;
+  if (snoozedThisPrompt) return;   // only one snooze per prompt
+
+  snoozedThisPrompt = true;
+  snoozeUntilMs = Date.now() + 10 * 60 * 1000;  // 10 minutes
+
+  alertVisible = false;
+  elAlertOverlay.classList.remove('visible');
+
+  setLED('teal');
+  showToast(elSnoozeToast, 1800);
+
+  if (!quietMode) {
+    R1.speak('Snoozed for 10 minutes. Try to move soon!');
+  }
+}
+
+// ─── Daily stats (long press PTT) ─────────────────────────────────────────────
+
+async function speakDailyStats() {
+  const activeMins = Math.round(todayDone * 3);  // estimate 3 mins per completed exercise
+  let text = `${todayPrompts} movement prompt${todayPrompts !== 1 ? 's' : ''} today, `;
+  text += `completed ${todayDone}. `;
+  text += `About ${activeMins} active minutes. `;
+
+  if (streakCount >= 7) {
+    text += `Perfect streak: ${streakCount} days! Amazing consistency!`;
+  } else if (streakCount > 1) {
+    text += `${streakCount}-day streak. Keep it going!`;
+  } else if (streakCount === 1) {
+    text += 'Day 1 streak. Finish today strong!';
+  } else {
+    text += 'Complete all prompts today to start a streak.';
+  }
+
+  R1.speak(text);
+}
+
+// ─── History persistence ──────────────────────────────────────────────────────
+
+async function saveHistory() {
+  const history = (await R1.storageGet(SK.history)) ?? {};
+  history[todayKey()] = { prompts: todayPrompts, done: todayDone };
+  await R1.storageSet(SK.history, history);
+}
+
+async function loadTodayStats() {
+  const history = (await R1.storageGet(SK.history)) ?? {};
+  const today = history[todayKey()];
+  if (today) {
+    todayPrompts = today.prompts ?? 0;
+    todayDone    = today.done    ?? 0;
+  }
+}
+
+// ─── Streak logic ──────────────────────────────────────────────────────────────
+// A "perfect day" = completed ALL prompts (done >= prompts && prompts > 0)
+
+async function checkStreak() {
+  const history = (await R1.storageGet(SK.history)) ?? {};
+  const key = todayKey();
+  const today = history[key];
+
+  if (!today || today.prompts === 0) return;
+
+  const isPerfectToday = today.done >= today.prompts;
+  if (!isPerfectToday) return;
+
+  const savedStreakDate = await R1.storageGet(SK.streakDate);
+  const savedStreak     = (await R1.storageGet(SK.streak)) ?? 0;
+
+  if (savedStreakDate === key) {
+    // Already recorded today's streak continuation — check if we improved
+    streakCount = savedStreak;
+    return;
+  }
+
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yKey = yesterday.toISOString().slice(0, 10);
+
+  let newStreak;
+  if (savedStreakDate === yKey && savedStreak > 0) {
+    newStreak = savedStreak + 1;
+  } else {
+    newStreak = 1;
+  }
+
+  streakCount = newStreak;
+  await R1.storageSet(SK.streak,     newStreak);
+  await R1.storageSet(SK.streakDate, key);
+
+  // Celebrate 7-day streak
+  if (newStreak >= 7 && newStreak % 7 === 0) {
+    showCelebration(newStreak);
+  }
+}
+
+// ─── Celebration mode ─────────────────────────────────────────────────────────
+
+function showCelebration(streak) {
+  celebrateVisible = true;
+
+  elCelebrateStreak.textContent = `${streak} days!`;
+  elCelebrateMsg.textContent    = streak >= 21
+    ? 'Three weeks of perfection. You are a movement legend!'
+    : streak >= 14
+    ? 'Two weeks strong. Your body thanks you every day!'
+    : 'Perfect week! You\'re building an incredible habit!';
+
+  elCelebrateOverlay.classList.add('visible');
+
+  celebrationLightShow();
+
+  setTimeout(() => {
+    if (!quietMode) {
+      R1.speak(
+        `Incredible! ${streak}-day perfect streak! ` +
+        elCelebrateMsg.textContent
+      );
+    }
+  }, 600);
+}
+
+function dismissCelebration() {
+  if (!celebrateVisible) return;
+  celebrateVisible = false;
+  elCelebrateOverlay.classList.remove('visible');
+  setLED('green');
+}
+
+// ─── Settings persistence ─────────────────────────────────────────────────────
+
+async function saveSettings() {
+  await Promise.all([
+    R1.storageSet(SK.intervalIdx, intervalIdx),
+    R1.storageSet(SK.quietMode,   quietMode),
+  ]);
+}
+
+// ─── Interval scrolling ───────────────────────────────────────────────────────
+
+function cycleInterval(direction) {
+  intervalIdx = (intervalIdx + direction + INTERVAL_OPTIONS.length) % INTERVAL_OPTIONS.length;
+  intervalMin = INTERVAL_OPTIONS[intervalIdx];
+  elIntervalVal.textContent = `${intervalMin} min`;
+  elIntervalToast.textContent = `${intervalMin} min`;
+  showToast(elIntervalToast, 1600);
+  saveSettings();
+
+  // Reset stillness clock when interval changes
+  if (isStill) {
+    stillnessStartMs = Date.now();
+  }
+
+  updateDisplay();
+}
+
+// ─── PTT double-tap detection (for quiet mode toggle) ─────────────────────────
+
+function handlePttTap() {
+  const now = Date.now();
+  if (now - lastPttMs < 500) {
+    // Double tap
+    pttTapCount++;
+    if (pttTapTimer) clearTimeout(pttTapTimer);
+    pttTapTimer = setTimeout(() => { pttTapCount = 0; }, 600);
+    if (pttTapCount >= 1) {
+      toggleQuietMode();
+      pttTapCount = 0;
+      return true;  // consumed as double-tap
+    }
+  }
+  lastPttMs = now;
+  return false;
+}
+
+function toggleQuietMode() {
+  quietMode = !quietMode;
+  saveSettings();
+
+  const msg = quietMode
+    ? 'Quiet mode on. LED only, no voice prompts.'
+    : 'Voice mode on. Spoken movement prompts restored.';
+
+  // Always speak the confirmation, even if entering quiet mode
+  R1.speak(msg);
+  updateDisplay();
+}
+
+// ─── PTT single click ─────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick', () => {
+  if (celebrateVisible) {
+    dismissCelebration();
+    return;
+  }
+
+  if (alertVisible) {
+    completeMovement();
+    return;
+  }
+
+  // On main screen: handle double-tap for quiet mode
+  const wasDoubleTap = handlePttTap();
+  if (wasDoubleTap) return;
+
+  // Single tap on main screen: no action (avoid accidental presses)
+  // (User must long-press for stats, or be in alert for done)
+});
+
+// ─── PTT long press (stats) ───────────────────────────────────────────────────
+
+window.addEventListener('longPressStart', () => {
+  if (celebrateVisible) {
+    dismissCelebration();
+    return;
+  }
+  if (alertVisible) return;
+
+  speakDailyStats();
+});
+
+window.addEventListener('longPressEnd', () => {
+  // nothing needed on release
+});
+
+// ─── Scroll wheel ─────────────────────────────────────────────────────────────
+
+window.addEventListener('scrollUp', () => {
+  if (celebrateVisible) return;
+
+  if (alertVisible) {
+    // Scroll while alert is showing = snooze
+    snoozePrompt();
+    return;
+  }
+
+  // On main screen: increase interval
+  cycleInterval(1);
+});
+
+window.addEventListener('scrollDown', () => {
+  if (celebrateVisible) return;
+
+  if (alertVisible) {
+    // Scroll while alert is showing = snooze
+    snoozePrompt();
+    return;
+  }
+
+  // On main screen: decrease interval
+  cycleInterval(-1);
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+async function init() {
+  // Start with teal LED during load
+  R1.setLED('teal');
+
+  // Load all persisted state
+  const [
+    savedIntervalIdx,
+    savedQuietMode,
+    savedExerciseIdx,
+    savedLastMoveTs,
+    savedStreak,
+    savedStreakDate,
+  ] = await Promise.all([
+    R1.storageGet(SK.intervalIdx),
+    R1.storageGet(SK.quietMode),
+    R1.storageGet(SK.exerciseIdx),
+    R1.storageGet(SK.lastMoveTs),
+    R1.storageGet(SK.streak),
+    R1.storageGet(SK.streakDate),
+  ]);
+
+  if (savedIntervalIdx !== null && savedIntervalIdx !== undefined) {
+    intervalIdx = savedIntervalIdx;
+    intervalMin = INTERVAL_OPTIONS[intervalIdx] ?? 45;
+  }
+
+  if (savedQuietMode !== null && savedQuietMode !== undefined) {
+    quietMode = savedQuietMode;
+  }
+
+  if (savedExerciseIdx !== null && savedExerciseIdx !== undefined) {
+    exerciseIdx = savedExerciseIdx;
+  }
+
+  if (savedLastMoveTs) {
+    lastMoveTs = savedLastMoveTs;
+  }
+
+  // Restore streak
+  const today = todayKey();
+  if (savedStreakDate !== null) {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yKey = yesterday.toISOString().slice(0, 10);
+
+    if (savedStreakDate === today || savedStreakDate === yKey) {
+      streakCount = savedStreak ?? 0;
+    } else {
+      // Streak is broken — too many days missed
+      streakCount = 0;
+      await R1.storageSet(SK.streak, 0);
+    }
+  }
+
+  // Restore today's session data
+  await loadTodayStats();
+
+  // Determine initial stillness state based on time since last move
+  const msSinceMove = Date.now() - lastMoveTs;
+  if (msSinceMove > 5 * 60 * 1000) {
+    // Been over 5 minutes since last recorded movement — start in still mode
+    isStill = true;
+    stillnessStartMs = lastMoveTs;
+  } else {
+    isStill = false;
+  }
+
+  // Start accelerometer
+  R1.startAccel(processAccelSample, { frequencyHz: ACCEL_SAMPLE_HZ });
+
+  // Start display refresh loop (every second)
+  updateDisplay();
+  displayTimer = setInterval(() => {
+    updateDisplay();
+    updateLEDForStillness();
+  }, 1000);
+
+  // Initial LED
+  setLED('green');
+
+  // Welcome
+  if (!quietMode) {
+    const greeting = todayDone > 0
+      ? `MoveSnap ready. ${todayDone} movement${todayDone !== 1 ? 's' : ''} completed today.`
+      : 'MoveSnap ready. I\'ll remind you to move every ' + intervalMin + ' minutes.';
+    R1.speak(greeting);
+  }
+
+  updateDisplay();
+}
+
+// Kick off
+init();
+</script>
+</body>
+</html>
+
+

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spin Catch</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  flex-direction: column;
+}
+
+#game-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+#hud-score {
+  font-size: 11px;
+  color: #a8a0a0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#hud-combo {
+  font-size: 11px;
+  color: #5a9aaa;
+  font-weight: 600;
+}
+
+#game-canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+}
+
+#screen-gameover {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#gameover-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 20px;
+}
+
+#final-score {
+  font-size: 28px;
+  font-weight: 800;
+  color: #b8a88a;
+  font-variant-numeric: tabular-nums;
+}
+
+#high-score {
+  font-size: 10px;
+  color: #5a4a40;
+  margin-top: 4px;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Spin Catch</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🎡</div>
+    <div id="home-title">Spin Catch</div>
+    <div id="home-subtitle">
+      Scroll to spin the catcher wheel.
+      Tilt to adjust position. Catch falling items!
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start · scroll = spin · tilt = move</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Spin Catch</div>
+    <div class="hdr-badge">PLAYING</div>
+  </div>
+
+  <div id="game-hud">
+    <div id="hud-score">0</div>
+    <div id="hud-combo">x1</div>
+  </div>
+
+  <div id="game-canvas-wrap">
+    <canvas id="game-canvas" width="230" height="238"></canvas>
+  </div>
+
+  <div class="hint">Scroll to spin · tilt to move</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game Over</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="gameover-content">
+    <div style="font-size: 14px; color: #8a6a5a; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;">Final Score</div>
+    <div id="final-score">0</div>
+    <div id="high-score">High Score: 0</div>
+    <div style="margin-top: 8px; font-size: 10px; color: #5a4a40; letter-spacing: 0.05em;">PTT to play again</div>
+  </div>
+
+  <div class="hint">PTT = restart · scroll = home</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Spin Catch',
+  appIcon: '🎡'
+};
+
+const S = {
+  screen: 'home',
+  score: 0,
+  highScore: 0,
+  combo: 1,
+  accelX: 0,
+  wheelAngle: 0,
+  playing: false,
+  lastTs: 0,
+  rafId: null,
+
+  catcher: { angle: 0 },
+  items: [],
+  itemSpeed: 1,
+  spawnRate: 2000,
+  lastSpawn: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('game-canvas');
+const ctx = canvas.getContext('2d');
+const CW = canvas.width;
+const CH = canvas.height;
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { R1.setLED(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { R1.speak(text); } catch (_) {}
+}
+
+function drawGame() {
+  ctx.fillStyle = '#0d0608';
+  ctx.fillRect(0, 0, CW, CH);
+
+  const cx = CW / 2;
+  const cy = CH / 2;
+
+  ctx.fillStyle = 'rgba(80, 100, 120, 0.2)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 45, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(S.catcher.angle);
+
+  ctx.fillStyle = '#6a9aa0';
+  ctx.beginPath();
+  ctx.arc(0, 40, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#4a7a80';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-30, 0);
+  ctx.lineTo(30, 0);
+  ctx.stroke();
+
+  ctx.restore();
+
+  S.items.forEach(it => {
+    ctx.fillStyle = it.caught ? '#5a7a60' : '#ffa726';
+    ctx.fillRect(it.x, it.y, 8, 8);
+  });
+
+  ctx.fillStyle = '#5a4a40';
+  ctx.font = '9px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Score: ${S.score}`, 5, 10);
+}
+
+function updateGame(dt) {
+  S.catcher.angle += S.accelX * 2.5 * dt;
+
+  S.lastSpawn += dt * 1000;
+  if (S.lastSpawn > S.spawnRate) {
+    const angle = Math.random() * Math.PI * 2;
+    S.items.push({
+      x: CW / 2 + Math.cos(angle) * 45,
+      y: CH / 2 + Math.sin(angle) * 45,
+      vx: -Math.sin(angle) * 50,
+      vy: Math.cos(angle) * 50,
+      caught: false,
+    });
+    S.lastSpawn = 0;
+  }
+
+  S.items = S.items.filter(it => {
+    it.x += it.vx * dt;
+    it.y += it.vy * dt;
+    return Math.hypot(it.x - CW / 2, it.y - CH / 2) < 100;
+  });
+
+  const cx = CW / 2;
+  const cy = CH / 2;
+  const catchX = cx + Math.cos(S.catcher.angle) * 40;
+  const catchY = cy + Math.sin(S.catcher.angle) * 40;
+
+  S.items.forEach(it => {
+    if (!it.caught && Math.hypot(it.x - catchX, it.y - catchY) < 14) {
+      it.caught = true;
+      S.score += S.combo;
+      S.combo = Math.min(5, S.combo + 1);
+      led('blue');
+      setTimeout(() => led('green'), 80);
+    }
+  });
+
+  $('hud-score').textContent = S.score;
+  $('hud-combo').textContent = `x${S.combo}`;
+}
+
+function gameLoop(ts) {
+  const dt = Math.min((ts - S.lastTs) / 1000, 0.05);
+  S.lastTs = ts;
+
+  if (S.playing && S.screen === 'game') {
+    updateGame(dt);
+    drawGame();
+    S.rafId = requestAnimationFrame(gameLoop);
+  }
+}
+
+async function loadHighScore() {
+  const hs = await R1.storageGet('sc-highscore');
+  if (typeof hs === 'number') {
+    S.highScore = hs;
+  }
+}
+
+async function saveHighScore() {
+  await R1.storageSet('sc-highscore', S.highScore);
+}
+
+function startGame() {
+  S.score = 0;
+  S.combo = 1;
+  S.items = [];
+  S.catcher = { angle: 0 };
+  S.lastSpawn = 0;
+  S.playing = true;
+  S.lastTs = performance.now();
+
+  if (S.rafId) cancelAnimationFrame(S.rafId);
+  S.rafId = requestAnimationFrame(gameLoop);
+
+  showScreen('game');
+  led('green');
+  speak('Spin Catch started. Scroll to spin, tilt to adjust.');
+}
+
+function endGame() {
+  S.playing = false;
+  if (S.rafId) cancelAnimationFrame(S.rafId);
+
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    saveHighScore();
+  }
+
+  $('final-score').textContent = S.score;
+  $('high-score').textContent = `High Score: ${S.highScore}`;
+
+  showScreen('gameover');
+  led('off');
+  speak(`Game Over. Score: ${S.score}`);
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      startGame();
+      break;
+    case 'gameover':
+      startGame();
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && S.playing) {
+    S.catcher.angle -= 0.4;
+  } else if (S.screen === 'gameover') {
+    showScreen('home');
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && S.playing) {
+    S.catcher.angle += 0.4;
+  } else if (S.screen === 'gameover') {
+    showScreen('home');
+  }
+});
+
+R1.startAccel(({x, y}) => {
+  S.accelX = x;
+}, {frequencyHz: 30});
+
+async function init() {
+  await loadHighScore();
+  showScreen('home');
+  led('off');
+  speak('Spin Catch. Press PTT to start.');
+}
+
+init();
+</script>
+
+</html>

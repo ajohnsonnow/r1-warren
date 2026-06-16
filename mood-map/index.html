@@ -1,0 +1,2379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MoodMap</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d14;
+  color: #e8e4f4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout ──────────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  background: #11101c;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#app-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7c5ccc;
+}
+
+#state-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  transition: background 0.2s, color 0.2s;
+}
+
+#state-badge.idle       { background: #14121e; color: #38345a; }
+#state-badge.recording  { background: #0a1628; color: #5aa0f0; border: 1px solid #204080; }
+#state-badge.processing { background: #1e1400; color: #e8a020; border: 1px solid #5a3c00; }
+#state-badge.checkin    { background: #0a180e; color: #44d880; border: 1px solid #1a5828; }
+#state-badge.timeline   { background: #14102a; color: #a070ff; border: 1px solid #3a2070; }
+#state-badge.patterns   { background: #16100e; color: #f0804a; border: 1px solid #602008; }
+#state-badge.error      { background: #1e0808; color: #f04040; border: 1px solid #5a1010; }
+#state-badge.confirm    { background: #1e1800; color: #f0c840; border: 1px solid #5a4400; }
+
+/* ── Main area ───────────────────────────────────────────── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ════════════════════════════════════════════════════════════
+   HOME PANEL — Mood wheel + summary
+   ════════════════════════════════════════════════════════════ */
+#panel-home {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Mood Wheel */
+#wheel-section {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 10px 6px;
+  gap: 10px;
+  background: #100f1c;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#wheel-canvas-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  flex-shrink: 0;
+}
+
+#wheel-canvas {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+}
+
+#wheel-center-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 9px;
+  font-weight: 700;
+  color: #6050a8;
+  text-align: center;
+  pointer-events: none;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#wheel-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#today-primary-emo {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#today-energy-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.energy-label {
+  font-size: 9px;
+  color: #44405a;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+#energy-bar-track {
+  flex: 1;
+  height: 5px;
+  background: #1e1c2e;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#energy-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #5060d0, #a060e0);
+  transition: width 0.5s ease;
+}
+
+#energy-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8860e0;
+  min-width: 14px;
+  text-align: right;
+}
+
+#today-trigger {
+  font-size: 10px;
+  color: #5a5480;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stats strip */
+#stats-strip {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-height: 20px;
+  background: #0d0c18;
+  border-bottom: 1px solid #18162a;
+  flex-shrink: 0;
+}
+
+.stat-cell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+}
+
+.stat-cell:not(:last-child) {
+  border-right: 1px solid #18162a;
+}
+
+.stat-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7050b0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-lbl {
+  font-size: 8px;
+  color: #30284a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+/* Spark / insight strip */
+#spark-strip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#spark-row {
+  display: flex;
+  align-items: flex-start;
+  padding: 7px 10px 5px;
+  gap: 8px;
+  border-bottom: 1px solid #18162a;
+  flex-shrink: 0;
+}
+
+#spark-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+  line-height: 1;
+  margin-top: 1px;
+}
+
+#spark-text {
+  font-size: 10px;
+  color: #6858a0;
+  line-height: 1.45;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+#hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  flex-shrink: 0;
+}
+
+.hint-pill {
+  font-size: 8px;
+  font-weight: 700;
+  color: #34305a;
+  background: #110f1e;
+  border: 1px solid #22204a;
+  border-radius: 3px;
+  padding: 2px 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hint-pill span {
+  color: #5540a8;
+}
+
+/* Empty state */
+#empty-home {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+}
+
+#empty-icon {
+  font-size: 36px;
+  line-height: 1;
+  opacity: 0.5;
+}
+
+#empty-text {
+  font-size: 12px;
+  color: #38345a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ════════════════════════════════════════════════════════════
+   RECORDING PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-recording {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 12px;
+}
+
+#rec-pulse {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #3a5cc0 0%, #1a2860 60%, transparent 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: pulseMic 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes pulseMic {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(80,120,220,0.4); }
+  50%       { transform: scale(1.07); box-shadow: 0 0 0 10px rgba(80,120,220,0); }
+}
+
+#rec-mic-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+#rec-timer {
+  font-size: 26px;
+  font-weight: 200;
+  color: #6090e8;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+#rec-wave {
+  width: 188px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.wv-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: #3060b8;
+  animation: wvAnim var(--d) ease-in-out infinite alternate;
+}
+
+@keyframes wvAnim {
+  from { height: 3px; opacity: 0.3; }
+  to   { height: var(--h); opacity: 0.85; }
+}
+
+#rec-cue {
+  font-size: 11px;
+  color: #2a3858;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ════════════════════════════════════════════════════════════
+   PROCESSING PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-processing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+#proc-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: conic-gradient(
+    #7c5ccc 0%, #5090e0 30%, #40b888 60%, #e07040 90%, #7c5ccc 100%
+  );
+  animation: orbSpin 3s linear infinite;
+  flex-shrink: 0;
+  box-shadow: 0 0 18px rgba(120, 90, 220, 0.3);
+}
+
+@keyframes orbSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+#proc-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e8a020;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+#proc-sub {
+  font-size: 10px;
+  color: #3a3000;
+  text-align: center;
+  line-height: 1.5;
+  padding: 0 8px;
+}
+
+/* ════════════════════════════════════════════════════════════
+   CHECK-IN RESULT PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-checkin {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#checkin-header {
+  padding: 7px 10px 5px;
+  background: #0f0e1a;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#checkin-summary-text {
+  font-size: 11px;
+  color: #8070c0;
+  line-height: 1.5;
+  font-style: italic;
+}
+
+#checkin-details {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px;
+  scrollbar-width: none;
+}
+
+#checkin-details::-webkit-scrollbar { display: none; }
+
+.cd-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.cd-key {
+  font-size: 8px;
+  font-weight: 700;
+  color: #38305a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  min-width: 44px;
+  padding-top: 1px;
+}
+
+.cd-val {
+  font-size: 11px;
+  color: #7060a8;
+  line-height: 1.35;
+  flex: 1;
+}
+
+.cd-val.emotion { color: var(--emo-color, #8060c8); font-weight: 600; }
+
+.cbt-box {
+  background: #12101e;
+  border: 1px solid #2a2050;
+  border-radius: 5px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.cbt-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: #3a305a;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 3px;
+}
+
+.cbt-text {
+  font-size: 10px;
+  color: #7060a8;
+  line-height: 1.45;
+}
+
+#checkin-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: #0c0b18;
+  border-top: 1px solid #18162a;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+.ci-hint {
+  font-size: 8px;
+  color: #28244a;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ci-hint span { color: #4830a8; }
+
+/* ════════════════════════════════════════════════════════════
+   TIMELINE PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-timeline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#tl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: #0f0e1a;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+#tl-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6040b0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#tl-range {
+  font-size: 9px;
+  color: #28244a;
+}
+
+#tl-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 5px 0 4px;
+}
+
+#tl-scroll::-webkit-scrollbar { display: none; }
+
+.tl-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  min-height: 44px;
+  border-bottom: 1px solid #14122a;
+}
+
+.tl-entry.selected {
+  background: #14102a;
+  border-left: 2px solid #5030b0;
+  padding-left: 8px;
+}
+
+.tl-dot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  width: 14px;
+}
+
+.tl-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tl-energy-bar {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: #1e1c2e;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tl-energy-fill {
+  width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(to top, #4050b0, #8060e0);
+  transition: height 0.3s;
+}
+
+.tl-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.tl-date {
+  font-size: 9px;
+  color: #28244a;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-emo-primary {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-trigger {
+  font-size: 9px;
+  color: #38345a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#tl-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-height: 20px;
+  background: #0c0b18;
+  border-top: 1px solid #18162a;
+  flex-shrink: 0;
+}
+
+#tl-hint {
+  font-size: 8px;
+  color: #28244a;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+/* ════════════════════════════════════════════════════════════
+   PATTERNS PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-patterns {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#pt-header {
+  padding: 6px 10px 4px;
+  background: #0f0e1a;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#pt-title-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: #c06040;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#pt-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px 10px 8px;
+}
+
+#pt-scroll::-webkit-scrollbar { display: none; }
+
+.pt-section-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: #30284a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 6px 0 3px;
+}
+
+.pt-section-label:first-child { margin-top: 0; }
+
+#pt-narrative {
+  font-size: 10px;
+  color: #7060a0;
+  line-height: 1.55;
+  margin-bottom: 6px;
+}
+
+.trigger-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  border-bottom: 1px solid #14122a;
+}
+
+.ti-name {
+  font-size: 11px;
+  color: #7060a8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+
+.ti-count {
+  font-size: 9px;
+  color: #4030a0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  background: #18143a;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+#pt-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  background: #0c0b18;
+  border-top: 1px solid #18162a;
+  flex-shrink: 0;
+}
+
+#pt-hint {
+  font-size: 8px;
+  color: #28244a;
+  text-align: center;
+}
+
+/* ════════════════════════════════════════════════════════════
+   ERROR PANEL
+   ════════════════════════════════════════════════════════════ */
+#panel-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+}
+
+#error-icon { font-size: 26px; }
+
+#error-msg {
+  font-size: 11px;
+  color: #c03030;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#error-sub {
+  font-size: 10px;
+  color: #2a1818;
+  text-align: center;
+}
+
+/* ════════════════════════════════════════════════════════════
+   CONFIRM OVERLAY
+   ════════════════════════════════════════════════════════════ */
+#confirm-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 272px;
+  background: rgba(10, 9, 20, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 100;
+}
+
+#confirm-overlay.visible { display: flex; }
+
+#confirm-icon { font-size: 26px; }
+
+#confirm-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8c030;
+  text-align: center;
+  padding: 0 12px;
+  line-height: 1.3;
+}
+
+#confirm-sub {
+  font-size: 10px;
+  color: #38345a;
+  text-align: center;
+  line-height: 1.5;
+  padding: 0 16px;
+}
+
+.conf-btn {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 4px;
+  text-align: center;
+  width: 186px;
+}
+
+.conf-btn.confirm {
+  background: #1e1a00;
+  color: #e8c030;
+  border: 1px solid #5a4a00;
+}
+
+.conf-btn.cancel {
+  background: #10101c;
+  color: #302a50;
+  border: 1px solid #202038;
+}
+
+/* ════════════════════════════════════════════════════════════
+   MILESTONE OVERLAY (celebrations)
+   ════════════════════════════════════════════════════════════ */
+#milestone-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 272px;
+  background: rgba(10, 9, 20, 0.95);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 90;
+}
+
+#milestone-overlay.visible { display: flex; }
+
+#ms-icon {
+  font-size: 40px;
+  line-height: 1;
+  animation: msStar 0.6s ease-out;
+}
+
+@keyframes msStar {
+  0%   { transform: scale(0) rotate(-30deg); opacity: 0; }
+  60%  { transform: scale(1.2) rotate(5deg);  opacity: 1; }
+  100% { transform: scale(1) rotate(0deg);    opacity: 1; }
+}
+
+#ms-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e8c020;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+#ms-sub {
+  font-size: 11px;
+  color: #7060a0;
+  text-align: center;
+  line-height: 1.5;
+  padding: 0 16px;
+}
+
+/* Emotion color variables */
+.emo-joy      { color: #f0c020; }
+.emo-calm     { color: #40c8a0; }
+.emo-anxious  { color: #8080f0; }
+.emo-angry    { color: #f06040; }
+.emo-sad      { color: #60a0e0; }
+.emo-neutral  { color: #8080a0; }
+.emo-hopeful  { color: #60d060; }
+.emo-exhausted { color: #9080b0; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="app-name">MoodMap</div>
+    <div id="state-badge" class="idle">READY</div>
+  </div>
+
+  <!-- Main area -->
+  <div id="main">
+
+    <!-- HOME PANEL -->
+    <div id="panel-home" style="display:none">
+
+      <!-- Mood wheel row -->
+      <div id="wheel-section">
+        <div id="wheel-canvas-wrap">
+          <canvas id="wheel-canvas" width="84" height="84"></canvas>
+          <div id="wheel-center-label">Today</div>
+        </div>
+        <div id="wheel-right">
+          <div id="today-primary-emo" class="emo-neutral">—</div>
+          <div id="today-energy-row">
+            <span class="energy-label">Energy</span>
+            <div id="energy-bar-track"><div id="energy-bar-fill" style="width:0%"></div></div>
+            <span id="energy-value">—</span>
+          </div>
+          <div id="today-trigger">No check-in yet</div>
+        </div>
+      </div>
+
+      <!-- Stats strip -->
+      <div id="stats-strip">
+        <div class="stat-cell">
+          <span class="stat-num" id="stat-today">0</span>
+          <span class="stat-lbl">today</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-num" id="stat-month">0</span>
+          <span class="stat-lbl">this mo</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-num" id="stat-streak">0</span>
+          <span class="stat-lbl">streak</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-num" id="stat-total">0</span>
+          <span class="stat-lbl">total</span>
+        </div>
+      </div>
+
+      <!-- Spark / key insight -->
+      <div id="spark-strip">
+        <div id="spark-row">
+          <div id="spark-icon">&#128161;</div>
+          <div id="spark-text">Press PTT to record your mood check-in.</div>
+        </div>
+        <div id="hint-row">
+          <div class="hint-pill"><span>PTT</span> check-in</div>
+          <div class="hint-pill"><span>Hold</span> patterns</div>
+          <div class="hint-pill"><span>Scroll</span> timeline</div>
+        </div>
+        <!-- Empty state (shown when no entries) -->
+        <div id="empty-home" style="display:none">
+          <div id="empty-icon">&#129488;</div>
+          <div id="empty-text">No entries yet.<br>Press PTT to log<br>your first mood.</div>
+        </div>
+      </div>
+
+    </div><!-- /panel-home -->
+
+    <!-- RECORDING PANEL -->
+    <div id="panel-recording" style="display:none">
+      <div id="rec-pulse">
+        <div id="rec-mic-icon">&#127908;</div>
+      </div>
+      <div id="rec-timer">0:00</div>
+      <div id="rec-wave"></div>
+      <div id="rec-cue">Speak freely — how are you feeling right now?</div>
+    </div>
+
+    <!-- PROCESSING PANEL -->
+    <div id="panel-processing" style="display:none">
+      <div id="proc-orb"></div>
+      <div id="proc-label">Reading your mood...</div>
+      <div id="proc-sub">Extracting emotions, energy,<br>triggers &amp; insights</div>
+    </div>
+
+    <!-- CHECK-IN RESULT PANEL -->
+    <div id="panel-checkin" style="display:none">
+      <div id="checkin-header">
+        <div id="checkin-summary-text">Loading...</div>
+      </div>
+      <div id="checkin-details">
+        <div class="cd-row">
+          <span class="cd-key">Tone</span>
+          <span class="cd-val emotion" id="ci-tone"></span>
+        </div>
+        <div class="cd-row">
+          <span class="cd-key">Energy</span>
+          <span class="cd-val" id="ci-energy"></span>
+        </div>
+        <div class="cd-row">
+          <span class="cd-key">Trigger</span>
+          <span class="cd-val" id="ci-trigger"></span>
+        </div>
+        <div class="cd-row">
+          <span class="cd-key">Event</span>
+          <span class="cd-val" id="ci-event"></span>
+        </div>
+        <div class="cbt-box">
+          <div class="cbt-label">CBT Insight</div>
+          <div class="cbt-text" id="ci-cbt">Loading...</div>
+        </div>
+      </div>
+      <div id="checkin-footer">
+        <div class="ci-hint"><span>PTT</span> Home</div>
+        <div class="ci-hint"><span>Scroll</span> Read</div>
+        <div class="ci-hint"><span>Hold</span> Correct</div>
+      </div>
+    </div>
+
+    <!-- TIMELINE PANEL -->
+    <div id="panel-timeline" style="display:none">
+      <div id="tl-header">
+        <span id="tl-title">Mood Timeline</span>
+        <span id="tl-range"></span>
+      </div>
+      <div id="tl-scroll"></div>
+      <div id="tl-footer">
+        <span id="tl-hint">scroll=browse · PTT=detail · hold=patterns</span>
+      </div>
+    </div>
+
+    <!-- PATTERNS PANEL -->
+    <div id="panel-patterns" style="display:none">
+      <div id="pt-header">
+        <div id="pt-title-text">Pattern Report</div>
+      </div>
+      <div id="pt-scroll">
+        <div id="pt-narrative">Analyzing your mood history...</div>
+        <div class="pt-section-label" id="pt-triggers-label" style="display:none">Top Triggers</div>
+        <div id="pt-triggers-list"></div>
+      </div>
+      <div id="pt-footer">
+        <span id="pt-hint">scroll=read · PTT=home · hold=weekly synthesis</span>
+      </div>
+    </div>
+
+    <!-- ERROR PANEL -->
+    <div id="panel-error" style="display:none">
+      <div id="error-icon">&#9888;</div>
+      <div id="error-msg">Something went wrong.</div>
+      <div id="error-sub">Press PTT to try again</div>
+    </div>
+
+  </div><!-- /main -->
+
+  <!-- CONFIRM OVERLAY -->
+  <div id="confirm-overlay">
+    <div id="confirm-icon">&#10067;</div>
+    <div id="confirm-title">Re-record check-in?</div>
+    <div id="confirm-sub">This replaces the current entry. Long-press to confirm.</div>
+    <div class="conf-btn confirm">Long-press to confirm</div>
+    <div class="conf-btn cancel">PTT to cancel</div>
+  </div>
+
+  <!-- MILESTONE OVERLAY -->
+  <div id="milestone-overlay">
+    <div id="ms-icon">&#127775;</div>
+    <div id="ms-title">7-Day Streak!</div>
+    <div id="ms-sub">Loading...</div>
+  </div>
+
+</div><!-- /app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ══════════════════════════════════════════════════════════
+     CONSTANTS & CONFIG
+     ══════════════════════════════════════════════════════════ */
+  const SK_ENTRIES   = 'mm:entries';
+  const SK_TRIGGERS  = 'mm:triggers';
+  const SK_CACHE     = 'mm:patterncache';
+  const SK_SETTINGS  = 'mm:settings';
+
+  // 5 core emotions + extended nuanced set
+  const EMOTION_COLORS = {
+    joy:       { hex: '#f0c020', label: 'Joy'      },
+    calm:      { hex: '#40c8a0', label: 'Calm'     },
+    anxious:   { hex: '#8080f0', label: 'Anxious'  },
+    angry:     { hex: '#f06040', label: 'Angry'    },
+    sad:       { hex: '#60a0e0', label: 'Sad'      },
+    neutral:   { hex: '#8080a0', label: 'Neutral'  },
+    hopeful:   { hex: '#60d060', label: 'Hopeful'  },
+    exhausted: { hex: '#9080b0', label: 'Exhausted'},
+    // Nuanced
+    proud:     { hex: '#e8a020', label: 'Proud'    },
+    grateful:  { hex: '#50d860', label: 'Grateful' },
+    frustrated:{ hex: '#e06030', label: 'Frustrated'},
+    lonely:    { hex: '#5080c0', label: 'Lonely'   },
+    excited:   { hex: '#f8d040', label: 'Excited'  },
+    content:   { hex: '#48c898', label: 'Content'  },
+    overwhelmed:{ hex:'#b060e0', label: 'Overwhelmed'},
+    confused:  { hex: '#9090c0', label: 'Confused' },
+  };
+
+  const DEFAULT_EMOTION_COLOR = '#7060a8';
+
+  function emoColor(name) {
+    const key = (name || '').toLowerCase().replace(/\s+/g, '');
+    for (const [k, v] of Object.entries(EMOTION_COLORS)) {
+      if (key.includes(k) || k.includes(key)) return v.hex;
+    }
+    return DEFAULT_EMOTION_COLOR;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     STATE MACHINE
+     ══════════════════════════════════════════════════════════ */
+  const S = {
+    HOME:       'home',
+    RECORDING:  'recording',
+    PROCESSING: 'processing',
+    CHECKIN:    'checkin',
+    TIMELINE:   'timeline',
+    PATTERNS:   'patterns',
+    ERROR:      'error',
+    CONFIRM:    'confirm',
+  };
+
+  let appState        = S.HOME;
+  let prevState       = S.HOME;
+
+  /* ══════════════════════════════════════════════════════════
+     DATA
+     ══════════════════════════════════════════════════════════ */
+  // entries: [{id, ts, hour, primaryEmo, secondaryEmos[], energy(1-10), trigger, event, summary, cbt, rawTranscript}]
+  let entries        = [];
+  let triggerFreq    = {};   // { triggerText: count }
+  let patternCache   = null; // { ts, text, entryCount }
+  let currentEntry   = null; // freshly parsed entry
+  let rawTranscript  = '';
+  let isSttActive    = false;
+  let recStartTs     = 0;
+  let recTimerHandle = null;
+
+  let tlCursor       = 0;    // timeline selection index
+
+  let tapPending     = false;
+  let tapTimer       = null;
+  let confirmAction  = null;
+  let confirmHoldTimer = null;
+  let llmResolve     = null;
+
+  /* ══════════════════════════════════════════════════════════
+     DOM REFS
+     ══════════════════════════════════════════════════════════ */
+  const stateBadge      = document.getElementById('state-badge');
+  const panelHome       = document.getElementById('panel-home');
+  const panelRecording  = document.getElementById('panel-recording');
+  const panelProcessing = document.getElementById('panel-processing');
+  const panelCheckin    = document.getElementById('panel-checkin');
+  const panelTimeline   = document.getElementById('panel-timeline');
+  const panelPatterns   = document.getElementById('panel-patterns');
+  const panelError      = document.getElementById('panel-error');
+  const confirmOverlay  = document.getElementById('confirm-overlay');
+  const milestoneOverlay= document.getElementById('milestone-overlay');
+
+  const wheelCanvas     = document.getElementById('wheel-canvas');
+  const wheelCenterLbl  = document.getElementById('wheel-center-label');
+  const todayPrimaryEmo = document.getElementById('today-primary-emo');
+  const energyBarFill   = document.getElementById('energy-bar-fill');
+  const energyValue     = document.getElementById('energy-value');
+  const todayTrigger    = document.getElementById('today-trigger');
+  const sparkText       = document.getElementById('spark-text');
+  const sparkIcon       = document.getElementById('spark-icon');
+  const emptyHome       = document.getElementById('empty-home');
+  const sparkRow        = document.getElementById('spark-row');
+
+  const statToday       = document.getElementById('stat-today');
+  const statMonth       = document.getElementById('stat-month');
+  const statStreak      = document.getElementById('stat-streak');
+  const statTotal       = document.getElementById('stat-total');
+
+  const recTimerEl      = document.getElementById('rec-timer');
+  const recWaveEl       = document.getElementById('rec-wave');
+  const procLabelEl     = document.getElementById('proc-label');
+  const procSubEl       = document.getElementById('proc-sub');
+
+  const checkinSummaryEl= document.getElementById('checkin-summary-text');
+  const ciToneEl        = document.getElementById('ci-tone');
+  const ciEnergyEl      = document.getElementById('ci-energy');
+  const ciTriggerEl     = document.getElementById('ci-trigger');
+  const ciEventEl       = document.getElementById('ci-event');
+  const ciCbtEl         = document.getElementById('ci-cbt');
+  const checkinScrollEl = document.getElementById('checkin-details');
+
+  const tlScrollEl      = document.getElementById('tl-scroll');
+  const tlRangeEl       = document.getElementById('tl-range');
+
+  const ptNarrativeEl   = document.getElementById('pt-narrative');
+  const ptTriggersLabel = document.getElementById('pt-triggers-label');
+  const ptTriggersList  = document.getElementById('pt-triggers-list');
+  const ptScrollEl      = document.getElementById('pt-scroll');
+
+  const errorMsgEl      = document.getElementById('error-msg');
+  const confirmTitleEl  = document.getElementById('confirm-title');
+  const confirmSubEl    = document.getElementById('confirm-sub');
+
+  const msIconEl        = document.getElementById('ms-icon');
+  const msTitleEl       = document.getElementById('ms-title');
+  const msSubEl         = document.getElementById('ms-sub');
+
+  /* ══════════════════════════════════════════════════════════
+     PANEL MANAGER
+     ══════════════════════════════════════════════════════════ */
+  const ALL_PANELS = [
+    panelHome, panelRecording, panelProcessing, panelCheckin,
+    panelTimeline, panelPatterns, panelError
+  ];
+
+  function showPanel(el) {
+    ALL_PANELS.forEach(p => { p.style.display = 'none'; });
+    el.style.display = '';
+    confirmOverlay.classList.remove('visible');
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     LED
+     ══════════════════════════════════════════════════════════ */
+  const LED = {
+    green:  '#639922',
+    amber:  '#EF9F27',
+    red:    '#E24B4A',
+    blue:   '#378ADD',
+    teal:   '#1D9E75',
+    off:    'transparent',
+  };
+
+  let blinkInt = null;
+
+  function led(color) {
+    if (blinkInt) { clearInterval(blinkInt); blinkInt = null; }
+    document.body.style.borderColor = LED[color] || 'transparent';
+    document.documentElement.style.borderColor = LED[color] || 'transparent';
+  }
+
+  function ledBlink(color, count = 4, ms = 350) {
+    if (blinkInt) clearInterval(blinkInt);
+    let i = 0;
+    blinkInt = setInterval(() => {
+      const c = i % 2 === 0 ? (LED[color] || 'transparent') : 'transparent';
+      document.body.style.borderColor = c;
+      document.documentElement.style.borderColor = c;
+      if (++i >= count * 2) { clearInterval(blinkInt); blinkInt = null; document.body.style.borderColor = 'transparent'; document.documentElement.style.borderColor = 'transparent'; }
+    }, ms);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     BADGE
+     ══════════════════════════════════════════════════════════ */
+  function badge(text, cls) {
+    stateBadge.textContent = text;
+    stateBadge.className   = cls;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     MOOD WHEEL — CSS radial (conic-gradient via canvas)
+     ══════════════════════════════════════════════════════════ */
+  function drawMoodWheel(todayEntries) {
+    const ctx  = wheelCanvas.getContext('2d');
+    const cx   = 42, cy = 42, r = 40, innerR = 16;
+    ctx.clearRect(0, 0, 84, 84);
+
+    if (!todayEntries || todayEntries.length === 0) {
+      // Empty ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2, true);
+      ctx.fillStyle = '#1e1c2e';
+      ctx.fill();
+      wheelCenterLbl.textContent = 'Today';
+      return;
+    }
+
+    // Aggregate emotions across today's entries
+    const emoMap = {};
+    for (const e of todayEntries) {
+      const allEmos = [e.primaryEmo, ...(e.secondaryEmos || [])].filter(Boolean);
+      allEmos.forEach((emo, idx) => {
+        const weight = idx === 0 ? 3 : 1;
+        const key    = emo.toLowerCase();
+        emoMap[key]  = (emoMap[key] || 0) + weight;
+      });
+    }
+
+    const total   = Object.values(emoMap).reduce((s, v) => s + v, 0) || 1;
+    const entries_ = Object.entries(emoMap).sort((a, b) => b[1] - a[1]);
+
+    let startAngle = -Math.PI / 2;
+    for (const [emo, count] of entries_) {
+      const sweep = (count / total) * Math.PI * 2;
+      const color  = emoColor(emo);
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, startAngle, startAngle + sweep);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      startAngle += sweep;
+    }
+
+    // Punch out inner circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.fillStyle = '#100f1c';
+    ctx.fill();
+
+    // Today's count
+    wheelCenterLbl.textContent = todayEntries.length > 1
+      ? `${todayEntries.length}\ntoday`
+      : 'Today';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     HOME PANEL RENDER
+     ══════════════════════════════════════════════════════════ */
+  function renderHome() {
+    const today     = startOfDay(Date.now());
+    const todayEs   = entries.filter(e => e.ts >= today);
+    const monthEs   = entries.filter(e => e.ts >= startOfMonth());
+
+    // Stats
+    statToday.textContent  = todayEs.length;
+    statMonth.textContent  = monthEs.length;
+    statStreak.textContent = calcStreak();
+    statTotal.textContent  = entries.length;
+
+    // Wheel
+    drawMoodWheel(todayEs);
+
+    if (todayEs.length > 0) {
+      const latest = todayEs[todayEs.length - 1];
+      const emoHex = emoColor(latest.primaryEmo);
+
+      todayPrimaryEmo.textContent = capitalize(latest.primaryEmo || 'Unknown');
+      todayPrimaryEmo.style.color  = emoHex;
+
+      const pct = ((latest.energy || 5) / 10) * 100;
+      energyBarFill.style.width  = pct + '%';
+      energyValue.textContent    = latest.energy || '?';
+
+      todayTrigger.textContent   = latest.trigger
+        ? truncate('Trigger: ' + latest.trigger, 28)
+        : 'No trigger noted';
+
+      emptyHome.style.display  = 'none';
+      sparkRow.style.display   = '';
+
+      // Key insight from most recent entry
+      if (latest.cbt) {
+        sparkIcon.textContent = '\u{1F9E0}'; // brain
+        sparkText.textContent = latest.cbt;
+      } else {
+        sparkIcon.textContent = '\u{1F4A1}';
+        sparkText.textContent = 'Press PTT to log your next check-in.';
+      }
+    } else {
+      todayPrimaryEmo.textContent = '—';
+      todayPrimaryEmo.style.color  = '#38345a';
+      energyBarFill.style.width  = '0%';
+      energyValue.textContent    = '—';
+      todayTrigger.textContent   = 'No check-in today';
+
+      if (entries.length === 0) {
+        emptyHome.style.display = '';
+        sparkRow.style.display  = 'none';
+      } else {
+        emptyHome.style.display = 'none';
+        sparkRow.style.display  = '';
+        sparkIcon.textContent   = '\u{1F4A1}';
+        sparkText.textContent   = 'Press PTT to record today\'s mood check-in.';
+      }
+    }
+
+    // Determine LED based on today's mood
+    if (todayEs.length > 0) {
+      const latest = todayEs[todayEs.length - 1];
+      const emo    = (latest.primaryEmo || '').toLowerCase();
+      if (['joy', 'calm', 'hopeful', 'grateful', 'content', 'excited', 'proud'].some(e => emo.includes(e))) {
+        led('green');
+      } else if (['sad', 'anxious', 'angry', 'overwhelmed', 'frustrated', 'lonely'].some(e => emo.includes(e))) {
+        led('red');
+      } else {
+        led('amber');
+      }
+    } else {
+      led('off');
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     TIMELINE PANEL RENDER
+     ══════════════════════════════════════════════════════════ */
+  function renderTimeline() {
+    tlScrollEl.innerHTML = '';
+    if (entries.length === 0) {
+      const el = document.createElement('div');
+      el.style.cssText = 'padding:20px 10px;font-size:11px;color:#28244a;text-align:center;';
+      el.textContent   = 'No entries yet.';
+      tlScrollEl.appendChild(el);
+      tlRangeEl.textContent = '';
+      return;
+    }
+
+    // Show up to 30 most recent
+    const visible = entries.slice(0, 30);
+    if (visible.length > 0) {
+      const oldest = visible[visible.length - 1];
+      const newest = visible[0];
+      tlRangeEl.textContent = fmtDateShort(oldest.ts) + ' – ' + fmtDateShort(newest.ts);
+    }
+
+    visible.forEach((e, i) => {
+      const el    = document.createElement('div');
+      el.className = 'tl-entry' + (i === tlCursor ? ' selected' : '');
+      el.dataset.idx = i;
+
+      const dotColor  = emoColor(e.primaryEmo);
+      const energyPct = ((e.energy || 5) / 10) * 100;
+      const dateStr   = fmtDateTimeline(e.ts);
+      const emoLabel  = capitalize(e.primaryEmo || 'unknown');
+      const trigShort = e.trigger ? truncate(e.trigger, 22) : '';
+
+      el.innerHTML = `
+        <div class="tl-dot-col">
+          <div class="tl-dot" style="background:${dotColor}"></div>
+          <div class="tl-energy-bar">
+            <div class="tl-energy-fill" style="height:${energyPct}%"></div>
+          </div>
+        </div>
+        <div class="tl-info">
+          <div class="tl-date">${escHtml(dateStr)}</div>
+          <div class="tl-emo-primary" style="color:${dotColor}">${escHtml(emoLabel)}</div>
+          ${trigShort ? `<div class="tl-trigger">${escHtml(trigShort)}</div>` : ''}
+        </div>
+      `;
+      tlScrollEl.appendChild(el);
+    });
+
+    // Scroll cursor into view
+    requestAnimationFrame(() => {
+      const items = tlScrollEl.querySelectorAll('.tl-entry');
+      if (items[tlCursor]) items[tlCursor].scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     RECORDING
+     ══════════════════════════════════════════════════════════ */
+  function buildWave() {
+    recWaveEl.innerHTML = '';
+    for (let i = 0; i < 38; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'wv-bar';
+      const h = 4 + Math.random() * 18;
+      bar.style.setProperty('--h', h + 'px');
+      bar.style.setProperty('--d', (0.35 + Math.random() * 0.7).toFixed(2) + 's');
+      bar.style.animationDelay = (Math.random() * 0.5).toFixed(2) + 's';
+      recWaveEl.appendChild(bar);
+    }
+  }
+
+  function startRecording() {
+    rawTranscript  = '';
+    recStartTs     = Date.now();
+    isSttActive    = true;
+    recTimerEl.textContent = '0:00';
+    buildWave();
+
+    recTimerHandle = setInterval(() => {
+      const sec = Math.floor((Date.now() - recStartTs) / 1000);
+      const m   = Math.floor(sec / 60);
+      const s   = sec % 60;
+      recTimerEl.textContent = m + ':' + String(s).padStart(2, '0');
+    }, 500);
+
+    try { CreationVoiceHandler.postMessage('start'); } catch (_) { isSttActive = false; }
+  }
+
+  function stopRecording() {
+    clearInterval(recTimerHandle);
+    recTimerHandle = null;
+    if (isSttActive) {
+      isSttActive = false;
+      try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     LLM BRIDGE
+     ══════════════════════════════════════════════════════════ */
+  function callLLM(prompt) {
+    return new Promise((resolve) => {
+      llmResolve = resolve;
+      try {
+        PluginMessageHandler.postMessage(JSON.stringify({
+          message: prompt,
+          useLLM:  true,
+          wantsR1Response: false,
+        }));
+      } catch (_) {
+        if (llmResolve) { llmResolve(''); llmResolve = null; }
+      }
+      // Safety timeout
+      setTimeout(() => {
+        if (llmResolve) { llmResolve(''); llmResolve = null; }
+      }, 60000);
+    });
+  }
+
+  function speakText(text) {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: text,
+        useLLM:  false,
+        wantsR1Response: true,
+      }));
+    } catch (_) {}
+  }
+
+  window.onPluginMessage = function (data) {
+    if (data.type === 'sttEnded') {
+      const t = (data.transcript || '').trim();
+      if (t) rawTranscript = (rawTranscript + ' ' + t).trim();
+      return;
+    }
+    if (data.message !== undefined && llmResolve) {
+      const fn = llmResolve;
+      llmResolve = null;
+      fn(data.message || '');
+    }
+  };
+
+  /* ══════════════════════════════════════════════════════════
+     MOOD PARSING (LLM response → structured entry)
+     ══════════════════════════════════════════════════════════ */
+  function parseMoodResponse(raw, transcript) {
+    // Defaults
+    let primaryEmo    = 'neutral';
+    let secondaryEmos = [];
+    let energy        = 5;
+    let trigger       = '';
+    let event_        = '';
+    let summary       = '';
+    let cbt           = '';
+
+    const line = (key) => {
+      const m = raw.match(new RegExp(`${key}:\\s*(.+)`, 'i'));
+      return m ? m[1].trim() : '';
+    };
+
+    const primary = line('PRIMARY_EMOTION') || line('PRIMARY') || line('EMOTION');
+    if (primary) primaryEmo = primary.toLowerCase().split(/[,;]/)[0].trim();
+
+    const secondary = line('SECONDARY_EMOTIONS') || line('SECONDARY') || line('EMOTIONS');
+    if (secondary) {
+      secondaryEmos = secondary.split(/[,;]/).map(s => s.trim().toLowerCase()).filter(Boolean).slice(0, 4);
+    }
+
+    const energyRaw = line('ENERGY');
+    if (energyRaw) {
+      const n = parseInt(energyRaw.replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(n) && n >= 1 && n <= 10) energy = n;
+    }
+
+    const trig = line('TRIGGER');
+    if (trig && trig !== 'none' && trig !== 'unknown') trigger = trig;
+
+    const ev = line('EVENT') || line('NOTABLE_EVENT');
+    if (ev && ev !== 'none') event_ = ev;
+
+    const summ = line('SUMMARY') || line('REFLECTION');
+    if (summ) {
+      summary = summ;
+    } else {
+      // Fallback: extract first sentence of free text
+      const freeText = raw.replace(/[A-Z_]+:\s*.+\n?/g, '').trim();
+      summary = freeText.slice(0, 120) || transcript.slice(0, 80);
+    }
+
+    const cbtRaw = line('CBT_INSIGHT') || line('CBT') || line('INSIGHT');
+    if (cbtRaw) cbt = cbtRaw;
+
+    return { primaryEmo, secondaryEmos, energy, trigger, event: event_, summary, cbt };
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     PROCESS MOOD CHECK-IN
+     ══════════════════════════════════════════════════════════ */
+  async function processMoodCheckin() {
+    const transcript = rawTranscript.trim();
+    if (!transcript || transcript.length < 5) {
+      enterState(S.ERROR, { msg: 'No speech captured. Hold PTT and speak clearly for a few seconds.' });
+      return;
+    }
+
+    const emoList = Object.keys(EMOTION_COLORS).join(', ');
+    const hour    = new Date().getHours();
+    const timeCtx = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night';
+
+    const prompt = `You are a compassionate CBT-informed mood analyst. The user has just shared how they are feeling in a voice check-in (${timeCtx} check-in).
+
+Analyze their mood and respond in EXACTLY this format (each field on its own line, no extra lines):
+
+PRIMARY_EMOTION: [single most dominant emotion, from this set or similar: ${emoList}]
+SECONDARY_EMOTIONS: [comma-separated 1-3 secondary emotional nuances, e.g.: frustrated, hopeful]
+ENERGY: [integer 1-10, where 1=depleted/barely functioning, 5=moderate/getting by, 10=fully energized/vibrant]
+TRIGGER: [the primary external or internal trigger/cause, short phrase, e.g.: "work deadline", "poor sleep", "argument with partner". Write "none" if unclear.]
+EVENT: [one notable event or context from their words, short phrase. Write "none" if not mentioned.]
+SUMMARY: [One warm, empathic sentence reflecting back what you heard, as if to a friend: "I'm hearing: predominantly anxious with some frustration — the deadline is weighing heavily."]
+CBT_INSIGHT: [One specific, actionable, evidence-based CBT or mindfulness technique relevant to their stated emotion. Be specific to their situation. Max 2 sentences. Examples: "For deadline anxiety: the 5-minute start technique — commit to just 5 minutes. Research shows starting breaks paralysis." or "For this anger pattern: try the STOP technique — Stop, Take a breath, Observe your feelings, Proceed mindfully."]
+
+Voice transcript (raw, unfiltered):
+"${transcript}"
+
+Respond ONLY with the 7 formatted fields above. No preamble, no explanation, no extra text.`;
+
+    let raw = await callLLM(prompt);
+
+    if (!raw || raw.trim().length < 20) {
+      // Graceful fallback: minimal parsing from transcript
+      raw = `PRIMARY_EMOTION: neutral\nSECONDARY_EMOTIONS: mixed\nENERGY: 5\nTRIGGER: none\nEVENT: none\nSUMMARY: I'm hearing you — thank you for checking in.\nCBT_INSIGHT: Try taking three slow, deep breaths to ground yourself in the present moment.`;
+    }
+
+    const parsed = parseMoodResponse(raw, transcript);
+
+    const entry = {
+      id:            Date.now().toString(),
+      ts:            Date.now(),
+      hour:          new Date().getHours(),
+      primaryEmo:    parsed.primaryEmo,
+      secondaryEmos: parsed.secondaryEmos,
+      energy:        parsed.energy,
+      trigger:       parsed.trigger,
+      event:         parsed.event,
+      summary:       parsed.summary,
+      cbt:           parsed.cbt,
+      rawTranscript: transcript,
+    };
+
+    entries.unshift(entry);
+
+    // Update trigger frequency
+    if (entry.trigger && entry.trigger !== 'none') {
+      const tKey = entry.trigger.toLowerCase();
+      triggerFreq[tKey] = (triggerFreq[tKey] || 0) + 1;
+    }
+
+    patternCache = null; // Invalidate
+
+    await saveAll();
+
+    currentEntry = entry;
+    enterState(S.CHECKIN);
+
+    // Speak the summary out loud
+    const emoStr   = capitalize(entry.primaryEmo);
+    const secStr   = entry.secondaryEmos.length > 0
+      ? ' with some ' + entry.secondaryEmos[0]
+      : '';
+    const energyLbl = entry.energy <= 3 ? 'low' : entry.energy <= 6 ? 'moderate' : 'high';
+    const trig      = entry.trigger && entry.trigger !== 'none'
+      ? ` Trigger: ${entry.trigger}.`
+      : '';
+
+    speakText(`I'm hearing: predominantly ${emoStr}${secStr}. Energy: ${energyLbl}.${trig}`);
+
+    // Check milestones
+    setTimeout(() => checkMilestones(), 3500);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     CHECK-IN PANEL RENDER
+     ══════════════════════════════════════════════════════════ */
+  function renderCheckinPanel(entry) {
+    checkinSummaryEl.textContent = entry.summary || 'Mood recorded.';
+    checkinScrollEl.scrollTop    = 0;
+
+    const emoHex = emoColor(entry.primaryEmo);
+    const allEmos = [capitalize(entry.primaryEmo), ...entry.secondaryEmos.map(capitalize)].join(', ');
+    ciToneEl.textContent   = allEmos || '—';
+    ciToneEl.style.color   = emoHex;
+    ciEnergyEl.textContent = entry.energy
+      ? `${entry.energy}/10 — ${energyLabel(entry.energy)}`
+      : '—';
+    ciTriggerEl.textContent = entry.trigger && entry.trigger !== 'none' ? entry.trigger : 'Not identified';
+    ciEventEl.textContent   = entry.event && entry.event !== 'none' ? entry.event : 'Not mentioned';
+    ciCbtEl.textContent     = entry.cbt || 'Take a moment to breathe and acknowledge how you feel.';
+  }
+
+  function energyLabel(n) {
+    if (n <= 2)  return 'depleted';
+    if (n <= 4)  return 'low';
+    if (n <= 6)  return 'moderate';
+    if (n <= 8)  return 'good';
+    return 'vibrant';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     PATTERN ANALYSIS
+     ══════════════════════════════════════════════════════════ */
+  async function analyzePatterns() {
+    const cutoff14 = Date.now() - 14 * 86400000;
+    const cutoff30 = Date.now() - 30 * 86400000;
+    const subset   = entries.filter(e => e.ts >= cutoff30);
+
+    if (subset.length < 2) {
+      ptNarrativeEl.textContent   = 'Need at least 2 entries for pattern analysis. Keep checking in!';
+      ptTriggersLabel.style.display = 'none';
+      ptTriggersList.innerHTML    = '';
+      return;
+    }
+
+    // Check cache (valid for 6h if entry count unchanged)
+    if (patternCache && patternCache.entryCount === entries.length
+        && (Date.now() - patternCache.ts) < 21600000) {
+      renderPatternPanel(patternCache.text);
+      speakText(patternCache.text);
+      return;
+    }
+
+    procLabelEl.textContent = 'Finding patterns...';
+    procSubEl.innerHTML     = 'Analyzing 14–30 days<br>of mood history';
+
+    // Build a dense summary for the LLM
+    const dayBuckets = {};
+    for (const e of subset) {
+      const dayKey = new Date(e.ts).toISOString().slice(0, 10);
+      if (!dayBuckets[dayKey]) dayBuckets[dayKey] = [];
+      dayBuckets[dayKey].push(e);
+    }
+
+    const daySummaries = Object.entries(dayBuckets)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, es]) => {
+        const dayName = new Date(day).toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
+        const emos    = es.map(e => `${e.primaryEmo}(energy:${e.energy},hour:${e.hour})`).join(', ');
+        const trigs   = es.map(e => e.trigger).filter(t => t && t !== 'none').join(', ');
+        return `${dayName}: ${emos}${trigs ? ' | triggers: ' + trigs : ''}`;
+      })
+      .join('\n');
+
+    const topTriggers = Object.entries(triggerFreq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([t, c]) => `${t} (${c}x)`)
+      .join(', ');
+
+    const prompt = `You are a compassionate CBT therapist analyzing a user's mood journal from the past 30 days. You have ${subset.length} check-in entries across ${Object.keys(dayBuckets).length} days.
+
+Mood data (emotion, energy level 1-10, hour of day):
+${daySummaries}
+
+Top recurring triggers: ${topTriggers || 'none identified'}
+
+Write a warm, insightful, spoken pattern report (3-4 sentences max, no bullet points, suitable for TTS) that:
+1. Names any day-of-week patterns ("You tend to feel more anxious on Sunday and Monday")
+2. Identifies energy timing patterns if visible ("Energy consistently dips in the evenings")
+3. Notes the most positive and most challenging emotional patterns
+4. Ends with one encouraging, specific observation about their emotional awareness
+
+Speak directly to the user ("You experience..."). Be specific — reference actual data points. Keep it under 80 words total. Warm, non-judgmental, clinical but kind.`;
+
+    const patternText = await callLLM(prompt);
+
+    if (!patternText) {
+      ptNarrativeEl.textContent = 'Pattern analysis unavailable. Check your connection and try again.';
+      return;
+    }
+
+    patternCache = { ts: Date.now(), text: patternText, entryCount: entries.length };
+    await storageSet(SK_CACHE, patternCache);
+
+    renderPatternPanel(patternText);
+    speakText(patternText);
+  }
+
+  function renderPatternPanel(text) {
+    ptNarrativeEl.textContent     = text;
+    ptScrollEl.scrollTop          = 0;
+
+    // Top triggers
+    const top = Object.entries(triggerFreq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+
+    if (top.length > 0) {
+      ptTriggersLabel.style.display = '';
+      ptTriggersList.innerHTML      = '';
+      top.forEach(([trig, count]) => {
+        const el = document.createElement('div');
+        el.className = 'trigger-item';
+        el.innerHTML = `
+          <span class="ti-name">${escHtml(capitalize(trig))}</span>
+          <span class="ti-count">${count}x</span>
+        `;
+        ptTriggersList.appendChild(el);
+      });
+    } else {
+      ptTriggersLabel.style.display = 'none';
+      ptTriggersList.innerHTML      = '';
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     MILESTONE CELEBRATIONS
+     ══════════════════════════════════════════════════════════ */
+  function checkMilestones() {
+    const streak = calcStreak();
+    const total  = entries.length;
+
+    let title = null;
+    let sub   = null;
+    let icon  = '✨';
+
+    if (total === 1) {
+      title = 'First Check-In!';
+      sub   = 'You\'ve started your mood journal. Small steps build powerful self-awareness.';
+      icon  = '\u{1F331}'; // seedling
+    } else if (streak === 7) {
+      title = '7-Day Streak!';
+      sub   = 'A full week of daily check-ins. Research shows 7 days builds a lasting habit.';
+      icon  = '\u{1F3C6}'; // trophy
+    } else if (streak === 14) {
+      title = '2-Week Streak!';
+      sub   = 'Two weeks strong. You\'re building remarkable emotional self-awareness.';
+      icon  = '\u{1F525}'; // fire
+    } else if (streak === 30) {
+      title = '30-Day Streak!';
+      sub   = 'One full month of mood tracking. You\'re genuinely committed to your wellbeing.';
+      icon  = '\u{1F31F}'; // glowing star
+    } else if (total === 50) {
+      title = '50 Check-Ins!';
+      sub   = 'Fifty moments of self-reflection. That\'s remarkable consistency.';
+      icon  = '\u{1F4AB}'; // dizzy
+    }
+
+    if (title) {
+      showMilestone(icon, title, sub);
+      speakText(`${title} ${sub}`);
+    }
+  }
+
+  function showMilestone(icon, title, sub) {
+    msIconEl.textContent  = icon;
+    msTitleEl.textContent = title;
+    msSubEl.textContent   = sub;
+    milestoneOverlay.classList.add('visible');
+    ledBlink('teal', 6, 300);
+    setTimeout(() => {
+      milestoneOverlay.classList.remove('visible');
+    }, 5000);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     STATE MACHINE
+     ══════════════════════════════════════════════════════════ */
+  function enterState(state, opts = {}) {
+    prevState = appState;
+    appState  = state;
+
+    switch (state) {
+
+      case S.HOME:
+        badge('READY', 'idle');
+        showPanel(panelHome);
+        renderHome();
+        if (opts.announce) speakText(opts.announce);
+        break;
+
+      case S.RECORDING:
+        badge('LISTENING', 'recording');
+        led('blue');
+        showPanel(panelRecording);
+        startRecording();
+        speakText('Listening. Speak freely — how are you feeling right now?');
+        break;
+
+      case S.PROCESSING:
+        badge('ANALYZING', 'processing');
+        led('amber');
+        showPanel(panelProcessing);
+        procLabelEl.textContent = 'Reading your mood...';
+        procSubEl.innerHTML     = 'Extracting emotions, energy,<br>triggers &amp; CBT insight';
+        stopRecording();
+        processMoodCheckin();
+        break;
+
+      case S.CHECKIN:
+        badge('LOGGED', 'checkin');
+        {
+          const entry = currentEntry;
+          const emo   = (entry.primaryEmo || 'neutral').toLowerCase();
+          if (['joy','calm','hopeful','grateful','content','excited','proud'].some(e => emo.includes(e))) {
+            led('green');
+          } else if (['sad','anxious','angry','overwhelmed','frustrated','lonely'].some(e => emo.includes(e))) {
+            led('red');
+          } else {
+            led('amber');
+          }
+        }
+        showPanel(panelCheckin);
+        renderCheckinPanel(currentEntry);
+        break;
+
+      case S.TIMELINE:
+        badge('TIMELINE', 'timeline');
+        led('off');
+        showPanel(panelTimeline);
+        tlCursor = 0;
+        renderTimeline();
+        {
+          const cnt = entries.length;
+          speakText(`Mood timeline. ${cnt} entr${cnt !== 1 ? 'ies' : 'y'}. Scroll to browse.`);
+        }
+        break;
+
+      case S.PATTERNS: {
+        badge('PATTERNS', 'patterns');
+        led('amber');
+        showPanel(panelPatterns);
+        ptNarrativeEl.textContent     = 'Analyzing your mood history...';
+        ptTriggersLabel.style.display  = 'none';
+        ptTriggersList.innerHTML       = '';
+        // Switch to processing overlay briefly
+        showPanel(panelProcessing);
+        badge('ANALYZING', 'processing');
+        analyzePatterns().then(() => {
+          if (appState === S.PATTERNS) {
+            showPanel(panelPatterns);
+            badge('PATTERNS', 'patterns');
+            led('amber');
+          }
+        });
+        break;
+      }
+
+      case S.CONFIRM:
+        badge('CONFIRM?', 'confirm');
+        led('amber');
+        confirmTitleEl.textContent = opts.title   || 'Confirm?';
+        confirmSubEl.textContent   = opts.sub     || 'Long-press to confirm. PTT to cancel.';
+        confirmAction = opts.action || null;
+        confirmOverlay.classList.add('visible');
+        speakText(opts.speak || 'Long-press to confirm. Press PTT to cancel.');
+        break;
+
+      case S.ERROR:
+        badge('ERROR', 'error');
+        led('red');
+        showPanel(panelError);
+        errorMsgEl.textContent = opts.msg || 'Something went wrong.';
+        speakText('Error. ' + (opts.msg || '') + ' Press PTT to go back.');
+        break;
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     PTT EVENTS
+     ══════════════════════════════════════════════════════════ */
+  window.addEventListener('sideClick', () => {
+    if (tapPending) {
+      clearTimeout(tapTimer);
+      tapPending = false;
+      handleDoubleTap();
+      return;
+    }
+    tapPending = true;
+    tapTimer   = setTimeout(() => {
+      tapPending = false;
+      handleSingleTap();
+    }, 370);
+  });
+
+  window.addEventListener('longPressStart', () => {
+    handleLongPressStart();
+  });
+
+  window.addEventListener('longPressEnd', () => {
+    if (confirmHoldTimer) { clearTimeout(confirmHoldTimer); confirmHoldTimer = null; }
+    if (appState === S.RECORDING) {
+      enterState(S.PROCESSING);
+    }
+  });
+
+  function handleSingleTap() {
+    switch (appState) {
+      case S.HOME:
+        enterState(S.RECORDING);
+        break;
+
+      case S.CHECKIN:
+        enterState(S.HOME);
+        break;
+
+      case S.TIMELINE:
+        // Open selected entry detail
+        if (entries.length > 0 && tlCursor < entries.length) {
+          currentEntry = entries[tlCursor];
+          enterState(S.CHECKIN);
+        }
+        break;
+
+      case S.PATTERNS:
+        enterState(S.HOME);
+        break;
+
+      case S.CONFIRM:
+        cancelConfirm();
+        break;
+
+      case S.ERROR:
+        enterState(S.HOME);
+        break;
+
+      case S.PROCESSING:
+        // no-op
+        break;
+
+      case S.RECORDING:
+        // no-op (user taps instead of holding to finish — just ignore)
+        break;
+    }
+  }
+
+  function handleDoubleTap() {
+    switch (appState) {
+      case S.HOME:
+        enterState(S.TIMELINE);
+        break;
+
+      case S.CHECKIN:
+        enterState(S.TIMELINE);
+        break;
+
+      case S.TIMELINE:
+        enterState(S.PATTERNS);
+        break;
+
+      case S.PATTERNS:
+        enterState(S.HOME);
+        break;
+
+      default:
+        handleSingleTap();
+        break;
+    }
+  }
+
+  function handleLongPressStart() {
+    switch (appState) {
+
+      case S.HOME:
+        enterState(S.PATTERNS);
+        break;
+
+      case S.RECORDING:
+        // Long-press during recording = done speaking (handled in longPressEnd)
+        break;
+
+      case S.CHECKIN:
+        // Long-press = re-record (destructive, needs confirm gate)
+        enterState(S.CONFIRM, {
+          action: 're-record',
+          title:  'Re-record check-in?',
+          sub:    'This replaces the current entry. Long-press to confirm.',
+          speak:  'Long-press to re-record, replacing this entry. Press PTT to cancel.',
+        });
+        break;
+
+      case S.TIMELINE:
+        enterState(S.PATTERNS);
+        break;
+
+      case S.PATTERNS:
+        // Long-press = weekly synthesis via built-in LLM
+        requestWeeklySynthesis();
+        break;
+
+      case S.CONFIRM:
+        confirmHoldTimer = setTimeout(() => {
+          executeConfirmAction();
+        }, 800);
+        break;
+
+      case S.ERROR:
+        enterState(S.HOME);
+        break;
+    }
+  }
+
+  function cancelConfirm() {
+    confirmOverlay.classList.remove('visible');
+    confirmAction = null;
+    speakText('Cancelled.');
+    // Return to previous state
+    if (prevState === S.CHECKIN) { appState = S.CHECKIN; badge('LOGGED', 'checkin'); }
+    else if (prevState === S.PATTERNS) { appState = S.PATTERNS; badge('PATTERNS', 'patterns'); }
+    else { enterState(S.HOME); }
+  }
+
+  function executeConfirmAction() {
+    confirmOverlay.classList.remove('visible');
+    const action = confirmAction;
+    confirmAction = null;
+    if (action === 're-record') {
+      // Remove the just-added entry (entries[0]) — it hasn't been confirmed by user
+      // Actually it was already saved; we remove it and re-record
+      if (currentEntry && entries[0] && entries[0].id === currentEntry.id) {
+        entries.shift();
+        if (currentEntry.trigger) {
+          const tKey = currentEntry.trigger.toLowerCase();
+          if (triggerFreq[tKey]) {
+            triggerFreq[tKey]--;
+            if (triggerFreq[tKey] <= 0) delete triggerFreq[tKey];
+          }
+        }
+        saveAll();
+      }
+      currentEntry = null;
+      enterState(S.RECORDING);
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     SCROLL EVENTS
+     ══════════════════════════════════════════════════════════ */
+  window.addEventListener('scrollUp', () => handleScroll('up'));
+  window.addEventListener('scrollDown', () => handleScroll('down'));
+
+  function handleScroll(dir) {
+    switch (appState) {
+      case S.HOME:
+        enterState(S.TIMELINE);
+        break;
+
+      case S.TIMELINE: {
+        const maxIdx = Math.min(entries.length - 1, 29);
+        if (dir === 'up') {
+          tlCursor = Math.max(0, tlCursor - 1);
+        } else {
+          tlCursor = Math.min(maxIdx, tlCursor + 1);
+        }
+        renderTimeline();
+        if (entries[tlCursor]) {
+          const e = entries[tlCursor];
+          speakText(`${capitalize(e.primaryEmo)}, energy ${e.energy}, ${fmtDateShort(e.ts)}`);
+        }
+        break;
+      }
+
+      case S.CHECKIN:
+        if (dir === 'down') {
+          checkinScrollEl.scrollTop += 40;
+        } else {
+          checkinScrollEl.scrollTop -= 40;
+        }
+        // On down scroll, read the CBT insight
+        if (dir === 'down' && currentEntry && currentEntry.cbt) {
+          speakText(currentEntry.cbt);
+        }
+        break;
+
+      case S.PATTERNS:
+        if (dir === 'down') {
+          ptScrollEl.scrollTop += 40;
+          if (patternCache) speakText(patternCache.text);
+        } else {
+          ptScrollEl.scrollTop -= 40;
+        }
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     WEEKLY SYNTHESIS
+     ══════════════════════════════════════════════════════════ */
+  async function requestWeeklySynthesis() {
+    const cutoff = Date.now() - 7 * 86400000;
+    const subset = entries.filter(e => e.ts >= cutoff);
+
+    if (subset.length < 3) {
+      speakText('Need at least 3 entries for a weekly synthesis. Keep checking in daily!');
+      return;
+    }
+
+    procLabelEl.textContent = 'Weekly synthesis...';
+    procSubEl.innerHTML     = 'Crafting a literary<br>mood portrait for this week';
+    showPanel(panelProcessing);
+    badge('ANALYZING', 'processing');
+    led('amber');
+
+    const summaryData = subset.map(e => {
+      return `${fmtDateShort(e.ts)} ${e.hour}h: ${e.primaryEmo}(energy:${e.energy})${e.trigger ? ', trigger: ' + e.trigger : ''}`;
+    }).join('\n');
+
+    const prompt = `Write a warm, literary weekly mood portrait (3-4 sentences) for someone whose mood data from the past 7 days is:\n\n${summaryData}\n\nCapture the emotional arc of their week with empathy and insight. Name specific patterns. End with one gentle encouragement. Write as a wise, compassionate friend — not a therapist. No bullet points. Speak directly to the user.`;
+    const text = await callLLM(prompt);
+    if (text) {
+      ptNarrativeEl.textContent = text;
+      showPanel(panelPatterns);
+      badge('PATTERNS', 'patterns');
+      led('teal');
+      speakText(text);
+    } else {
+      enterState(S.ERROR, { msg: 'Synthesis failed. Please try again.' });
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     PERSISTENCE
+     ══════════════════════════════════════════════════════════ */
+  async function storageSet(key, value) {
+    try {
+      await window.creationStorage.plain.setItem(key, btoa(JSON.stringify(value)));
+    } catch (_) {}
+  }
+
+  async function storageGet(key) {
+    try {
+      const r = await window.creationStorage.plain.getItem(key);
+      return r ? JSON.parse(atob(r)) : null;
+    } catch (_) { return null; }
+  }
+
+  async function saveAll() {
+    await storageSet(SK_ENTRIES,  entries);
+    await storageSet(SK_TRIGGERS, triggerFreq);
+    if (patternCache) await storageSet(SK_CACHE, patternCache);
+  }
+
+  async function loadAll() {
+    const e = await storageGet(SK_ENTRIES);
+    if (Array.isArray(e)) entries = e;
+
+    const t = await storageGet(SK_TRIGGERS);
+    if (t && typeof t === 'object') triggerFreq = t;
+
+    const c = await storageGet(SK_CACHE);
+    if (c && c.text) patternCache = c;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     DATE/TIME HELPERS
+     ══════════════════════════════════════════════════════════ */
+  function startOfDay(ts) {
+    const d = new Date(ts);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+
+  function startOfMonth() {
+    const d = new Date();
+    d.setDate(1);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+
+  function calcStreak() {
+    let streak = 0;
+    const today = startOfDay(Date.now());
+    for (let dayOffset = 0; dayOffset <= 365; dayOffset++) {
+      const dayStart = today - dayOffset * 86400000;
+      const dayEnd   = dayStart + 86400000;
+      const hasEntry = entries.some(e => e.ts >= dayStart && e.ts < dayEnd);
+      if (hasEntry) {
+        streak++;
+      } else if (dayOffset > 0) {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  function fmtDateShort(ts) {
+    return new Date(ts).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  }
+
+  function fmtDateTimeline(ts) {
+    const now  = Date.now();
+    const diff = now - ts;
+    const d    = Math.floor(diff / 86400000);
+    const h    = new Date(ts).getHours();
+    const tod  = h < 12 ? 'AM' : h < 17 ? 'PM' : 'Eve';
+    if (d === 0) return `Today ${tod}`;
+    if (d === 1) return `Yesterday ${tod}`;
+    if (d < 7)   return `${d}d ago ${tod}`;
+    return fmtDateShort(ts);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     STRING HELPERS
+     ══════════════════════════════════════════════════════════ */
+  function capitalize(s) {
+    if (!s) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function truncate(s, max) {
+    if (!s || s.length <= max) return s;
+    return s.slice(0, max - 1) + '…';
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     BOOT
+     ══════════════════════════════════════════════════════════ */
+  async function boot() {
+    await loadAll();
+    enterState(S.HOME);
+
+    if (entries.length === 0) {
+      speakText('MoodMap ready. Press PTT to record your first mood check-in.');
+    } else {
+      const latest  = entries[0];
+      const streak  = calcStreak();
+      const emo     = capitalize(latest.primaryEmo || 'neutral');
+      const ago     = fmtDateTimeline(latest.ts);
+      const streakSuffix = streak > 1 ? ` ${streak}-day streak.` : '';
+      speakText(`MoodMap. ${entries.length} entries.${streakSuffix} Last: ${emo}, ${ago}. Press PTT to check in.`);
+    }
+  }
+
+  boot().catch(() => enterState(S.HOME));
+
+  window.addEventListener('backHome', function() {
+    // Flush state when user navigates away
+    try { saveAll(); } catch(_) {}
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

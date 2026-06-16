@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hydration Tracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-log {
+  background: #0d0608;
+  padding: 0;
+}
+
+#log-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#cup-size-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#cup-size-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#progress-bar {
+  width: 100%;
+  height: 20px;
+  background: #3a4050;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+#progress-fill {
+  height: 100%;
+  background: #6ea8fe;
+  width: 0%;
+}
+
+#log-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Hydration Tracker</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">💧</div>
+    <div id="home-title">Hydration Tracker</div>
+    <div id="home-subtitle">
+      Track your water intake. Scroll to set cup size.
+      Press PTT to log a drink.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = log drink · scroll = cup size</div>
+</div>
+
+<!-- LOG SCREEN -->
+<div id="screen-log" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Log</div>
+    <div class="hdr-badge" id="log-badge">💧</div>
+  </div>
+
+  <div id="log-content">
+    <div>
+      <div id="cup-size-label">Cup Size</div>
+      <div id="cup-size-display">8oz</div>
+    </div>
+
+    <div id="progress-bar">
+      <div id="progress-fill"></div>
+    </div>
+  </div>
+
+  <div id="log-hint">PTT = log drink · scroll = cup size · hold = clear</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Hydration Tracker', appIcon: '💧' };
+
+const S = {
+  screen: 'home',
+  cupSize: 8,
+  dailyIntake: 0,
+  log: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  $('cup-size-display').textContent = `${S.cupSize}oz`;
+  const progress = (S.dailyIntake / 64) * 100; // 8 cups goal
+  $('#progress-fill').style.width = `${Math.min(progress, 100)}%`;
+}
+
+async function saveLog() {
+  try {
+    await R1.storageSet('hydration_log', { cupSize: S.cupSize, dailyIntake: S.dailyIntake, log: S.log });
+  } catch (_) {}
+}
+
+async function loadLog() {
+  try {
+    const data = await R1.storageGet('hydration_log');
+    if (data) {
+      S.cupSize = data.cupSize || 8;
+      S.dailyIntake = data.dailyIntake || 0;
+      S.log = data.log || [];
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('log');
+    speak('Log a drink.');
+  } else if (S.screen === 'log') {
+    speak('Log a drink.');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'log') {
+    S.cupSize = Math.max(1, S.cupSize - 1);
+    updateDisplay();
+    speak(`${S.cupSize}oz cup`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'log') {
+    S.cupSize = Math.min(32, S.cupSize + 1); // max 32oz
+    updateDisplay();
+    speak(`${S.cupSize}oz cup`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'log') {
+    S.dailyIntake = 0;
+    S.log = [];
+    updateDisplay();
+    speak('Log cleared');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim().toLowerCase();
+    if (S.screen === 'log' && transcript) {
+      const match = transcript.match(/[\d]+\.?[\d]*/);
+      if (match) {
+        S.cupSize = parseFloat(match[0]);
+        updateDisplay();
+        speak(`${S.cupSize}oz cup`);
+      } else {
+        speak('I did not catch the size. Try again.');
+      }
+    }
+  }
+};
+
+function logDrink() {
+  const now = new Date().toISOString();
+  S.dailyIntake += S.cupSize;
+  S.log.push({ time: now, amount: S.cupSize });
+  updateDisplay();
+  saveLog();
+  speak(`Logged ${S.cupSize}oz. Total is ${S.dailyIntake}oz.`);
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'log') {
+    logDrink();
+  }
+});
+
+led('off');
+speak('Hydration Tracker ready. Press PTT to log a drink.');
+loadLog();
+
+// Optional TTS reminder every 2 hours
+setInterval(() => {
+  speak('Remember to stay hydrated!');
+}, 7200000); // 7200000 ms = 2 hours
+</script>
+
+</html>

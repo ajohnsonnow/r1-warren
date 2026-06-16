@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ThreatScope</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0d12;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── View system ─────────────────────────────────────────── */
+.view { width: 230px; height: 272px; display: none; flex-direction: column; overflow: hidden; }
+.view.active { display: flex; }
+
+/* ══════════════════════════════════════════════════════════
+   BOOT VIEW
+══════════════════════════════════════════════════════════ */
+#view-boot {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #0a0d12;
+}
+#boot-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+#boot-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: #f85149;
+  letter-spacing: 0.05em;
+}
+#boot-sub {
+  font-size: 12px;
+  color: #6e7f96;
+  text-align: center;
+  padding: 0 16px;
+  line-height: 1.5;
+}
+#boot-hint {
+  font-size: 11px;
+  color: #3b82f6;
+  text-align: center;
+  padding: 0 12px;
+  line-height: 1.5;
+}
+#boot-last-check {
+  font-size: 11px;
+  color: #4a5568;
+  text-align: center;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PROFILE VIEW (stack configuration)
+══════════════════════════════════════════════════════════ */
+#view-profile {
+  background: #0a0d12;
+}
+#profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: #111827;
+  border-bottom: 1px solid #1f2937;
+  flex-shrink: 0;
+  min-height: 34px;
+}
+#profile-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #60a5fa;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#profile-saved-badge {
+  font-size: 10px;
+  color: #34d399;
+  display: none;
+}
+#profile-saved-badge.visible { display: block; }
+
+#profile-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+#profile-list {
+  width: 100%;
+}
+.profile-row {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  min-height: 44px;
+  border-bottom: 1px solid #1a2233;
+  gap: 10px;
+  transition: background 0.15s;
+}
+.profile-row.selected {
+  background: #1a2233;
+  border-left: 2px solid #60a5fa;
+  padding-left: 8px;
+}
+.profile-toggle {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: #2d3748;
+  border: 1px solid #4a5568;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.profile-toggle.on {
+  background: #059669;
+  border-color: #10b981;
+}
+.profile-toggle::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #9ca3af;
+  top: 2px;
+  left: 2px;
+  transition: left 0.2s, background 0.2s;
+}
+.profile-toggle.on::after {
+  left: 14px;
+  background: #fff;
+}
+.profile-info { flex: 1; overflow: hidden; }
+.profile-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-category {
+  font-size: 10px;
+  color: #6e7f96;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+#profile-footer {
+  padding: 6px 10px;
+  background: #0d1117;
+  border-top: 1px solid #1f2937;
+  flex-shrink: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pf-hint {
+  font-size: 10px;
+  color: #4a5568;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pf-key {
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 9px;
+  color: #7aa3c6;
+}
+
+/* Scroll indicator */
+#profile-scroll-ind {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: #1a2233;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#profile-scroll-thumb {
+  width: 3px;
+  background: #4a5568;
+  border-radius: 2px;
+  position: absolute;
+  min-height: 16px;
+  transition: top 0.2s, height 0.2s;
+}
+.psi-visible #profile-scroll-ind { opacity: 1; }
+
+/* ══════════════════════════════════════════════════════════
+   FETCHING VIEW
+══════════════════════════════════════════════════════════ */
+#view-fetching {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #0a0d12;
+}
+#fetch-icon { font-size: 30px; }
+#fetch-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #60a5fa;
+  text-align: center;
+}
+#fetch-source {
+  font-size: 12px;
+  color: #6e7f96;
+  text-align: center;
+  min-height: 18px;
+}
+#fetch-progress-wrap {
+  width: 160px;
+  height: 5px;
+  background: #1f2937;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#fetch-progress-bar {
+  height: 5px;
+  background: linear-gradient(90deg, #3b82f6, #1d9e75);
+  width: 0%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+#fetch-count {
+  font-size: 12px;
+  color: #4a5568;
+}
+
+/* ══════════════════════════════════════════════════════════
+   BRIEF VIEW (main dashboard)
+══════════════════════════════════════════════════════════ */
+#view-brief {
+  background: #0a0d12;
+}
+
+/* Header */
+#brief-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: #111827;
+  border-bottom: 1px solid #1f2937;
+  flex-shrink: 0;
+  min-height: 32px;
+}
+#brief-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f87171;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#brief-date {
+  font-size: 10px;
+  color: #4a5568;
+}
+
+/* Summary row */
+#brief-summary {
+  display: flex;
+  justify-content: space-around;
+  padding: 5px 4px;
+  background: #0d1117;
+  border-bottom: 1px solid #1a2233;
+  flex-shrink: 0;
+  min-height: 40px;
+}
+.sum-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+}
+.sum-num {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.sum-num.c { color: #f85149; }
+.sum-num.h { color: #f97316; }
+.sum-num.m { color: #eab308; }
+.sum-num.l { color: #3fb950; }
+.sum-num.dim { color: #4a5568; }
+.sum-label {
+  font-size: 9px;
+  color: #6e7f96;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 1px;
+}
+
+/* CISA KEV alert banner */
+#kev-banner {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: rgba(248, 81, 73, 0.15);
+  border-bottom: 1px solid rgba(248, 81, 73, 0.4);
+  font-size: 11px;
+  color: #f85149;
+  flex-shrink: 0;
+  min-height: 26px;
+}
+#kev-banner.visible { display: flex; }
+.kev-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f85149;
+  flex-shrink: 0;
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.25; }
+}
+
+/* CVE list */
+#cve-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+#cve-list { width: 100%; }
+
+.cve-card {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid #1a2233;
+  min-height: 52px;
+  gap: 6px;
+  cursor: default;
+}
+.cve-card.selected {
+  background: #131c2e;
+  border-left: 2px solid #60a5fa;
+  padding-left: 6px;
+}
+.cve-card.snoozed {
+  opacity: 0.4;
+}
+
+.sev-bar {
+  width: 4px;
+  border-radius: 2px;
+  align-self: stretch;
+  flex-shrink: 0;
+  min-height: 36px;
+}
+.sev-bar.C { background: #f85149; }
+.sev-bar.H { background: #f97316; }
+.sev-bar.M { background: #eab308; }
+.sev-bar.L { background: #3fb950; }
+
+.cve-body { flex: 1; overflow: hidden; }
+.cve-id {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cve-component {
+  font-size: 11px;
+  color: #6e7f96;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cve-source {
+  font-size: 10px;
+  color: #4a5568;
+  margin-top: 1px;
+}
+
+.cve-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.sev-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.sev-badge.C { background: rgba(248,81,73,0.2); color: #f85149; border: 1px solid rgba(248,81,73,0.4); }
+.sev-badge.H { background: rgba(249,115,22,0.2); color: #f97316; border: 1px solid rgba(249,115,22,0.4); }
+.sev-badge.M { background: rgba(234,179,8,0.15); color: #eab308; border: 1px solid rgba(234,179,8,0.3); }
+.sev-badge.L { background: rgba(63,185,80,0.15); color: #3fb950; border: 1px solid rgba(63,185,80,0.3); }
+
+.patch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.patch-dot.available    { background: #10b981; }
+.patch-dot.none         { background: #f97316; }
+.patch-dot.patched      { background: #4a5568; }
+.patch-dot.snoozed-icon { background: #374151; }
+
+/* Empty state */
+#brief-empty {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+  padding: 12px;
+}
+#brief-empty.visible { display: flex; }
+#brief-empty-icon { font-size: 32px; }
+#brief-empty-text { font-size: 13px; color: #4a5568; text-align: center; line-height: 1.5; }
+
+/* Brief footer */
+#brief-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  background: #0d1117;
+  border-top: 1px solid #1f2937;
+  flex-shrink: 0;
+  min-height: 24px;
+}
+#brief-footer-left  { font-size: 10px; color: #4a5568; }
+#brief-footer-right { font-size: 10px; color: #374151; }
+
+/* Brief scroll indicator */
+#brief-scroll-ind {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: #1a2233;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#brief-scroll-thumb {
+  width: 3px;
+  background: #4a5568;
+  border-radius: 2px;
+  position: absolute;
+  min-height: 14px;
+  transition: top 0.15s, height 0.15s;
+}
+
+/* ══════════════════════════════════════════════════════════
+   CVE DETAIL VIEW
+══════════════════════════════════════════════════════════ */
+#view-detail {
+  background: #0a0d12;
+}
+#detail-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #111827;
+  border-bottom: 1px solid #1f2937;
+  flex-shrink: 0;
+  min-height: 36px;
+}
+#detail-sev-bar {
+  width: 4px;
+  border-radius: 2px;
+  align-self: stretch;
+  min-height: 22px;
+  flex-shrink: 0;
+}
+#detail-id {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  flex: 1;
+}
+#detail-badge { flex-shrink: 0; }
+
+#detail-body {
+  flex: 1;
+  overflow: hidden;
+  padding: 8px 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.detail-field-label {
+  font-size: 10px;
+  color: #6e7f96;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 1px;
+}
+.detail-field-value {
+  font-size: 12px;
+  color: #c9d5e3;
+  line-height: 1.4;
+}
+.detail-section { flex-shrink: 0; }
+.detail-desc {
+  font-size: 12px;
+  color: #c9d5e3;
+  line-height: 1.45;
+  flex: 1;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.detail-patch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #111827;
+  border-top: 1px solid #1f2937;
+  border-bottom: 1px solid #1f2937;
+  flex-shrink: 0;
+}
+.detail-patch-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.detail-patch-text { font-size: 12px; flex: 1; }
+.detail-patch-text.available { color: #10b981; }
+.detail-patch-text.none      { color: #f97316; }
+.detail-patch-text.patched   { color: #6e7f96; }
+
+#detail-footer {
+  padding: 6px 10px;
+  background: #0d1117;
+  border-top: 1px solid #1f2937;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.det-hint { font-size: 10px; color: #374151; }
+
+/* ══════════════════════════════════════════════════════════
+   CONFIRM VIEW
+══════════════════════════════════════════════════════════ */
+#view-confirm {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #0a0d12;
+  padding: 16px;
+}
+#confirm-icon { font-size: 28px; }
+#confirm-msg {
+  font-size: 13px;
+  text-align: center;
+  color: #e2e8f0;
+  line-height: 1.5;
+}
+#confirm-action {
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+#confirm-hint {
+  font-size: 11px;
+  color: #4a5568;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ══════════════════════════════════════════════════════════
+   TREND VIEW
+══════════════════════════════════════════════════════════ */
+#view-trend {
+  background: #0a0d12;
+}
+#trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: #111827;
+  border-bottom: 1px solid #1f2937;
+  flex-shrink: 0;
+  min-height: 34px;
+}
+#trend-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #60a5fa;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#trend-period {
+  font-size: 11px;
+  color: #4a5568;
+}
+#trend-llm-wrap {
+  flex: 1;
+  padding: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#trend-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+}
+#trend-spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #1f2937;
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#trend-loading-text { font-size: 13px; color: #60a5fa; }
+#trend-text {
+  font-size: 12px;
+  color: #c9d5e3;
+  line-height: 1.5;
+  display: none;
+}
+#trend-text.visible { display: block; }
+#trend-stats {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.trend-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 6px;
+  padding: 6px 10px;
+  flex: 1;
+}
+.trend-stat-num { font-size: 18px; font-weight: 700; }
+.trend-stat-num.up   { color: #f85149; }
+.trend-stat-num.down { color: #10b981; }
+.trend-stat-num.same { color: #eab308; }
+.trend-stat-lbl { font-size: 9px; color: #6e7f96; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+#trend-footer {
+  padding: 6px 10px;
+  background: #0d1117;
+  border-top: 1px solid #1f2937;
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #374151;
+  text-align: center;
+}
+
+/* ══════════════════════════════════════════════════════════
+   ANIMATIONS
+══════════════════════════════════════════════════════════ */
+@keyframes blink-border {
+  0%, 100% { border-color: #f85149; }
+  50%       { border-color: transparent; }
+}
+.kev-alert-blink { animation: blink-border 0.6s step-end 6; }
+</style>
+</head>
+<body>
+
+<!-- ── BOOT VIEW ──────────────────────────────────────────── -->
+<div id="view-boot" class="view active">
+  <div id="boot-icon">🛡</div>
+  <div id="boot-title">ThreatScope</div>
+  <div id="boot-sub">Daily security brief for your stack</div>
+  <div id="boot-hint">PTT = fetch brief<br>Scroll ↓ = configure stack<br>Hold PTT = weekly trend</div>
+  <div id="boot-last-check">No brief yet</div>
+</div>
+
+<!-- ── PROFILE VIEW ───────────────────────────────────────── -->
+<div id="view-profile" class="view">
+  <div id="profile-header">
+    <div id="profile-title">Stack Profile</div>
+    <div id="profile-saved-badge">Saved</div>
+  </div>
+  <div id="profile-list-wrap">
+    <div id="profile-list" role="list"></div>
+    <div id="profile-scroll-ind"><div id="profile-scroll-thumb"></div></div>
+  </div>
+  <div id="profile-footer">
+    <div class="pf-hint"><span class="pf-key">PTT</span> Toggle</div>
+    <div class="pf-hint"><span class="pf-key">Hold</span> Save &amp; back</div>
+    <div class="pf-hint"><span class="pf-key">↕</span> Scroll</div>
+  </div>
+</div>
+
+<!-- ── FETCHING VIEW ──────────────────────────────────────── -->
+<div id="view-fetching" class="view">
+  <div id="fetch-icon">📡</div>
+  <div id="fetch-label">Fetching feeds…</div>
+  <div id="fetch-source">Initializing</div>
+  <div id="fetch-progress-wrap">
+    <div id="fetch-progress-bar"></div>
+  </div>
+  <div id="fetch-count"></div>
+</div>
+
+<!-- ── BRIEF VIEW ─────────────────────────────────────────── -->
+<div id="view-brief" class="view">
+  <div id="brief-header">
+    <div id="brief-title">ThreatScope</div>
+    <div id="brief-date">—</div>
+  </div>
+  <div id="brief-summary">
+    <div class="sum-box">
+      <span class="sum-num c dim" id="sum-crit">—</span>
+      <span class="sum-label">Critical</span>
+    </div>
+    <div class="sum-box">
+      <span class="sum-num h dim" id="sum-high">—</span>
+      <span class="sum-label">High</span>
+    </div>
+    <div class="sum-box">
+      <span class="sum-num m dim" id="sum-med">—</span>
+      <span class="sum-label">Medium</span>
+    </div>
+    <div class="sum-box">
+      <span class="sum-num l dim" id="sum-kev">—</span>
+      <span class="sum-label">KEV</span>
+    </div>
+  </div>
+  <div id="kev-banner" role="alert" aria-live="assertive">
+    <span class="kev-dot"></span>
+    <span id="kev-banner-text">Known exploited vulnerability in your stack</span>
+  </div>
+  <div id="cve-list-wrap">
+    <div id="cve-list" role="list" aria-label="CVE list"></div>
+    <div id="brief-empty">
+      <div id="brief-empty-icon">✓</div>
+      <div id="brief-empty-text">All clear — no new CVEs affect your current stack profile.</div>
+    </div>
+    <div id="brief-scroll-ind"><div id="brief-scroll-thumb"></div></div>
+  </div>
+  <div id="brief-footer">
+    <span id="brief-footer-left">—</span>
+    <span id="brief-footer-right">PTT = details</span>
+  </div>
+</div>
+
+<!-- ── CVE DETAIL VIEW ───────────────────────────────────── -->
+<div id="view-detail" class="view">
+  <div id="detail-header">
+    <div id="detail-sev-bar"></div>
+    <div id="detail-id">CVE-0000-00000</div>
+    <div id="detail-badge" class="sev-badge"></div>
+  </div>
+  <div id="detail-body">
+    <div class="detail-section">
+      <div class="detail-field-label">Component</div>
+      <div class="detail-field-value" id="detail-component">—</div>
+    </div>
+    <div class="detail-section">
+      <div class="detail-field-label">CVSS Score</div>
+      <div class="detail-field-value" id="detail-cvss">—</div>
+    </div>
+    <div class="detail-section">
+      <div class="detail-field-label">Description</div>
+      <div class="detail-desc" id="detail-desc">—</div>
+    </div>
+  </div>
+  <div class="detail-patch-row">
+    <div class="detail-patch-dot" id="detail-patch-dot"></div>
+    <div class="detail-patch-text" id="detail-patch-text">—</div>
+  </div>
+  <div id="detail-footer">
+    <span class="det-hint">Hold PTT = snooze 7d</span>
+    <span class="det-hint">Scroll ↓ = back</span>
+  </div>
+</div>
+
+<!-- ── CONFIRM VIEW ───────────────────────────────────────── -->
+<div id="view-confirm" class="view">
+  <div id="confirm-icon">⏸</div>
+  <div id="confirm-msg">Snooze this CVE for 7 days?</div>
+  <div id="confirm-action">SNOOZE</div>
+  <div id="confirm-hint">Hold PTT to confirm<br>Press PTT to cancel</div>
+</div>
+
+<!-- ── TREND VIEW ─────────────────────────────────────────── -->
+<div id="view-trend" class="view">
+  <div id="trend-header">
+    <div id="trend-title">Security Trend</div>
+    <div id="trend-period">7 days</div>
+  </div>
+  <div id="trend-llm-wrap">
+    <div id="trend-stats">
+      <div class="trend-stat">
+        <div class="trend-stat-num" id="trend-total-num">—</div>
+        <div class="trend-stat-lbl">CVEs this week</div>
+      </div>
+      <div class="trend-stat">
+        <div class="trend-stat-num" id="trend-crit-num">—</div>
+        <div class="trend-stat-lbl">Critical</div>
+      </div>
+      <div class="trend-stat">
+        <div class="trend-stat-num" id="trend-kev-num">—</div>
+        <div class="trend-stat-lbl">KEV alerts</div>
+      </div>
+    </div>
+    <div id="trend-loading">
+      <div id="trend-spinner"></div>
+      <div id="trend-loading-text">Analyzing trends…</div>
+    </div>
+    <div id="trend-text"></div>
+  </div>
+  <div id="trend-footer">PTT = fetch brief · Scroll ↓ = back</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════ */
+const SK_PROFILE     = 'threatscope:profile';
+const SK_BRIEF       = 'threatscope:brief';
+const SK_SNOOZE      = 'threatscope:snooze';
+const SK_PATCHED     = 'threatscope:patched';
+const SK_ALERT_HIST  = 'threatscope:alert-history';
+const BRIEF_TTL_MS   = 6 * 60 * 60 * 1000;   // 6h before re-fetch
+const SNOOZE_DAYS    = 7;
+const SCROLL_HIDE_MS = 1800;
+const CVE_ROW_H      = 52;
+
+const STACK_ITEMS = [
+  { id: 'nodejs',      name: 'Node.js',       category: 'Runtime' },
+  { id: 'react',       name: 'React',         category: 'Frontend' },
+  { id: 'nextjs',      name: 'Next.js',       category: 'Frontend' },
+  { id: 'typescript',  name: 'TypeScript',    category: 'Language' },
+  { id: 'postgresql',  name: 'PostgreSQL',    category: 'Database' },
+  { id: 'redis',       name: 'Redis',         category: 'Database' },
+  { id: 'mongodb',     name: 'MongoDB',       category: 'Database' },
+  { id: 'docker',      name: 'Docker',        category: 'Container' },
+  { id: 'kubernetes',  name: 'Kubernetes',    category: 'Container' },
+  { id: 'nginx',       name: 'Nginx',         category: 'Server' },
+  { id: 'aws',         name: 'AWS',           category: 'Cloud' },
+  { id: 'gcp',         name: 'Google Cloud',  category: 'Cloud' },
+  { id: 'azure',       name: 'Azure',         category: 'Cloud' },
+  { id: 'stripe',      name: 'Stripe',        category: 'Payments' },
+  { id: 'linux',       name: 'Linux',         category: 'OS' },
+  { id: 'openssl',     name: 'OpenSSL',       category: 'Security' },
+  { id: 'python',      name: 'Python',        category: 'Language' },
+  { id: 'django',      name: 'Django',        category: 'Framework' },
+  { id: 'express',     name: 'Express',       category: 'Framework' },
+  { id: 'graphql',     name: 'GraphQL',       category: 'API' },
+  { id: 'elasticsearch', name: 'Elasticsearch', category: 'Search' },
+  { id: 'rabbitmq',   name: 'RabbitMQ',      category: 'Messaging' },
+  { id: 'terraform',  name: 'Terraform',     category: 'IaC' },
+  { id: 'github',     name: 'GitHub Actions', category: 'CI/CD' },
+];
+
+const SEV_ORDER = { C: 0, H: 1, M: 2, L: 3 };
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════ */
+const state = {
+  view: 'boot',
+  profile: {},           // id → true/false
+  brief: null,           // {ts, cves: [...], kevCount, fetchedFrom}
+  snooze: {},            // cve_id → {until: epoch}
+  patched: {},           // cve_id → {patchedAt: epoch}
+  alertHistory: [],      // [{ts, cveId, severity, component}]
+  cves: [],              // filtered + sorted, current display list
+  selectedIdx: 0,
+  profileIdx: 0,
+  confirmCtx: null,      // {type: 'snooze', cve}
+  scrollHideTimer: null,
+  trendLLMPending: false,
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DOM REFS
+═══════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+/* ═══════════════════════════════════════════════════════════
+   VIEW MANAGER
+═══════════════════════════════════════════════════════════ */
+function showView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  state.view = name;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STORAGE
+═══════════════════════════════════════════════════════════ */
+async function loadAll() {
+  const [rawProfile, rawBrief, rawSnooze, rawPatched, rawHistory] = await Promise.all([
+    R1.storageGet(SK_PROFILE),
+    R1.storageGet(SK_BRIEF),
+    R1.storageGet(SK_SNOOZE),
+    R1.storageGet(SK_PATCHED),
+    R1.storageGet(SK_ALERT_HIST),
+  ]);
+  state.profile      = rawProfile  || { nodejs: true, react: true, docker: true, postgresql: true, aws: true };
+  state.brief        = rawBrief    || null;
+  state.snooze       = rawSnooze   || {};
+  state.patched      = rawPatched  || {};
+  state.alertHistory = rawHistory  || [];
+}
+
+async function saveProfile() {
+  await R1.storageSet(SK_PROFILE, state.profile);
+}
+async function saveBrief() {
+  await R1.storageSet(SK_BRIEF, state.brief);
+}
+async function saveSnooze() {
+  await R1.storageSet(SK_SNOOZE, state.snooze);
+}
+async function savePatched() {
+  await R1.storageSet(SK_PATCHED, state.patched);
+}
+async function saveAlertHistory() {
+  if (state.alertHistory.length > 200) state.alertHistory = state.alertHistory.slice(-200);
+  await R1.storageSet(SK_ALERT_HIST, state.alertHistory);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROFILE VIEW
+═══════════════════════════════════════════════════════════ */
+function showProfileView() {
+  state.profileIdx = 0;
+  showView('profile');
+  R1.setLED('amber');
+  renderProfileList();
+  updateProfileScrollIndicator();
+  R1.speak('Stack profile. Scroll to navigate. Press PTT to toggle. Hold PTT to save and return.');
+}
+
+function renderProfileList() {
+  const list = $('profile-list');
+  list.innerHTML = '';
+  STACK_ITEMS.forEach((item, idx) => {
+    const on = !!state.profile[item.id];
+    const isSel = idx === state.profileIdx;
+    const row = document.createElement('div');
+    row.className = 'profile-row' + (isSel ? ' selected' : '');
+    row.setAttribute('role', 'listitem');
+    row.innerHTML =
+      '<div class="profile-toggle ' + (on ? 'on' : '') + '"></div>' +
+      '<div class="profile-info">' +
+        '<div class="profile-name">' + item.name + '</div>' +
+        '<div class="profile-category">' + item.category + '</div>' +
+      '</div>';
+    list.appendChild(row);
+  });
+  scrollProfileToSelected();
+}
+
+function scrollProfileToSelected() {
+  const rows = $('profile-list').querySelectorAll('.profile-row');
+  if (!rows[state.profileIdx]) return;
+  const row = rows[state.profileIdx];
+  const wrapH = $('profile-list-wrap').clientHeight || 200;
+  const ideal = row.offsetTop - wrapH / 2 + row.offsetHeight / 2;
+  $('profile-list').style.marginTop = '-' + Math.max(0, ideal) + 'px';
+}
+
+function updateProfileScrollIndicator() {
+  const total = STACK_ITEMS.length;
+  const wrapH = $('profile-list-wrap').clientHeight || 200;
+  const totalH = total * 44;
+  if (totalH <= wrapH) { $('profile-scroll-ind').style.opacity = '0'; return; }
+  const thumbRatio = wrapH / totalH;
+  const thumbH = Math.max(14, wrapH * thumbRatio);
+  const scrollFrac = state.profileIdx / (total - 1);
+  const thumbTop = scrollFrac * (wrapH - thumbH);
+  $('profile-scroll-thumb').style.height = thumbH + 'px';
+  $('profile-scroll-thumb').style.top = thumbTop + 'px';
+  $('profile-scroll-ind').style.opacity = '1';
+  clearTimeout(state.scrollHideTimer);
+  state.scrollHideTimer = setTimeout(() => {
+    $('profile-scroll-ind').style.opacity = '0';
+  }, SCROLL_HIDE_MS);
+}
+
+function profileToggleCurrent() {
+  const item = STACK_ITEMS[state.profileIdx];
+  if (!item) return;
+  state.profile[item.id] = !state.profile[item.id];
+  renderProfileList();
+  const onOff = state.profile[item.id] ? 'on' : 'off';
+  R1.speak(item.name + ' ' + onOff + '.');
+}
+
+async function saveProfileAndReturn() {
+  await saveProfile();
+  $('profile-saved-badge').classList.add('visible');
+  R1.setLED('teal');
+  const enabled = STACK_ITEMS.filter(s => state.profile[s.id]).map(s => s.name);
+  await R1.speak('Profile saved. Monitoring ' + enabled.length + ' technologies.');
+  await pause(600);
+  $('profile-saved-badge').classList.remove('visible');
+  showView('boot');
+  R1.setLED('green');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FETCH BRIEF (via OpenClaw)
+═══════════════════════════════════════════════════════════ */
+async function fetchBrief(force = false) {
+  // Use cached brief if fresh
+  if (!force && state.brief && (Date.now() - state.brief.ts) < BRIEF_TTL_MS) {
+    buildCVEList();
+    showBriefView();
+    return;
+  }
+
+  const enabledStack = STACK_ITEMS.filter(s => state.profile[s.id]).map(s => s.id);
+  if (enabledStack.length === 0) {
+    await R1.speak('No technologies in your stack profile. Scroll down to configure your stack first.');
+    return;
+  }
+
+  showView('fetching');
+  R1.setLED('blue');
+  $('fetch-progress-bar').style.width = '5%';
+  $('fetch-source').textContent = 'NVD CVE feeds';
+  $('fetch-count').textContent = '';
+
+  // Simulate feed progress
+  const feedLabels = ['NVD CVE feeds', 'GitHub Advisories', 'CISA KEV list'];
+  let progStep = 0;
+  const progTimer = setInterval(() => {
+    progStep++;
+    const pct = Math.min(5 + progStep * 6, 82);
+    $('fetch-progress-bar').style.width = pct + '%';
+    if (progStep <= feedLabels.length) {
+      $('fetch-source').textContent = feedLabels[progStep - 1] || feedLabels[feedLabels.length - 1];
+    }
+  }, 1800);
+
+  try {
+    await R1.ocSend('threat-scope', 'fetch-brief', { stack: enabledStack });
+    const resp = await R1.ocReceive({ timeoutMs: 60000 });
+
+    clearInterval(progTimer);
+    $('fetch-progress-bar').style.width = '100%';
+
+    if (!resp || !resp.data) throw new Error('No response from threat-scope skill');
+    if (resp.data.error) throw new Error(resp.data.error);
+
+    state.brief = {
+      ts:          Date.now(),
+      cves:        resp.data.cves || [],
+      kevCount:    resp.data.kevCount || 0,
+      fetchedFrom: resp.data.sources || ['NVD', 'GitHub', 'CISA'],
+    };
+    await saveBrief();
+
+    // Record KEV alerts in history
+    const kevCVEs = state.brief.cves.filter(c => c.isKEV);
+    for (const kev of kevCVEs) {
+      state.alertHistory.push({
+        ts:        Date.now(),
+        cveId:     kev.id,
+        severity:  kev.severity,
+        component: kev.component,
+      });
+    }
+    if (kevCVEs.length > 0) await saveAlertHistory();
+
+    buildCVEList();
+    await showBriefView();
+
+  } catch (err) {
+    clearInterval(progTimer);
+    $('fetch-progress-bar').style.width = '0%';
+    R1.setLED('red');
+
+    // Fall back to cached brief if available
+    if (state.brief) {
+      buildCVEList();
+      await showBriefView();
+      await R1.speak('Could not fetch live feeds. Showing cached brief from earlier.');
+    } else {
+      showView('boot');
+      R1.setLED('green');
+      await R1.speak('Failed to fetch security brief. Make sure the threat-scope skill is running on your machine. ' + err.message);
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CVE LIST PROCESSING
+═══════════════════════════════════════════════════════════ */
+function isSnoozed(cveId) {
+  const s = state.snooze[cveId];
+  if (!s) return false;
+  if (Date.now() > s.until) {
+    delete state.snooze[cveId];
+    return false;
+  }
+  return true;
+}
+
+function buildCVEList() {
+  if (!state.brief) { state.cves = []; return; }
+
+  // Sort: KEV first, then by severity, then by CVSS score descending
+  state.cves = [...state.brief.cves].sort((a, b) => {
+    if (a.isKEV !== b.isKEV) return a.isKEV ? -1 : 1;
+    const sa = SEV_ORDER[a.severity] ?? 9;
+    const sb = SEV_ORDER[b.severity] ?? 9;
+    if (sa !== sb) return sa - sb;
+    return (b.cvss || 0) - (a.cvss || 0);
+  });
+
+  state.selectedIdx = Math.min(state.selectedIdx, Math.max(0, state.cves.length - 1));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BRIEF VIEW
+═══════════════════════════════════════════════════════════ */
+async function showBriefView() {
+  showView('brief');
+
+  const cves = state.cves;
+  const now = new Date();
+  $('brief-date').textContent = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  // Counts (exclude snoozed from numbers but keep in list)
+  const active  = cves.filter(c => !isSnoozed(c.id) && !state.patched[c.id]);
+  const crits   = active.filter(c => c.severity === 'C').length;
+  const highs   = active.filter(c => c.severity === 'H').length;
+  const meds    = active.filter(c => c.severity === 'M').length;
+  const kevs    = active.filter(c => c.isKEV).length;
+
+  $('sum-crit').textContent = crits > 0 ? crits : cves.length > 0 ? '0' : '—';
+  $('sum-high').textContent = highs > 0 ? highs : cves.length > 0 ? '0' : '—';
+  $('sum-med').textContent  = meds  > 0 ? meds  : cves.length > 0 ? '0' : '—';
+  $('sum-kev').textContent  = kevs  > 0 ? kevs  : cves.length > 0 ? '0' : '—';
+
+  $('sum-crit').className = 'sum-num ' + (crits > 0 ? 'c' : 'dim');
+  $('sum-high').className = 'sum-num ' + (highs > 0 ? 'h' : 'dim');
+  $('sum-med').className  = 'sum-num ' + (meds  > 0 ? 'm' : 'dim');
+  $('sum-kev').className  = 'sum-num ' + (kevs  > 0 ? 'c' : 'dim');
+
+  // KEV banner
+  const kevBanner = $('kev-banner');
+  if (kevs > 0) {
+    $('kev-banner-text').textContent = kevs === 1
+      ? '1 actively exploited CVE in your stack'
+      : kevs + ' actively exploited CVEs in your stack';
+    kevBanner.classList.add('visible');
+  } else {
+    kevBanner.classList.remove('visible');
+  }
+
+  // LED
+  if (kevs > 0 || crits > 0) {
+    R1.setLED('red');
+    if (kevs > 0) {
+      document.documentElement.classList.add('kev-alert-blink');
+      setTimeout(() => document.documentElement.classList.remove('kev-alert-blink'), 4000);
+    }
+  } else if (highs > 0) {
+    R1.setLED('amber');
+  } else if (meds > 0 || active.length > 0) {
+    R1.setLED('amber');
+  } else {
+    R1.setLED('green');
+  }
+
+  renderCVEList();
+  updateBriefFooter();
+
+  // Speak brief summary
+  await speakBriefSummary(active, crits, highs, meds, kevs);
+}
+
+async function speakBriefSummary(active, crits, highs, meds, kevs) {
+  const total = active.length;
+  if (total === 0) {
+    await R1.speak('Security brief: No new CVEs affecting your stack. All clear.');
+    return;
+  }
+
+  let msg = 'Security brief: ' + total + ' CVE' + (total !== 1 ? 's' : '') + ' affecting your stack. ';
+
+  if (kevs > 0) {
+    msg += kevs + ' actively exploited — immediate action required. ';
+  }
+  if (crits > 0) {
+    const critCVE = active.filter(c => c.severity === 'C')[0];
+    msg += crits + ' critical' + (critCVE ? ' including ' + critCVE.component : '') + '. ';
+  }
+  if (highs > 0) {
+    msg += highs + ' high severity. ';
+  }
+
+  msg += 'Scroll to review. Press PTT on any entry for full details.';
+  await R1.speak(msg);
+}
+
+function renderCVEList() {
+  const list = $('cve-list');
+  const empty = $('brief-empty');
+  const cves = state.cves;
+
+  if (cves.length === 0) {
+    list.innerHTML = '';
+    empty.classList.add('visible');
+    return;
+  }
+  empty.classList.remove('visible');
+
+  list.innerHTML = '';
+  cves.forEach((cve, idx) => {
+    const snoozed  = isSnoozed(cve.id);
+    const patched  = !!state.patched[cve.id];
+    const isSel    = idx === state.selectedIdx;
+
+    const card = document.createElement('div');
+    card.className = 'cve-card' + (isSel ? ' selected' : '') + (snoozed ? ' snoozed' : '');
+    card.setAttribute('role', 'listitem');
+    card.setAttribute('aria-label', cve.id + ' ' + sevLabel(cve.severity));
+
+    const patchClass = patched ? 'patched' : (snoozed ? 'snoozed-icon' : (cve.patchAvailable ? 'available' : 'none'));
+    const sourceTag  = cve.isKEV ? 'CISA KEV' : (cve.source || 'NVD');
+
+    card.innerHTML =
+      '<div class="sev-bar ' + cve.severity + '"></div>' +
+      '<div class="cve-body">' +
+        '<div class="cve-id">' + cve.id + (cve.isKEV ? ' ⚡' : '') + '</div>' +
+        '<div class="cve-component">' + truncate(cve.component, 28) + '</div>' +
+        '<div class="cve-source">' + sourceTag + '</div>' +
+      '</div>' +
+      '<div class="cve-right">' +
+        '<span class="sev-badge ' + cve.severity + '">' + sevLabel(cve.severity) + '</span>' +
+        '<div class="patch-dot ' + patchClass + '" title="' + patchClass + '"></div>' +
+      '</div>';
+
+    list.appendChild(card);
+  });
+
+  updateBriefScrollIndicator();
+  scrollBriefToSelected();
+}
+
+function updateBriefFooter() {
+  const total  = state.cves.length;
+  const active = state.cves.filter(c => !isSnoozed(c.id) && !state.patched[c.id]).length;
+  $('brief-footer-left').textContent = total > 0
+    ? active + ' active · ' + (total - active) + ' snoozed/patched'
+    : 'No CVEs';
+  $('brief-footer-right').textContent = total > 0
+    ? (state.selectedIdx + 1) + '/' + total
+    : '';
+}
+
+function scrollBriefToSelected() {
+  const rows = $('cve-list').querySelectorAll('.cve-card');
+  if (!rows[state.selectedIdx]) return;
+  const wrapH = $('cve-list-wrap').clientHeight || 150;
+  const rowH  = rows[state.selectedIdx].offsetHeight || CVE_ROW_H;
+  const rowTop = rows[state.selectedIdx].offsetTop;
+  const ideal  = rowTop - wrapH / 2 + rowH / 2;
+  $('cve-list').style.marginTop = '-' + Math.max(0, ideal) + 'px';
+}
+
+function updateBriefScrollIndicator() {
+  const total  = state.cves.length;
+  const ind    = $('brief-scroll-ind');
+  const thumb  = $('brief-scroll-thumb');
+  if (total <= 1) { ind.style.opacity = '0'; return; }
+
+  const wrapH  = $('cve-list-wrap').clientHeight || 150;
+  const totalH = total * CVE_ROW_H;
+  if (totalH <= wrapH) { ind.style.opacity = '0'; return; }
+
+  const thumbRatio = wrapH / totalH;
+  const thumbH     = Math.max(12, wrapH * thumbRatio);
+  const scrollFrac = total > 1 ? state.selectedIdx / (total - 1) : 0;
+  const thumbTop   = scrollFrac * (wrapH - thumbH);
+
+  thumb.style.height = thumbH + 'px';
+  thumb.style.top    = thumbTop + 'px';
+  ind.style.opacity  = '1';
+
+  clearTimeout(state.scrollHideTimer);
+  state.scrollHideTimer = setTimeout(() => {
+    ind.style.opacity = '0';
+  }, SCROLL_HIDE_MS);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CVE DETAIL VIEW
+═══════════════════════════════════════════════════════════ */
+async function showDetailView() {
+  const cve = state.cves[state.selectedIdx];
+  if (!cve) return;
+
+  const snoozed = isSnoozed(cve.id);
+  const patched = !!state.patched[cve.id];
+
+  showView('detail');
+
+  // Header
+  const sevBar = $('detail-sev-bar');
+  sevBar.className = '';
+  sevBar.style.background = sevColor(cve.severity);
+
+  $('detail-id').textContent = cve.id + (cve.isKEV ? ' ⚡' : '');
+  const badge = $('detail-badge');
+  badge.className = 'sev-badge ' + cve.severity;
+  badge.textContent = sevLabel(cve.severity);
+
+  // Body
+  $('detail-component').textContent = cve.component || '—';
+  $('detail-cvss').textContent = cve.cvss
+    ? cve.cvss.toFixed(1) + ' / 10.0' + (cve.cvssVector ? ' · ' + cve.cvssVector : '')
+    : '—';
+  $('detail-desc').textContent = cve.description || 'No description available.';
+
+  // Patch row
+  const patchDot  = $('detail-patch-dot');
+  const patchText = $('detail-patch-text');
+  if (patched) {
+    patchDot.style.background = '#4a5568';
+    patchText.className = 'detail-patch-text patched';
+    patchText.textContent = 'Marked as patched';
+  } else if (snoozed) {
+    patchDot.style.background = '#374151';
+    patchText.className = 'detail-patch-text';
+    patchText.textContent = 'Snoozed — ' + daysUntil(state.snooze[cve.id].until) + ' days remaining';
+    patchText.style.color = '#6e7f96';
+  } else if (cve.patchAvailable) {
+    patchDot.style.background = '#10b981';
+    patchText.className = 'detail-patch-text available';
+    patchText.textContent = 'Patch available' + (cve.patchVersion ? ': ' + cve.patchVersion : '');
+  } else {
+    patchDot.style.background = '#f97316';
+    patchText.className = 'detail-patch-text none';
+    patchText.textContent = 'No patch available yet';
+  }
+
+  // LED by severity
+  if (cve.isKEV || cve.severity === 'C') R1.setLED('red');
+  else if (cve.severity === 'H') R1.setLED('amber');
+  else R1.setLED('green');
+
+  // Speak full details
+  let speech = cve.id + '. ' + sevLabel(cve.severity) + ' severity. ' + cve.component + '. ';
+  if (cve.cvss) speech += 'C V S S score ' + cve.cvss.toFixed(1) + '. ';
+  if (cve.description) {
+    speech += cve.description.slice(0, 160) + (cve.description.length > 160 ? '…' : '') + ' ';
+  }
+  if (cve.isKEV) speech += 'This vulnerability is actively exploited in the wild. ';
+  if (patched) {
+    speech += 'You have marked this as patched.';
+  } else if (snoozed) {
+    speech += 'Snoozed for ' + daysUntil(state.snooze[cve.id].until) + ' more days.';
+  } else if (cve.patchAvailable) {
+    speech += 'A patch is available.';
+    if (cve.remediation) speech += ' ' + cve.remediation;
+  } else {
+    speech += 'No patch is available yet.';
+  }
+  speech += ' Hold PTT to snooze 7 days. Scroll down to return.';
+  await R1.speak(speech);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SNOOZE FLOW
+═══════════════════════════════════════════════════════════ */
+function openSnoozeConfirm() {
+  const cve = state.cves[state.selectedIdx];
+  if (!cve) return;
+
+  if (isSnoozed(cve.id)) {
+    // Already snoozed — offer to un-snooze
+    state.confirmCtx = { type: 'unsnooze', cve };
+    $('confirm-icon').textContent = '▶';
+    $('confirm-msg').textContent  = 'Remove snooze on ' + cve.id + '?';
+    $('confirm-action').textContent  = 'UN-SNOOZE';
+    $('confirm-action').style.color  = '#10b981';
+  } else {
+    state.confirmCtx = { type: 'snooze', cve };
+    $('confirm-icon').textContent = '⏸';
+    $('confirm-msg').textContent  = 'Snooze ' + cve.id + ' for 7 days?\nIt will return when patched or expired.';
+    $('confirm-action').textContent  = 'SNOOZE 7 DAYS';
+    $('confirm-action').style.color  = '#60a5fa';
+  }
+
+  showView('confirm');
+  R1.setLED('amber');
+  const action = state.confirmCtx.type === 'snooze' ? 'Snooze for 7 days' : 'Remove snooze on';
+  R1.speak(action + ' ' + cve.id + '? Hold PTT to confirm, press PTT to cancel.');
+}
+
+async function confirmAction() {
+  const ctx = state.confirmCtx;
+  if (!ctx) return;
+  state.confirmCtx = null;
+
+  const cve = ctx.cve;
+  if (ctx.type === 'snooze') {
+    state.snooze[cve.id] = { until: Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000 };
+    await saveSnooze();
+    await R1.speak(cve.id + ' snoozed for 7 days.');
+  } else {
+    delete state.snooze[cve.id];
+    await saveSnooze();
+    await R1.speak('Snooze removed from ' + cve.id + '.');
+  }
+
+  renderCVEList();
+  updateBriefFooter();
+  await refreshLEDFromBrief();
+  showView('brief');
+}
+
+function cancelConfirm() {
+  state.confirmCtx = null;
+  showView('detail');
+  R1.speak('Cancelled.');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MARK PATCHED (from detail view via scroll-up)
+═══════════════════════════════════════════════════════════ */
+async function togglePatched() {
+  const cve = state.cves[state.selectedIdx];
+  if (!cve) return;
+
+  if (state.patched[cve.id]) {
+    delete state.patched[cve.id];
+    await savePatched();
+    await R1.speak(cve.id + ' unmarked — will reappear in your brief.');
+  } else {
+    state.patched[cve.id] = { patchedAt: Date.now() };
+    await savePatched();
+    await R1.speak('Good — ' + cve.id + ' marked as patched and removed from active brief.');
+  }
+  await showDetailView();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TREND VIEW
+═══════════════════════════════════════════════════════════ */
+async function showTrendView() {
+  showView('trend');
+  R1.setLED('blue');
+  $('trend-loading').style.display = 'flex';
+  $('trend-text').classList.remove('visible');
+  state.trendLLMPending = true;
+
+  // Compute week stats from alert history + current brief
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weekAlerts = state.alertHistory.filter(a => a.ts >= weekAgo);
+  const cveIds = [...new Set(weekAlerts.map(a => a.cveId))];
+  const critCount = weekAlerts.filter(a => a.severity === 'C').length;
+  const kevAlertsCount = weekAlerts.filter(a =>
+    (state.brief && state.brief.cves.find(c => c.id === a.cveId && c.isKEV))
+  ).length;
+
+  $('trend-total-num').textContent = cveIds.length || (state.brief ? state.brief.cves.length : '—');
+  $('trend-crit-num').textContent  = critCount;
+  $('trend-kev-num').textContent   = kevAlertsCount;
+
+  const tc = $('trend-total-num');
+  const cc = $('trend-crit-num');
+  tc.className = 'trend-stat-num ' + (cveIds.length > 5 ? 'up' : 'same');
+  cc.className = 'trend-stat-num ' + (critCount > 0 ? 'up' : 'down');
+
+  // Ask LLM for a trend summary
+  const enabledStack = STACK_ITEMS.filter(s => state.profile[s.id]).map(s => s.name).join(', ');
+  const cveSummary = state.brief && state.brief.cves.length > 0
+    ? state.brief.cves.slice(0, 8).map(c =>
+        c.id + ' (' + sevLabel(c.severity) + ', ' + c.component + ')'
+      ).join('; ')
+    : 'No CVEs in current brief';
+
+  const prompt = 'Security trend summary for a developer stack: ' + enabledStack + '. ' +
+    'Current CVEs: ' + cveSummary + '. ' +
+    'In 2-3 concise sentences: summarize attack patterns, which components are most at risk this week, and the top remediation priority. ' +
+    'Keep it actionable and under 60 words.';
+
+  PluginMessageHandler.postMessage(JSON.stringify({
+    message: prompt,
+    useLLM: true,
+    wantsR1Response: true,
+  }));
+
+  // Timeout fallback
+  setTimeout(() => {
+    if (state.trendLLMPending) {
+      state.trendLLMPending = false;
+      $('trend-loading').style.display = 'none';
+      $('trend-text').textContent = 'Trend analysis unavailable. Check that the R1 is connected to the internet.';
+      $('trend-text').classList.add('visible');
+    }
+  }, 18000);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LED REFRESH
+═══════════════════════════════════════════════════════════ */
+async function refreshLEDFromBrief() {
+  const active = state.cves.filter(c => !isSnoozed(c.id) && !state.patched[c.id]);
+  const kevs   = active.filter(c => c.isKEV).length;
+  const crits  = active.filter(c => c.severity === 'C').length;
+  const highs  = active.filter(c => c.severity === 'H').length;
+  if (kevs > 0 || crits > 0) R1.setLED('red');
+  else if (highs > 0) R1.setLED('amber');
+  else if (active.length > 0) R1.setLED('amber');
+  else R1.setLED('green');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   WINDOW.ONPLUGINMESSAGE (LLM / TTS responses)
+═══════════════════════════════════════════════════════════ */
+window.onPluginMessage = function(data) {
+  if (state.trendLLMPending && data.message) {
+    state.trendLLMPending = false;
+    $('trend-loading').style.display = 'none';
+    $('trend-text').textContent = data.message;
+    $('trend-text').classList.add('visible');
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   PTT HANDLERS
+═══════════════════════════════════════════════════════════ */
+window.addEventListener('sideClick', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    fetchBrief(false);
+    return;
+  }
+  if (v === 'profile') {
+    profileToggleCurrent();
+    return;
+  }
+  if (v === 'brief') {
+    showDetailView();
+    return;
+  }
+  if (v === 'detail') {
+    togglePatched();
+    return;
+  }
+  if (v === 'confirm') {
+    cancelConfirm();
+    return;
+  }
+  if (v === 'trend') {
+    fetchBrief(true);
+    return;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    showTrendView();
+    return;
+  }
+  if (v === 'profile') {
+    saveProfileAndReturn();
+    return;
+  }
+  if (v === 'brief') {
+    fetchBrief(true);
+    return;
+  }
+  if (v === 'detail') {
+    openSnoozeConfirm();
+    return;
+  }
+  if (v === 'confirm') {
+    confirmAction();
+    return;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   SCROLL HANDLERS
+═══════════════════════════════════════════════════════════ */
+window.addEventListener('scrollDown', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    showProfileView();
+    return;
+  }
+  if (v === 'profile') {
+    state.profileIdx = Math.min(STACK_ITEMS.length - 1, state.profileIdx + 1);
+    renderProfileList();
+    updateProfileScrollIndicator();
+    const item = STACK_ITEMS[state.profileIdx];
+    const onOff = state.profile[item.id] ? 'on' : 'off';
+    R1.speak(item.name + ', ' + onOff + '.');
+    return;
+  }
+  if (v === 'brief') {
+    if (state.cves.length === 0) return;
+    state.selectedIdx = Math.min(state.cves.length - 1, state.selectedIdx + 1);
+    renderCVEList();
+    updateBriefScrollIndicator();
+    updateBriefFooter();
+    announceSelectedCVE();
+    return;
+  }
+  if (v === 'detail') {
+    // Return to brief
+    buildCVEList();
+    renderCVEList();
+    updateBriefFooter();
+    refreshLEDFromBrief();
+    showView('brief');
+    return;
+  }
+  if (v === 'trend') {
+    // Back to brief or boot
+    if (state.brief) {
+      buildCVEList();
+      renderCVEList();
+      updateBriefFooter();
+      refreshLEDFromBrief();
+      showView('brief');
+    } else {
+      showView('boot');
+      R1.setLED('green');
+    }
+    return;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  const v = state.view;
+
+  if (v === 'profile') {
+    state.profileIdx = Math.max(0, state.profileIdx - 1);
+    renderProfileList();
+    updateProfileScrollIndicator();
+    const item = STACK_ITEMS[state.profileIdx];
+    const onOff = state.profile[item.id] ? 'on' : 'off';
+    R1.speak(item.name + ', ' + onOff + '.');
+    return;
+  }
+  if (v === 'brief') {
+    if (state.cves.length === 0) return;
+    state.selectedIdx = Math.max(0, state.selectedIdx - 1);
+    renderCVEList();
+    updateBriefScrollIndicator();
+    updateBriefFooter();
+    announceSelectedCVE();
+    return;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   ANNOUNCE SELECTED CVE
+═══════════════════════════════════════════════════════════ */
+let _announceTimer = null;
+function announceSelectedCVE() {
+  clearTimeout(_announceTimer);
+  _announceTimer = setTimeout(() => {
+    const cve = state.cves[state.selectedIdx];
+    if (!cve) return;
+    const snoozed = isSnoozed(cve.id);
+    const patched = !!state.patched[cve.id];
+    let msg = cve.id + '. ' + sevLabel(cve.severity) + '. ' + cve.component + '.';
+    if (cve.isKEV) msg += ' Actively exploited.';
+    if (patched) msg += ' Patched.';
+    else if (snoozed) msg += ' Snoozed.';
+    else if (cve.patchAvailable) msg += ' Patch available.';
+    else msg += ' No patch yet.';
+    R1.speak(msg);
+  }, 500);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════════════════════ */
+function sevLabel(s) {
+  return { C: 'Critical', H: 'High', M: 'Medium', L: 'Low' }[s] || s;
+}
+function sevColor(s) {
+  return { C: '#f85149', H: '#f97316', M: '#eab308', L: '#3fb950' }[s] || '#6e7f96';
+}
+function truncate(str, max) {
+  if (!str) return '';
+  return str.length <= max ? str : str.slice(0, max - 1) + '…';
+}
+function daysUntil(epochMs) {
+  return Math.max(1, Math.ceil((epochMs - Date.now()) / (24 * 60 * 60 * 1000)));
+}
+function pause(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════ */
+(async function init() {
+  R1.setLED('teal');
+  await loadAll();
+
+  // Expire old snoozes
+  const now = Date.now();
+  let snoozeChanged = false;
+  for (const [id, s] of Object.entries(state.snooze)) {
+    if (now > s.until) { delete state.snooze[id]; snoozeChanged = true; }
+  }
+  if (snoozeChanged) await saveSnooze();
+
+  // Update boot view
+  if (state.brief) {
+    const d = new Date(state.brief.ts);
+    const age = now - state.brief.ts;
+    const hoursAgo = Math.round(age / (60 * 60 * 1000));
+    $('boot-last-check').textContent = hoursAgo === 0
+      ? 'Updated just now'
+      : 'Updated ' + hoursAgo + 'h ago';
+    buildCVEList();
+  }
+
+  showView('boot');
+  R1.setLED('green');
+
+  await pause(400);
+
+  const enabledCount = STACK_ITEMS.filter(s => state.profile[s.id]).length;
+  if (enabledCount === 0) {
+    await R1.speak('ThreatScope ready. No stack configured. Scroll down to set up your technology stack, then press PTT to fetch your first security brief.');
+    return;
+  }
+
+  let greeting = 'ThreatScope ready. Monitoring ' + enabledCount + ' technologies.';
+  if (state.brief) {
+    const active = state.cves.filter(c => !isSnoozed(c.id) && !state.patched[c.id]);
+    const kevs   = active.filter(c => c.isKEV).length;
+    const crits  = active.filter(c => c.severity === 'C').length;
+    if (kevs > 0) {
+      greeting += ' Alert: ' + kevs + ' actively exploited CVE' + (kevs !== 1 ? 's' : '') + ' in your stack.';
+      R1.setLED('red');
+    } else if (crits > 0) {
+      greeting += ' ' + crits + ' critical CVE' + (crits !== 1 ? 's' : '') + ' require attention.';
+      R1.setLED('red');
+    } else if (active.length > 0) {
+      greeting += ' ' + active.length + ' CVE' + (active.length !== 1 ? 's' : '') + ' in brief.';
+      R1.setLED('amber');
+    } else {
+      greeting += ' All clear.';
+    }
+    greeting += ' Press PTT to read brief.';
+  } else {
+    greeting += ' Press PTT to fetch your first security brief.';
+  }
+
+  await R1.speak(greeting);
+})();
+</script>
+</body>
+</html>
+
+

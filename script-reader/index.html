@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ScriptReader</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, "SF Pro Text", sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Root layout ───────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Status bar ────────────────────────────────────────── */
+#status-bar {
+  flex-shrink: 0;
+  height: 28px;
+  background: #141414;
+  border-bottom: 1px solid #222;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+}
+
+#sb-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+}
+
+#sb-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#sb-wpm {
+  font-size: 11px;
+  font-weight: 700;
+  color: #639922;
+  font-variant-numeric: tabular-nums;
+}
+
+#sb-pos {
+  font-size: 11px;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Teleprompter viewport ─────────────────────────────── */
+#teleprompter {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+/* Lines container — positioned absolutely, scrolled via transform */
+#lines-container {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 6px 8px;
+  transition: transform 0.22s ease-out;
+  will-change: transform;
+}
+
+.script-line {
+  font-size: 22px;
+  font-weight: 600;
+  color: #d0d0d0;
+  line-height: 1.35;
+  margin-bottom: 6px;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.script-line.current {
+  color: #ffffff;
+  background: rgba(99, 153, 34, 0.18);
+  border-left: 3px solid #639922;
+  padding-left: 5px;
+  margin-left: -8px;
+  padding-right: 3px;
+}
+
+.script-line.past {
+  color: #3a3a3a;
+}
+
+.script-line.marker::after {
+  content: ' ●';
+  color: #EF9F27;
+  font-size: 16px;
+}
+
+.script-line.empty-line {
+  margin-bottom: 4px;
+  min-height: 10px;
+}
+
+/* ── Footer bar ────────────────────────────────────────── */
+#footer-bar {
+  flex-shrink: 0;
+  height: 28px;
+  background: #141414;
+  border-top: 1px solid #222;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+}
+
+#fb-mode {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #639922;
+}
+
+#fb-hint {
+  font-size: 10px;
+  color: #444;
+}
+
+/* ── SCREENS (overlaid on #teleprompter) ───────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  background: #0a0a0a;
+  z-index: 5;
+}
+
+.screen.active { display: flex; }
+
+/* ── Idle / home screen ────────────────────────────────── */
+#screen-idle {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+}
+
+#idle-icon {
+  font-size: 36px;
+  line-height: 1;
+}
+
+#idle-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #f0f0f0;
+  letter-spacing: -0.01em;
+}
+
+#idle-subtitle {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.idle-action {
+  width: 100%;
+  background: #181818;
+  border: 1px solid #2a2a2a;
+  border-radius: 7px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ia-key {
+  font-size: 10px;
+  font-weight: 700;
+  color: #639922;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  width: 52px;
+  flex-shrink: 0;
+}
+
+.ia-desc {
+  font-size: 11px;
+  color: #aaa;
+  line-height: 1.3;
+}
+
+#idle-script-name {
+  font-size: 11px;
+  color: #639922;
+  text-align: center;
+  font-style: italic;
+}
+
+/* ── Listening screen ──────────────────────────────────── */
+#screen-listen {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#mic-ring {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #0f1520;
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55, 138, 221, 0.5); }
+  50%       { box-shadow: 0 0 0 14px rgba(55, 138, 221, 0); }
+}
+
+#listen-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #378ADD;
+  text-align: center;
+}
+
+#listen-sub {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  line-height: 1.35;
+  padding: 0 14px;
+}
+
+#waveform {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 22px;
+}
+
+.wave-bar {
+  width: 4px;
+  background: #378ADD;
+  border-radius: 2px;
+  animation: wave 0.8s ease-in-out infinite;
+  min-height: 4px;
+}
+
+.wave-bar:nth-child(1) { animation-delay: 0s;    height: 8px;  }
+.wave-bar:nth-child(2) { animation-delay: 0.1s;  height: 16px; }
+.wave-bar:nth-child(3) { animation-delay: 0.2s;  height: 22px; }
+.wave-bar:nth-child(4) { animation-delay: 0.15s; height: 12px; }
+.wave-bar:nth-child(5) { animation-delay: 0.05s; height: 6px;  }
+
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.5; }
+  50%       { transform: scaleY(1);   opacity: 1;   }
+}
+
+/* ── Loading screen ────────────────────────────────────── */
+#screen-loading {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #1e1e1e;
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#load-label {
+  font-size: 13px;
+  color: #EF9F27;
+  text-align: center;
+  max-width: 190px;
+}
+
+#load-sub {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+}
+
+/* ── Speed adjust overlay (overlays everything) ────────── */
+#overlay-speed {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 10, 0.96);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#overlay-speed.active { display: flex; }
+
+#speed-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #EF9F27;
+}
+
+#speed-dial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#speed-val {
+  font-size: 42px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  min-width: 80px;
+  text-align: center;
+}
+
+#speed-unit {
+  font-size: 13px;
+  color: #666;
+  align-self: flex-end;
+  padding-bottom: 6px;
+}
+
+.speed-arrow {
+  font-size: 22px;
+  color: #333;
+}
+
+#speed-bar {
+  display: flex;
+  gap: 4px;
+}
+
+.speed-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #222;
+  border: 1px solid #333;
+}
+
+.speed-pip.active {
+  background: #EF9F27;
+  border-color: #EF9F27;
+}
+
+#speed-hint {
+  font-size: 10px;
+  color: #444;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ── Practice mode overlay ─────────────────────────────── */
+#overlay-practice {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 10, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  z-index: 15;
+}
+
+#overlay-practice.active { display: flex; }
+
+#practice-icon { font-size: 30px; }
+
+#practice-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #378ADD;
+  text-align: center;
+}
+
+#practice-para-text {
+  font-size: 13px;
+  color: #aaa;
+  text-align: center;
+  line-height: 1.4;
+  max-height: 90px;
+  overflow: hidden;
+}
+
+#practice-status {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.prac-bar {
+  width: 160px;
+  height: 3px;
+  background: #1e1e1e;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.prac-bar-fill {
+  height: 100%;
+  background: #378ADD;
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.3s ease;
+}
+
+/* ── Marker flash ──────────────────────────────────────── */
+#marker-toast {
+  position: absolute;
+  bottom: 36px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  background: rgba(239, 159, 39, 0.15);
+  border-top: 1px solid #EF9F27;
+  border-bottom: 1px solid #EF9F27;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #EF9F27;
+  z-index: 25;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+#marker-toast.visible { opacity: 1; }
+
+/* ── Error banner ──────────────────────────────────────── */
+#error-banner {
+  position: absolute;
+  bottom: 28px;
+  left: 0;
+  right: 0;
+  background: #1a0505;
+  border-top: 1px solid #E24B4A;
+  color: #E24B4A;
+  font-size: 10px;
+  padding: 4px 8px;
+  display: none;
+  z-index: 30;
+  line-height: 1.35;
+}
+
+#error-banner.active { display: block; }
+
+/* ── Pause indicator ───────────────────────────────────── */
+#pause-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: rgba(239, 159, 39, 0.18);
+  border: 1px solid #EF9F27;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #EF9F27;
+  padding: 2px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: none;
+  z-index: 10;
+}
+
+#pause-badge.visible { display: block; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ── Status bar ── -->
+  <div id="status-bar">
+    <div id="sb-title">ScriptReader</div>
+    <div id="sb-right">
+      <div id="sb-wpm">120 WPM</div>
+      <div id="sb-pos">0%</div>
+    </div>
+  </div>
+
+  <!-- ── Main area ── -->
+  <div id="teleprompter">
+
+    <!-- ── Idle screen ── -->
+    <div id="screen-idle" class="screen active">
+      <div id="idle-icon">📜</div>
+      <div id="idle-title">ScriptReader</div>
+      <div id="idle-subtitle">Teleprompter for speeches,<br>videos &amp; presentations</div>
+      <div class="idle-action">
+        <div class="ia-key">PTT</div>
+        <div class="ia-desc">Load script file via OpenClaw</div>
+      </div>
+      <div class="idle-action">
+        <div class="ia-key">Long PTT</div>
+        <div class="ia-desc">Dictate script directly</div>
+      </div>
+      <div id="idle-script-name"></div>
+    </div>
+
+    <!-- ── Loading screen ── -->
+    <div id="screen-loading" class="screen">
+      <div id="spinner"></div>
+      <div id="load-label">Loading script…</div>
+      <div id="load-sub"></div>
+    </div>
+
+    <!-- ── Listening screen ── -->
+    <div id="screen-listen" class="screen">
+      <div id="mic-ring">🎙</div>
+      <div id="waveform">
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+      <div id="listen-label">Listening…</div>
+      <div id="listen-sub">Dictate your script. Long-press PTT to finish.</div>
+    </div>
+
+    <!-- ── Teleprompter lines (rendered over background) ── -->
+    <div id="lines-container"></div>
+
+    <!-- ── Pause badge ── -->
+    <div id="pause-badge">Paused</div>
+
+    <!-- ── Speed adjust overlay ── -->
+    <div id="overlay-speed">
+      <div id="speed-title">Speed</div>
+      <div id="speed-dial">
+        <div class="speed-arrow">◀</div>
+        <div id="speed-val">120</div>
+        <div id="speed-unit">WPM</div>
+        <div class="speed-arrow">▶</div>
+      </div>
+      <div id="speed-bar">
+        <div class="speed-pip" data-idx="0"></div>
+        <div class="speed-pip" data-idx="1"></div>
+        <div class="speed-pip" data-idx="2"></div>
+        <div class="speed-pip" data-idx="3"></div>
+        <div class="speed-pip" data-idx="4"></div>
+      </div>
+      <div id="speed-hint">Scroll to adjust · PTT to confirm</div>
+    </div>
+
+    <!-- ── Practice mode overlay ── -->
+    <div id="overlay-practice">
+      <div id="practice-icon">🎭</div>
+      <div id="practice-title">Practice Mode</div>
+      <div id="practice-para-text"></div>
+      <div class="prac-bar"><div class="prac-bar-fill" id="prac-bar-fill"></div></div>
+      <div id="practice-status">Listening…</div>
+    </div>
+
+    <!-- ── Marker toast ── -->
+    <div id="marker-toast">● Marker set</div>
+
+    <!-- ── Error banner ── -->
+    <div id="error-banner"></div>
+
+  </div>
+
+  <!-- ── Footer bar ── -->
+  <div id="footer-bar">
+    <div id="fb-mode">Ready</div>
+    <div id="fb-hint">PTT=load</div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const WPM_OPTIONS  = [100, 120, 140, 160, 180];
+const LINE_HEIGHT_PX = 42;   // font-size 22px * line-height 1.35 + margin 6px ≈ 42px
+const VISIBLE_LINES  = 5;    // ~272px / 42px — enough for the scroll window
+const STORAGE_KEY_SCRIPT   = 'sr:script';
+const STORAGE_KEY_POS      = 'sr:pos';
+const STORAGE_KEY_WPM      = 'sr:wpm';
+const STORAGE_KEY_MARKERS  = 'sr:markers';
+const STORAGE_KEY_FILENAME = 'sr:filename';
+
+// Double-tap detection window
+const DOUBLE_TAP_MS = 400;
+
+// ── App state ─────────────────────────────────────────────────────────────────
+
+const APP = {
+  // Script content
+  lines:       [],       // string[], split from raw text
+  filename:    '',
+
+  // Playback position (0 = first line)
+  lineIdx:     0,
+  totalWords:  0,
+
+  // Speed
+  wpmIdx:      1,        // index into WPM_OPTIONS (default 120)
+
+  // Scroll/auto mode
+  autoScrolling: false,
+  scrollTimer:   null,
+
+  // Pause state
+  paused:      false,
+
+  // Markers (Set of line indices)
+  markers:     new Set(),
+
+  // UI mode
+  mode:        'idle',   // 'idle' | 'loading' | 'listening' | 'reading' | 'speed' | 'practice'
+
+  // Speed-adjust mode (sub-mode during reading)
+  inSpeedMode: false,
+
+  // Double-tap tracking
+  lastTapMs:   0,
+
+  // Long-press tracking
+  longPressActive: false,
+
+  // Practice mode
+  practiceActive:  false,
+  practiceParaIdx: 0,
+  practiceParagraphs: [], // {text, startLine, endLine}[]
+  practiceState:   'idle', // 'reading' | 'waiting' | 'listening'
+  practiceTTSHandle: null,
+
+  // Busy guard (prevents overlapping async actions)
+  busy: false,
+};
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+
+const elSbTitle       = $('sb-title');
+const elSbWpm         = $('sb-wpm');
+const elSbPos         = $('sb-pos');
+const elTeleprompter  = $('teleprompter');
+const elLinesContainer = $('lines-container');
+const elPauseBadge    = $('pause-badge');
+const elFooterMode    = $('fb-mode');
+const elFooterHint    = $('fb-hint');
+
+const elScreenIdle    = $('screen-idle');
+const elScreenLoad    = $('screen-loading');
+const elScreenListen  = $('screen-listen');
+const elLoadLabel     = $('load-label');
+const elLoadSub       = $('load-sub');
+const elListenLabel   = $('listen-label');
+const elListenSub     = $('listen-sub');
+const elIdleScriptName = $('idle-script-name');
+
+const elOverlaySpeed   = $('overlay-speed');
+const elSpeedVal       = $('speed-val');
+const elSpeedPips      = document.querySelectorAll('.speed-pip');
+
+const elOverlayPractice = $('overlay-practice');
+const elPracticeParaText = $('practice-para-text');
+const elPracticeStatus  = $('practice-status');
+const elPracBarFill     = $('prac-bar-fill');
+
+const elMarkerToast   = $('marker-toast');
+const elErrBanner     = $('error-banner');
+
+// ── LED helpers ───────────────────────────────────────────────────────────────
+
+function led(color) { R1.setLED(color); }
+
+// ── Utility ───────────────────────────────────────────────────────────────────
+
+function esc(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function currentWPM() { return WPM_OPTIONS[APP.wpmIdx]; }
+
+function wordsInLine(line) {
+  return line.trim().split(/\s+/).filter(w => w.length > 0).length;
+}
+
+function msPerLine(line) {
+  const wc  = Math.max(1, wordsInLine(line));
+  const wpm = currentWPM();
+  // Add a brief pause at blank lines
+  if (!line.trim()) return 800;
+  return Math.round((wc / wpm) * 60 * 1000);
+}
+
+function positionPercent() {
+  if (APP.lines.length === 0) return 0;
+  return Math.round((APP.lineIdx / Math.max(1, APP.lines.length - 1)) * 100);
+}
+
+function splitIntoLines(text) {
+  // Split on newlines first, then wrap long lines (>28 chars) at word boundaries
+  const raw = text.split('\n');
+  const out = [];
+  for (const raw_line of raw) {
+    if (!raw_line.trim()) {
+      out.push('');
+      continue;
+    }
+    const words = raw_line.split(' ');
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? current + ' ' + word : word;
+      if (candidate.length > 28 && current) {
+        out.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) out.push(current);
+  }
+  // Remove leading/trailing blank lines
+  while (out.length > 0 && !out[0].trim()) out.shift();
+  while (out.length > 0 && !out[out.length - 1].trim()) out.pop();
+  return out;
+}
+
+function buildParagraphs(lines) {
+  // Group consecutive non-empty lines into paragraphs
+  const paras = [];
+  let start = -1;
+  let texts = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (l) {
+      if (start === -1) start = i;
+      texts.push(l);
+    } else {
+      if (start !== -1) {
+        paras.push({ text: texts.join(' '), startLine: start, endLine: i - 1 });
+        start = -1;
+        texts = [];
+      }
+    }
+  }
+  if (start !== -1) {
+    paras.push({ text: texts.join(' '), startLine: start, endLine: lines.length - 1 });
+  }
+  return paras;
+}
+
+// ── Screen management ─────────────────────────────────────────────────────────
+
+function hideAllScreens() {
+  elScreenIdle.classList.remove('active');
+  elScreenLoad.classList.remove('active');
+  elScreenListen.classList.remove('active');
+}
+
+function showIdle() {
+  stopAutoScroll();
+  APP.mode = 'idle';
+  APP.inSpeedMode = false;
+  APP.practiceActive = false;
+  hideAllScreens();
+  elOverlaySpeed.classList.remove('active');
+  elOverlayPractice.classList.remove('active');
+  elPauseBadge.classList.remove('visible');
+  elScreenIdle.classList.add('active');
+  elSbTitle.textContent = 'ScriptReader';
+  elSbWpm.textContent   = `${currentWPM()} WPM`;
+  elSbPos.textContent   = '0%';
+  elFooterMode.textContent = 'Ready';
+  if (APP.filename) {
+    elFooterHint.textContent = 'PTT=reload · Long=dictate';
+    elIdleScriptName.textContent = APP.filename;
+  } else {
+    elFooterHint.textContent = 'PTT=load · Long=dictate';
+    elIdleScriptName.textContent = '';
+  }
+  led('green');
+}
+
+function showLoading(label, sub) {
+  APP.mode = 'loading';
+  hideAllScreens();
+  elOverlaySpeed.classList.remove('active');
+  elScreenLoad.classList.add('active');
+  elLoadLabel.textContent = label || 'Loading…';
+  elLoadSub.textContent   = sub   || '';
+  elFooterMode.textContent = 'Loading';
+  elFooterHint.textContent = '';
+  led('amber');
+}
+
+function showListening(label, sub) {
+  APP.mode = 'listening';
+  hideAllScreens();
+  elOverlaySpeed.classList.remove('active');
+  elScreenListen.classList.add('active');
+  elListenLabel.textContent = label || 'Listening…';
+  elListenSub.textContent   = sub   || '';
+  elFooterMode.textContent = 'Dictating';
+  elFooterHint.textContent = 'Long PTT to stop';
+  led('blue');
+}
+
+function enterReadingMode() {
+  APP.mode = 'reading';
+  APP.paused = false;
+  hideAllScreens();
+  elOverlaySpeed.classList.remove('active');
+  elOverlayPractice.classList.remove('active');
+  elPauseBadge.classList.remove('visible');
+  renderLines();
+  updateStatusBar();
+  elFooterMode.textContent = 'Scrolling';
+  elFooterHint.textContent = 'PTT=pause · scroll=line · Long=speed';
+  led('green');
+  startAutoScroll();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+
+function renderLines() {
+  if (APP.lines.length === 0) {
+    elLinesContainer.innerHTML = '';
+    return;
+  }
+
+  // Render a window of lines centred around the current position
+  // Show enough lines before and after to fill the viewport
+  const BEFORE = 2;
+  const AFTER  = 10;
+  const start  = Math.max(0, APP.lineIdx - BEFORE);
+  const end    = Math.min(APP.lines.length, APP.lineIdx + AFTER);
+
+  let html = '';
+  for (let i = start; i < end; i++) {
+    const line    = APP.lines[i];
+    const isCur   = i === APP.lineIdx;
+    const isPast  = i < APP.lineIdx;
+    const hasMark = APP.markers.has(i);
+    const isEmpty = !line.trim();
+
+    let cls = 'script-line';
+    if (isCur)   cls += ' current';
+    if (isPast)  cls += ' past';
+    if (hasMark) cls += ' marker';
+    if (isEmpty) cls += ' empty-line';
+
+    html += `<div class="${cls}">${esc(line) || ' '}</div>`;
+  }
+
+  elLinesContainer.innerHTML = html;
+  // Scroll so the current line is at the top third of the viewport
+  // The container starts at top:0; we push it up so current line is at ~y=30px
+  const offsetWithinWindow = APP.lineIdx - start;
+  const pushUp = offsetWithinWindow * LINE_HEIGHT_PX - 30;
+  elLinesContainer.style.transform = `translateY(${-Math.max(0, pushUp)}px)`;
+}
+
+function updateStatusBar() {
+  const wpm  = currentWPM();
+  const pos  = positionPercent();
+  const name = APP.filename ? APP.filename.slice(0, 16) : 'ScriptReader';
+  elSbTitle.textContent = name;
+  elSbWpm.textContent   = `${wpm} WPM`;
+  elSbPos.textContent   = `${pos}%`;
+}
+
+function renderSpeedOverlay() {
+  elSpeedVal.textContent = String(currentWPM());
+  elSpeedPips.forEach((pip, i) => {
+    pip.classList.toggle('active', i === APP.wpmIdx);
+  });
+}
+
+// ── Auto-scroll ───────────────────────────────────────────────────────────────
+
+function startAutoScroll() {
+  stopAutoScroll();
+  APP.autoScrolling = true;
+  scheduleNextLine();
+}
+
+function scheduleNextLine() {
+  if (!APP.autoScrolling || APP.paused) return;
+  if (APP.lineIdx >= APP.lines.length - 1) {
+    // Reached end
+    onScrollEnd();
+    return;
+  }
+  const delay = msPerLine(APP.lines[APP.lineIdx]);
+  APP.scrollTimer = setTimeout(advanceLine, delay);
+}
+
+function advanceLine() {
+  if (!APP.autoScrolling || APP.paused) return;
+  APP.lineIdx = Math.min(APP.lineIdx + 1, APP.lines.length - 1);
+  renderLines();
+  updateStatusBar();
+  // Check for marker: announce if marker present
+  if (APP.markers.has(APP.lineIdx)) {
+    // Brief LED pulse to signal a "slow down" marker
+    led('amber');
+    setTimeout(() => { if (APP.autoScrolling) led('green'); }, 600);
+  }
+  scheduleNextLine();
+}
+
+function stopAutoScroll() {
+  APP.autoScrolling = false;
+  if (APP.scrollTimer) {
+    clearTimeout(APP.scrollTimer);
+    APP.scrollTimer = null;
+  }
+}
+
+function pauseScroll() {
+  APP.paused = true;
+  stopAutoScroll();
+  elPauseBadge.classList.add('visible');
+  elFooterMode.textContent = 'Paused';
+  elFooterHint.textContent = 'PTT=resume · Long=speed';
+  led('amber');
+}
+
+function resumeScroll() {
+  APP.paused = false;
+  elPauseBadge.classList.remove('visible');
+  elFooterMode.textContent = 'Scrolling';
+  elFooterHint.textContent = 'PTT=pause · scroll=line · Long=speed';
+  led('green');
+  startAutoScroll();
+}
+
+function onScrollEnd() {
+  APP.autoScrolling = false;
+  APP.paused = true;
+  elPauseBadge.classList.remove('visible');
+  elFooterMode.textContent = 'Done';
+  elFooterHint.textContent = 'Long PTT=practice · PTT=restart';
+  led('teal');
+  R1.speak('End of script.');
+  savePosition();
+}
+
+// ── Position persistence ──────────────────────────────────────────────────────
+
+async function savePosition() {
+  await R1.storageSet(STORAGE_KEY_POS, {
+    filename: APP.filename,
+    lineIdx:  APP.lineIdx,
+  });
+}
+
+async function loadSavedPosition() {
+  const saved = await R1.storageGet(STORAGE_KEY_POS);
+  if (saved && saved.filename === APP.filename) {
+    APP.lineIdx = Math.min(saved.lineIdx, Math.max(0, APP.lines.length - 1));
+  } else {
+    APP.lineIdx = 0;
+  }
+}
+
+async function saveWPM() {
+  await R1.storageSet(STORAGE_KEY_WPM, APP.wpmIdx);
+}
+
+async function loadWPM() {
+  const idx = await R1.storageGet(STORAGE_KEY_WPM);
+  if (typeof idx === 'number' && idx >= 0 && idx < WPM_OPTIONS.length) {
+    APP.wpmIdx = idx;
+  }
+}
+
+async function saveMarkers() {
+  await R1.storageSet(STORAGE_KEY_MARKERS, {
+    filename: APP.filename,
+    markers:  Array.from(APP.markers),
+  });
+}
+
+async function loadMarkers() {
+  const saved = await R1.storageGet(STORAGE_KEY_MARKERS);
+  if (saved && saved.filename === APP.filename && Array.isArray(saved.markers)) {
+    APP.markers = new Set(saved.markers);
+  } else {
+    APP.markers = new Set();
+  }
+}
+
+async function saveScript(text, filename) {
+  await R1.storageSet(STORAGE_KEY_SCRIPT,   text);
+  await R1.storageSet(STORAGE_KEY_FILENAME, filename);
+}
+
+async function loadPersistedScript() {
+  const text     = await R1.storageGet(STORAGE_KEY_SCRIPT);
+  const filename = await R1.storageGet(STORAGE_KEY_FILENAME);
+  return { text, filename };
+}
+
+// ── Script loading ────────────────────────────────────────────────────────────
+
+function applyScript(text, filename) {
+  APP.lines    = splitIntoLines(text);
+  APP.filename = filename;
+  APP.markers  = new Set();
+  APP.practiceParagraphs = buildParagraphs(APP.lines);
+  APP.totalWords = APP.lines.reduce((acc, l) => acc + wordsInLine(l), 0);
+}
+
+async function loadScriptFromOC() {
+  if (APP.busy) return;
+  APP.busy = true;
+  showLoading('Loading script…', 'Connecting to your machine');
+  led('amber');
+
+  try {
+    await R1.ocSend('script-reader', 'load-script', {});
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+
+    if (!resp || !resp.data) throw new Error('No response from machine');
+    if (resp.data.error)     throw new Error(resp.data.error);
+    if (!resp.data.text)     throw new Error('File returned empty content');
+
+    const text     = resp.data.text;
+    const filename = resp.data.filename || 'script.txt';
+
+    applyScript(text, filename);
+    await saveScript(text, filename);
+    await loadSavedPosition();
+    await loadMarkers();
+
+    APP.busy = false;
+    enterReadingMode();
+    const pct = positionPercent();
+    const pos = pct > 0 ? ` Resuming from ${pct}%.` : '';
+    await R1.speak(`Script loaded: ${filename}. ${APP.lines.length} lines, ${APP.totalWords} words.${pos}`);
+
+  } catch (err) {
+    APP.busy = false;
+    showError(String(err.message || 'Load failed').slice(0, 80));
+    showIdle();
+    await R1.speak('Could not load script. Check OpenClaw and try again.');
+  }
+}
+
+async function loadScriptFromDictation(transcript) {
+  if (!transcript || !transcript.trim()) {
+    showIdle();
+    await R1.speak('No speech detected. Try again.');
+    return;
+  }
+
+  showLoading('Formatting script…', 'Structuring your dictation');
+  led('amber');
+
+  let formatted;
+  try {
+    const prompt = `You are a teleprompter assistant. The user has dictated the following text to be used as a speaking script.
+Format it for a teleprompter: break it into short, natural phrases of 5-8 words per line, separated by line breaks.
+Keep all the words — do not paraphrase or summarize. Add a blank line between logical paragraphs or topic changes.
+Output ONLY the formatted script text, no preamble, no commentary.
+
+Raw dictation:
+${transcript}`;
+
+    formatted = await R1.sendToLLM(prompt, { speak: false });
+    if (!formatted || !formatted.trim()) throw new Error('LLM returned empty result');
+    formatted = formatted.trim();
+  } catch (err) {
+    // Fall back to raw transcript split at ~6-word intervals
+    formatted = rawSplit(transcript);
+  }
+
+  const filename = `dictated_${new Date().toISOString().slice(0, 10)}.txt`;
+  applyScript(formatted, filename);
+  await saveScript(formatted, filename);
+  APP.lineIdx = 0;
+  APP.markers = new Set();
+
+  enterReadingMode();
+  await R1.speak(`Script ready. ${APP.lines.length} lines, ${APP.totalWords} words. Starting from the top.`);
+}
+
+function rawSplit(text) {
+  const words = text.trim().split(/\s+/);
+  const lines = [];
+  for (let i = 0; i < words.length; i += 6) {
+    lines.push(words.slice(i, i + 6).join(' '));
+  }
+  return lines.join('\n');
+}
+
+// ── Error handling ────────────────────────────────────────────────────────────
+
+function showError(msg, ms) {
+  elErrBanner.textContent = msg;
+  elErrBanner.classList.add('active');
+  R1.blinkLED('red', { count: 2, intervalMs: 300 });
+  setTimeout(() => {
+    elErrBanner.classList.remove('active');
+  }, ms || 4500);
+}
+
+// ── Marker flash ──────────────────────────────────────────────────────────────
+
+let markerToastTimer = null;
+
+function flashMarkerToast() {
+  elMarkerToast.classList.add('visible');
+  if (markerToastTimer) clearTimeout(markerToastTimer);
+  markerToastTimer = setTimeout(() => {
+    elMarkerToast.classList.remove('visible');
+  }, 1600);
+}
+
+// ── Speed adjust ──────────────────────────────────────────────────────────────
+
+function enterSpeedMode() {
+  APP.inSpeedMode = true;
+  // Pause auto-scroll while adjusting speed
+  stopAutoScroll();
+  elOverlaySpeed.classList.add('active');
+  elFooterMode.textContent = 'Speed';
+  elFooterHint.textContent = 'Scroll=adjust · PTT=confirm';
+  renderSpeedOverlay();
+  led('amber');
+}
+
+function exitSpeedMode(resume) {
+  APP.inSpeedMode = false;
+  elOverlaySpeed.classList.remove('active');
+  if (resume && !APP.paused && APP.mode === 'reading') {
+    elFooterMode.textContent = 'Scrolling';
+    elFooterHint.textContent = 'PTT=pause · scroll=line · Long=speed';
+    led('green');
+    startAutoScroll();
+  } else if (APP.paused && APP.mode === 'reading') {
+    elFooterMode.textContent = 'Paused';
+    elFooterHint.textContent = 'PTT=resume · Long=speed';
+    led('amber');
+  }
+  saveWPM();
+}
+
+// ── Practice mode ─────────────────────────────────────────────────────────────
+
+async function startPracticeMode() {
+  if (APP.lines.length === 0) {
+    await R1.speak('No script loaded. Load a script first.');
+    return;
+  }
+  if (APP.practiceParagraphs.length === 0) {
+    await R1.speak('Script has no paragraphs for practice.');
+    return;
+  }
+
+  APP.practiceActive  = true;
+  APP.practiceParaIdx = 0;
+  APP.mode = 'practice';
+  stopAutoScroll();
+  APP.paused = true;
+
+  elOverlayPractice.classList.add('active');
+  elPauseBadge.classList.remove('visible');
+  elFooterMode.textContent = 'Practice';
+  elFooterHint.textContent = 'PTT=skip · Long=exit';
+  led('blue');
+
+  await R1.speak(`Practice mode. ${APP.practiceParagraphs.length} paragraphs. I will read each one, then you say it from memory.`);
+  await practiceNextParagraph();
+}
+
+async function practiceNextParagraph() {
+  if (APP.practiceParaIdx >= APP.practiceParagraphs.length) {
+    await endPracticeMode(true);
+    return;
+  }
+
+  const para = APP.practiceParagraphs[APP.practiceParaIdx];
+  const pct  = Math.round((APP.practiceParaIdx / APP.practiceParagraphs.length) * 100);
+
+  elPracticeParaText.textContent  = para.text.slice(0, 120) + (para.text.length > 120 ? '…' : '');
+  elPracticeStatus.textContent    = `Paragraph ${APP.practiceParaIdx + 1} of ${APP.practiceParagraphs.length}`;
+  elPracBarFill.style.width       = `${pct}%`;
+  $('practice-title').textContent = 'Listen carefully…';
+  $('practice-icon').textContent  = '👂';
+  led('blue');
+
+  // Move teleprompter to this paragraph's start line
+  APP.lineIdx = para.startLine;
+  renderLines();
+  updateStatusBar();
+
+  APP.practiceState = 'reading';
+  // TTS reads the paragraph aloud
+  await R1.speak(para.text);
+
+  if (!APP.practiceActive) return;  // May have been cancelled
+
+  // Now prompt user to recall it
+  $('practice-title').textContent = 'Your turn — say it from memory';
+  $('practice-icon').textContent  = '🎤';
+  elPracticeStatus.textContent    = 'Tap PTT when ready, then speak. Long-press to listen again.';
+  APP.practiceState = 'waiting';
+  led('teal');
+
+  await R1.speak('Your turn. Tap PTT to begin.');
+}
+
+async function practiceListenUser() {
+  if (APP.practiceState !== 'waiting') return;
+  APP.practiceState = 'listening';
+  $('practice-title').textContent = 'Listening…';
+  $('practice-icon').textContent  = '🎙';
+  elPracticeStatus.textContent    = 'Speak the paragraph. Long-press PTT to stop.';
+  led('blue');
+
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (e) {
+    elPracticeStatus.textContent = 'Voice not available.';
+    APP.practiceState = 'waiting';
+  }
+}
+
+async function endPracticeMode(completed) {
+  APP.practiceActive = false;
+  APP.mode = 'reading';
+  elOverlayPractice.classList.remove('active');
+  APP.paused = true;
+  elFooterMode.textContent = 'Paused';
+  elFooterHint.textContent = 'PTT=resume · Long=speed';
+  led('amber');
+  elPauseBadge.classList.add('visible');
+
+  if (completed) {
+    await R1.speak('Practice complete! Great work. Tap PTT to read from here or long-press to start over.');
+  } else {
+    await R1.speak('Practice stopped. Tap PTT to resume scrolling.');
+  }
+}
+
+// ── Plugin message handler (STT results + LLM responses) ─────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim();
+
+    if (APP.mode === 'listening') {
+      // Dictation of new script
+      hideAllScreens();
+      loadScriptFromDictation(transcript);
+      return;
+    }
+
+    if (APP.mode === 'practice' && APP.practiceState === 'listening') {
+      // User said the paragraph — give feedback and advance
+      APP.practiceState = 'waiting';
+      const para = APP.practiceParagraphs[APP.practiceParaIdx];
+      if (!transcript) {
+        R1.speak("I didn't catch that. Try again — tap PTT to speak.");
+        $('practice-title').textContent = 'Try again';
+        $('practice-icon').textContent  = '🎤';
+        elPracticeStatus.textContent    = 'Tap PTT to speak again.';
+        led('teal');
+        return;
+      }
+      // Check similarity (word overlap)
+      const scoreMsg = scorePractice(transcript, para.text);
+      // Advance to next paragraph
+      APP.practiceParaIdx++;
+      R1.speak(scoreMsg).then(() => {
+        if (APP.practiceActive) practiceNextParagraph();
+      });
+      return;
+    }
+
+    return;
+  }
+
+  if (data.type === 'sttError') {
+    if (APP.mode === 'listening') {
+      APP.busy = false;
+      showIdle();
+      showError('Voice input failed. Try again.');
+      R1.speak('Voice input failed. Ready.');
+    } else if (APP.mode === 'practice' && APP.practiceState === 'listening') {
+      APP.practiceState = 'waiting';
+      $('practice-title').textContent = 'Your turn';
+      $('practice-icon').textContent  = '🎤';
+      elPracticeStatus.textContent    = 'Voice error. Tap PTT to try again.';
+      led('teal');
+    }
+    return;
+  }
+};
+
+function scorePractice(said, reference) {
+  const said_words = said.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/);
+  const ref_words  = reference.toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/);
+  const ref_set    = new Set(ref_words);
+  const matched    = said_words.filter(w => ref_set.has(w)).length;
+  const pct        = Math.round((matched / Math.max(1, ref_words.length)) * 100);
+  if (pct >= 80)       return `Excellent! ${pct}% match. Moving on.`;
+  if (pct >= 55)       return `Good. ${pct}% match. Next paragraph.`;
+  if (pct >= 30)       return `Keep practicing. ${pct}% match. Next one.`;
+  return `${pct}% match. Don't worry, keep going.`;
+}
+
+// ── PTT handlers ──────────────────────────────────────────────────────────────
+
+function onPTTClick() {
+  // Speed-adjust mode: PTT confirms and resumes
+  if (APP.inSpeedMode) {
+    exitSpeedMode(true);
+    return;
+  }
+
+  // Practice mode: PTT starts/advances listening
+  if (APP.mode === 'practice') {
+    if (APP.practiceState === 'waiting') {
+      practiceListenUser();
+    } else if (APP.practiceState === 'listening') {
+      // Stop STT
+      try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+    } else if (APP.practiceState === 'reading') {
+      // Skip current paragraph
+      APP.practiceParaIdx++;
+      practiceNextParagraph();
+    }
+    return;
+  }
+
+  // Double-tap detection: used for marker insertion in reading mode
+  if (APP.mode === 'reading') {
+    const now = Date.now();
+    const gap = now - APP.lastTapMs;
+    APP.lastTapMs = now;
+
+    if (gap < DOUBLE_TAP_MS) {
+      // Double-tap: insert or remove marker at current line
+      toggleMarker(APP.lineIdx);
+      return;
+    }
+
+    // Single tap: pause / resume
+    if (APP.paused) {
+      resumeScroll();
+    } else {
+      pauseScroll();
+    }
+    return;
+  }
+
+  // Idle mode: load script from OpenClaw
+  if (APP.mode === 'idle') {
+    loadScriptFromOC();
+    return;
+  }
+
+  // Loading/listening: no-op (busy)
+}
+
+function onPTTLongStart() {
+  APP.longPressActive = true;
+
+  // Speed-adjust mode: long-press during speed adjust exits without resuming
+  if (APP.inSpeedMode) {
+    exitSpeedMode(false);
+    return;
+  }
+
+  // Practice mode: long-press exits or re-reads paragraph
+  if (APP.mode === 'practice') {
+    if (APP.practiceState === 'waiting') {
+      // Re-read the current paragraph
+      const para = APP.practiceParagraphs[APP.practiceParaIdx];
+      if (para) {
+        $('practice-title').textContent = 'Listen carefully…';
+        $('practice-icon').textContent  = '👂';
+        elPracticeStatus.textContent    = 'Re-reading paragraph…';
+        APP.practiceState = 'reading';
+        led('blue');
+        R1.speak(para.text).then(() => {
+          if (!APP.practiceActive) return;
+          $('practice-title').textContent = 'Your turn';
+          $('practice-icon').textContent  = '🎤';
+          elPracticeStatus.textContent    = 'Tap PTT to speak.';
+          APP.practiceState = 'waiting';
+          led('teal');
+        });
+      }
+    } else {
+      endPracticeMode(false);
+    }
+    return;
+  }
+
+  // Reading mode: enter speed-adjust
+  if (APP.mode === 'reading') {
+    enterSpeedMode();
+    return;
+  }
+
+  // Idle mode: dictate a new script
+  if (APP.mode === 'idle' && !APP.busy) {
+    APP.busy = true;
+    showListening('Dictating script…', 'Speak your script. Long-press PTT when done.');
+    try {
+      CreationVoiceHandler.postMessage('start');
+    } catch (e) {
+      APP.busy = false;
+      showIdle();
+      showError('Voice input not available.');
+    }
+    return;
+  }
+
+  // Listening mode: stop recording
+  if (APP.mode === 'listening') {
+    APP.busy = false;
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+    return;
+  }
+}
+
+function onPTTLongEnd() {
+  APP.longPressActive = false;
+}
+
+// ── Scroll handlers ───────────────────────────────────────────────────────────
+
+function onScrollUp() {
+  // Speed-adjust mode: increase WPM
+  if (APP.inSpeedMode) {
+    if (APP.wpmIdx < WPM_OPTIONS.length - 1) {
+      APP.wpmIdx++;
+      renderSpeedOverlay();
+    }
+    return;
+  }
+
+  // Reading mode: manual line advance (up = go back one line)
+  if (APP.mode === 'reading') {
+    stopAutoScroll();
+    APP.paused = true;
+    APP.lineIdx = Math.max(0, APP.lineIdx - 1);
+    renderLines();
+    updateStatusBar();
+    elPauseBadge.classList.add('visible');
+    elFooterMode.textContent = 'Paused';
+    elFooterHint.textContent = 'PTT=resume · Long=speed';
+    led('amber');
+    savePosition();
+    return;
+  }
+
+  // Practice mode: scroll during practice = no-op (prevent accidental)
+  if (APP.mode === 'practice') return;
+}
+
+function onScrollDown() {
+  // Speed-adjust mode: decrease WPM
+  if (APP.inSpeedMode) {
+    if (APP.wpmIdx > 0) {
+      APP.wpmIdx--;
+      renderSpeedOverlay();
+    }
+    return;
+  }
+
+  // Reading mode: manual line advance (down = next line)
+  if (APP.mode === 'reading') {
+    stopAutoScroll();
+    APP.paused = true;
+    APP.lineIdx = Math.min(APP.lines.length - 1, APP.lineIdx + 1);
+    renderLines();
+    updateStatusBar();
+    elPauseBadge.classList.add('visible');
+    elFooterMode.textContent = 'Paused';
+    elFooterHint.textContent = 'PTT=resume · Long=speed';
+    led('amber');
+    savePosition();
+    return;
+  }
+
+  // Practice mode: scroll during practice = skip paragraph
+  if (APP.mode === 'practice') return;
+}
+
+// ── Marker management ─────────────────────────────────────────────────────────
+
+function toggleMarker(lineIdx) {
+  if (APP.markers.has(lineIdx)) {
+    APP.markers.delete(lineIdx);
+    flashMarkerToast();
+    elMarkerToast.textContent = '● Marker removed';
+    led('teal');
+    setTimeout(() => { if (APP.mode === 'reading') led(APP.paused ? 'amber' : 'green'); }, 700);
+  } else {
+    APP.markers.add(lineIdx);
+    elMarkerToast.textContent = '● Marker set — slow down here';
+    flashMarkerToast();
+    led('teal');
+    setTimeout(() => { if (APP.mode === 'reading') led(APP.paused ? 'amber' : 'green'); }, 700);
+  }
+  renderLines();
+  saveMarkers();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+
+async function init() {
+  await loadWPM();
+
+  // Check for a previously saved script
+  const { text, filename } = await loadPersistedScript();
+  if (text && filename) {
+    applyScript(text, filename);
+    APP.filename = filename;
+    await loadSavedPosition();
+    await loadMarkers();
+  }
+
+  showIdle();
+
+  // Register hardware events
+  window.addEventListener('sideClick',      onPTTClick);
+  window.addEventListener('longPressStart', onPTTLongStart);
+  window.addEventListener('longPressEnd',   onPTTLongEnd);
+  window.addEventListener('scrollUp',       onScrollUp);
+  window.addEventListener('scrollDown',     onScrollDown);
+
+  // Announce startup
+  if (APP.lines.length > 0) {
+    const pct = positionPercent();
+    const pos = pct > 0 ? ` Last position: ${pct}%.` : '';
+    await R1.speak(`Script Reader ready. ${APP.filename} loaded. ${APP.totalWords} words.${pos} Tap PTT to begin.`);
+  } else {
+    await R1.speak('Script Reader ready. Tap PTT to load a script from your machine, or long-press PTT to dictate one.');
+  }
+}
+
+init();
+</script>
+</body>
+</html>
+
+

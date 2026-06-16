@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkers R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 30px);
+  grid-template-rows: repeat(8, 30px);
+  gap: 2px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.square {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 24px;
+  color: #e8ddd4;
+}
+
+.square.light { background: #1a0d12; }
+.square.dark { background: #080305; }
+
+.square.active { border: 2px solid #639922; }
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Checkers R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">♟️</div>
+    <div id="home-title">Checkers R1</div>
+    <div id="home-subtitle">
+      Play a full 8x8 checkers game against a simple AI.
+      Scroll to select a piece, then destination.
+      PTT confirms the move.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start game</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Checkers</div>
+    <div class="hdr-badge" id="game-badge"></div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="hint" id="game-hint">Scroll = select piece · PTT = move</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Checkers R1', appIcon: '♟️' };
+
+const S = {
+  screen: 'home',
+  board: [],
+  selected: null,
+  turn: 'red',
+  record: { wins: 0, losses: 0 },
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function initBoard() {
+  const board = [];
+  for (let i = 0; i < 8; i++) {
+    const row = [];
+    for (let j = 0; j < 8; j++) {
+      let piece = null;
+      if ((i + j) % 2 === 1) {
+        if (i < 3) piece = 'black';
+        else if (i > 4) piece = 'red';
+      }
+      row.push(piece);
+    }
+    board.push(row);
+  }
+  S.board = board;
+  renderBoard();
+}
+
+function renderBoard() {
+  const boardEl = $('board');
+  boardEl.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const square = document.createElement('div');
+      square.classList.add('square', (i + j) % 2 === 1 ? 'light' : 'dark');
+      if (S.selected && S.selected[0] === i && S.selected[1] === j) {
+        square.classList.add('active');
+      }
+      const piece = S.board[i][j];
+      if (piece) {
+        square.textContent = piece === 'red' ? '●' : '○';
+      }
+      square.addEventListener('click', () => selectPiece(i, j));
+      boardEl.appendChild(square);
+    }
+  }
+}
+
+function selectPiece(row, col) {
+  const piece = S.board[row][col];
+  if (piece && piece === S.turn) {
+    S.selected = [row, col];
+    renderBoard();
+  } else if (S.selected) {
+    movePiece(row, col);
+  }
+}
+
+async function movePiece(toRow, toCol) {
+  const [fromRow, fromCol] = S.selected;
+  const piece = S.board[fromRow][fromCol];
+  let validMove = false;
+
+  // Simple move
+  if (Math.abs(toRow - fromRow) === 1 && Math.abs(toCol - fromCol) === 1) {
+    if ((piece === 'red' && toRow < fromRow) || (piece === 'black' && toRow > fromRow)) {
+      validMove = true;
+    }
+  }
+
+  // Jump move
+  const jumpRow = (fromRow + toRow) / 2;
+  const jumpCol = (fromCol + toCol) / 2;
+  if (Math.abs(toRow - fromRow) === 2 && Math.abs(toCol - fromCol) === 2) {
+    const jumpedPiece = S.board[jumpRow][jumpCol];
+    if (jumpedPiece && jumpedPiece !== piece) {
+      validMove = true;
+      S.board[jumpRow][jumpCol] = null; // Capture the opponent's piece
+    }
+  }
+
+  if (validMove) {
+    S.board[toRow][toCol] = piece;
+    S.board[fromRow][fromCol] = null;
+
+    // Promote to king if necessary
+    if ((piece === 'red' && toRow === 0) || (piece === 'black' && toRow === 7)) {
+      S.board[toRow][toCol] += 'k';
+    }
+
+    S.selected = null;
+    renderBoard();
+    await R1.storageSet('checkers_last', { board: S.board, turn: S.turn });
+    checkWinCondition();
+    if (S.turn === 'red') {
+      aiMove();
+    }
+  } else {
+    speak('Invalid move. Try again.');
+  }
+}
+
+function aiMove() {
+  const moves = getAllPossibleMoves('black');
+  if (moves.length > 0) {
+    const randomIndex = Math.floor(Math.random() * moves.length);
+    const [fromRow, fromCol, toRow, toCol] = moves[randomIndex];
+    movePiece(toRow, toCol);
+  }
+}
+
+function getAllPossibleMoves(color) {
+  const moves = [];
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      if (S.board[i][j] === color || S.board[i][j] === `${color}k`) {
+        checkMove(i, j, moves);
+      }
+    }
+  }
+  return moves;
+}
+
+function checkMove(row, col, moves) {
+  const piece = S.board[row][col];
+  const directions = [
+    [1, 1], [1, -1], [-1, 1], [-1, -1],
+    ...(piece === 'black' || piece === 'blackk' ? [] : [[-2, 0]]),
+    ...(piece === 'red' || piece === 'redk' ? [] : [[2, 0]])
+  ];
+
+  for (const [dRow, dCol] of directions) {
+    const newRow = row + dRow;
+    const newCol = col + dCol;
+
+    if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && S.board[newRow][newCol] === null) {
+      moves.push([row, col, newRow, newCol]);
+    } else if (dRow % 2 !== 0 && newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+      const jumpRow = row + dRow / 2;
+      const jumpCol = col + dCol / 2;
+      const jumpedPiece = S.board[jumpRow][jumpCol];
+      if (jumpedPiece && jumpedPiece !== piece) {
+        moves.push([row, col, newRow, newCol]);
+      }
+    }
+  }
+}
+
+function checkWinCondition() {
+  let redCount = 0;
+  let blackCount = 0;
+
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const piece = S.board[i][j];
+      if (piece && piece.includes('red')) redCount++;
+      else if (piece && piece.includes('black')) blackCount++;
+    }
+  }
+
+  if (redCount === 0) {
+    speak('Black wins!');
+    updateRecord('loss');
+  } else if (blackCount === 0) {
+    speak('Red wins!');
+    updateRecord('win');
+  }
+}
+
+async function updateRecord(result) {
+  S.record[result]++;
+  await R1.storageSet('checkers_record', S.record);
+  renderRecord();
+}
+
+function renderRecord() {
+  const recordEl = $('game-badge');
+  recordEl.textContent = `Wins: ${S.record.wins} · Losses: ${S.record.losses}`;
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    speak('Starting game. Red goes first.');
+    initBoard();
+    renderRecord();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && S.turn === 'red') {
+    const moves = getAllPossibleMoves('red');
+    if (moves.length > 0) {
+      const randomIndex = Math.floor(Math.random() * moves.length);
+      const [fromRow, fromCol] = moves[randomIndex];
+      selectPiece(fromRow, fromCol);
+    }
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && S.turn === 'red') {
+    const moves = getAllPossibleMoves('red');
+    if (moves.length > 0) {
+      const randomIndex = Math.floor(Math.random() * moves.length);
+      const [fromRow, fromCol] = moves[randomIndex];
+      selectPiece(fromRow, fromCol);
+    }
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    speak('Game reset.');
+    showScreen('home');
+  }
+});
+
+async function loadState() {
+  try {
+    const last = await R1.storageGet('checkers_last');
+    if (last) {
+      S.board = last.board;
+      S.turn = last.turn;
+      renderBoard();
+    }
+
+    const record = await R1.storageGet('checkers_record');
+    if (record) {
+      S.record = record;
+      renderRecord();
+    }
+  } catch (_) {}
+}
+
+led('off');
+speak('Checkers R1 ready. Press PTT to start.');
+loadState();
+</script>
+
+</html>

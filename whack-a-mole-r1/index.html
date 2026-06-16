@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Whack a Mole</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-game {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+canvas {
+  border: 2px solid #639922;
+}
+
+.score-timer {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  font-size: 12px;
+  color: #e8ddd4;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-game" class="screen active">
+  <canvas id="gameCanvas"></canvas>
+  <div class="score-timer" id="scoreTimer">Score: 0 | Time: 60</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Whack a Mole', appIcon: '🔨' };
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let score = 0;
+let timeLeft = 60;
+let gameInterval;
+let molePositions = [];
+let reticleY = canvas.height / 2;
+let speed = 1000; // milliseconds
+
+const SOUNDS = {
+  hit: new Audio('hit.mp3'),
+  miss: new Audio('miss.mp3')
+};
+
+function initSounds() {
+  for (const sound in SOUNDS) {
+    SOUNDS[sound].preload = 'auto';
+    SOUNDS[sound].load();
+  }
+}
+
+async function loadHighScore() {
+  try {
+    const highScore = await R1.storageGet('whack-a-mole-high-score');
+    if (highScore !== null) {
+      document.getElementById('scoreTimer').textContent += ` | High Score: ${highScore}`;
+    }
+  } catch (_) {}
+}
+
+function drawReticle(y) {
+  ctx.fillStyle = '#639922';
+  ctx.fillRect(10, y - 5, 10, 10);
+}
+
+function drawMoles() {
+  molePositions.forEach(pos => {
+    ctx.fillStyle = '#e8ddd4';
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function updateDisplay() {
+  document.getElementById('scoreTimer').textContent = `Score: ${score} | Time: ${timeLeft}`;
+}
+
+async function saveHighScore() {
+  try {
+    const highScore = await R1.storageGet('whack-a-mole-high-score') || 0;
+    if (score > highScore) {
+      await R1.storageSet('whack-a-mole-high-score', score);
+    }
+  } catch (_) {}
+}
+
+function resetGame() {
+  score = 0;
+  timeLeft = 60;
+  molePositions = [];
+  reticleY = canvas.height / 2;
+  speed = 1000;
+  updateDisplay();
+}
+
+async function startGame() {
+  await loadHighScore();
+  gameInterval = setInterval(gameLoop, speed);
+  speak('Whack a Mole! Get ready!');
+}
+
+function gameLoop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawReticle(reticleY);
+  drawMoles();
+
+  if (timeLeft > 0) {
+    timeLeft--;
+    updateDisplay();
+  } else {
+    clearInterval(gameInterval);
+    speak('Game over!');
+    saveHighScore();
+    resetGame();
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  startGame();
+});
+
+window.addEventListener('scrollUp', () => {
+  reticleY = Math.max(10, reticleY - 5);
+});
+
+window.addEventListener('scrollDown', () => {
+  reticleY = Math.min(canvas.height - 10, reticleY + 5);
+});
+
+window.addEventListener('longPressStart', async () => {
+  if (timeLeft > 0) {
+    const hitMoleIndex = molePositions.findIndex(pos => pos.y === reticleY && Math.abs(pos.x - 120) < 10);
+    if (hitMoleIndex !== -1) {
+      score++;
+      SOUNDS.hit.play();
+      molePositions.splice(hitMoleIndex, 1);
+    } else {
+      SOUNDS.miss.play();
+    }
+    updateDisplay();
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  clearInterval(gameInterval);
+  startGame();
+});
+
+initSounds();
+resetGame();
+</script>
+
+</html>

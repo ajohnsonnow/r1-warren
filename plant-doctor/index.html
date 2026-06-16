@@ -1,0 +1,2094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PlantDoctor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #060f08;
+  color: #d4e8d4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── SCREENS ── */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+
+/* ── SHARED HEADER ── */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 4px;
+  background: #050c07;
+  border-bottom: 1px solid #1a2e1a;
+  flex-shrink: 0;
+  height: 28px;
+}
+.app-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #2a4a2a;
+}
+.screen-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #639922;
+  text-transform: uppercase;
+}
+.hint-bar {
+  font-size: 10px;
+  color: #1a3020;
+  text-align: center;
+  padding: 3px 8px 4px;
+  border-top: 1px solid #0d1a10;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+  background: #040c06;
+}
+
+/* ── LOADING SCREEN ── */
+#loading-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #060f08;
+}
+#loading-icon {
+  font-size: 44px;
+  animation: breathe 2s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50%       { transform: scale(1.08); opacity: 1; }
+}
+#loading-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #639922;
+  text-transform: uppercase;
+}
+#loading-sub {
+  font-size: 10px;
+  color: #2a4a2a;
+  letter-spacing: 0.06em;
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #1a2e1a;
+  border-top-color: #639922;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── HOME SCREEN ── */
+#home-screen { background: #060f08; }
+
+#home-plant-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px 0;
+}
+
+#home-plant-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: #a8d4a0;
+  text-align: center;
+  letter-spacing: 0.02em;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 2px;
+}
+#home-plant-species {
+  font-size: 11px;
+  color: #3a5a3a;
+  font-style: italic;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+/* Health badge */
+#health-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 20px;
+  margin-bottom: 8px;
+  border: 1px solid transparent;
+  transition: background 0.3s, border-color 0.3s;
+}
+#health-badge.healthy  { background: #0d200d; border-color: #2a5020; }
+#health-badge.needs    { background: #1e1600; border-color: #4a3800; }
+#health-badge.urgent   { background: #1e0808; border-color: #4a1818; }
+#health-badge.unknown  { background: #0d140d; border-color: #1a2a1a; }
+#health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#health-badge.healthy #health-dot  { background: #639922; }
+#health-badge.needs #health-dot    { background: #EF9F27; }
+#health-badge.urgent #health-dot   { background: #E24B4A; }
+#health-badge.unknown #health-dot  { background: #2a5020; }
+#health-status-text {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+#health-badge.healthy #health-status-text  { color: #639922; }
+#health-badge.needs #health-status-text    { color: #EF9F27; }
+#health-badge.urgent #health-status-text   { color: #E24B4A; }
+#health-badge.unknown #health-status-text  { color: #3a5a3a; }
+
+/* Diagnosis summary */
+#diag-summary {
+  font-size: 11px;
+  color: #5a8a5a;
+  text-align: center;
+  line-height: 1.5;
+  min-height: 34px;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+
+/* Last check row */
+#last-check-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+#last-check-label {
+  font-size: 10px;
+  color: #1e3a1e;
+  letter-spacing: 0.04em;
+}
+#last-check-val {
+  font-size: 10px;
+  font-weight: 600;
+  color: #2e5a2e;
+}
+
+/* Care tag */
+#care-tag {
+  font-size: 10px;
+  color: #1a3a1a;
+  background: #0a1a0a;
+  border: 1px solid #1a2e1a;
+  border-radius: 4px;
+  padding: 2px 8px;
+  letter-spacing: 0.04em;
+}
+
+/* Plant count badge */
+#plant-count-badge {
+  font-size: 9px;
+  color: #2a4a2a;
+  letter-spacing: 0.06em;
+}
+
+/* No-plant state */
+#no-plant-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+#no-plant-icon {
+  font-size: 40px;
+  opacity: 0.35;
+}
+#no-plant-msg {
+  font-size: 12px;
+  color: #2a4a2a;
+  text-align: center;
+  line-height: 1.6;
+  padding: 0 10px;
+}
+
+/* ── ANALYZING SCREEN ── */
+#analyzing-screen {
+  background: #060f08;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+}
+#analyzing-icon-wrap {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#analyzing-ring {
+  position: absolute;
+  inset: 0;
+}
+#analyzing-plant-icon {
+  font-size: 28px;
+  position: relative;
+  z-index: 1;
+}
+#analyzing-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+#analyzing-sub {
+  font-size: 11px;
+  color: #2a4060;
+  text-align: center;
+  padding: 0 20px;
+  line-height: 1.5;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#analyzing-hint {
+  font-size: 10px;
+  color: #1a2a3a;
+}
+
+/* ── DIAGNOSIS SCREEN ── */
+#diagnosis-screen { background: #060f08; }
+
+#diag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 4px;
+  background: #050c07;
+  border-bottom: 1px solid #1a2e1a;
+  flex-shrink: 0;
+  height: 28px;
+}
+#diag-plant-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #639922;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#diag-severity {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1px 7px;
+  border-radius: 10px;
+}
+#diag-severity.healthy { color: #639922; background: #0d200d; border: 1px solid #2a5020; }
+#diag-severity.needs   { color: #EF9F27; background: #1e1600; border: 1px solid #4a3800; }
+#diag-severity.urgent  { color: #E24B4A; background: #1e0808; border: 1px solid #4a1818; }
+
+#diag-type-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px 4px;
+  flex-shrink: 0;
+}
+#diag-type-icon { font-size: 18px; }
+#diag-type-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #a8d4a0;
+  letter-spacing: 0.02em;
+}
+
+#diag-body {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0 10px 4px;
+}
+#diag-body::-webkit-scrollbar { display: none; }
+
+#diag-finding {
+  font-size: 11px;
+  color: #7aaa7a;
+  line-height: 1.55;
+  margin-bottom: 8px;
+}
+
+#diag-care-header {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #2a5020;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+#diag-care-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.care-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11px;
+  color: #5a8a5a;
+  line-height: 1.4;
+}
+.care-step-num {
+  width: 14px;
+  height: 14px;
+  background: #0d200d;
+  border: 1px solid #2a5020;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #639922;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+#diag-scroll-hint {
+  text-align: center;
+  padding: 3px 0;
+  font-size: 9px;
+  color: #1a2e1a;
+  letter-spacing: 0.04em;
+}
+
+/* ── CARE CARD SCREEN ── */
+#carecard-screen { background: #060f08; }
+
+#carecard-header {
+  padding: 5px 10px;
+  background: #050c07;
+  border-bottom: 1px solid #1a2e1a;
+  flex-shrink: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#carecard-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #1D9E75;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#carecard-plant {
+  font-size: 10px;
+  color: #2a4a2a;
+}
+
+#carecard-species-row {
+  padding: 6px 10px 3px;
+  flex-shrink: 0;
+}
+#carecard-species-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #a8d4a0;
+  margin-bottom: 1px;
+}
+#carecard-species-sub {
+  font-size: 10px;
+  color: #3a5a3a;
+  font-style: italic;
+}
+
+#carecard-body {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0 10px 4px;
+}
+#carecard-body::-webkit-scrollbar { display: none; }
+
+.care-section {
+  margin-bottom: 8px;
+}
+.care-section-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: #2a5020;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+  border-bottom: 1px solid #0d1a10;
+  padding-bottom: 2px;
+}
+.care-section-text {
+  font-size: 11px;
+  color: #5a8a5a;
+  line-height: 1.5;
+}
+
+/* ── ROSTER SCREEN ── */
+#roster-screen { background: #060f08; }
+
+#roster-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#roster-list::-webkit-scrollbar { display: none; }
+
+.roster-card {
+  background: #0a180a;
+  border: 1px solid #1a2e1a;
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.2s;
+  min-height: 52px;
+}
+.roster-card.selected {
+  border-color: #639922;
+  background: #0d200d;
+}
+.roster-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.roster-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8d4a0;
+}
+.roster-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.roster-health-dot.healthy { background: #639922; }
+.roster-health-dot.needs   { background: #EF9F27; }
+.roster-health-dot.urgent  { background: #E24B4A; }
+.roster-health-dot.unknown { background: #2a4a2a; }
+
+.roster-card-species {
+  font-size: 10px;
+  color: #2e4a2e;
+  font-style: italic;
+}
+.roster-card-check {
+  font-size: 9px;
+  color: #1a3020;
+  letter-spacing: 0.03em;
+}
+
+#roster-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+}
+#roster-empty-icon {
+  font-size: 32px;
+  opacity: 0.3;
+}
+#roster-empty-msg {
+  font-size: 11px;
+  color: #2a4a2a;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* ── VOICE NAME SCREEN ── */
+#naming-screen {
+  background: #060f08;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+#naming-icon {
+  font-size: 36px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.1); }
+}
+#naming-prompt {
+  font-size: 13px;
+  font-weight: 700;
+  color: #639922;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+#naming-sub {
+  font-size: 11px;
+  color: #2a4a2a;
+  text-align: center;
+  line-height: 1.55;
+}
+#naming-heard {
+  font-size: 12px;
+  color: #a8d4a0;
+  font-style: italic;
+  text-align: center;
+  min-height: 20px;
+  padding: 0 8px;
+}
+#naming-hint {
+  font-size: 10px;
+  color: #1a3020;
+}
+
+/* ── PROGRESS COMPARE SCREEN ── */
+#progress-screen { background: #060f08; }
+
+#progress-header {
+  padding: 5px 10px;
+  background: #050c07;
+  border-bottom: 1px solid #1a2e1a;
+  flex-shrink: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#progress-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #1D9E75;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#progress-plant {
+  font-size: 10px;
+  color: #2a4a2a;
+}
+
+#progress-timeline {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#progress-timeline::-webkit-scrollbar { display: none; }
+
+.timeline-entry {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.timeline-dot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  padding-top: 3px;
+}
+.timeline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.timeline-dot.healthy { background: #639922; }
+.timeline-dot.needs   { background: #EF9F27; }
+.timeline-dot.urgent  { background: #E24B4A; }
+.timeline-dot.unknown { background: #2a4a2a; }
+.timeline-line {
+  width: 1px;
+  flex: 1;
+  background: #1a2e1a;
+  min-height: 20px;
+  margin-top: 2px;
+}
+.timeline-content {
+  flex: 1;
+  padding-bottom: 8px;
+}
+.timeline-date {
+  font-size: 9px;
+  color: #2a4a2a;
+  letter-spacing: 0.04em;
+  margin-bottom: 1px;
+}
+.timeline-finding {
+  font-size: 11px;
+  color: #5a8a5a;
+  line-height: 1.45;
+}
+.timeline-trend {
+  font-size: 10px;
+  color: #1D9E75;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+#progress-no-history {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+}
+#progress-no-history-icon { font-size: 28px; opacity: 0.3; }
+#progress-no-history-msg  { font-size: 11px; color: #2a4a2a; text-align: center; line-height: 1.5; }
+
+/* ── TOAST ── */
+#toast {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0a180a;
+  border: 1px solid #1e3a1e;
+  border-radius: 8px;
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #639922;
+  white-space: nowrap;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#toast.visible { opacity: 1; }
+
+/* ── CONFIRM OVERLAY ── */
+#confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 15, 8, 0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 80;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#confirm-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+#confirm-icon { font-size: 28px; }
+#confirm-msg {
+  font-size: 13px;
+  font-weight: 700;
+  color: #E24B4A;
+  text-align: center;
+  line-height: 1.4;
+}
+#confirm-sub {
+  font-size: 11px;
+  color: #3a2020;
+  text-align: center;
+  line-height: 1.5;
+}
+#confirm-hint {
+  font-size: 10px;
+  color: #2a1a1a;
+  margin-top: 4px;
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen" class="screen active">
+  <div id="loading-icon">🌿</div>
+  <div id="loading-label">PlantDoctor</div>
+  <div id="loading-sub">Preparing diagnosis tools</div>
+  <div class="spinner"></div>
+</div>
+
+<!-- HOME SCREEN -->
+<div id="home-screen" class="screen">
+  <div class="app-header">
+    <div class="app-label">PlantDoctor</div>
+    <div id="plant-count-badge"></div>
+  </div>
+
+  <div id="home-plant-area">
+    <!-- populated by JS -->
+  </div>
+
+  <div class="hint-bar" id="home-hint">PTT = diagnose · hold = add plant · scroll = roster</div>
+</div>
+
+<!-- ANALYZING SCREEN -->
+<div id="analyzing-screen" class="screen">
+  <div id="analyzing-icon-wrap">
+    <svg id="analyzing-ring" viewBox="0 0 70 70">
+      <circle cx="35" cy="35" r="30" fill="none" stroke="#1a2e1a" stroke-width="3"/>
+      <circle id="analyzing-ring-arc" cx="35" cy="35" r="30" fill="none" stroke="#378ADD"
+              stroke-width="3" stroke-linecap="round"
+              stroke-dasharray="188.5" stroke-dashoffset="188.5"
+              transform="rotate(-90 35 35)"/>
+    </svg>
+    <div id="analyzing-plant-icon">🔬</div>
+  </div>
+  <div id="analyzing-label">Analyzing</div>
+  <div id="analyzing-sub">Examining leaf patterns, color, and soil...</div>
+  <div id="analyzing-hint">PTT to cancel</div>
+</div>
+
+<!-- DIAGNOSIS SCREEN -->
+<div id="diagnosis-screen" class="screen">
+  <div id="diag-header">
+    <div id="diag-plant-label">Diagnosis</div>
+    <div id="diag-severity" class="healthy">Healthy</div>
+  </div>
+
+  <div id="diag-type-row">
+    <div id="diag-type-icon">🌿</div>
+    <div id="diag-type-name">All Clear</div>
+  </div>
+
+  <div id="diag-body">
+    <div id="diag-finding"></div>
+    <div id="diag-care-header">Care Instructions</div>
+    <ul id="diag-care-steps"></ul>
+    <div id="diag-scroll-hint">scroll for more</div>
+  </div>
+
+  <div class="hint-bar">PTT = save &amp; return · hold = progress · scroll = read</div>
+</div>
+
+<!-- CARE CARD SCREEN -->
+<div id="carecard-screen" class="screen">
+  <div id="carecard-header">
+    <div id="carecard-title">Care Card</div>
+    <div id="carecard-plant"></div>
+  </div>
+
+  <div id="carecard-species-row">
+    <div id="carecard-species-name"></div>
+    <div id="carecard-species-sub"></div>
+  </div>
+
+  <div id="carecard-body">
+    <!-- populated by JS -->
+  </div>
+
+  <div class="hint-bar">PTT = back · scroll = read</div>
+</div>
+
+<!-- ROSTER SCREEN -->
+<div id="roster-screen" class="screen">
+  <div class="app-header">
+    <div class="app-label">My Plants</div>
+    <div class="screen-title" id="roster-count"></div>
+  </div>
+
+  <div id="roster-list"></div>
+
+  <div class="hint-bar" id="roster-hint">scroll = browse · PTT = select · hold = care card</div>
+</div>
+
+<!-- VOICE NAMING SCREEN -->
+<div id="naming-screen" class="screen">
+  <div id="naming-icon">🎤</div>
+  <div id="naming-prompt">Name your plant</div>
+  <div id="naming-sub">Press PTT and speak your<br>plant's name or species</div>
+  <div id="naming-heard"></div>
+  <div id="naming-hint">hold PTT = confirm name</div>
+</div>
+
+<!-- PROGRESS SCREEN -->
+<div id="progress-screen" class="screen">
+  <div id="progress-header">
+    <div id="progress-title">Progress</div>
+    <div id="progress-plant"></div>
+  </div>
+  <div id="progress-timeline"></div>
+  <div class="hint-bar">PTT = back · scroll = read</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- CONFIRM OVERLAY (delete gate) -->
+<div id="confirm-overlay">
+  <div id="confirm-icon">🗑️</div>
+  <div id="confirm-msg">Remove this plant?</div>
+  <div id="confirm-sub">All history will be deleted.<br>This cannot be undone.</div>
+  <div id="confirm-hint">hold PTT = confirm · tap = cancel</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ════════════════════════════════════════════════════════
+// CONSTANTS
+// ════════════════════════════════════════════════════════
+
+const SK = {
+  roster:    'pd:roster',
+  activeId:  'pd:active',
+};
+
+const DIAG_TYPES = {
+  healthy: {
+    label: 'All Clear',
+    icon: '🌿',
+    severity: 'healthy',
+    led: 'green',
+  },
+  nitrogen: {
+    label: 'Nitrogen Deficiency',
+    icon: '🍂',
+    severity: 'needs',
+    led: 'amber',
+  },
+  iron: {
+    label: 'Iron Deficiency',
+    icon: '🟡',
+    severity: 'needs',
+    led: 'amber',
+  },
+  potassium: {
+    label: 'Potassium Deficiency',
+    icon: '🟤',
+    severity: 'needs',
+    led: 'amber',
+  },
+  overwatering: {
+    label: 'Overwatering',
+    icon: '💧',
+    severity: 'needs',
+    led: 'amber',
+  },
+  underwatering: {
+    label: 'Underwatering',
+    icon: '🏜️',
+    severity: 'needs',
+    led: 'amber',
+  },
+  pests: {
+    label: 'Pest Infestation',
+    icon: '🐛',
+    severity: 'urgent',
+    led: 'red',
+  },
+  fungal: {
+    label: 'Fungal Disease',
+    icon: '🍄',
+    severity: 'urgent',
+    led: 'red',
+  },
+  bacterial: {
+    label: 'Bacterial Blight',
+    icon: '🦠',
+    severity: 'urgent',
+    led: 'red',
+  },
+  viral: {
+    label: 'Viral Mosaic',
+    icon: '🧩',
+    severity: 'urgent',
+    led: 'red',
+  },
+  rootrot: {
+    label: 'Root Rot',
+    icon: '⚠️',
+    severity: 'urgent',
+    led: 'red',
+  },
+  unknown: {
+    label: 'Unidentified',
+    icon: '❓',
+    severity: 'needs',
+    led: 'amber',
+  },
+};
+
+// Diagnosis system prompt for the LLM
+const DIAG_SYSTEM_PROMPT =
+  `You are PlantDoctor, an expert botanist and plant pathologist. ` +
+  `The user has taken a photo of their plant and wants a diagnosis. ` +
+  `Analyze visible symptoms and respond with ONLY a JSON object in this exact format:
+{
+  "type": "<one of: healthy|nitrogen|iron|potassium|overwatering|underwatering|pests|fungal|bacterial|viral|rootrot|unknown>",
+  "summary": "<1-sentence plain-English summary, max 18 words>",
+  "finding": "<2-3 sentences explaining what you observe and why you diagnosed it>",
+  "care": ["<step 1, max 15 words>", "<step 2, max 15 words>", "<step 3, max 15 words>"]
+}
+If the image doesn't show a plant clearly, use type "unknown".
+Be specific about the deficiency or disease. No markdown, no extra text.`;
+
+// Care card system prompt
+const CARE_SYSTEM_PROMPT =
+  `You are PlantDoctor, an expert botanist. ` +
+  `The user has named their plant (or given its species). ` +
+  `Generate specific care instructions as ONLY a JSON object:
+{
+  "commonName": "<common plant name>",
+  "scientificName": "<scientific name if known, else empty string>",
+  "sections": [
+    { "title": "Watering", "text": "<2 sentences>" },
+    { "title": "Light", "text": "<2 sentences>" },
+    { "title": "Soil & Feeding", "text": "<2 sentences>" },
+    { "title": "Temperature", "text": "<1 sentence>" },
+    { "title": "Pruning", "text": "<1 sentence>" }
+  ]
+}
+If the name is unrecognizable as a plant, use generic houseplant care.
+No markdown, no extra text outside the JSON.`;
+
+// Progress comparison system prompt
+const PROGRESS_SYSTEM_PROMPT =
+  `You are PlantDoctor. Compare two plant diagnoses and give a trend assessment. ` +
+  `Respond with ONLY a JSON object:
+{
+  "trend": "<one of: improving|stable|declining>",
+  "comparison": "<1-2 sentences comparing the two diagnoses, max 30 words>"
+}
+No markdown, no extra text.`;
+
+// ════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════
+
+let state = {
+  screen: 'loading',
+
+  // Plant data
+  roster: [],        // [{id, nickname, species, location, diagHistory, careSchedule, addedAt}]
+  activeIdx: 0,      // currently viewed plant in roster
+
+  // Current diagnosis flow
+  diagPlantId: null,
+  currentDiag: null, // {type, summary, finding, care, timestamp}
+
+  // Care card
+  careCard: null,    // {commonName, scientificName, sections[]}
+
+  // Naming flow
+  namingMode: null,  // 'new' | 'species'
+  namingHeard: '',
+  namingLongActive: false,
+
+  // Analysis
+  analysisActive: false,
+  analysisCancelled: false,
+  analysisRingTimer: null,
+
+  // Input guards
+  longPressActive: false,
+  lastClickMs: 0,
+};
+
+// ════════════════════════════════════════════════════════
+// DOM
+// ════════════════════════════════════════════════════════
+
+const $screens = {
+  loading:    document.getElementById('loading-screen'),
+  home:       document.getElementById('home-screen'),
+  analyzing:  document.getElementById('analyzing-screen'),
+  diagnosis:  document.getElementById('diagnosis-screen'),
+  carecard:   document.getElementById('carecard-screen'),
+  roster:     document.getElementById('roster-screen'),
+  naming:     document.getElementById('naming-screen'),
+  progress:   document.getElementById('progress-screen'),
+};
+
+const $toast          = document.getElementById('toast');
+const $confirmOverlay = document.getElementById('confirm-overlay');
+let toastTimer        = null;
+let confirmCallback   = null;
+
+// ════════════════════════════════════════════════════════
+// UTILITIES
+// ════════════════════════════════════════════════════════
+
+function showScreen(name) {
+  state.screen = name;
+  for (const [k, el] of Object.entries($screens)) {
+    el.classList.toggle('active', k === name);
+  }
+}
+
+function showToast(msg, ms = 2500) {
+  if (toastTimer) clearTimeout(toastTimer);
+  $toast.textContent = msg;
+  $toast.classList.add('visible');
+  toastTimer = setTimeout(() => $toast.classList.remove('visible'), ms);
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+async function storageGet(key) {
+  return R1.storageGet(key);
+}
+
+async function storageSet(key, val) {
+  return R1.storageSet(key, val);
+}
+
+function formatDate(ts) {
+  if (!ts) return 'never';
+  const d = new Date(ts);
+  const now = new Date();
+  const diffMs = now - d;
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays === 0) return 'today';
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 7) return diffDays + 'd ago';
+  if (diffDays < 30) return Math.floor(diffDays / 7) + 'w ago';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function genId() {
+  return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function activePlant() {
+  return state.roster[state.activeIdx] ?? null;
+}
+
+function severityOf(plant) {
+  const last = plant.diagHistory?.[plant.diagHistory.length - 1];
+  if (!last) return 'unknown';
+  return DIAG_TYPES[last.type]?.severity ?? 'unknown';
+}
+
+function lastDiagTs(plant) {
+  return plant.diagHistory?.[plant.diagHistory.length - 1]?.timestamp ?? null;
+}
+
+function parseLLMJson(raw) {
+  const cleaned = raw.trim().replace(/^```json\s*/i, '').replace(/\s*```$/, '').trim();
+  return JSON.parse(cleaned);
+}
+
+// ════════════════════════════════════════════════════════
+// STORAGE
+// ════════════════════════════════════════════════════════
+
+async function saveRoster() {
+  await storageSet(SK.roster, state.roster);
+  await storageSet(SK.activeId, state.roster[state.activeIdx]?.id ?? null);
+}
+
+async function loadRoster() {
+  const saved = await storageGet(SK.roster);
+  state.roster = Array.isArray(saved) ? saved : [];
+
+  const savedActiveId = await storageGet(SK.activeId);
+  if (savedActiveId) {
+    const idx = state.roster.findIndex(p => p.id === savedActiveId);
+    state.activeIdx = idx >= 0 ? idx : 0;
+  } else {
+    state.activeIdx = 0;
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// HOME SCREEN
+// ════════════════════════════════════════════════════════
+
+function renderHome() {
+  const area = document.getElementById('home-plant-area');
+  const badge = document.getElementById('plant-count-badge');
+  const hint = document.getElementById('home-hint');
+  const plant = activePlant();
+
+  badge.textContent = state.roster.length > 0
+    ? state.roster.length + ' plant' + (state.roster.length > 1 ? 's' : '')
+    : '';
+
+  if (!plant) {
+    area.innerHTML = `
+      <div id="no-plant-state">
+        <div id="no-plant-icon">🌱</div>
+        <div id="no-plant-msg">No plants yet.<br>Hold PTT to add your<br>first plant.</div>
+      </div>`;
+    hint.textContent = 'hold PTT = add plant';
+    return;
+  }
+
+  const sev = severityOf(plant);
+  const lastTs = lastDiagTs(plant);
+  const lastDiag = plant.diagHistory?.[plant.diagHistory.length - 1];
+  const diagLabel = lastDiag ? (DIAG_TYPES[lastDiag.type]?.label ?? 'Unknown') : 'Not yet diagnosed';
+  const badgeClass = sev === 'unknown' ? 'unknown' : sev;
+
+  area.innerHTML = `
+    <div id="home-plant-name">${escHtml(plant.nickname || plant.species)}</div>
+    <div id="home-plant-species">${plant.nickname && plant.species ? escHtml(plant.species) : ''}</div>
+    <div id="health-badge" class="${badgeClass}">
+      <div id="health-dot"></div>
+      <div id="health-status-text">${
+        sev === 'healthy' ? 'Healthy' :
+        sev === 'needs'   ? 'Needs Attention' :
+        sev === 'urgent'  ? 'Urgent Issue' :
+        'Not Checked'
+      }</div>
+    </div>
+    <div id="diag-summary">${escHtml(lastDiag?.summary ?? 'Press PTT to diagnose this plant.')}</div>
+    <div id="last-check-row">
+      <div id="last-check-label">Last check:</div>
+      <div id="last-check-val">${formatDate(lastTs)}</div>
+    </div>
+    ${plant.location ? `<div id="care-tag">${escHtml(plant.location)}</div>` : ''}
+  `;
+
+  hint.textContent = 'PTT = diagnose · hold = add plant · scroll = roster';
+
+  const ledMap = { healthy: 'green', needs: 'amber', urgent: 'red', unknown: 'off' };
+  led(ledMap[sev] ?? 'off');
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ════════════════════════════════════════════════════════
+// DIAGNOSIS FLOW
+// ════════════════════════════════════════════════════════
+
+async function startDiagnosis() {
+  const plant = activePlant();
+  const plantName = plant ? (plant.nickname || plant.species) : 'your plant';
+
+  state.analysisActive = true;
+  state.analysisCancelled = false;
+  state.diagPlantId = plant?.id ?? null;
+
+  showScreen('analyzing');
+  led('blue');
+
+  document.getElementById('analyzing-label').textContent = 'Analyzing';
+  document.getElementById('analyzing-plant-icon').textContent = '🔬';
+  document.getElementById('analyzing-sub').textContent = `Examining ${escHtml(plantName)}...`;
+
+  // Animate the ring
+  const arc = document.getElementById('analyzing-ring-arc');
+  let pct = 0;
+  const animInterval = setInterval(() => {
+    if (state.analysisCancelled) { clearInterval(animInterval); return; }
+    pct = Math.min(pct + 2, 92);
+    const offset = 188.5 - (188.5 * pct / 100);
+    arc.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  }, 100);
+
+  // Change icon after a beat
+  setTimeout(() => {
+    if (!state.analysisCancelled) {
+      document.getElementById('analyzing-plant-icon').textContent = '🌿';
+    }
+  }, 2000);
+
+  try {
+    // Send image (via OpenClaw camera bridge) + LLM for plant diagnosis
+    // The LLM vision analysis happens by sending the camera feed description
+    const speciesHint = plant?.species ? ` The plant species may be: ${plant.species}.` : '';
+    const historyHint = plant?.diagHistory?.length
+      ? ` Previous diagnosis: ${DIAG_TYPES[plant.diagHistory[plant.diagHistory.length - 1].type]?.label ?? 'unknown'}.`
+      : '';
+
+    // Request visual analysis from OpenClaw (captures camera frame and sends to vision LLM)
+    await R1.ocSend('plant-doctor', 'diagnose', {
+      plantName,
+      speciesHint,
+      historyHint,
+      systemPrompt: DIAG_SYSTEM_PROMPT,
+    });
+
+    // Wait for OpenClaw to return with LLM vision analysis
+    const resp = await R1.ocReceive({ timeoutMs: 45000 });
+
+    if (state.analysisCancelled) return;
+
+    clearInterval(animInterval);
+    arc.setAttribute('stroke-dashoffset', '0');
+
+    const raw = resp.data?.result ?? resp.data?.text ?? '';
+    let diag;
+
+    try {
+      diag = parseLLMJson(raw);
+      if (!DIAG_TYPES[diag.type]) diag.type = 'unknown';
+    } catch (_) {
+      diag = buildFallbackDiag(plant);
+    }
+
+    diag.timestamp = Date.now();
+    state.currentDiag = diag;
+    state.analysisActive = false;
+
+    // Save to plant history
+    if (plant) {
+      if (!Array.isArray(plant.diagHistory)) plant.diagHistory = [];
+      plant.diagHistory.push(diag);
+      // Keep last 12 entries
+      if (plant.diagHistory.length > 12) plant.diagHistory.shift();
+      await saveRoster();
+    }
+
+    await renderDiagnosis(diag, plant);
+
+  } catch (err) {
+    clearInterval(animInterval);
+    if (state.analysisCancelled) return;
+    state.analysisActive = false;
+
+    // Graceful offline fallback
+    const diag = buildFallbackDiag(plant);
+    diag.timestamp = Date.now();
+    state.currentDiag = diag;
+
+    if (plant) {
+      if (!Array.isArray(plant.diagHistory)) plant.diagHistory = [];
+      plant.diagHistory.push(diag);
+      if (plant.diagHistory.length > 12) plant.diagHistory.shift();
+      await saveRoster();
+    }
+
+    showToast('OpenClaw unavailable — offline analysis');
+    await renderDiagnosis(diag, plant);
+  }
+}
+
+function buildFallbackDiag(plant) {
+  const lastType = plant?.diagHistory?.length
+    ? plant.diagHistory[plant.diagHistory.length - 1]?.type
+    : null;
+
+  return {
+    type: lastType ?? 'unknown',
+    summary: lastType
+      ? `Monitoring for ${DIAG_TYPES[lastType]?.label ?? 'previous issue'}.`
+      : 'Connect to OpenClaw for visual diagnosis.',
+    finding: lastType
+      ? `Based on your last diagnosis, continuing to monitor for ${DIAG_TYPES[lastType]?.label?.toLowerCase() ?? 'issues'}. No new camera data was received this session.`
+      : 'PlantDoctor needs a connection to your local machine via OpenClaw to perform camera-based visual diagnosis. Ensure the plant-doctor skill is running.',
+    care: lastType
+      ? ['Check leaves for changes weekly', 'Ensure consistent watering schedule', 'Monitor soil moisture before watering']
+      : ['Set up OpenClaw plant-doctor skill', 'Ensure camera access is granted', 'Retry when connection is available'],
+  };
+}
+
+async function renderDiagnosis(diag, plant) {
+  const diagType = DIAG_TYPES[diag.type] ?? DIAG_TYPES.unknown;
+  const plantName = plant ? (plant.nickname || plant.species) : 'Plant';
+
+  document.getElementById('diag-plant-label').textContent = escHtml(plantName);
+
+  const sevEl = document.getElementById('diag-severity');
+  sevEl.textContent = diagType.severity === 'healthy' ? 'Healthy'
+    : diagType.severity === 'needs' ? 'Needs Care' : 'Urgent';
+  sevEl.className = diagType.severity;
+
+  document.getElementById('diag-type-icon').textContent = diagType.icon;
+  document.getElementById('diag-type-name').textContent = diagType.label;
+  document.getElementById('diag-finding').textContent = diag.finding ?? '';
+
+  const stepsEl = document.getElementById('diag-care-steps');
+  stepsEl.innerHTML = '';
+  const care = Array.isArray(diag.care) ? diag.care : [];
+  care.forEach((step, i) => {
+    const li = document.createElement('li');
+    li.className = 'care-step';
+    li.innerHTML = `<div class="care-step-num">${i + 1}</div><div>${escHtml(step)}</div>`;
+    stepsEl.appendChild(li);
+  });
+
+  // Scroll hint only if content is long
+  document.getElementById('diag-scroll-hint').textContent =
+    care.length > 2 ? '↑↓ scroll for more' : '';
+
+  document.getElementById('diag-body').scrollTop = 0;
+
+  showScreen('diagnosis');
+  led(diagType.led);
+
+  // Speak the diagnosis
+  const speakText = `${diagType.label} detected. ${diag.summary ?? ''} ${care[0] ?? ''}`;
+  speak(speakText);
+}
+
+// ════════════════════════════════════════════════════════
+// CARE CARD FLOW
+// ════════════════════════════════════════════════════════
+
+async function requestCareCard(plant) {
+  const speciesKey = plant?.species ?? plant?.nickname ?? 'houseplant';
+  if (!speciesKey) { showToast('No species set — name plant first'); return; }
+
+  const cached = plant.careCard;
+  if (cached && cached.sections?.length) {
+    renderCareCard(cached, plant);
+    return;
+  }
+
+  showScreen('analyzing');
+  led('blue');
+  document.getElementById('analyzing-label').textContent = 'Loading';
+  document.getElementById('analyzing-plant-icon').textContent = '📋';
+  document.getElementById('analyzing-sub').textContent = `Fetching care guide for ${escHtml(speciesKey)}...`;
+
+  const arc = document.getElementById('analyzing-ring-arc');
+  let pct = 0;
+  const animInterval = setInterval(() => {
+    pct = Math.min(pct + 3, 90);
+    arc.setAttribute('stroke-dashoffset', (188.5 - 188.5 * pct / 100).toFixed(1));
+  }, 120);
+
+  try {
+    await R1.ocSend('plant-doctor', 'carecard', {
+      species: speciesKey,
+      systemPrompt: CARE_SYSTEM_PROMPT,
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 40000 });
+    clearInterval(animInterval);
+    arc.setAttribute('stroke-dashoffset', '0');
+
+    const raw = resp.data?.result ?? resp.data?.text ?? '';
+    let card;
+    try {
+      card = parseLLMJson(raw);
+    } catch (_) {
+      card = buildFallbackCareCard(speciesKey);
+    }
+
+    state.careCard = card;
+    if (plant) {
+      plant.careCard = card;
+      await saveRoster();
+    }
+
+    renderCareCard(card, plant);
+
+  } catch (_) {
+    clearInterval(animInterval);
+    const card = buildFallbackCareCard(speciesKey);
+    state.careCard = card;
+    renderCareCard(card, plant);
+    showToast('Using offline care guide');
+  }
+}
+
+function buildFallbackCareCard(species) {
+  return {
+    commonName: species,
+    scientificName: '',
+    sections: [
+      { title: 'Watering', text: 'Water when the top inch of soil is dry. Reduce frequency in winter months.' },
+      { title: 'Light', text: 'Bright indirect light is ideal for most houseplants. Avoid harsh direct midday sun.' },
+      { title: 'Soil & Feeding', text: 'Use well-draining potting mix. Feed with balanced liquid fertilizer every 4 weeks in spring and summer.' },
+      { title: 'Temperature', text: 'Keep between 15–25°C and away from cold drafts.' },
+      { title: 'Pruning', text: 'Remove dead or yellowing leaves promptly to encourage healthy new growth.' },
+    ],
+  };
+}
+
+function renderCareCard(card, plant) {
+  document.getElementById('carecard-plant').textContent =
+    plant ? escHtml(plant.nickname || plant.species) : '';
+  document.getElementById('carecard-species-name').textContent = escHtml(card.commonName ?? '');
+  document.getElementById('carecard-species-sub').textContent = card.scientificName
+    ? escHtml(card.scientificName)
+    : '';
+
+  const body = document.getElementById('carecard-body');
+  body.innerHTML = '';
+  (card.sections ?? []).forEach(sec => {
+    const div = document.createElement('div');
+    div.className = 'care-section';
+    div.innerHTML = `<div class="care-section-title">${escHtml(sec.title)}</div>
+                     <div class="care-section-text">${escHtml(sec.text)}</div>`;
+    body.appendChild(div);
+  });
+  body.scrollTop = 0;
+
+  showScreen('carecard');
+  led('teal');
+  speak(`Care card for ${card.commonName}. ${card.sections?.[0]?.text ?? ''}`);
+}
+
+// ════════════════════════════════════════════════════════
+// NAMING / ADD PLANT FLOW
+// ════════════════════════════════════════════════════════
+
+function startNamingFlow(mode) {
+  state.namingMode = mode; // 'new' | 'species'
+  state.namingHeard = '';
+  document.getElementById('naming-heard').textContent = '';
+  document.getElementById('naming-prompt').textContent =
+    mode === 'new' ? 'Name your plant' : 'Speak plant species';
+  document.getElementById('naming-sub').innerHTML =
+    mode === 'new'
+      ? 'Press PTT and say your<br>plant\'s nickname'
+      : 'Press PTT and say the<br>plant\'s species name';
+  showScreen('naming');
+  led('blue');
+  speak(mode === 'new'
+    ? 'Press PTT and say a name for your plant.'
+    : 'Press PTT and say the species name, like fiddle leaf fig or pothos.');
+}
+
+function startVoiceCapture() {
+  if (window.CreationVoiceHandler) {
+    try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+  }
+  document.getElementById('naming-icon').textContent = '🔴';
+  led('blue');
+}
+
+function stopVoiceCapture() {
+  if (window.CreationVoiceHandler) {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+  }
+  document.getElementById('naming-icon').textContent = '🎤';
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sttEnded' && data.transcript) {
+    const heard = data.transcript.trim();
+    state.namingHeard = heard;
+    document.getElementById('naming-heard').textContent = `"${heard}"`;
+    document.getElementById('naming-sub').innerHTML =
+      'Heard above. Hold PTT to<br>confirm, or PTT to retry.';
+    speak(`I heard: ${heard}. Hold PTT to confirm.`);
+  }
+};
+
+async function confirmName() {
+  const name = state.namingHeard;
+  if (!name) { speak('No name heard. Press PTT and try again.'); return; }
+
+  if (state.namingMode === 'new') {
+    // Create new plant entry
+    const plant = {
+      id: genId(),
+      nickname: name,
+      species: '',
+      location: '',
+      diagHistory: [],
+      careCard: null,
+      careSchedule: null,
+      addedAt: Date.now(),
+    };
+    state.roster.push(plant);
+    state.activeIdx = state.roster.length - 1;
+    await saveRoster();
+
+    showToast(`Added ${name}`);
+    speak(`${name} added to your roster. Press PTT to diagnose.`);
+
+    // Trigger care calendar reminder via OpenClaw
+    R1.ocSend('plant-doctor', 'schedule-reminder', {
+      plantId: plant.id,
+      plantName: plant.nickname,
+      intervalDays: 7,
+    }).catch(() => {});
+
+    renderHome();
+    showScreen('home');
+    led('green');
+
+    // Immediately ask for species
+    setTimeout(() => {
+      state.namingMode = 'species';
+      state.namingHeard = '';
+      document.getElementById('naming-heard').textContent = '';
+      document.getElementById('naming-prompt').textContent = 'Species? (optional)';
+      document.getElementById('naming-sub').innerHTML =
+        'Press PTT to say species,<br>or hold PTT to skip.';
+      document.getElementById('naming-icon').textContent = '🌿';
+      showScreen('naming');
+      led('teal');
+      speak('Optional: press PTT to say the plant species, or hold PTT to skip.');
+    }, 1800);
+
+  } else if (state.namingMode === 'species') {
+    const plant = activePlant();
+    if (plant) {
+      plant.species = name;
+      await saveRoster();
+      showToast(`Species: ${name}`);
+      speak(`Species set to ${name}. Ready to diagnose or get a care card.`);
+    }
+    renderHome();
+    showScreen('home');
+    led('green');
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// ROSTER SCREEN
+// ════════════════════════════════════════════════════════
+
+function renderRoster() {
+  const listEl = document.getElementById('roster-list');
+  const countEl = document.getElementById('roster-count');
+  countEl.textContent = state.roster.length + ' plant' + (state.roster.length !== 1 ? 's' : '');
+
+  if (state.roster.length === 0) {
+    listEl.innerHTML = `
+      <div id="roster-empty">
+        <div id="roster-empty-icon">🌱</div>
+        <div id="roster-empty-msg">No plants yet.<br>Hold PTT on the home screen<br>to add your first plant.</div>
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = '';
+  state.roster.forEach((plant, i) => {
+    const sev = severityOf(plant);
+    const ts = lastDiagTs(plant);
+    const card = document.createElement('div');
+    card.className = 'roster-card' + (i === state.activeIdx ? ' selected' : '');
+    card.innerHTML = `
+      <div class="roster-card-top">
+        <div class="roster-card-name">${escHtml(plant.nickname || plant.species || 'Unnamed')}</div>
+        <div class="roster-health-dot ${sev}"></div>
+      </div>
+      <div class="roster-card-species">${escHtml(plant.species || 'species unknown')}</div>
+      <div class="roster-card-check">Checked ${formatDate(ts)} · ${plant.diagHistory?.length ?? 0} diagnos${plant.diagHistory?.length === 1 ? 'is' : 'es'}</div>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+// ════════════════════════════════════════════════════════
+// PROGRESS / COMPARE SCREEN
+// ════════════════════════════════════════════════════════
+
+async function showProgress(plant) {
+  const history = plant?.diagHistory ?? [];
+  const prog = document.getElementById('progress-timeline');
+  document.getElementById('progress-plant').textContent =
+    plant ? escHtml(plant.nickname || plant.species) : '';
+
+  if (history.length === 0) {
+    prog.innerHTML = `
+      <div id="progress-no-history">
+        <div id="progress-no-history-icon">📊</div>
+        <div id="progress-no-history-msg">No diagnosis history yet.<br>Run a diagnosis first to<br>start tracking progress.</div>
+      </div>`;
+    showScreen('progress');
+    led('teal');
+    speak('No history yet. Diagnose your plant to start tracking progress.');
+    return;
+  }
+
+  // Compute trend for the last two entries if possible
+  let trendText = '';
+  if (history.length >= 2) {
+    const prev = history[history.length - 2];
+    const curr = history[history.length - 1];
+    trendText = await computeTrend(prev, curr);
+  }
+
+  prog.innerHTML = '';
+  const reversed = [...history].reverse();
+  reversed.forEach((entry, i) => {
+    const diagType = DIAG_TYPES[entry.type] ?? DIAG_TYPES.unknown;
+    const sev = diagType.severity;
+    const isLast = i === reversed.length - 1;
+
+    const div = document.createElement('div');
+    div.className = 'timeline-entry';
+    div.innerHTML = `
+      <div class="timeline-dot-col">
+        <div class="timeline-dot ${sev}"></div>
+        ${isLast ? '' : '<div class="timeline-line"></div>'}
+      </div>
+      <div class="timeline-content">
+        <div class="timeline-date">${formatDate(entry.timestamp)}</div>
+        <div class="timeline-finding">${escHtml(diagType.icon)} ${escHtml(diagType.label)} — ${escHtml(entry.summary ?? '')}</div>
+        ${i === 0 && trendText ? `<div class="timeline-trend">${escHtml(trendText)}</div>` : ''}
+      </div>
+    `;
+    prog.appendChild(div);
+  });
+
+  showScreen('progress');
+  led('teal');
+
+  const latestDiag = history[history.length - 1];
+  const latestLabel = DIAG_TYPES[latestDiag?.type]?.label ?? 'unknown';
+  const speakMsg = history.length >= 2
+    ? `${plant.nickname ?? 'Your plant'} has ${history.length} diagnoses. Latest: ${latestLabel}. ${trendText}`
+    : `${plant.nickname ?? 'Your plant'} has ${history.length} diagnosis on record: ${latestLabel}.`;
+  speak(speakMsg);
+}
+
+async function computeTrend(prev, curr) {
+  const prevType = DIAG_TYPES[prev.type];
+  const currType = DIAG_TYPES[curr.type];
+
+  if (!prevType || !currType) return '';
+
+  // Simple heuristic for offline; OpenClaw gives better comparison
+  const sevScore = { healthy: 0, needs: 1, urgent: 2 };
+  const prevScore = sevScore[prevType.severity] ?? 1;
+  const currScore = sevScore[currType.severity] ?? 1;
+
+  let localTrend;
+  if (currScore < prevScore) localTrend = 'Improving — less severe than last check.';
+  else if (currScore > prevScore) localTrend = 'Declining — condition has worsened.';
+  else if (curr.type === prev.type) localTrend = 'Stable — same condition as last check.';
+  else localTrend = 'Changed — different issue detected.';
+
+  try {
+    await R1.ocSend('plant-doctor', 'compare', {
+      prev: { type: prev.type, summary: prev.summary },
+      curr: { type: curr.type, summary: curr.summary },
+      systemPrompt: PROGRESS_SYSTEM_PROMPT,
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    const raw = resp.data?.result ?? resp.data?.text ?? '';
+    const parsed = parseLLMJson(raw);
+    return parsed.comparison ?? localTrend;
+  } catch (_) {
+    return localTrend;
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// CONFIRM GATE (destructive actions)
+// ════════════════════════════════════════════════════════
+
+function showConfirm(msg, sub, onConfirm) {
+  document.getElementById('confirm-msg').textContent = msg;
+  document.getElementById('confirm-sub').textContent = sub;
+  $confirmOverlay.classList.add('visible');
+  confirmCallback = onConfirm;
+  led('red');
+}
+
+function dismissConfirm() {
+  $confirmOverlay.classList.remove('visible');
+  confirmCallback = null;
+  const plant = activePlant();
+  const sev = plant ? severityOf(plant) : 'unknown';
+  const ledMap = { healthy: 'green', needs: 'amber', urgent: 'red', unknown: 'off' };
+  led(ledMap[sev] ?? 'off');
+}
+
+// ════════════════════════════════════════════════════════
+// PTT INPUT
+// ════════════════════════════════════════════════════════
+
+window.addEventListener('sideClick', async () => {
+  if (state.longPressActive) return;
+
+  // Confirm overlay: tap = cancel
+  if ($confirmOverlay.classList.contains('visible')) {
+    dismissConfirm();
+    speak('Cancelled.');
+    return;
+  }
+
+  const now = Date.now();
+  state.lastClickMs = now;
+
+  switch (state.screen) {
+    case 'home': {
+      if (state.roster.length === 0) {
+        speak('Hold PTT to add your first plant.');
+        return;
+      }
+      await startDiagnosis();
+      break;
+    }
+
+    case 'analyzing': {
+      state.analysisCancelled = true;
+      state.analysisActive = false;
+      renderHome();
+      showScreen('home');
+      led('off');
+      showToast('Cancelled');
+      break;
+    }
+
+    case 'diagnosis': {
+      // Save and return home
+      renderHome();
+      showScreen('home');
+      led((() => {
+        const p = activePlant();
+        const sev = p ? severityOf(p) : 'unknown';
+        return { healthy: 'green', needs: 'amber', urgent: 'red', unknown: 'off' }[sev] ?? 'off';
+      })());
+      break;
+    }
+
+    case 'carecard': {
+      renderHome();
+      showScreen('home');
+      break;
+    }
+
+    case 'roster': {
+      // Select current roster item → go home with that plant active
+      const plant = activePlant();
+      if (plant) {
+        await saveRoster();
+        renderHome();
+        showScreen('home');
+        led('green');
+        speak(`Viewing ${plant.nickname || plant.species}.`);
+      }
+      break;
+    }
+
+    case 'naming': {
+      // Start/stop voice capture
+      startVoiceCapture();
+      // Auto-stop after 4 seconds
+      setTimeout(() => {
+        if (state.screen === 'naming') stopVoiceCapture();
+      }, 4000);
+      break;
+    }
+
+    case 'progress': {
+      renderHome();
+      showScreen('home');
+      break;
+    }
+  }
+});
+
+window.addEventListener('longPressStart', async () => {
+  state.longPressActive = true;
+
+  // Confirm overlay: hold = execute
+  if ($confirmOverlay.classList.contains('visible')) {
+    const cb = confirmCallback;
+    dismissConfirm();
+    if (cb) await cb();
+    return;
+  }
+
+  switch (state.screen) {
+    case 'home': {
+      // Add new plant
+      startNamingFlow('new');
+      break;
+    }
+
+    case 'diagnosis': {
+      // Show progress for current plant
+      const plant = activePlant();
+      await showProgress(plant);
+      break;
+    }
+
+    case 'roster': {
+      // Show care card for selected plant
+      const plant = activePlant();
+      if (plant) {
+        await requestCareCard(plant);
+      } else {
+        speak('No plant selected.');
+      }
+      break;
+    }
+
+    case 'naming': {
+      // Confirm if we have a name; skip if in species mode
+      if (state.namingHeard) {
+        await confirmName();
+      } else if (state.namingMode === 'species') {
+        // Skip species entry
+        renderHome();
+        showScreen('home');
+        led('green');
+        speak('Species skipped. You can diagnose your plant now.');
+      } else {
+        speak('No name heard. Press PTT and say a name first.');
+      }
+      break;
+    }
+
+    case 'carecard': {
+      // Long-press on care card: show progress
+      const plant = activePlant();
+      await showProgress(plant);
+      break;
+    }
+
+    case 'progress': {
+      // Long-press on progress: confirm delete plant
+      const plant = activePlant();
+      if (plant) {
+        showConfirm(
+          `Remove "${plant.nickname || plant.species}"?`,
+          'All diagnosis history will be deleted. This cannot be undone.',
+          async () => {
+            state.roster.splice(state.activeIdx, 1);
+            state.activeIdx = Math.max(0, state.activeIdx - 1);
+            await saveRoster();
+            renderHome();
+            showScreen('home');
+            led('off');
+            speak('Plant removed.');
+            showToast('Plant removed');
+          }
+        );
+      }
+      break;
+    }
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  state.longPressActive = false;
+  if (state.screen === 'naming') {
+    stopVoiceCapture();
+  }
+});
+
+// ════════════════════════════════════════════════════════
+// SCROLL INPUT
+// ════════════════════════════════════════════════════════
+
+window.addEventListener('scrollUp', () => {
+  switch (state.screen) {
+    case 'home': {
+      // Scroll through plants on home
+      if (state.roster.length > 1) {
+        state.activeIdx = (state.activeIdx - 1 + state.roster.length) % state.roster.length;
+        renderHome();
+        const p = activePlant();
+        speak(p ? (p.nickname || p.species) : '');
+      } else if (state.roster.length === 0) {
+        showRosterScreen();
+      }
+      break;
+    }
+    case 'roster': {
+      state.activeIdx = Math.max(0, state.activeIdx - 1);
+      renderRoster();
+      scrollRosterToSelected();
+      const p = activePlant();
+      if (p) speak(p.nickname || p.species || 'Unnamed plant');
+      break;
+    }
+    case 'diagnosis': {
+      document.getElementById('diag-body').scrollBy({ top: -40, behavior: 'smooth' });
+      break;
+    }
+    case 'carecard': {
+      document.getElementById('carecard-body').scrollBy({ top: -40, behavior: 'smooth' });
+      break;
+    }
+    case 'progress': {
+      document.getElementById('progress-timeline').scrollBy({ top: -40, behavior: 'smooth' });
+      break;
+    }
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  switch (state.screen) {
+    case 'home': {
+      if (state.roster.length > 1) {
+        state.activeIdx = (state.activeIdx + 1) % state.roster.length;
+        renderHome();
+        const p = activePlant();
+        speak(p ? (p.nickname || p.species) : '');
+      } else {
+        showRosterScreen();
+      }
+      break;
+    }
+    case 'roster': {
+      state.activeIdx = Math.min(state.roster.length - 1, state.activeIdx + 1);
+      renderRoster();
+      scrollRosterToSelected();
+      const p = activePlant();
+      if (p) speak(p.nickname || p.species || 'Unnamed plant');
+      break;
+    }
+    case 'diagnosis': {
+      document.getElementById('diag-body').scrollBy({ top: 40, behavior: 'smooth' });
+      break;
+    }
+    case 'carecard': {
+      document.getElementById('carecard-body').scrollBy({ top: 40, behavior: 'smooth' });
+      break;
+    }
+    case 'progress': {
+      document.getElementById('progress-timeline').scrollBy({ top: 40, behavior: 'smooth' });
+      break;
+    }
+  }
+});
+
+function showRosterScreen() {
+  renderRoster();
+  showScreen('roster');
+  led('teal');
+  if (state.roster.length === 0) {
+    speak('No plants yet. Hold PTT on the home screen to add a plant.');
+  } else {
+    const p = activePlant();
+    speak(`${state.roster.length} plant${state.roster.length > 1 ? 's' : ''} in your roster. ${p ? (p.nickname || p.species) : ''} is selected.`);
+  }
+}
+
+function scrollRosterToSelected() {
+  const list = document.getElementById('roster-list');
+  const cards = list.querySelectorAll('.roster-card');
+  if (cards[state.activeIdx]) {
+    cards[state.activeIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// CARE CALENDAR — OpenClaw reminder integration
+// ════════════════════════════════════════════════════════
+
+async function scheduleCareReminders() {
+  for (const plant of state.roster) {
+    if (!plant.careSchedule) continue;
+    try {
+      await R1.ocSend('plant-doctor', 'update-schedule', {
+        plantId: plant.id,
+        plantName: plant.nickname || plant.species,
+        schedule: plant.careSchedule,
+      });
+    } catch (_) {}
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════
+
+async function init() {
+  led('blue');
+
+  try {
+    await loadRoster();
+  } catch (_) {
+    state.roster = [];
+    state.activeIdx = 0;
+  }
+
+  // Brief loading splash
+  await new Promise(r => setTimeout(r, 700));
+
+  renderHome();
+  showScreen('home');
+
+  if (state.roster.length === 0) {
+    led('off');
+    speak('Welcome to PlantDoctor. Hold PTT to add your first plant.');
+  } else {
+    const plant = activePlant();
+    const sev = severityOf(plant);
+    const ledMap = { healthy: 'green', needs: 'amber', urgent: 'red', unknown: 'off' };
+    led(ledMap[sev] ?? 'off');
+
+    const lastTs = lastDiagTs(plant);
+    const daysSince = lastTs ? Math.floor((Date.now() - lastTs) / 86400000) : null;
+
+    let greeting;
+    if (!plant) {
+      greeting = 'Welcome back to PlantDoctor.';
+    } else if (sev === 'urgent') {
+      const last = plant.diagHistory?.[plant.diagHistory.length - 1];
+      const label = DIAG_TYPES[last?.type]?.label ?? 'issue';
+      greeting = `Urgent: ${plant.nickname || plant.species} still has ${label}. Press PTT to recheck.`;
+    } else if (daysSince !== null && daysSince >= 7) {
+      greeting = `${plant.nickname || plant.species} hasn't been checked in ${daysSince} days. Press PTT to diagnose.`;
+    } else if (sev === 'healthy') {
+      greeting = `${plant.nickname || plant.species} is healthy. Press PTT to run a new diagnosis.`;
+    } else {
+      greeting = `PlantDoctor ready. ${state.roster.length} plant${state.roster.length > 1 ? 's' : ''} in roster. Press PTT to diagnose.`;
+    }
+
+    speak(greeting);
+
+    // Trigger care calendar sync in background
+    scheduleCareReminders().catch(() => {});
+  }
+}
+
+init().catch(() => {
+  led('red');
+  showToast('Load error');
+  speak('PlantDoctor failed to load. Please restart.');
+});
+</script>
+</body>
+</html>
+
+

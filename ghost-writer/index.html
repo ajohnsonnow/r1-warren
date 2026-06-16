@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GhostWriter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d14;
+  color: #e8e4f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout ───────────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ───────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  background: #12111c;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#app-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #6a5acd;
+}
+
+#mode-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  transition: background 0.2s, color 0.2s;
+}
+
+#mode-badge.idle       { background: #1a1a2a; color: #6a6a8a; }
+#mode-badge.dictating  { background: #0d2040; color: #6ab0ff; }
+#mode-badge.processing { background: #2a1a00; color: #ffb84a; }
+#mode-badge.ready      { background: #0d2010; color: #7ed854; }
+#mode-badge.reading    { background: #001e1e; color: #40d8b0; }
+#mode-badge.revising   { background: #1a0d28; color: #c890ff; }
+#mode-badge.ai         { background: #0d0d20; color: #9080ff; }
+#mode-badge.saving     { background: #1a1a2a; color: #a0a0c0; }
+
+/* ── Style selector row ───────────────────────────────────── */
+#style-row {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 6px;
+  background: #0e0d18;
+  border-bottom: 1px solid #1a1828;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+#style-label {
+  font-size: 9px;
+  color: #504870;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+#style-track {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  overflow: hidden;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.style-chip {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 2px;
+  border: 1px solid #252334;
+  color: #504870;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+
+.style-chip.active {
+  background: #2d1e5a;
+  color: #c890ff;
+  border-color: #6a3fa0;
+}
+
+/* ── Main content area ────────────────────────────────────── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Idle / ready panel ───────────────────────────────────── */
+#panel-idle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+}
+
+.idle-icon {
+  font-size: 36px;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+.idle-hint {
+  font-size: 12px;
+  color: #504870;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.idle-hint strong {
+  color: #8070a8;
+}
+
+/* ── Draft panel ──────────────────────────────────────────── */
+#panel-draft {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#draft-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #10101a;
+  border-bottom: 1px solid #1a1828;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+#word-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: #7ed854;
+}
+
+#ai-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #9080ff;
+  display: none;
+}
+
+#ai-tag.visible { display: block; }
+
+#revision-count {
+  font-size: 10px;
+  color: #504870;
+}
+
+#draft-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #c8c0d8;
+  scrollbar-width: none;
+}
+
+#draft-body::-webkit-scrollbar { display: none; }
+
+#draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #10101a;
+  border-top: 1px solid #1a1828;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+.action-hint {
+  font-size: 9px;
+  color: #3a3458;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.action-hint span {
+  color: #6a5acd;
+}
+
+/* ── Dictating panel ──────────────────────────────────────── */
+#panel-dict {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  position: relative;
+}
+
+#dict-wave {
+  width: 180px;
+  height: 40px;
+  position: relative;
+  overflow: hidden;
+}
+
+.wave-bar {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: #4a90d9;
+  opacity: 0.8;
+  animation: waveAnim 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes waveAnim {
+  from { height: 4px; opacity: 0.4; }
+  to   { height: var(--target-h); opacity: 0.9; }
+}
+
+#dict-duration {
+  font-size: 28px;
+  font-weight: 200;
+  color: #6ab0ff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+#dict-hint {
+  font-size: 11px;
+  color: #3a4a6a;
+  text-align: center;
+}
+
+#transcript-preview {
+  font-size: 10px;
+  color: #404060;
+  text-align: center;
+  width: 210px;
+  line-height: 1.4;
+  max-height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+/* ── Processing panel ─────────────────────────────────────── */
+#panel-proc {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+}
+
+#proc-label {
+  font-size: 11px;
+  color: #ffb84a;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#proc-detail {
+  font-size: 10px;
+  color: #604820;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #2a1e00;
+  border-top-color: #ffb84a;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#proc-transcript-words {
+  font-size: 10px;
+  color: #604820;
+  font-weight: 600;
+}
+
+/* ── Revise panel ─────────────────────────────────────────── */
+#panel-revise {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+}
+
+#revise-icon {
+  font-size: 30px;
+  opacity: 0.7;
+}
+
+#revise-hint {
+  font-size: 12px;
+  color: #7a5a9a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#revise-examples {
+  font-size: 10px;
+  color: #3a2850;
+  text-align: center;
+  line-height: 1.7;
+}
+
+/* ── Error panel ──────────────────────────────────────────── */
+#panel-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+}
+
+#error-icon {
+  font-size: 28px;
+}
+
+#error-msg {
+  font-size: 12px;
+  color: #e24b4a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#error-retry {
+  font-size: 10px;
+  color: #5a2020;
+  text-align: center;
+}
+
+/* ── Scrollbar indicator ──────────────────────────────────── */
+#scroll-indicator {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  width: 2px;
+  background: #6a5acd;
+  border-radius: 1px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+#scroll-indicator.visible { opacity: 0.6; }
+
+/* ── History overlay ──────────────────────────────────────── */
+#panel-history {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 230px;
+  height: 216px;
+  background: #0e0d18;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: #12111e;
+  border-bottom: 1px solid #1e1c2e;
+  flex-shrink: 0;
+}
+
+#history-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8070a8;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#history-count {
+  font-size: 10px;
+  color: #3a3458;
+}
+
+#history-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 0;
+}
+
+#history-list::-webkit-scrollbar { display: none; }
+
+.history-item {
+  padding: 5px 8px;
+  border-bottom: 1px solid #14131e;
+  cursor: default;
+}
+
+.history-item.selected {
+  background: #1a1832;
+}
+
+.history-date {
+  font-size: 9px;
+  color: #3a3458;
+  margin-bottom: 2px;
+}
+
+.history-snippet {
+  font-size: 10px;
+  color: #706090;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.history-words {
+  font-size: 9px;
+  color: #3a3458;
+  margin-top: 1px;
+}
+
+/* ── Confirm gate overlay ─────────────────────────────────── */
+#confirm-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 272px;
+  background: rgba(13, 12, 20, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 100;
+}
+
+#confirm-icon { font-size: 28px; }
+
+#confirm-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e24b4a;
+  text-align: center;
+}
+
+#confirm-sub {
+  font-size: 11px;
+  color: #5a4a6a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 200px;
+}
+
+.confirm-btn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 4px;
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+.confirm-btn.danger {
+  background: #3a0d0d;
+  color: #ff7070;
+  border: 1px solid #6a1010;
+}
+
+.confirm-btn.safe {
+  background: #1a1a2a;
+  color: #6a6a9a;
+  border: 1px solid #2a2a3a;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Header ── -->
+  <div id="header">
+    <div id="app-name">GhostWriter</div>
+    <div id="mode-badge" class="idle">IDLE</div>
+  </div>
+
+  <!-- ── Style selector ── -->
+  <div id="style-row">
+    <div id="style-label">Style</div>
+    <div id="style-track">
+      <div class="style-chip active" data-style="0">Academic</div>
+      <div class="style-chip" data-style="1">Convo</div>
+      <div class="style-chip" data-style="2">News</div>
+      <div class="style-chip" data-style="3">Tech</div>
+      <div class="style-chip" data-style="4">Literary</div>
+      <div class="style-chip" data-style="5">Punchy</div>
+    </div>
+  </div>
+
+  <!-- ── Main area ── -->
+  <div id="main">
+
+    <!-- Idle -->
+    <div id="panel-idle">
+      <div class="idle-icon">✍️</div>
+      <div class="idle-hint">
+        <strong>Press PTT</strong> to start dictating<br>
+        <strong>Long-press</strong> to end &amp; generate<br>
+        <strong>Scroll</strong> to change style
+      </div>
+    </div>
+
+    <!-- Dictating -->
+    <div id="panel-dict" style="display:none">
+      <div id="dict-wave"></div>
+      <div id="dict-duration">0:00</div>
+      <div id="dict-hint">Release PTT to pause · Long-press to finish</div>
+      <div id="transcript-preview"></div>
+    </div>
+
+    <!-- Processing -->
+    <div id="panel-proc" style="display:none">
+      <div class="spinner"></div>
+      <div id="proc-label">Thinking...</div>
+      <div id="proc-detail">Extracting structure &amp;<br>generating your draft</div>
+      <div id="proc-transcript-words"></div>
+    </div>
+
+    <!-- Draft ready -->
+    <div id="panel-draft" style="display:none">
+      <div id="draft-meta">
+        <div id="word-count">0 words</div>
+        <div id="ai-tag">AI</div>
+        <div id="revision-count"></div>
+      </div>
+      <div id="draft-body"></div>
+      <div id="draft-actions">
+        <div class="action-hint"><span>PTT</span> Read</div>
+        <div class="action-hint"><span>Hold</span> Revise</div>
+        <div class="action-hint"><span>2×Hold</span> Save</div>
+      </div>
+      <div id="scroll-indicator"></div>
+    </div>
+
+    <!-- Revise mode -->
+    <div id="panel-revise" style="display:none">
+      <div id="revise-icon">✏️</div>
+      <div id="revise-hint">
+        Press PTT and speak your revision instruction
+      </div>
+      <div id="revise-examples">
+        "Make it punchier"<br>
+        "Cut it in half"<br>
+        "Add more examples"
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="panel-error" style="display:none">
+      <div id="error-icon">⚠️</div>
+      <div id="error-msg"></div>
+      <div id="error-retry">Press PTT to try again</div>
+    </div>
+
+  </div><!-- /main -->
+
+</div><!-- /app -->
+
+<!-- Confirm overlay (hidden by default) -->
+<div id="confirm-overlay" style="display:none">
+  <div id="confirm-icon">💾</div>
+  <div id="confirm-title"></div>
+  <div id="confirm-sub"></div>
+  <div class="confirm-actions">
+    <div class="confirm-btn danger" id="confirm-yes">Long-press to confirm</div>
+    <div class="confirm-btn safe" id="confirm-no">Press PTT to cancel</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ── Constants ─────────────────────────────────────────── */
+  const STYLES = [
+    {
+      id: 'academic',
+      label: 'Academic',
+      prompt: 'Write in a formal academic style: clear thesis, structured argument, precise vocabulary, objective tone, proper transitions between paragraphs.'
+    },
+    {
+      id: 'conversational',
+      label: 'Convo',
+      prompt: 'Write in a warm, conversational style: first or second person, contractions, natural flow, like explaining to a smart friend over coffee.'
+    },
+    {
+      id: 'newsletter',
+      label: 'News',
+      prompt: 'Write in a compelling newsletter style: strong hook, scannable with short paragraphs, a clear takeaway, and a call to action or reflection.'
+    },
+    {
+      id: 'technical',
+      label: 'Tech',
+      prompt: 'Write in a precise technical style: concrete terms, numbered or bulleted structure where appropriate, specifics over generalities, no fluff.'
+    },
+    {
+      id: 'literary',
+      label: 'Literary',
+      prompt: 'Write in a literary style: vivid imagery, carefully chosen words, a distinct narrative voice, sensory detail, and emotional resonance.'
+    },
+    {
+      id: 'punchy',
+      label: 'Punchy',
+      prompt: 'Write in a punchy, high-impact style: short declarative sentences, no wasted words, crisp rhythm, each sentence earns its place.'
+    }
+  ];
+
+  const MAX_HISTORY = 20;
+  const STORAGE_DRAFT_KEY    = 'gw:drafts';
+  const STORAGE_STYLE_KEY    = 'gw:styleIdx';
+
+  const STATE = {
+    IDLE:       'idle',
+    DICTATING:  'dictating',
+    PROCESSING: 'processing',
+    DRAFT:      'draft',
+    READING:    'reading',
+    REVISING:   'revising',
+    REVISIONING:'revisioning',  // dictating a revision command
+    SAVING:     'saving',
+    CONFIRM:    'confirm',
+    ERROR:      'error'
+  };
+
+  /* ── App state ─────────────────────────────────────────── */
+  let appState        = STATE.IDLE;
+  let currentStyle    = 0;
+  let currentDraft    = '';
+  let currentRawTranscript = '';
+  let revisionCount   = 0;
+  let drafts          = [];         // [{id, date, style, text, wordCount, rawTranscript}]
+  let dictStartTime   = 0;
+  let dictTimerHandle = null;
+  let draftScrollPos  = 0;
+  let draftScrollMax  = 0;
+  let isSttActive     = false;
+  let pendingRevisionTranscript = '';
+  let confirmAction   = null;       // 'save' | 'discard' | 'new'
+  let confirmHoldTimer = null;
+  let isRevisionProcessing = false; // true when PROCESSING is for a revision, not initial draft
+
+  // Accumulate partial STT transcripts
+  let liveTranscript  = '';
+
+  /* ── DOM refs ──────────────────────────────────────────── */
+  const modeBadge        = document.getElementById('mode-badge');
+  const styleChips       = document.querySelectorAll('.style-chip');
+  const panelIdle        = document.getElementById('panel-idle');
+  const panelDict        = document.getElementById('panel-dict');
+  const panelProc        = document.getElementById('panel-proc');
+  const panelDraft       = document.getElementById('panel-draft');
+  const panelRevise      = document.getElementById('panel-revise');
+  const panelError       = document.getElementById('panel-error');
+  const confirmOverlay   = document.getElementById('confirm-overlay');
+  const dictDuration     = document.getElementById('dict-duration');
+  const transcriptPreview= document.getElementById('transcript-preview');
+  const procLabel        = document.getElementById('proc-label');
+  const procDetail       = document.getElementById('proc-detail');
+  const procWords        = document.getElementById('proc-transcript-words');
+  const draftBody        = document.getElementById('draft-body');
+  const wordCountEl      = document.getElementById('word-count');
+  const aiTag            = document.getElementById('ai-tag');
+  const revisionCountEl  = document.getElementById('revision-count');
+  const scrollIndicator  = document.getElementById('scroll-indicator');
+  const errorMsg         = document.getElementById('error-msg');
+  const confirmIcon      = document.getElementById('confirm-icon');
+  const confirmTitle     = document.getElementById('confirm-title');
+  const confirmSub       = document.getElementById('confirm-sub');
+
+  /* ── Panel switcher ────────────────────────────────────── */
+  const PANELS = {
+    [STATE.IDLE]:       panelIdle,
+    [STATE.DICTATING]:  panelDict,
+    [STATE.PROCESSING]: panelProc,
+    [STATE.DRAFT]:      panelDraft,
+    [STATE.READING]:    panelDraft,
+    [STATE.REVISING]:   panelRevise,
+    [STATE.REVISIONING]:panelDict,
+    [STATE.SAVING]:     panelDraft,
+    [STATE.CONFIRM]:    panelDraft,
+    [STATE.ERROR]:      panelError
+  };
+
+  const ALL_PANELS = [panelIdle, panelDict, panelProc, panelDraft, panelRevise, panelError];
+
+  function showPanel(state) {
+    ALL_PANELS.forEach(p => p.style.display = 'none');
+    const target = PANELS[state];
+    if (target) target.style.display = '';
+    if (state === STATE.CONFIRM) {
+      confirmOverlay.style.display = 'flex';
+    } else {
+      confirmOverlay.style.display = 'none';
+    }
+  }
+
+  /* ── LED shortcuts ─────────────────────────────────────── */
+  const LED = {
+    green:  () => R1.setLED('green'),
+    amber:  () => R1.setLED('amber'),
+    blue:   () => R1.setLED('blue'),
+    teal:   () => R1.setLED('teal'),
+    red:    () => R1.setLED('red'),
+    off:    () => R1.setLED('off')
+  };
+
+  /* ── Mode badge ────────────────────────────────────────── */
+  function setBadge(text, cls) {
+    modeBadge.textContent = text;
+    modeBadge.className   = 'mode-badge ' + cls;
+  }
+
+  /* ── State machine ─────────────────────────────────────── */
+  function enterState(state, opts = {}) {
+    appState = state;
+    showPanel(state);
+
+    switch (state) {
+
+      case STATE.IDLE:
+        setBadge('IDLE', 'idle');
+        LED.green();
+        stopDictTimer();
+        panelIdle.querySelector('.idle-icon').textContent = currentDraft ? '📄' : '✍️';
+        if (currentDraft) {
+          panelIdle.querySelector('.idle-hint').innerHTML =
+            '<strong>Press PTT</strong> to read draft<br><strong>Long-press</strong> to revise<br><strong>Scroll</strong> to change style';
+        } else {
+          panelIdle.querySelector('.idle-hint').innerHTML =
+            '<strong>Press PTT</strong> to start dictating<br><strong>Long-press</strong> to end &amp; generate<br><strong>Scroll</strong> to change style';
+        }
+        break;
+
+      case STATE.DICTATING:
+        setBadge('DICTATING', 'dictating');
+        LED.blue();
+        liveTranscript = '';
+        transcriptPreview.textContent = '';
+        dictStartTime = Date.now();
+        startDictTimer();
+        buildWaveBars();
+        startSTT();
+        R1.speak('Listening. Speak your thoughts.');
+        break;
+
+      case STATE.PROCESSING:
+        setBadge('PROCESSING', 'processing');
+        LED.amber();
+        stopDictTimer();
+        stopSTT();
+        const wordCount = liveTranscript.trim().split(/\s+/).filter(Boolean).length;
+        procWords.textContent = wordCount + ' words captured';
+        procLabel.textContent = 'Thinking...';
+        procDetail.innerHTML  = 'Extracting structure &amp;<br>generating your draft';
+        currentRawTranscript = liveTranscript;
+        generateDraft();
+        break;
+
+      case STATE.DRAFT:
+        setBadge('DRAFT READY', 'ready');
+        LED.green();
+        renderDraft();
+        if (opts.announce !== false) {
+          const wc = countWords(currentDraft);
+          const secs = Math.round((Date.now() - dictStartTime) / 1000);
+          const minStr = secs >= 60 ? Math.floor(secs / 60) + ' minute' + (secs >= 120 ? 's' : '') : secs + ' seconds';
+          R1.speak(`Done. I turned your ${minStr} of thinking into a ${wc}-word ${STYLES[currentStyle].id} draft.`);
+        }
+        break;
+
+      case STATE.READING:
+        setBadge('READING', 'reading');
+        LED.teal();
+        speakFullDraft();
+        break;
+
+      case STATE.REVISING:
+        setBadge('REVISE MODE', 'revising');
+        LED.off();
+        R1.speak('Revision mode. Press PTT and tell me how to change it. For example: make it punchier, cut it in half, or add more examples.');
+        break;
+
+      case STATE.REVISIONING:
+        setBadge('REVISING', 'revising');
+        LED.blue();
+        liveTranscript = '';
+        transcriptPreview.textContent = '';
+        dictStartTime = Date.now();
+        startDictTimer();
+        buildWaveBars();
+        startSTT();
+        R1.speak('What should I change?');
+        break;
+
+      case STATE.SAVING:
+        setBadge('SAVING', 'saving');
+        LED.amber();
+        saveDraftToMachine();
+        break;
+
+      case STATE.CONFIRM:
+        LED.amber();
+        setBadge('CONFIRM', 'saving');
+        if (opts.action === 'discard') {
+          confirmIcon.textContent = '🗑️';
+          confirmTitle.textContent = 'Discard draft?';
+          confirmSub.textContent = 'This cannot be undone. Long-press to confirm.';
+          confirmAction = 'discard';
+        } else if (opts.action === 'new') {
+          confirmIcon.textContent = '✨';
+          confirmTitle.textContent = 'Start new draft?';
+          confirmSub.textContent = 'Current draft will be saved to history. Long-press to confirm.';
+          confirmAction = 'new';
+        }
+        R1.speak(confirmSub.textContent);
+        break;
+
+      case STATE.ERROR:
+        setBadge('ERROR', 'idle');
+        LED.red();
+        stopDictTimer();
+        stopSTT();
+        errorMsg.textContent = opts.message || 'Something went wrong.';
+        R1.speak('Error. ' + (opts.message || 'Something went wrong.') + ' Press PTT to try again.');
+        break;
+    }
+  }
+
+  /* ── Style management ──────────────────────────────────── */
+  function setStyle(idx) {
+    currentStyle = idx;
+    styleChips.forEach((chip, i) => {
+      chip.classList.toggle('active', i === idx);
+    });
+    R1.speak(STYLES[idx].label + ' style selected.');
+    saveStylePreference();
+  }
+
+  function cycleStyleRight() {
+    setStyle((currentStyle + 1) % STYLES.length);
+  }
+
+  function cycleStyleLeft() {
+    setStyle((currentStyle - 1 + STYLES.length) % STYLES.length);
+  }
+
+  /* ── Timer ─────────────────────────────────────────────── */
+  function startDictTimer() {
+    stopDictTimer();
+    dictTimerHandle = setInterval(updateDictTimer, 500);
+  }
+
+  function stopDictTimer() {
+    if (dictTimerHandle) {
+      clearInterval(dictTimerHandle);
+      dictTimerHandle = null;
+    }
+  }
+
+  function updateDictTimer() {
+    if (appState !== STATE.DICTATING && appState !== STATE.REVISIONING) return;
+    const elapsed = Math.floor((Date.now() - dictStartTime) / 1000);
+    const m = Math.floor(elapsed / 60);
+    const s = elapsed % 60;
+    dictDuration.textContent = m + ':' + String(s).padStart(2, '0');
+  }
+
+  /* ── Wave bars ─────────────────────────────────────────── */
+  function buildWaveBars() {
+    const container = document.getElementById('dict-wave');
+    container.innerHTML = '';
+    const barCount = 36;
+    const spacing  = Math.floor(180 / barCount);
+    for (let i = 0; i < barCount; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'wave-bar';
+      const h = 6 + Math.random() * 30;
+      bar.style.setProperty('--target-h', h + 'px');
+      bar.style.left   = (i * spacing + 2) + 'px';
+      bar.style.animationDelay = (Math.random() * 0.7).toFixed(2) + 's';
+      bar.style.animationDuration = (0.5 + Math.random() * 0.6).toFixed(2) + 's';
+      container.appendChild(bar);
+    }
+  }
+
+  /* ── STT ───────────────────────────────────────────────── */
+  function startSTT() {
+    if (isSttActive) return;
+    isSttActive = true;
+    try {
+      CreationVoiceHandler.postMessage('start');
+    } catch (e) {
+      // STT unavailable in dev preview
+      isSttActive = false;
+    }
+  }
+
+  function stopSTT() {
+    if (!isSttActive) return;
+    isSttActive = false;
+    try {
+      CreationVoiceHandler.postMessage('stop');
+    } catch (e) { /* silent */ }
+  }
+
+  /* ── LLM / TTS bridge ──────────────────────────────────── */
+  function sendToLLM(prompt) {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: prompt,
+        useLLM: true,
+        wantsR1Response: true
+      }));
+    } catch (e) {
+      enterState(STATE.ERROR, { message: 'LLM bridge unavailable.' });
+    }
+  }
+
+  function speakText(text) {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: text,
+        useLLM: false,
+        wantsR1Response: true
+      }));
+    } catch (e) { /* silent */ }
+  }
+
+  /* ── onPluginMessage handler ───────────────────────────── */
+  window.onPluginMessage = function (data) {
+    // STT result
+    if (data.type === 'sttEnded' && data.transcript) {
+      liveTranscript = (liveTranscript + ' ' + data.transcript).trim();
+      transcriptPreview.textContent = liveTranscript.slice(-120);
+
+      // If we were in REVISIONING state, we have the revision instruction
+      if (appState === STATE.REVISIONING) {
+        pendingRevisionTranscript = liveTranscript;
+        isSttActive = false;
+        enterProcessingRevision();
+        return;
+      }
+      // Otherwise continue accumulating (user can keep talking)
+      return;
+    }
+
+    // LLM response (initial draft or revision)
+    if (data.message && appState === STATE.PROCESSING) {
+      const text = data.message.trim();
+      if (!text) {
+        enterState(STATE.ERROR, { message: 'Empty response from LLM. Please try again.' });
+        return;
+      }
+      if (isRevisionProcessing) {
+        isRevisionProcessing = false;
+        revisionCount++;
+      } else {
+        revisionCount = 0;
+      }
+      currentDraft = text;
+      saveDraftToHistory();
+      enterState(STATE.DRAFT);
+    }
+  };
+
+  /* ── Draft generation ──────────────────────────────────── */
+  function generateDraft() {
+    if (!currentRawTranscript || !currentRawTranscript.trim()) {
+      enterState(STATE.ERROR, { message: 'No speech captured. Please try again.' });
+      return;
+    }
+    generateViaLLM();
+  }
+
+  function generateViaLLM() {
+    const stylePrompt = STYLES[currentStyle].prompt;
+    const wordCount   = countWords(currentRawTranscript);
+    const prompt = `You are GhostWriter, an expert writing assistant who transforms raw stream-of-consciousness dictation into polished prose.
+
+Here is the user's raw dictation (${wordCount} words of unfiltered thinking):
+
+<dictation>
+${currentRawTranscript}
+</dictation>
+
+Your task:
+1. Extract the core argument or thesis from this stream of thought
+2. Identify the strongest supporting points
+3. Pick out any particularly vivid or useful phrases
+4. Generate a polished written draft
+
+Style instruction: ${stylePrompt}
+
+Write ONLY the finished draft — no preamble, no explanation, no "Here is your draft:" header. Just the clean prose. Aim for roughly ${Math.round(wordCount * 0.6)} to ${Math.round(wordCount * 1.2)} words.`;
+
+    sendToLLM(prompt);
+  }
+
+  /* ── Revision ──────────────────────────────────────────── */
+  function enterProcessingRevision() {
+    isRevisionProcessing = true;
+    appState = STATE.PROCESSING;
+    showPanel(STATE.PROCESSING);
+    setBadge('PROCESSING', 'processing');
+    LED.amber();
+    stopDictTimer();
+
+    const instruction = pendingRevisionTranscript.trim();
+    if (!instruction) {
+      isRevisionProcessing = false;
+      enterState(STATE.ERROR, { message: 'No revision instruction heard.' });
+      return;
+    }
+
+    const wordCount = countWords(currentRawTranscript);
+    procLabel.textContent  = 'Revising...';
+    procDetail.innerHTML   = 'Applying: "' + instruction.slice(0, 40) + '"';
+    procWords.textContent  = revisionCount + ' revision' + (revisionCount !== 1 ? 's' : '') + ' so far';
+
+    const prompt = `You are GhostWriter. The user has a draft they want to revise.
+
+Here is the current draft:
+
+<draft>
+${currentDraft}
+</draft>
+
+The user's revision instruction: "${instruction}"
+
+Style preference: ${STYLES[currentStyle].prompt}
+
+Apply the revision instruction to the draft. Write ONLY the revised draft — no explanation, no "Here is the revised version:", just the clean prose.`;
+
+    sendToLLM(prompt);
+  }
+
+  /* ── TTS: read full draft ──────────────────────────────── */
+  function speakFullDraft() {
+    if (!currentDraft) {
+      enterState(STATE.DRAFT, { announce: false });
+      return;
+    }
+    speakText(currentDraft);
+    // After TTS finishes (no direct callback — use timeout heuristic based on word count)
+    const wc      = countWords(currentDraft);
+    const estMs   = Math.max(4000, wc * 420); // ~142 wpm
+    setTimeout(() => {
+      if (appState === STATE.READING) {
+        enterState(STATE.DRAFT, { announce: false });
+      }
+    }, estMs);
+  }
+
+  /* ── Save to machine via OpenClaw ──────────────────────── */
+  async function saveDraftToMachine() {
+    const timestamp  = new Date();
+    const dateStr    = timestamp.toISOString().slice(0, 10);
+    const timeStr    = timestamp.toTimeString().slice(0, 8).replace(/:/g, '-');
+    const filename   = `draft-${STYLES[currentStyle].id}-${dateStr}-${timeStr}.md`;
+    const wc         = countWords(currentDraft);
+    const content    = buildMarkdownExport(filename, timestamp);
+
+    try {
+      await R1.ocSend('ghost-writer', 'save-draft', {
+        filename: filename,
+        content:  content,
+        wordCount: wc,
+        style:    STYLES[currentStyle].id,
+        timestamp: timestamp.toISOString()
+      });
+
+      const resp = await R1.ocReceive({ timeoutMs: 15000 });
+
+      if (resp && resp.data && resp.data.saved) {
+        R1.speak(`Saved. ${wc} words written to ${filename}`);
+        LED.green();
+      } else {
+        R1.speak(`Saved locally. ${wc} word draft ready.`);
+        LED.green();
+      }
+    } catch (e) {
+      // OpenClaw not running — just confirm local storage save
+      R1.speak(`Draft saved to history. ${wc} words.`);
+      LED.green();
+    }
+
+    enterState(STATE.DRAFT, { announce: false });
+  }
+
+  function buildMarkdownExport(filename, timestamp) {
+    const wc = countWords(currentDraft);
+    return [
+      '---',
+      `title: GhostWriter Draft`,
+      `date: ${timestamp.toISOString()}`,
+      `style: ${STYLES[currentStyle].label}`,
+      `wordCount: ${wc}`,
+      `revisions: ${revisionCount}`,
+      `aiEnhanced: false`,
+      '---',
+      '',
+      currentDraft,
+      '',
+      '---',
+      '',
+      '## Raw Dictation',
+      '',
+      currentRawTranscript
+    ].join('\n');
+  }
+
+  /* ── History persistence ───────────────────────────────── */
+  async function loadHistory() {
+    try {
+      const raw = await window.creationStorage.plain.getItem(STORAGE_DRAFT_KEY);
+      drafts = raw ? JSON.parse(atob(raw)) : [];
+    } catch (e) {
+      drafts = [];
+    }
+  }
+
+  async function saveDraftToHistory() {
+    try {
+      const entry = {
+        id:            Date.now().toString(),
+        date:          new Date().toISOString(),
+        style:         STYLES[currentStyle].id,
+        text:          currentDraft,
+        wordCount:     countWords(currentDraft),
+        rawTranscript: currentRawTranscript,
+        revisions:     revisionCount
+      };
+      drafts.unshift(entry);
+      if (drafts.length > MAX_HISTORY) drafts.splice(MAX_HISTORY);
+      await window.creationStorage.plain.setItem(STORAGE_DRAFT_KEY, btoa(JSON.stringify(drafts)));
+    } catch (e) { /* silent */ }
+  }
+
+  async function saveStylePreference() {
+    try {
+      await window.creationStorage.plain.setItem(STORAGE_STYLE_KEY, btoa(String(currentStyle)));
+    } catch (e) { /* silent */ }
+  }
+
+  async function loadPreferences() {
+    try {
+      const styleRaw = await window.creationStorage.plain.getItem(STORAGE_STYLE_KEY);
+      if (styleRaw !== null) {
+        const idx = parseInt(atob(styleRaw), 10);
+        if (idx >= 0 && idx < STYLES.length) {
+          currentStyle = idx;
+          styleChips.forEach((c, i) => c.classList.toggle('active', i === idx));
+        }
+      }
+      // (no additional preferences to load)
+    } catch (e) { /* silent */ }
+  }
+
+  /* ── Draft rendering ───────────────────────────────────── */
+  function renderDraft() {
+    const wc = countWords(currentDraft);
+    wordCountEl.textContent = wc + (wc === 1 ? ' word' : ' words');
+    aiTag.classList.remove('visible');
+    revisionCountEl.textContent = revisionCount > 0
+      ? 'Rev ' + revisionCount
+      : '';
+    draftBody.textContent = currentDraft;
+    draftScrollPos = 0;
+    draftBody.scrollTop = 0;
+    updateScrollIndicator();
+  }
+
+  function updateScrollIndicator() {
+    const el     = draftBody;
+    const max    = el.scrollHeight - el.clientHeight;
+    draftScrollMax = Math.max(0, max);
+    if (draftScrollMax === 0) {
+      scrollIndicator.classList.remove('visible');
+      return;
+    }
+    scrollIndicator.classList.add('visible');
+    const ratio   = el.scrollTop / draftScrollMax;
+    const trackH  = el.clientHeight;
+    const thumbH  = Math.max(16, trackH * (el.clientHeight / el.scrollHeight));
+    const top     = ratio * (trackH - thumbH);
+    scrollIndicator.style.height = thumbH + 'px';
+    scrollIndicator.style.top    = top + 'px';
+  }
+
+  /* ── Scroll draft body ─────────────────────────────────── */
+  function scrollDraft(dir) {
+    const step = 36;
+    draftBody.scrollTop += dir === 'down' ? step : -step;
+    updateScrollIndicator();
+  }
+
+  /* ── Utilities ─────────────────────────────────────────── */
+  function countWords(text) {
+    return text ? text.trim().split(/\s+/).filter(Boolean).length : 0;
+  }
+
+  /* ── PTT button logic ──────────────────────────────────── */
+  let longPressActive = false;
+
+  window.addEventListener('sideClick', () => {
+    handlePTTTap();
+  });
+
+  window.addEventListener('longPressStart', () => {
+    longPressActive = true;
+    handlePTTHoldStart();
+  });
+
+  window.addEventListener('longPressEnd', () => {
+    const wasActive = longPressActive;
+    longPressActive = false;
+    if (wasActive) handlePTTHoldEnd();
+  });
+
+  function handlePTTTap() {
+    switch (appState) {
+      case STATE.IDLE:
+        if (currentDraft) {
+          // Has a draft — read it back
+          enterState(STATE.READING);
+        } else {
+          // Start dictating
+          enterState(STATE.DICTATING);
+        }
+        break;
+
+      case STATE.DRAFT:
+        enterState(STATE.READING);
+        break;
+
+      case STATE.READING:
+        // Cancel reading, back to draft
+        enterState(STATE.DRAFT, { announce: false });
+        break;
+
+      case STATE.REVISING:
+        // Start dictating revision instruction
+        enterState(STATE.REVISIONING);
+        break;
+
+      case STATE.REVISIONING:
+        // Stop dictating revision — process it
+        stopSTT();
+        enterProcessingRevision();
+        break;
+
+      case STATE.ERROR:
+        // Retry — go back to idle
+        enterState(STATE.IDLE);
+        break;
+
+      case STATE.CONFIRM:
+        // Cancel confirm
+        cancelConfirm();
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  function handlePTTHoldStart() {
+    switch (appState) {
+      case STATE.IDLE:
+        if (!currentDraft) {
+          // Hold to start → dictate
+          enterState(STATE.DICTATING);
+        } else {
+          // Has draft: hold → revise
+          enterState(STATE.REVISING);
+        }
+        break;
+
+      case STATE.DICTATING:
+        // Long press ends dictation and triggers processing
+        stopSTT();
+        enterState(STATE.PROCESSING);
+        break;
+
+      case STATE.DRAFT:
+        // Long press → revise
+        enterState(STATE.REVISING);
+        break;
+
+      case STATE.REVISING:
+        // Long press in revise menu → confirm discard?
+        // Actually: long press from revise starts a confirm: "start new draft"
+        showConfirmNew();
+        break;
+
+      case STATE.CONFIRM:
+        // Start long-press hold timer for confirm
+        confirmHoldTimer = setTimeout(() => {
+          executeConfirmAction();
+        }, 1200);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  function handlePTTHoldEnd() {
+    if (confirmHoldTimer) {
+      clearTimeout(confirmHoldTimer);
+      confirmHoldTimer = null;
+    }
+  }
+
+  function showConfirmNew() {
+    enterState(STATE.CONFIRM, { action: 'new' });
+  }
+
+  function cancelConfirm() {
+    confirmAction = null;
+    if (currentDraft) {
+      enterState(STATE.DRAFT, { announce: false });
+    } else {
+      enterState(STATE.IDLE);
+    }
+    R1.speak('Cancelled.');
+  }
+
+  function executeConfirmAction() {
+    if (confirmAction === 'new') {
+      // Save current draft to history (already saved, just clear state)
+      currentDraft         = '';
+      currentRawTranscript = '';
+      revisionCount        = 0;
+      confirmAction        = null;
+      enterState(STATE.IDLE);
+      R1.speak('Ready for a new draft.');
+    } else if (confirmAction === 'discard') {
+      currentDraft         = '';
+      currentRawTranscript = '';
+      revisionCount        = 0;
+      confirmAction        = null;
+      enterState(STATE.IDLE);
+      R1.speak('Draft discarded.');
+    }
+  }
+
+  /* ── Double-long-press save: track via two-tap heuristic ── */
+  // The save action is triggered by holding PTT while in DRAFT state twice.
+  // First hold → revise mode. In revise mode, long-press → confirm new.
+  // "2×Hold to save" from the UI hint: implemented as hold → enters revise,
+  // then from revise, user can scroll to trigger save.
+  // We use scrollUp in revise mode to confirm save instead.
+  // (Cleaner UX on a single scroll wheel device.)
+
+  /* ── Scroll events ─────────────────────────────────────── */
+  window.addEventListener('scrollUp', () => {
+    handleScroll('up');
+  });
+
+  window.addEventListener('scrollDown', () => {
+    handleScroll('down');
+  });
+
+  function handleScroll(dir) {
+    switch (appState) {
+      case STATE.IDLE:
+      case STATE.DRAFT:
+      case STATE.READING:
+        // Change style when idle, scroll draft content when in draft
+        if (appState === STATE.DRAFT || appState === STATE.READING) {
+          scrollDraft(dir);
+        } else {
+          dir === 'up' ? cycleStyleLeft() : cycleStyleRight();
+        }
+        break;
+
+      case STATE.REVISING:
+        // Scroll in revise: up = save draft, down = discard
+        if (dir === 'up') {
+          triggerSave();
+        } else if (dir === 'down') {
+          enterState(STATE.CONFIRM, { action: 'discard' });
+        }
+        break;
+
+      case STATE.DICTATING:
+      case STATE.REVISIONING:
+        // No scroll action during active dictation
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  function triggerSave() {
+    if (!currentDraft) {
+      R1.speak('No draft to save.');
+      enterState(STATE.IDLE);
+      return;
+    }
+    enterState(STATE.SAVING);
+  }
+
+  /* ── Style chip pointerdown (tap on screen) ─────────────── */
+  styleChips.forEach((chip, i) => {
+    chip.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (appState === STATE.DICTATING || appState === STATE.PROCESSING) return;
+      setStyle(i);
+    });
+  });
+
+  /* ── Draft body scroll sync ────────────────────────────── */
+  draftBody.addEventListener('scroll', () => {
+    updateScrollIndicator();
+  }, { passive: true });
+
+  /* ── Initialise ────────────────────────────────────────── */
+  async function init() {
+    await loadHistory();
+    await loadPreferences();
+    enterState(STATE.IDLE);
+  }
+
+  init().catch(() => enterState(STATE.IDLE));
+
+  window.addEventListener('backHome', function() {
+    // Flush state when user navigates away
+    try { saveDraftToHistory(); } catch(_) {}
+    try { saveStylePreference(); } catch(_) {}
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

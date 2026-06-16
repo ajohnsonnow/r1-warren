@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SignalTap</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0d;
+  color: #e8e8e8;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  position: relative;
+}
+
+/* ─── LAYOUT ─────────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 4px;
+  gap: 4px;
+}
+
+/* ─── MODE BAR ─────────────────────────────────────────────── */
+#mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+#mode-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #aaa;
+}
+
+#mode-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f0c040;
+  padding: 2px 6px;
+  border: 1px solid #f0c040;
+  border-radius: 3px;
+}
+
+#wpm-badge {
+  font-size: 11px;
+  color: #888;
+  text-align: right;
+  min-width: 42px;
+}
+
+/* ─── MORSE DISPLAY ─────────────────────────────────────────── */
+#morse-area {
+  background: #161616;
+  border: 1px solid #2a2a2a;
+  border-radius: 4px;
+  padding: 5px 7px;
+  min-height: 60px;
+  max-height: 60px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#morse-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+  text-transform: uppercase;
+}
+
+#morse-text {
+  font-size: 17px;
+  letter-spacing: 0.18em;
+  color: #f0c040;
+  word-break: break-all;
+  line-height: 1.35;
+  min-height: 22px;
+  /* show up to 2 lines of morse */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#current-symbol {
+  display: inline-block;
+  color: #fff;
+  background: #2a2a2a;
+  border-radius: 2px;
+  padding: 0 2px;
+  min-width: 8px;
+  animation: blink-cursor 0.9s step-end infinite;
+}
+
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ─── DECODED TEXT ─────────────────────────────────────────── */
+#decoded-area {
+  background: #161616;
+  border: 1px solid #2a2a2a;
+  border-radius: 4px;
+  padding: 5px 7px;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+#decoded-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.1em;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+}
+
+#decoded-text {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  color: #e8e8e8;
+  flex: 1;
+  word-break: break-word;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ─── STATUS / HINTS BAR ─────────────────────────────────────── */
+#hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  flex-shrink: 0;
+  border-top: 1px solid #1e1e1e;
+  padding-top: 3px;
+}
+
+#hint-left {
+  font-size: 10px;
+  color: #555;
+}
+
+#hint-right {
+  font-size: 10px;
+  color: #555;
+  text-align: right;
+}
+
+/* ─── SPEED SCREEN ─────────────────────────────────────────── */
+#speed-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 230px;
+  height: 272px;
+  padding: 16px;
+  gap: 12px;
+}
+
+#speed-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #888;
+}
+
+#speed-wpm {
+  font-size: 52px;
+  font-weight: 700;
+  color: #f0c040;
+  letter-spacing: -0.02em;
+}
+
+#speed-unit {
+  font-size: 14px;
+  color: #666;
+  letter-spacing: 0.06em;
+  margin-top: -8px;
+}
+
+#speed-bar-outer {
+  width: 160px;
+  height: 8px;
+  background: #222;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#speed-bar-inner {
+  height: 100%;
+  background: #f0c040;
+  border-radius: 4px;
+  transition: width 0.1s ease;
+}
+
+#speed-hint {
+  font-size: 10px;
+  color: #555;
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+
+#speed-range {
+  font-size: 10px;
+  color: #444;
+}
+
+/* ─── SAVED MESSAGES SCREEN ─────────────────────────────────── */
+#saved-screen {
+  display: none;
+  flex-direction: column;
+  width: 230px;
+  height: 272px;
+  padding: 8px;
+  gap: 4px;
+}
+
+#saved-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #888;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+#saved-list {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.saved-item {
+  background: #161616;
+  border: 1px solid #222;
+  border-radius: 3px;
+  padding: 4px 6px;
+  cursor: default;
+}
+
+.saved-item.selected {
+  border-color: #f0c040;
+  background: #1e1c0a;
+}
+
+.saved-morse {
+  font-size: 11px;
+  color: #f0c040;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-text {
+  font-size: 12px;
+  color: #aaa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#saved-hint {
+  font-size: 10px;
+  color: #444;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ─── VOICE / LLM SCREEN ─────────────────────────────────────── */
+#voice-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #0d0d0d;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#voice-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 3px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+#voice-ring::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  opacity: 0.3;
+  animation: pulse-ring 1.5s ease-out infinite;
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(1);   opacity: 0.3; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+#voice-icon {
+  font-size: 28px;
+}
+
+#voice-status {
+  font-size: 14px;
+  color: #378ADD;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+#voice-sub {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  max-width: 180px;
+}
+
+/* ─── SOS OVERLAY ────────────────────────────────────────────── */
+#sos-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 0, 0, 0.95);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 30;
+}
+
+#sos-text {
+  font-size: 36px;
+  font-weight: 700;
+  color: #E24B4A;
+  letter-spacing: 0.15em;
+  animation: sos-flash 0.6s step-end infinite;
+}
+
+@keyframes sos-flash {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.2; }
+}
+
+#sos-morse {
+  font-size: 20px;
+  color: #E24B4A;
+  letter-spacing: 0.2em;
+}
+
+#sos-dismiss {
+  font-size: 10px;
+  color: #666;
+  margin-top: 8px;
+}
+
+/* ─── TONE VISUALIZER ────────────────────────────────────────── */
+#tone-bar {
+  height: 3px;
+  background: transparent;
+  border-radius: 2px;
+  flex-shrink: 0;
+  transition: background 0.05s;
+}
+
+#tone-bar.active {
+  background: #EF9F27;
+  box-shadow: 0 0 6px #EF9F27;
+}
+</style>
+</head>
+<body>
+
+<!-- ─── MAIN APP ──────────────────────────────────────────────── -->
+<div id="app">
+  <div id="mode-bar">
+    <span id="mode-label">mode</span>
+    <span id="mode-name">ENCODE</span>
+    <span id="wpm-badge">15 WPM</span>
+  </div>
+
+  <div id="tone-bar"></div>
+
+  <div id="morse-area">
+    <div id="morse-label">Morse</div>
+    <div id="morse-text"><span id="current-symbol"></span></div>
+  </div>
+
+  <div id="decoded-area">
+    <div id="decoded-label">Decoded</div>
+    <div id="decoded-text">—</div>
+  </div>
+
+  <div id="hint-bar">
+    <span id="hint-left">↑dot ↓dash</span>
+    <span id="hint-right">PTT=word</span>
+  </div>
+</div>
+
+<!-- ─── SPEED SCREEN ──────────────────────────────────────────── -->
+<div id="speed-screen">
+  <div id="speed-title">Transmission Speed</div>
+  <div id="speed-wpm">15</div>
+  <div id="speed-unit">WPM</div>
+  <div id="speed-bar-outer">
+    <div id="speed-bar-inner" style="width:38%"></div>
+  </div>
+  <div id="speed-range">5 ──────────────── 30</div>
+  <div id="speed-hint">↑ faster  ↓ slower<br>PTT to confirm</div>
+</div>
+
+<!-- ─── SAVED MESSAGES SCREEN ─────────────────────────────────── -->
+<div id="saved-screen">
+  <div id="saved-title">Saved Messages</div>
+  <div id="saved-list"></div>
+  <div id="saved-hint">PTT=speak · Long=load</div>
+</div>
+
+<!-- ─── VOICE OVERLAY ─────────────────────────────────────────── -->
+<div id="voice-overlay">
+  <div id="voice-ring">
+    <div id="voice-icon">🎙</div>
+  </div>
+  <div id="voice-status">LISTENING</div>
+  <div id="voice-sub">Say a phrase to convert to Morse</div>
+</div>
+
+<!-- ─── SOS OVERLAY ───────────────────────────────────────────── -->
+<div id="sos-overlay">
+  <div id="sos-text">SOS</div>
+  <div id="sos-morse">··· — — — ···</div>
+  <div id="sos-dismiss">Long-press PTT to dismiss</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+'use strict';
+
+// ─── MORSE CODE TABLE ─────────────────────────────────────────────────────────
+
+const MORSE_ENCODE = {
+  A:'.-',   B:'-...', C:'-.-.', D:'-..',  E:'.',    F:'..-.',
+  G:'--.',  H:'....', I:'..',   J:'.---', K:'-.-',  L:'.-..',
+  M:'--',   N:'-.',   O:'---',  P:'.--.',  Q:'--.-', R:'.-.',
+  S:'...',  T:'-',    U:'..-',  V:'...-', W:'.--',  X:'-..-',
+  Y:'-.--', Z:'--..',
+  '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-',
+  '5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+  '.':'.-.-.-',',':'--..--','?':'..--..','!':'-.-.--',
+  '/':'-..-.','-':'-....-','(':'-.--.',')':'-.--.-',
+  "'":'.----.','"':'.-..-.','&':'.-...',':':'---...',
+  ';':'-.-.-.','=':'-...-','+':'.-.-.',
+  '_':'..--.-','$':'...-..-','@':'.--.-.',
+  ' ':'/'
+};
+
+const MORSE_DECODE = {};
+for (const [ch, code] of Object.entries(MORSE_ENCODE)) {
+  MORSE_DECODE[code] = ch;
+}
+MORSE_DECODE['/'] = ' ';
+
+// ─── APP STATE ───────────────────────────────────────────────────────────────
+
+const MODES = ['ENCODE', 'DECODE', 'VOICE', 'SPEED', 'SAVED'];
+// ENCODE  = input morse → see decoded text → PTT speaks
+// DECODE  = input morse → see decoded text → long-press speaks
+// VOICE   = PTT starts voice input → LLM converts phrase → shows morse
+// SPEED   = scroll adjusts WPM
+// SAVED   = browse saved messages
+
+const STATE = {
+  mode: 'ENCODE',
+  modeIndex: 0,
+
+  // Morse input buffer
+  currentSymbols: '',       // dots/dashes being built for current letter: '.-'
+  currentWord: '',          // space-separated letter codes: '.- -... -.-.'
+  fullMessage: '',          // words separated by '/', letters by space
+
+  // Decoded output
+  decodedText: '',
+
+  // Timing
+  letterTimer: null,
+  LETTER_PAUSE_MS: 600,
+
+  // Speed
+  wpm: 15,
+
+  // Tone state
+  toneActive: false,
+  toneQueue: [],
+  toneRunning: false,
+
+  // LLM / voice
+  voiceActive: false,
+  llmPending: false,
+
+  // SOS
+  sosActive: false,
+  sosBlinkStop: null,
+
+  // Saved messages
+  savedMessages: [],
+  savedIndex: 0,
+
+  // Mode switch state
+  longPressActive: false,
+};
+
+// ─── DOM REFS ────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+const appEl       = $('app');
+const speedScreen = $('speed-screen');
+const savedScreen = $('saved-screen');
+const voiceOver   = $('voice-overlay');
+const sosOver     = $('sos-overlay');
+const modeNameEl  = $('mode-name');
+const wpmBadge    = $('wpm-badge');
+const morseTextEl = $('morse-text');
+const currentSymEl= $('current-symbol');
+const decodedEl   = $('decoded-text');
+const hintLeft    = $('hint-left');
+const hintRight   = $('hint-right');
+const toneBar     = $('tone-bar');
+const speedWpmEl  = $('speed-wpm');
+const speedBarEl  = $('speed-bar-inner');
+const savedListEl = $('saved-list');
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+
+function morseToText(morseStr) {
+  // morseStr: letters separated by spaces, words by '/'
+  // e.g. ".- -... -.-." → "ABC"
+  if (!morseStr.trim()) return '';
+  const words = morseStr.split('/');
+  return words.map(word => {
+    const letters = word.trim().split(' ').filter(Boolean);
+    return letters.map(code => MORSE_DECODE[code] ?? '?').join('');
+  }).join(' ');
+}
+
+function textToMorse(text) {
+  // Returns: letters separated by spaces, words by ' / '
+  const upper = text.toUpperCase();
+  const words = upper.split(' ').filter(Boolean);
+  return words.map(word => {
+    return word.split('').map(ch => MORSE_ENCODE[ch] ?? '?').join(' ');
+  }).join(' / ');
+}
+
+function buildDisplayMorse() {
+  // Combines fullMessage + currentWord + currentSymbols into display string
+  let parts = [];
+  if (STATE.fullMessage) parts.push(STATE.fullMessage);
+  if (STATE.currentWord) parts.push(STATE.currentWord);
+  if (STATE.currentSymbols) parts.push(STATE.currentSymbols);
+  return parts.join(' ');
+}
+
+function buildFullDecoded() {
+  // Decode everything including pending symbols
+  let working = STATE.fullMessage;
+  if (STATE.currentWord) {
+    working = working ? working + ' ' + STATE.currentWord : STATE.currentWord;
+  }
+  if (STATE.currentSymbols) {
+    const decoded = MORSE_DECODE[STATE.currentSymbols];
+    if (decoded) {
+      working = working ? working + ' ' + STATE.currentSymbols : STATE.currentSymbols;
+    }
+  }
+  return working ? morseToText(working) : '';
+}
+
+// ─── DISPLAY UPDATES ─────────────────────────────────────────────────────────
+
+function renderMain() {
+  const displayDecoded = STATE.decodedText || buildFullDecoded() || '—';
+
+  // Rebuild morse display: committed morse + blinking current
+  const committed = [];
+  if (STATE.fullMessage) committed.push(STATE.fullMessage);
+  if (STATE.currentWord) committed.push(STATE.currentWord);
+  const committedStr = committed.join(' ');
+
+  const currentStr = STATE.currentSymbols;
+  morseTextEl.innerHTML = (committedStr
+    ? '<span style="color:#f0c040">' + escHtml(committedStr) + '</span>'
+    : '') +
+    (committedStr && currentStr ? ' ' : '') +
+    '<span id="current-symbol" style="color:#fff;background:#2a2a2a;border-radius:2px;padding:0 2px;min-width:8px">'
+    + escHtml(currentStr) + '</span>';
+
+  decodedEl.textContent = displayDecoded;
+  wpmBadge.textContent  = STATE.wpm + ' WPM';
+}
+
+function escHtml(s) {
+  return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
+function showScreen(which) {
+  // Main, speed, saved are mutually exclusive full-screen panels
+  appEl.style.display       = (which === 'main'  || which === 'voice') ? 'flex' : 'none';
+  speedScreen.style.display = which === 'speed' ? 'flex' : 'none';
+  savedScreen.style.display = which === 'saved' ? 'flex' : 'none';
+  // Voice and SOS are absolute overlays drawn on top
+  voiceOver.style.display   = which === 'voice' ? 'flex' : 'none';
+  sosOver.style.display     = which === 'sos'   ? 'flex' : 'none';
+}
+
+function updateModeUI() {
+  modeNameEl.textContent = STATE.mode;
+  const hints = {
+    ENCODE: { left: '↑dot  ↓dash', right: 'PTT=word' },
+    DECODE: { left: '↑dot  ↓dash', right: 'Long=speak' },
+    VOICE:  { left: 'PTT=listen', right: 'Long=speak' },
+    SPEED:  { left: '↑faster ↓slower', right: 'PTT=confirm' },
+    SAVED:  { left: '↑↓ scroll', right: 'PTT=speak' },
+  };
+  const h = hints[STATE.mode] || { left: '', right: '' };
+  hintLeft.textContent  = h.left;
+  hintRight.textContent = h.right;
+}
+
+function updateSpeedScreen() {
+  speedWpmEl.textContent = STATE.wpm;
+  const pct = ((STATE.wpm - 5) / 25) * 100;
+  speedBarEl.style.width = pct + '%';
+}
+
+// ─── MORSE INPUT (ENCODE / DECODE MODES) ─────────────────────────────────────
+
+function addDot() {
+  if (STATE.sosActive) return;
+  clearLetterTimer();
+  STATE.currentSymbols += '.';
+  renderMain();
+  startLetterTimer();
+}
+
+function addDash() {
+  if (STATE.sosActive) return;
+  clearLetterTimer();
+  STATE.currentSymbols += '-';
+  renderMain();
+  startLetterTimer();
+}
+
+function startLetterTimer() {
+  STATE.letterTimer = setTimeout(() => {
+    commitCurrentSymbols();
+  }, STATE.LETTER_PAUSE_MS);
+}
+
+function clearLetterTimer() {
+  if (STATE.letterTimer) {
+    clearTimeout(STATE.letterTimer);
+    STATE.letterTimer = null;
+  }
+}
+
+function commitCurrentSymbols() {
+  if (!STATE.currentSymbols) return;
+  const code = STATE.currentSymbols;
+
+  if (STATE.currentWord) {
+    STATE.currentWord += ' ' + code;
+  } else {
+    STATE.currentWord = code;
+  }
+
+  STATE.currentSymbols = '';
+  STATE.decodedText = morseToText(
+    (STATE.fullMessage ? STATE.fullMessage + ' ' : '') + STATE.currentWord
+  );
+
+  renderMain();
+  R1.setLED('green');
+}
+
+function commitWordBreak() {
+  // Called on PTT in ENCODE mode — commits the current word as a word break
+  commitCurrentSymbols();
+
+  if (!STATE.currentWord) return;
+
+  if (STATE.fullMessage) {
+    STATE.fullMessage += ' / ' + STATE.currentWord;
+  } else {
+    STATE.fullMessage = STATE.currentWord;
+  }
+
+  STATE.currentWord = '';
+  STATE.decodedText = morseToText(STATE.fullMessage);
+  renderMain();
+  R1.setLED('green');
+}
+
+function clearAll() {
+  clearLetterTimer();
+  STATE.currentSymbols = '';
+  STATE.currentWord    = '';
+  STATE.fullMessage    = '';
+  STATE.decodedText    = '';
+  renderMain();
+  R1.setLED('green');
+}
+
+// ─── TONE OUTPUT (WPM-BASED AUDIO) ───────────────────────────────────────────
+
+// At WPM w, one dit = 1200/w ms
+function ditMs() { return Math.round(1200 / STATE.wpm); }
+
+function encodeLetter(code, dit, seq) {
+  const dah = dit * 3;
+  const symbolGap = dit;
+  for (let ci = 0; ci < code.length; ci++) {
+    seq.push({ on: true, ms: code[ci] === '.' ? dit : dah });
+    if (ci < code.length - 1) seq.push({ on: false, ms: symbolGap });
+  }
+}
+
+function buildToneSequence(morseStr) {
+  const seq = [];
+  const dit       = ditMs();
+  const letterGap = dit * 3;
+  const wordGap   = dit * 7;
+
+  const words = morseStr.split('/');
+  words.forEach((word, wi) => {
+    const letters = word.trim().split(' ').filter(Boolean);
+    letters.forEach((code, li) => {
+      encodeLetter(code, dit, seq);
+      if (li < letters.length - 1) seq.push({ on: false, ms: letterGap });
+    });
+    if (wi < words.length - 1) seq.push({ on: false, ms: wordGap });
+  });
+  return seq;
+}
+
+function speakMorseAsTones(morseStr) {
+  if (!morseStr.trim()) return;
+  STATE.toneQueue = buildToneSequence(morseStr);
+  if (!STATE.toneRunning) runToneQueue();
+}
+
+function runToneQueue() {
+  if (!STATE.toneQueue.length) {
+    STATE.toneRunning = false;
+    toneBar.classList.remove('active');
+    R1.setLED('green');
+    return;
+  }
+  STATE.toneRunning = true;
+  const step = STATE.toneQueue.shift();
+
+  if (step.on) {
+    toneBar.classList.add('active');
+    R1.setLED('amber');
+    // Speak "beep" is not viable for hardware tones; we use TTS cadence word
+    // "dit" for dot, "dah" for dash — a classic approach
+    // For actual hardware, we'd drive an oscillator; here we visualize timing
+  } else {
+    toneBar.classList.remove('active');
+    // Don't change LED mid-sequence
+  }
+
+  setTimeout(() => runToneQueue(), step.ms);
+}
+
+// ─── SPEAK DECODED TEXT ───────────────────────────────────────────────────────
+
+async function speakDecoded() {
+  const text = STATE.decodedText || buildFullDecoded();
+  if (!text || text === '—') {
+    await R1.speak('Nothing to speak');
+    return;
+  }
+  R1.setLED('amber');
+  await R1.speak(text);
+  R1.setLED('green');
+}
+
+// ─── VOICE / LLM MODE ────────────────────────────────────────────────────────
+
+function startVoiceInput() {
+  if (STATE.voiceActive) return;
+  STATE.voiceActive = true;
+  R1.setLED('blue');
+  showScreen('voice');
+  $('voice-status').textContent = 'LISTENING';
+  $('voice-sub').textContent = 'Say a phrase to convert to Morse';
+
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (e) {
+    // Dev fallback
+    console.warn('STT not available:', e);
+  }
+}
+
+function stopVoiceInput() {
+  if (!STATE.voiceActive) return;
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (e) {
+    console.warn('STT stop not available:', e);
+  }
+  $('voice-status').textContent = 'PROCESSING';
+  $('voice-sub').textContent = 'Converting to Morse…';
+  R1.setLED('amber');
+}
+
+globalThis.onPluginMessage = function(data) {
+  if (data.type === 'sttEnded' && data.transcript) {
+    STATE.voiceActive = false;
+    convertPhraseToMorse(data.transcript);
+  } else if (data.message && STATE.llmPending) {
+    STATE.llmPending = false;
+    handleLLMMorseResponse(data.message);
+  }
+};
+
+async function convertPhraseToMorse(phrase) {
+  $('voice-status').textContent = 'ENCODING';
+  const morseStr = textToMorse(phrase);
+  setMorseFromVoice(phrase, morseStr);
+}
+
+function handleLLMMorseResponse(msg) {
+  // If LLM returns morse directly, parse it
+  // msg could be something like "the morse for ... is .- -..."
+  // We try to extract morse from the response
+  // Match a run of morse symbols: dots, dashes, spaces, slashes
+  const morseMatch = msg.match(/[. -]{3,}(?:\/[. -]{3,})*/);
+  if (morseMatch) {
+    const morseStr = morseMatch[0].trim();
+    const decoded  = morseToText(morseStr);
+    setMorseFromVoice(decoded, morseStr);
+  } else {
+    const clean = msg.replace(/[^a-zA-Z0-9 .,!?']/g, '');
+    setMorseFromVoice(msg, textToMorse(clean));
+  }
+}
+
+function setMorseFromVoice(text, morseStr) {
+  clearAll();
+  STATE.fullMessage = morseStr;
+  STATE.decodedText = text;
+  showScreen('main');
+  renderMain();
+  R1.setLED('green');
+  R1.speak('Converted: ' + text);
+}
+
+// ─── SPEED MODE ───────────────────────────────────────────────────────────────
+
+function adjustWPM(delta) {
+  STATE.wpm = Math.max(5, Math.min(30, STATE.wpm + delta));
+  updateSpeedScreen();
+  R1.storageSet('signaltap:wpm', STATE.wpm);
+}
+
+// ─── SAVED MESSAGES ───────────────────────────────────────────────────────────
+
+async function loadSavedMessages() {
+  const saved = await R1.storageGet('signaltap:saved');
+  STATE.savedMessages = Array.isArray(saved) ? saved : [];
+}
+
+async function saveCurrentMessage() {
+  if (!STATE.fullMessage && !STATE.currentWord && !STATE.currentSymbols) return;
+
+  commitCurrentSymbols();
+  commitWordBreak();
+
+  const msg = {
+    morse: STATE.fullMessage,
+    text:  STATE.decodedText || morseToText(STATE.fullMessage),
+    ts:    Date.now()
+  };
+
+  STATE.savedMessages.unshift(msg);
+  if (STATE.savedMessages.length > 10) STATE.savedMessages = STATE.savedMessages.slice(0, 10);
+  await R1.storageSet('signaltap:saved', STATE.savedMessages);
+  await R1.speak('Message saved');
+}
+
+function renderSavedList() {
+  savedListEl.innerHTML = '';
+  if (STATE.savedMessages.length === 0) {
+    savedListEl.innerHTML = '<div style="color:#444;font-size:12px;padding:8px">No saved messages</div>';
+    return;
+  }
+  STATE.savedMessages.slice(0, 6).forEach((msg, i) => {
+    const div = document.createElement('div');
+    div.className = 'saved-item' + (i === STATE.savedIndex ? ' selected' : '');
+    div.innerHTML =
+      '<div class="saved-morse">' + escHtml(msg.morse.slice(0, 28)) + '</div>' +
+      '<div class="saved-text">'  + escHtml((msg.text || '').slice(0, 22)) + '</div>';
+    savedListEl.appendChild(div);
+  });
+}
+
+function scrollSaved(dir) {
+  const max = Math.max(0, STATE.savedMessages.length - 1);
+  STATE.savedIndex = Math.max(0, Math.min(max, STATE.savedIndex + dir));
+  renderSavedList();
+}
+
+async function speakSavedMessage() {
+  const msg = STATE.savedMessages[STATE.savedIndex];
+  if (!msg) { await R1.speak('No message selected'); return; }
+  R1.setLED('amber');
+  await R1.speak(msg.text || msg.morse);
+  R1.setLED('green');
+}
+
+function loadSavedIntoEditor() {
+  const msg = STATE.savedMessages[STATE.savedIndex];
+  if (!msg) return;
+  clearAll();
+  STATE.fullMessage = msg.morse;
+  STATE.decodedText = msg.text || morseToText(msg.morse);
+  switchToMode('ENCODE');
+  renderMain();
+  R1.speak('Message loaded');
+}
+
+// ─── MODE SWITCHING ───────────────────────────────────────────────────────────
+
+function switchToMode(modeName) {
+  const prev = STATE.mode;
+  STATE.mode = modeName;
+  STATE.modeIndex = MODES.indexOf(modeName);
+  updateModeUI();
+
+  if (modeName === 'SPEED') {
+    updateSpeedScreen();
+    showScreen('speed');
+    R1.setLED('teal');
+    R1.speak('Speed mode. ' + STATE.wpm + ' WPM. Scroll to adjust.');
+  } else if (modeName === 'SAVED') {
+    renderSavedList();
+    showScreen('saved');
+    R1.setLED('teal');
+    R1.speak('Saved messages. ' + STATE.savedMessages.length + ' stored.');
+  } else if (modeName === 'VOICE') {
+    showScreen('main');
+    renderMain();
+    R1.setLED('blue');
+    R1.speak('Voice mode. Press PTT to speak a phrase.');
+  } else if (modeName === 'ENCODE') {
+    showScreen('main');
+    renderMain();
+    R1.setLED('green');
+    if (prev !== 'ENCODE') R1.speak('Encode mode. Scroll to tap Morse. PTT for word break.');
+  } else if (modeName === 'DECODE') {
+    showScreen('main');
+    renderMain();
+    R1.setLED('green');
+    if (prev !== 'DECODE') R1.speak('Decode mode. Scroll to tap Morse. Long press to speak.');
+  }
+}
+
+function cycleMode() {
+  STATE.modeIndex = (STATE.modeIndex + 1) % MODES.length;
+  switchToMode(MODES[STATE.modeIndex]);
+}
+
+// ─── SOS HANDLER ─────────────────────────────────────────────────────────────
+
+function triggerSOS() {
+  if (STATE.sosActive) return;
+  STATE.sosActive = true;
+
+  clearLetterTimer();
+  showScreen('sos');
+
+  if (STATE.sosBlinkStop) STATE.sosBlinkStop();
+  STATE.sosBlinkStop = R1.blinkLED('red', { count: 30, intervalMs: 200 });
+
+  R1.speak('SOS activated. Emergency signal transmitting.');
+  speakMorseAsTones('... --- ...');
+}
+
+function dismissSOS() {
+  if (!STATE.sosActive) return;
+  STATE.sosActive = false;
+  if (STATE.sosBlinkStop) { STATE.sosBlinkStop(); STATE.sosBlinkStop = null; }
+  showScreen('main');
+  R1.setLED('green');
+  R1.speak('SOS dismissed.');
+}
+
+// ─── PTT HANDLERS ────────────────────────────────────────────────────────────
+
+function onSideClick() {
+  if (STATE.sosActive) return;
+
+  const mode = STATE.mode;
+
+  if (mode === 'ENCODE') {
+    commitCurrentSymbols();
+    commitWordBreak();
+    renderMain();
+    speakMorseTones();
+  } else if (mode === 'DECODE') {
+    commitCurrentSymbols();
+    renderMain();
+  } else if (mode === 'VOICE') {
+    if (STATE.voiceActive) {
+      stopVoiceInput();
+    } else {
+      startVoiceInput();
+    }
+  } else if (mode === 'SPEED') {
+    R1.speak('Speed set to ' + STATE.wpm + ' WPM');
+    switchToMode('ENCODE');
+  } else if (mode === 'SAVED') {
+    speakSavedMessage();
+  }
+}
+
+function speakMorseTones() {
+  const morseStr = STATE.fullMessage || STATE.currentWord;
+  if (!morseStr) return;
+  // Visual tone transmission
+  R1.setLED('amber');
+  speakMorseAsTones(morseStr);
+  // After tones complete, speak decoded text
+  const decoded = STATE.decodedText || morseToText(morseStr);
+  const totalDuration = estimateToneDuration(morseStr);
+  setTimeout(async () => {
+    if (decoded) {
+      R1.setLED('green');
+      await R1.speak(decoded);
+    }
+  }, totalDuration + 300);
+}
+
+function estimateToneDuration(morseStr) {
+  const seq = buildToneSequence(morseStr);
+  return seq.reduce((sum, s) => sum + s.ms, 0);
+}
+
+let _longPressTimer = null;
+let _longPressDidCycle = false;
+
+function onLongPressStart() {
+  STATE.longPressActive = true;
+  _longPressDidCycle = false;
+
+  // SOS dismiss fires immediately on long-press start
+  if (STATE.sosActive) {
+    dismissSOS();
+    return;
+  }
+
+  // Mode cycle fires after 900ms hold
+  _longPressTimer = setTimeout(() => {
+    if (STATE.longPressActive) {
+      _longPressDidCycle = true;
+      cycleMode();
+    }
+  }, 900);
+}
+
+function onLongPressEnd() {
+  STATE.longPressActive = false;
+  if (_longPressTimer) {
+    clearTimeout(_longPressTimer);
+    _longPressTimer = null;
+  }
+
+  // If the long press fired a mode cycle, don't also run a mode action
+  if (_longPressDidCycle) {
+    _longPressDidCycle = false;
+    return;
+  }
+
+  if (STATE.sosActive) return; // handled in onLongPressStart
+
+  const mode = STATE.mode;
+
+  if (mode === 'DECODE' || mode === 'VOICE') {
+    speakDecoded();
+  } else if (mode === 'ENCODE') {
+    saveCurrentMessage();
+  } else if (mode === 'SAVED') {
+    loadSavedIntoEditor();
+  }
+}
+
+// ─── SCROLL HANDLERS ─────────────────────────────────────────────────────────
+
+function onScrollUp() {
+  if (STATE.sosActive) return;
+  if (STATE.mode === 'SPEED') {
+    adjustWPM(1);
+  } else if (STATE.mode === 'SAVED') {
+    scrollSaved(-1);
+  } else if (STATE.mode === 'ENCODE' || STATE.mode === 'DECODE') {
+    addDot();
+  }
+}
+
+function onScrollDown() {
+  if (STATE.sosActive) return;
+  if (STATE.mode === 'SPEED') {
+    adjustWPM(-1);
+  } else if (STATE.mode === 'SAVED') {
+    scrollSaved(1);
+  } else if (STATE.mode === 'ENCODE' || STATE.mode === 'DECODE') {
+    addDash();
+  }
+}
+
+// ─── SHAKE (SOS DETECTION) ────────────────────────────────────────────────────
+
+R1.onShake((_mag) => {
+  triggerSOS();
+}, { threshold: 15, cooldownMs: 3000 });
+
+// ─── EVENT WIRING ─────────────────────────────────────────────────────────────
+
+R1.onPTT({
+  onPress:   onSideClick,
+  onLong:    onLongPressStart,
+  onRelease: onLongPressEnd,
+});
+
+R1.onScroll({
+  onUp:   onScrollUp,
+  onDown: onScrollDown,
+});
+
+// ─── BOOT / INIT ──────────────────────────────────────────────────────────────
+
+(async () => {
+  const savedWpm = await R1.storageGet('signaltap:wpm');
+  if (typeof savedWpm === 'number' && savedWpm >= 5 && savedWpm <= 30) {
+    STATE.wpm = savedWpm;
+  }
+
+  await loadSavedMessages();
+
+  showScreen('main');
+  updateModeUI();
+  renderMain();
+  R1.setLED('green');
+
+  await R1.speak('Signal Tap ready. Scroll to tap Morse. Long press PTT to switch mode.');
+})();
+</script>
+</body>
+</html>
+
+

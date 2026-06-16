@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2048 R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-game {
+  background: #0d0608;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+canvas {
+  border: 1px solid #1e1015;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">2048 R1</div>
+    <div class="hdr-badge" id="score-display">0</div>
+  </div>
+
+  <canvas id="game-canvas" width="240" height="240"></canvas>
+
+  <div class="hint" id="game-hint">PTT = horizontal merge · scroll = vertical merge</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: '2048 R1', appIcon: '🔢' };
+
+const S = {
+  grid: Array.from({ length: 4 }, () => Array(4).fill(0)),
+  score: 0,
+  bestTile: 0,
+  axis: 'vertical',
+};
+
+const $ = (id) => document.getElementById(id);
+
+function drawGrid() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  S.grid.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val > 0) {
+        ctx.fillStyle = `hsl(${Math.log2(val) * 36}, 100%, 50%)`;
+        ctx.fillRect(x * 60 + 1, y * 60 + 1, 58, 58);
+        ctx.fillStyle = '#e8ddd4';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(val.toString(), x * 60 + 30, y * 60 + 30);
+      }
+    });
+  });
+}
+
+function addRandomTile() {
+  const emptyCells = [];
+  S.grid.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val === 0) emptyCells.push({ x, y });
+    });
+  });
+  if (emptyCells.length > 0) {
+    const { x, y } = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    S.grid[y][x] = Math.random() < 0.9 ? 2 : 4;
+  }
+}
+
+function merge(axis) {
+  let moved = false;
+  for (let i = 0; i < 4; i++) {
+    const row = [];
+    for (let j = 0; j < 4; j++) {
+      if (axis === 'vertical') {
+        if (S.grid[j][i] !== 0) row.push(S.grid[j][i]);
+      } else {
+        if (S.grid[i][j] !== 0) row.push(S.grid[i][j]);
+      }
+    }
+    for (let j = 1; j < row.length; j++) {
+      if (row[j] === row[j - 1]) {
+        row[j - 1] *= 2;
+        S.score += row[j - 1];
+        if (row[j - 1] > S.bestTile) S.bestTile = row[j - 1];
+        row.splice(j, 1);
+        moved = true;
+      }
+    }
+    for (let j = 0; j < 4; j++) {
+      if (axis === 'vertical') {
+        S.grid[j][i] = row[j] || 0;
+      } else {
+        S.grid[i][j] = row[j] || 0;
+      }
+    }
+  }
+  return moved;
+}
+
+function canMove() {
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 3; j++) {
+      if (S.grid[i][j] === S.grid[i][j + 1]) return true;
+      if (S.grid[j][i] === S.grid[j + 1][i]) return true;
+    }
+  }
+  return false;
+}
+
+async function saveGame() {
+  try {
+    await R1.storageSet('2048_game', { grid: S.grid, score: S.score, bestTile: S.bestTile });
+  } catch (_) {}
+}
+
+async function loadGame() {
+  try {
+    const saved = await R1.storageGet('2048_game');
+    if (saved) {
+      S.grid = saved.grid || Array.from({ length: 4 }, () => Array(4).fill(0));
+      S.score = saved.score || 0;
+      S.bestTile = saved.bestTile || 0;
+    }
+    drawGrid();
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', async () => {
+  if (S.axis === 'vertical') {
+    S.axis = 'horizontal';
+    speak('Horizontal merge');
+  } else {
+    S.axis = 'vertical';
+    speak('Vertical merge');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (merge(S.axis)) {
+    addRandomTile();
+    drawGrid();
+    saveGame();
+  }
+  if (!canMove()) {
+    speak('Game over. No valid moves left.');
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (merge(S.axis)) {
+    addRandomTile();
+    drawGrid();
+    saveGame();
+  }
+  if (!canMove()) {
+    speak('Game over. No valid moves left.');
+  }
+});
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function init() {
+  await loadGame();
+  addRandomTile();
+  drawGrid();
+  speak('2048 R1 ready. Use PTT to switch axis and scroll to merge.');
+}
+
+init();
+</script>
+
+</html>

@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NetRecon</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout ────────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header bar ─────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+#header-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #58a6ff;
+  text-transform: uppercase;
+}
+
+#scan-status {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+/* ── Summary row ─────────────────────────────────────────── */
+#summary {
+  display: flex;
+  justify-content: space-around;
+  padding: 5px 4px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+}
+
+.stat-num {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stat-num.green  { color: #3fb950; }
+.stat-num.amber  { color: #f0883e; }
+.stat-num.red    { color: #f85149; }
+.stat-num.dim    { color: #8b949e; }
+
+.stat-label {
+  font-size: 10px;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 1px;
+}
+
+/* ── Alert banner ────────────────────────────────────────── */
+#alert-banner {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: rgba(240, 136, 62, 0.18);
+  border-bottom: 1px solid rgba(240, 136, 62, 0.4);
+  font-size: 12px;
+  color: #f0883e;
+  flex-shrink: 0;
+  min-height: 28px;
+}
+
+#alert-banner.visible { display: flex; }
+#alert-banner.error-banner {
+  background: rgba(248, 81, 73, 0.18);
+  border-color: rgba(248, 81, 73, 0.4);
+  color: #f85149;
+}
+
+.alert-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.35; }
+}
+
+/* ── Device list ─────────────────────────────────────────── */
+#device-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+#device-list {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border-bottom: 1px solid #21262d;
+  min-height: 44px;
+  transition: background 0.15s;
+  cursor: default;
+}
+
+.device-row.selected {
+  background: #1c2128;
+  border-left: 2px solid #58a6ff;
+  padding-left: 6px;
+}
+
+.device-row.unknown {
+  border-left: 2px solid #f0883e;
+  padding-left: 6px;
+}
+
+.device-row.unknown.selected {
+  border-left: 2px solid #f0883e;
+  background: rgba(240, 136, 62, 0.1);
+}
+
+.device-row.blocked {
+  border-left: 2px solid #f85149;
+  padding-left: 6px;
+  opacity: 0.7;
+}
+
+.device-icon {
+  font-size: 18px;
+  margin-right: 6px;
+  flex-shrink: 0;
+  width: 24px;
+  text-align: center;
+}
+
+.device-info {
+  flex: 1;
+  overflow: hidden;
+}
+
+.device-ip {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e6edf3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-host {
+  font-size: 11px;
+  color: #8b949e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.badge-unknown { background: rgba(240,136,62,0.2); color: #f0883e; border: 1px solid rgba(240,136,62,0.4); }
+.badge-known   { background: rgba(63,185,80,0.15); color: #3fb950; border: 1px solid rgba(63,185,80,0.3); }
+.badge-blocked { background: rgba(248,81,73,0.15); color: #f85149; border: 1px solid rgba(248,81,73,0.3); }
+.badge-deep    { background: rgba(87,141,229,0.15); color: #79c0ff; border: 1px solid rgba(87,141,229,0.3); }
+
+/* ── Empty / idle state ──────────────────────────────────── */
+#idle-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+  padding: 12px;
+}
+
+#idle-icon {
+  font-size: 36px;
+  line-height: 1;
+}
+
+#idle-text {
+  font-size: 14px;
+  color: #8b949e;
+  text-align: center;
+  line-height: 1.4;
+}
+
+#idle-hint {
+  font-size: 12px;
+  color: #484f58;
+  text-align: center;
+}
+
+/* ── Scanning overlay ────────────────────────────────────── */
+#scanning-view {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+  padding: 12px;
+}
+
+#scanning-view.visible { display: flex; }
+
+.scan-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #21262d;
+  border-top-color: #378add;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#scanning-label {
+  font-size: 14px;
+  color: #58a6ff;
+  font-weight: 600;
+}
+
+#scanning-sub {
+  font-size: 12px;
+  color: #8b949e;
+  text-align: center;
+}
+
+/* ── Deep scan view ──────────────────────────────────────── */
+#deep-view {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+  padding: 12px;
+}
+
+#deep-view.visible { display: flex; }
+
+#deep-target {
+  font-size: 13px;
+  font-weight: 700;
+  color: #79c0ff;
+  text-align: center;
+}
+
+#deep-progress {
+  width: 180px;
+  height: 6px;
+  background: #21262d;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#deep-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #378add, #1d9e75);
+  width: 0%;
+  transition: width 0.4s ease;
+  border-radius: 3px;
+}
+
+#deep-services {
+  width: 100%;
+  font-size: 11px;
+  color: #8b949e;
+  text-align: left;
+  padding: 0 8px;
+  max-height: 80px;
+  overflow: hidden;
+}
+
+.service-line {
+  padding: 2px 0;
+  border-bottom: 1px solid #21262d;
+  display: flex;
+  gap: 6px;
+}
+
+.svc-port { color: #79c0ff; font-weight: 600; min-width: 40px; }
+.svc-name { color: #e6edf3; }
+.svc-state { color: #3fb950; }
+
+/* ── Confirm dialog ──────────────────────────────────────── */
+#confirm-view {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(13,17,23,0.96);
+}
+
+#confirm-view.visible { display: flex; }
+
+#confirm-icon { font-size: 28px; }
+
+#confirm-msg {
+  font-size: 13px;
+  text-align: center;
+  color: #e6edf3;
+  line-height: 1.5;
+}
+
+#confirm-action {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f85149;
+  text-align: center;
+}
+
+#confirm-hint {
+  font-size: 11px;
+  color: #8b949e;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ── Footer ─────────────────────────────────────────────── */
+#footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  flex-shrink: 0;
+  min-height: 26px;
+}
+
+#footer-left {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+#footer-right {
+  font-size: 10px;
+  color: #484f58;
+}
+
+/* ── Scroll indicator ────────────────────────────────────── */
+#scroll-indicator {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: #21262d;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#scroll-thumb {
+  width: 3px;
+  background: #484f58;
+  border-radius: 2px;
+  position: absolute;
+  min-height: 16px;
+  transition: top 0.2s, height 0.2s;
+}
+
+.scroll-hint-visible #scroll-indicator { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <span id="header-title">NetRecon</span>
+    <span id="scan-status">Ready</span>
+  </div>
+
+  <!-- Summary stats -->
+  <div id="summary">
+    <div class="stat-box">
+      <span class="stat-num dim" id="stat-total">—</span>
+      <span class="stat-label">Total</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-num green" id="stat-known">—</span>
+      <span class="stat-label">Known</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-num amber" id="stat-unknown">—</span>
+      <span class="stat-label">New</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-num red" id="stat-blocked">—</span>
+      <span class="stat-label">Blocked</span>
+    </div>
+  </div>
+
+  <!-- Alert banner -->
+  <div id="alert-banner" role="alert" aria-live="assertive">
+    <span class="alert-dot"></span>
+    <span id="alert-text"></span>
+  </div>
+
+  <!-- Device list wrapper -->
+  <div id="device-list-wrap">
+    <!-- Idle view -->
+    <div id="idle-view">
+      <div id="idle-icon">📡</div>
+      <div id="idle-text">Press PTT to scan your network</div>
+      <div id="idle-hint">Hold PTT on selected device for deep scan</div>
+    </div>
+
+    <!-- Scanning view -->
+    <div id="scanning-view">
+      <div class="scan-spinner"></div>
+      <div id="scanning-label">Scanning…</div>
+      <div id="scanning-sub">Discovering devices on local network</div>
+    </div>
+
+    <!-- Deep scan view -->
+    <div id="deep-view">
+      <div style="font-size:13px;color:#8b949e;">Deep scanning</div>
+      <div id="deep-target"></div>
+      <div id="deep-progress"><div id="deep-bar"></div></div>
+      <div id="deep-services"></div>
+    </div>
+
+    <!-- Confirm action view -->
+    <div id="confirm-view">
+      <div id="confirm-icon">⚠️</div>
+      <div id="confirm-msg"></div>
+      <div id="confirm-action"></div>
+      <div id="confirm-hint">Hold PTT to confirm · Press PTT to cancel</div>
+    </div>
+
+    <!-- Device list -->
+    <div id="device-list" role="list" aria-label="Network devices"></div>
+
+    <!-- Scroll indicator -->
+    <div id="scroll-indicator"><div id="scroll-thumb"></div></div>
+  </div>
+
+  <!-- Footer -->
+  <div id="footer">
+    <span id="footer-left">No scan yet</span>
+    <span id="footer-right" id="footer-idx"></span>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════ */
+const STORAGE_WHITELIST   = 'netrecon:whitelist';
+const STORAGE_BLOCKLIST   = 'netrecon:blocklist';
+const STORAGE_SCAN_HIST   = 'netrecon:history';
+const STORAGE_ALERT_LOG   = 'netrecon:alerts';
+const SCROLL_HIDE_DELAY   = 1800;
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════ */
+const state = {
+  // 'idle' | 'scanning' | 'results' | 'deep' | 'confirm'
+  view: 'idle',
+  devices: [],         // [{ip, mac, hostname, vendor, open_ports, status}]
+  whitelist: {},       // mac → {name, addedAt}
+  blocklist: {},       // mac → {addedAt}
+  alerts: [],          // [{ts, ip, mac, msg}]
+  selectedIdx: 0,
+  lastScanTime: null,
+  scanError: null,
+  confirmCtx: null,    // {action:'whitelist'|'block', device}
+  deepTarget: null,    // device being deep-scanned
+  scrollHideTimer: null,
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DOM REFS
+═══════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+const ui = {
+  scanStatus:   $('scan-status'),
+  statTotal:    $('stat-total'),
+  statKnown:    $('stat-known'),
+  statUnknown:  $('stat-unknown'),
+  statBlocked:  $('stat-blocked'),
+  alertBanner:  $('alert-banner'),
+  alertText:    $('alert-text'),
+  idleView:     $('idle-view'),
+  scanningView: $('scanning-view'),
+  scanningLabel:$('scanning-label'),
+  scanningSub:  $('scanning-sub'),
+  deepView:     $('deep-view'),
+  deepTarget:   $('deep-target'),
+  deepBar:      $('deep-bar'),
+  deepServices: $('deep-services'),
+  confirmView:  $('confirm-view'),
+  confirmMsg:   $('confirm-msg'),
+  confirmAction:$('confirm-action'),
+  deviceList:   $('device-list'),
+  footerLeft:   $('footer-left'),
+  scrollInd:    $('scroll-indicator'),
+  scrollThumb:  $('scroll-thumb'),
+};
+
+/* ═══════════════════════════════════════════════════════════
+   VIEW MANAGEMENT
+═══════════════════════════════════════════════════════════ */
+function showView(name) {
+  state.view = name;
+  ui.idleView.style.display     = 'none';
+  ui.scanningView.classList.remove('visible');
+  ui.deepView.classList.remove('visible');
+  ui.confirmView.classList.remove('visible');
+  ui.deviceList.style.display   = 'none';
+
+  if (name === 'idle') {
+    ui.idleView.style.display = 'flex';
+  } else if (name === 'scanning') {
+    ui.scanningView.classList.add('visible');
+  } else if (name === 'results') {
+    ui.deviceList.style.display = 'block';
+    renderDeviceList();
+  } else if (name === 'deep') {
+    ui.deepView.classList.add('visible');
+  } else if (name === 'confirm') {
+    ui.confirmView.classList.add('visible');
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STORAGE HELPERS
+═══════════════════════════════════════════════════════════ */
+async function loadStorage() {
+  const [wl, bl, alerts] = await Promise.all([
+    R1.storageGet(STORAGE_WHITELIST),
+    R1.storageGet(STORAGE_BLOCKLIST),
+    R1.storageGet(STORAGE_ALERT_LOG),
+  ]);
+  state.whitelist = wl || {};
+  state.blocklist = bl || {};
+  state.alerts    = alerts || [];
+}
+
+async function saveWhitelist() {
+  await R1.storageSet(STORAGE_WHITELIST, state.whitelist);
+}
+
+async function saveBlocklist() {
+  await R1.storageSet(STORAGE_BLOCKLIST, state.blocklist);
+}
+
+async function saveAlertLog() {
+  // Keep last 100 alerts
+  if (state.alerts.length > 100) state.alerts = state.alerts.slice(-100);
+  await R1.storageSet(STORAGE_ALERT_LOG, state.alerts);
+}
+
+async function appendScanHistory(entry) {
+  let hist = await R1.storageGet(STORAGE_SCAN_HIST) || [];
+  hist.push(entry);
+  if (hist.length > 50) hist = hist.slice(-50);
+  await R1.storageSet(STORAGE_SCAN_HIST, hist);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DEVICE CLASSIFICATION
+═══════════════════════════════════════════════════════════ */
+function classifyDevice(device) {
+  if (!device.mac) return 'unknown';
+  const mac = device.mac.toLowerCase();
+  if (state.blocklist[mac]) return 'blocked';
+  if (state.whitelist[mac]) return 'known';
+  return 'unknown';
+}
+
+function deviceIcon(device) {
+  const cls = classifyDevice(device);
+  if (cls === 'blocked') return '🚫';
+  const vendor = (device.vendor || '').toLowerCase();
+  const host   = (device.hostname || '').toLowerCase();
+  if (vendor.includes('apple') || host.includes('iphone') || host.includes('macbook')) return '🍎';
+  if (vendor.includes('samsung') || host.includes('android')) return '📱';
+  if (vendor.includes('intel') || host.includes('laptop') || host.includes('desktop')) return '💻';
+  if (vendor.includes('raspberry') || host.includes('pi')) return '🥧';
+  if (vendor.includes('cisco') || host.includes('router') || host.includes('gateway')) return '🌐';
+  if (host.includes('printer') || host.includes('print')) return '🖨️';
+  if (host.includes('tv') || vendor.includes('roku') || vendor.includes('lg elec')) return '📺';
+  if (vendor.includes('amazon') || host.includes('echo') || host.includes('ring')) return '📦';
+  if (cls === 'unknown') return '❓';
+  return '🖥️';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DEVICE LIST RENDERING
+═══════════════════════════════════════════════════════════ */
+function renderDeviceList() {
+  const list = ui.deviceList;
+  list.innerHTML = '';
+
+  if (state.devices.length === 0) {
+    list.innerHTML = '<div style="padding:20px 8px;text-align:center;color:#484f58;font-size:13px;">No devices found</div>';
+    return;
+  }
+
+  state.devices.forEach((dev, idx) => {
+    const cls     = classifyDevice(dev);
+    const isSelected = idx === state.selectedIdx;
+    const row = document.createElement('div');
+    row.className = 'device-row' +
+      (cls === 'unknown' ? ' unknown' : '') +
+      (cls === 'blocked' ? ' blocked' : '') +
+      (isSelected ? ' selected' : '');
+    row.setAttribute('role', 'listitem');
+    row.setAttribute('aria-label', `${dev.ip} — ${cls}`);
+
+    const badgeClass = cls === 'known' ? 'badge-known' :
+                       cls === 'blocked' ? 'badge-blocked' :
+                       dev._deepScanned ? 'badge-deep' : 'badge-unknown';
+    const badgeLabel = cls === 'known' ? 'OK' :
+                       cls === 'blocked' ? 'BLK' :
+                       dev._deepScanned ? 'SVC' : 'NEW';
+
+    const shortHost = R1.truncate(dev.hostname || dev.vendor || 'Unknown device', 22);
+    const shortVend = dev.vendor ? R1.truncate(dev.vendor, 20) : '';
+    const subLine   = shortVend && shortVend !== shortHost
+      ? shortVend
+      : (dev.open_ports && dev.open_ports.length ? `Ports: ${dev.open_ports.slice(0,3).join(', ')}` : 'No open ports');
+
+    row.innerHTML = `
+      <div class="device-icon">${deviceIcon(dev)}</div>
+      <div class="device-info">
+        <div class="device-ip">${dev.ip}</div>
+        <div class="device-host">${subLine}</div>
+      </div>
+      <span class="device-badge ${badgeClass}">${badgeLabel}</span>
+    `;
+    list.appendChild(row);
+  });
+
+  updateScrollIndicator();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SCROLL INDICATOR
+═══════════════════════════════════════════════════════════ */
+function updateScrollIndicator() {
+  const total  = state.devices.length;
+  if (total <= 1) { ui.scrollInd.style.opacity = '0'; return; }
+
+  const listH  = ui.deviceList.parentElement.clientHeight;
+  const rowH   = 44;
+  const totalH = total * rowH;
+  if (totalH <= listH) { ui.scrollInd.style.opacity = '0'; return; }
+
+  const thumbRatio = listH / totalH;
+  const thumbH     = Math.max(16, listH * thumbRatio);
+  const scrollFrac = state.selectedIdx / (total - 1);
+  const thumbTop   = scrollFrac * (listH - thumbH);
+
+  ui.scrollThumb.style.height = thumbH + 'px';
+  ui.scrollThumb.style.top    = thumbTop + 'px';
+  ui.scrollInd.style.opacity  = '1';
+
+  clearTimeout(state.scrollHideTimer);
+  state.scrollHideTimer = setTimeout(() => {
+    ui.scrollInd.style.opacity = '0';
+  }, SCROLL_HIDE_DELAY);
+}
+
+function scrollToSelected() {
+  const rows = ui.deviceList.querySelectorAll('.device-row');
+  if (!rows[state.selectedIdx]) return;
+  const row    = rows[state.selectedIdx];
+  const wrap   = ui.deviceList;
+  const rowTop = row.offsetTop;
+  const rowH   = row.offsetHeight;
+  const wrapH  = wrap.parentElement.clientHeight;
+
+  // Fake scroll by offsetting the list's top margin
+  const maxScroll = Math.max(0, state.devices.length * 44 - wrapH);
+  const ideal     = rowTop - wrapH / 2 + rowH / 2;
+  const scrollVal = Math.max(0, Math.min(maxScroll, ideal));
+  wrap.style.marginTop = `-${scrollVal}px`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STATS BAR
+═══════════════════════════════════════════════════════════ */
+function updateStats() {
+  const total   = state.devices.length;
+  const blocked = state.devices.filter(d => classifyDevice(d) === 'blocked').length;
+  const known   = state.devices.filter(d => classifyDevice(d) === 'known').length;
+  const unknown = state.devices.filter(d => classifyDevice(d) === 'unknown').length;
+
+  ui.statTotal.textContent   = total > 0 ? total : '—';
+  ui.statKnown.textContent   = total > 0 ? known   : '—';
+  ui.statUnknown.textContent = total > 0 ? unknown : '—';
+  ui.statBlocked.textContent = total > 0 ? blocked : '—';
+
+  ui.statTotal.className   = 'stat-num ' + (total > 0 ? 'dim' : 'dim');
+  ui.statKnown.className   = 'stat-num ' + (known > 0 ? 'green' : 'dim');
+  ui.statUnknown.className = 'stat-num ' + (unknown > 0 ? 'amber' : 'dim');
+  ui.statBlocked.className = 'stat-num ' + (blocked > 0 ? 'red' : 'dim');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ALERT BANNER
+═══════════════════════════════════════════════════════════ */
+function showAlert(msg, isError = false) {
+  ui.alertText.textContent = msg;
+  ui.alertBanner.className = 'visible' + (isError ? ' error-banner' : '');
+}
+
+function clearAlert() {
+  ui.alertBanner.className = '';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FOOTER
+═══════════════════════════════════════════════════════════ */
+function updateFooter() {
+  if (state.lastScanTime) {
+    const d   = new Date(state.lastScanTime);
+    const hh  = d.getHours().toString().padStart(2, '0');
+    const mm  = d.getMinutes().toString().padStart(2, '0');
+    ui.footerLeft.textContent = `Last scan: ${hh}:${mm}`;
+  }
+
+  if (state.view === 'results' && state.devices.length > 0) {
+    const footer = document.getElementById('footer-right') || ui.footerLeft;
+    const el = document.getElementById('footer-right');
+    if (el) el.textContent = `${state.selectedIdx + 1}/${state.devices.length}`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   NETWORK SCAN (via OpenClaw)
+═══════════════════════════════════════════════════════════ */
+async function startScan() {
+  if (state.view === 'scanning' || state.view === 'deep') return;
+
+  clearAlert();
+  showView('scanning');
+  R1.setLED('blue');
+  ui.scanStatus.textContent = 'Scanning…';
+  ui.scanningLabel.textContent = 'Scanning…';
+  ui.scanningSub.textContent = 'Discovering devices on local network';
+
+  try {
+    await R1.ocSend('net-recon', 'arp-scan', {});
+    const resp = await R1.ocReceive({ timeoutMs: 45000 });
+
+    if (!resp || !resp.data) {
+      throw new Error('No data returned from scanner');
+    }
+
+    if (resp.data.error) {
+      throw new Error(resp.data.error);
+    }
+
+    const devices = resp.data.devices || [];
+    state.devices       = devices;
+    state.lastScanTime  = Date.now();
+    state.selectedIdx   = 0;
+    state.scanError     = null;
+
+    await handleScanResults(devices);
+
+  } catch (err) {
+    state.scanError = err.message;
+    await handleScanError(err.message);
+  }
+}
+
+async function handleScanResults(devices) {
+  updateStats();
+
+  const unknowns = devices.filter(d => classifyDevice(d) === 'unknown');
+  const total    = devices.length;
+  const known    = total - unknowns.length;
+
+  await appendScanHistory({
+    ts:      state.lastScanTime,
+    total,
+    known,
+    unknown: unknowns.length,
+  });
+
+  if (devices.length === 0) {
+    showView('idle');
+    ui.idleView.querySelector('#idle-text').textContent = 'No devices found on network';
+    R1.setLED('red');
+    ui.scanStatus.textContent = 'Empty';
+    await R1.speak('Scan complete. No devices found on the network.');
+    return;
+  }
+
+  if (unknowns.length > 0) {
+    // Log all new unknown devices
+    for (const dev of unknowns) {
+      const alertEntry = {
+        ts:  Date.now(),
+        ip:  dev.ip,
+        mac: dev.mac,
+        msg: `Unknown device: ${dev.ip} (${dev.vendor || 'Unknown vendor'})`,
+      };
+      state.alerts.push(alertEntry);
+    }
+    await saveAlertLog();
+
+    R1.setLED('amber');
+    R1.blinkLED('amber', { count: 6, intervalMs: 400 });
+    ui.scanStatus.textContent = `${unknowns.length} unknown`;
+
+    const alertMsg = unknowns.length === 1
+      ? `Unknown device detected: ${unknowns[0].ip}`
+      : `${unknowns.length} unknown devices detected`;
+    showAlert(alertMsg);
+
+    showView('results');
+    updateFooter();
+
+    const speakMsg = total === 1
+      ? `Scan complete. 1 device online — it is unknown. Review and whitelist or block it.`
+      : `Scan complete. ${total} devices online — ${known} known, ${unknowns.length} unknown. Scroll to review unknown devices.`;
+    await R1.speak(speakMsg);
+
+    // Select the first unknown device automatically
+    const firstUnknownIdx = devices.findIndex(d => classifyDevice(d) === 'unknown');
+    if (firstUnknownIdx >= 0) {
+      state.selectedIdx = firstUnknownIdx;
+      renderDeviceList();
+      scrollToSelected();
+    }
+
+  } else {
+    R1.setLED('green');
+    clearAlert();
+    ui.scanStatus.textContent = 'All clear';
+    showView('results');
+    updateFooter();
+    renderDeviceList();
+
+    const speakMsg = total === 1
+      ? 'Scan complete. 1 device online — all known.'
+      : `Scan complete. ${total} devices online — all known.`;
+    await R1.speak(speakMsg);
+  }
+}
+
+async function handleScanError(errMsg) {
+  R1.setLED('red');
+  ui.scanStatus.textContent = 'Error';
+  const display = errMsg.length > 40 ? errMsg.slice(0, 37) + '…' : errMsg;
+  showAlert('Scan failed: ' + display, true);
+
+  if (state.devices.length > 0) {
+    showView('results');
+  } else {
+    showView('idle');
+  }
+
+  updateFooter();
+  await R1.speak('Network scan failed. Check that the net-recon skill is running on your machine.');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DEEP SCAN (via OpenClaw)
+═══════════════════════════════════════════════════════════ */
+async function startDeepScan(device) {
+  if (state.view === 'deep') return;
+
+  state.deepTarget = device;
+  const cls = classifyDevice(device);
+
+  // Only deep scan unknown devices
+  if (cls === 'blocked') {
+    await R1.speak(`${device.ip} is already blocked.`);
+    return;
+  }
+
+  clearAlert();
+  showView('deep');
+  R1.setLED('blue');
+  ui.scanStatus.textContent = 'Deep scan…';
+  ui.deepTarget.textContent = device.ip;
+  ui.deepBar.style.width = '0%';
+  ui.deepServices.innerHTML = '';
+
+  await R1.speak(`Starting deep scan on ${device.ip}. Detecting open services.`);
+
+  // Simulate progress ticks while waiting
+  let progress = 0;
+  const progressTimer = setInterval(() => {
+    progress = Math.min(progress + 4, 90);
+    ui.deepBar.style.width = progress + '%';
+  }, 800);
+
+  try {
+    await R1.ocSend('net-recon', 'deep-scan', { ip: device.ip, mac: device.mac });
+    const resp = await R1.ocReceive({ timeoutMs: 90000 });
+
+    clearInterval(progressTimer);
+    ui.deepBar.style.width = '100%';
+
+    if (!resp || !resp.data) throw new Error('No data from deep scan');
+    if (resp.data.error) throw new Error(resp.data.error);
+
+    const services = resp.data.services || [];
+    device.open_ports   = resp.data.open_ports || [];
+    device._deepScanned = true;
+    device._services    = services;
+
+    // Show service results in deep view briefly
+    renderDeepServices(services, device.ip, resp.data.os_guess);
+
+    // Update device list too
+    updateStats();
+    await new Promise(r => setTimeout(r, 2200));
+
+    // Switch back to results
+    showView('results');
+    const prevLED = classifyDevice(device) === 'unknown' ? 'amber' : 'green';
+    R1.setLED(prevLED);
+    ui.scanStatus.textContent = 'Deep done';
+    updateFooter();
+    renderDeviceList();
+
+    let speakMsg = `Deep scan complete for ${device.ip}.`;
+    if (services.length === 0) {
+      speakMsg += ' No open services detected.';
+    } else {
+      const portList = services.slice(0, 3).map(s => `port ${s.port} ${s.name}`).join(', ');
+      speakMsg += ` Found ${services.length} open service${services.length !== 1 ? 's' : ''}: ${portList}.`;
+    }
+    if (resp.data.os_guess) {
+      speakMsg += ` OS likely ${resp.data.os_guess}.`;
+    }
+    await R1.speak(speakMsg);
+
+  } catch (err) {
+    clearInterval(progressTimer);
+    ui.deepBar.style.width = '0%';
+    R1.setLED('red');
+    ui.scanStatus.textContent = 'Deep failed';
+    showAlert('Deep scan failed: ' + (err.message.length > 30 ? err.message.slice(0,27) + '…' : err.message), true);
+    showView('results');
+    updateFooter();
+    await R1.speak('Deep scan failed. ' + err.message);
+  }
+}
+
+function renderDeepServices(services, ip, osGuess) {
+  let html = '';
+  if (osGuess) {
+    html += `<div class="service-line"><span class="svc-port">OS</span><span class="svc-name">${R1.truncate(osGuess, 18)}</span></div>`;
+  }
+  if (services.length === 0) {
+    html += '<div class="service-line"><span class="svc-name" style="color:#484f58">No open ports</span></div>';
+  } else {
+    services.slice(0, 5).forEach(svc => {
+      html += `<div class="service-line">
+        <span class="svc-port">${svc.port}</span>
+        <span class="svc-name">${R1.truncate(svc.name || 'unknown', 14)}</span>
+        <span class="svc-state">${svc.state || 'open'}</span>
+      </div>`;
+    });
+    if (services.length > 5) {
+      html += `<div class="service-line"><span class="svc-name" style="color:#484f58">+${services.length - 5} more…</span></div>`;
+    }
+  }
+  ui.deepServices.innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   WHITELIST / BLOCK FLOW
+═══════════════════════════════════════════════════════════ */
+function openConfirmDialog(action, device) {
+  state.view = 'confirm';
+  state.confirmCtx = { action, device };
+
+  const ip   = device.ip;
+  const host = device.hostname || device.vendor || 'Unknown device';
+
+  if (action === 'whitelist') {
+    ui.confirmMsg.textContent    = `Add ${ip} to your trusted devices?`;
+    ui.confirmAction.textContent = `WHITELIST: ${R1.truncate(host, 18)}`;
+    ui.confirmAction.style.color = '#3fb950';
+  } else if (action === 'block') {
+    ui.confirmMsg.textContent    = `Block ${ip} from your network?`;
+    ui.confirmAction.textContent = `BLOCK: ${R1.truncate(host, 20)}`;
+    ui.confirmAction.style.color = '#f85149';
+  } else if (action === 'unblock') {
+    ui.confirmMsg.textContent    = `Remove ${ip} from blocklist?`;
+    ui.confirmAction.textContent = `UNBLOCK: ${R1.truncate(host, 18)}`;
+    ui.confirmAction.style.color = '#f0883e';
+  }
+
+  showView('confirm');
+  R1.setLED('amber');
+
+  const speakLine = action === 'whitelist'
+    ? `Whitelist ${ip}? Hold PTT to confirm, press PTT to cancel.`
+    : action === 'block'
+    ? `Block ${ip}? Hold PTT to confirm, press PTT to cancel.`
+    : `Unblock ${ip}? Hold PTT to confirm, press PTT to cancel.`;
+  R1.speak(speakLine);
+}
+
+async function confirmAction() {
+  const ctx = state.confirmCtx;
+  if (!ctx) return;
+
+  const { action, device } = ctx;
+  const mac  = device.mac;
+  const ip   = device.ip;
+  const host = device.hostname || device.vendor || ip;
+
+  state.confirmCtx = null;
+
+  if (action === 'whitelist') {
+    if (mac) {
+      state.whitelist[mac] = { name: host, ip, addedAt: Date.now() };
+      await saveWhitelist();
+    }
+    await R1.ocSend('net-recon', 'whitelist-device', { ip, mac, hostname: host });
+
+    R1.setLED('green');
+    clearAlert();
+    showView('results');
+    updateStats();
+    renderDeviceList();
+    updateFooter();
+    ui.scanStatus.textContent = 'Whitelisted';
+    await R1.speak(`${ip} added to trusted devices.`);
+
+    // Re-check if any unknowns remain
+    const stillUnknown = state.devices.filter(d => classifyDevice(d) === 'unknown').length;
+    if (stillUnknown > 0) {
+      R1.setLED('amber');
+      showAlert(`${stillUnknown} unknown device${stillUnknown > 1 ? 's' : ''} remaining`);
+    }
+
+  } else if (action === 'block') {
+    if (mac) {
+      state.blocklist[mac] = { ip, addedAt: Date.now() };
+      await saveBlocklist();
+    }
+    await R1.ocSend('net-recon', 'block-device', { ip, mac });
+
+    R1.setLED('red');
+    R1.blinkLED('red', { count: 4, intervalMs: 300 });
+    showView('results');
+    updateStats();
+    renderDeviceList();
+    updateFooter();
+    ui.scanStatus.textContent = 'Blocked';
+    showAlert(`${ip} blocked`, true);
+    await R1.speak(`${ip} blocked. Push notification sent.`);
+
+    const stillUnknown = state.devices.filter(d => classifyDevice(d) === 'unknown').length;
+    if (stillUnknown === 0) {
+      setTimeout(() => { R1.setLED('green'); clearAlert(); }, 3000);
+    } else {
+      setTimeout(() => R1.setLED('amber'), 3000);
+    }
+
+  } else if (action === 'unblock') {
+    if (mac) {
+      delete state.blocklist[mac];
+      await saveBlocklist();
+    }
+    await R1.ocSend('net-recon', 'unblock-device', { ip, mac });
+
+    R1.setLED('amber');
+    showView('results');
+    updateStats();
+    renderDeviceList();
+    updateFooter();
+    ui.scanStatus.textContent = 'Unblocked';
+    await R1.speak(`${ip} removed from blocklist. Device is now unknown.`);
+  }
+}
+
+function cancelConfirm() {
+  state.confirmCtx = null;
+  const unknowns = state.devices.filter(d => classifyDevice(d) === 'unknown').length;
+  if (unknowns > 0) {
+    R1.setLED('amber');
+    showAlert(`${unknowns} unknown device${unknowns > 1 ? 's' : ''} on network`);
+  } else if (state.devices.length > 0) {
+    R1.setLED('green');
+    clearAlert();
+  }
+  showView('results');
+  renderDeviceList();
+  R1.speak('Action cancelled.');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PTT HANDLERS
+═══════════════════════════════════════════════════════════ */
+function handlePTTPress() {
+  const v = state.view;
+
+  if (v === 'idle') {
+    startScan();
+    return;
+  }
+
+  if (v === 'scanning' || v === 'deep') {
+    // No-op while operations in progress
+    return;
+  }
+
+  if (v === 'confirm') {
+    cancelConfirm();
+    return;
+  }
+
+  if (v === 'results') {
+    const device = state.devices[state.selectedIdx];
+    if (!device) return;
+    const cls = classifyDevice(device);
+
+    if (cls === 'unknown') {
+      // Open whitelist flow for unknown devices
+      openConfirmDialog('whitelist', device);
+    } else if (cls === 'blocked') {
+      // Offer to unblock
+      openConfirmDialog('unblock', device);
+    } else {
+      // Known device — re-scan
+      R1.speak(`${device.ip} is a trusted device. Press PTT again to re-scan the network.`);
+      setTimeout(() => {
+        if (state.view === 'results') startScan();
+      }, 2500);
+    }
+  }
+}
+
+function handleLongPress() {
+  const v = state.view;
+
+  if (v === 'idle') {
+    startScan();
+    return;
+  }
+
+  if (v === 'confirm') {
+    confirmAction();
+    return;
+  }
+
+  if (v === 'results') {
+    const device = state.devices[state.selectedIdx];
+    if (!device) return;
+    const cls = classifyDevice(device);
+
+    if (cls === 'blocked') {
+      // Long press on blocked = offer unblock
+      openConfirmDialog('unblock', device);
+      return;
+    }
+
+    if (cls === 'unknown') {
+      // Long press on unknown = deep scan or block offer
+      // Alternate between deep-scan (if not yet done) and block dialog
+      if (!device._deepScanned) {
+        startDeepScan(device);
+      } else {
+        // Already deep-scanned — offer to block
+        openConfirmDialog('block', device);
+      }
+      return;
+    }
+
+    // Known device — offer to deep-scan it anyway
+    startDeepScan(device);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SCROLL HANDLERS
+═══════════════════════════════════════════════════════════ */
+function handleScrollUp() {
+  if (state.view !== 'results') return;
+  if (state.devices.length === 0) return;
+
+  state.selectedIdx = Math.max(0, state.selectedIdx - 1);
+  renderDeviceList();
+  scrollToSelected();
+  updateFooter();
+  announceSelected();
+}
+
+function handleScrollDown() {
+  if (state.view !== 'results') return;
+  if (state.devices.length === 0) return;
+
+  state.selectedIdx = Math.min(state.devices.length - 1, state.selectedIdx + 1);
+  renderDeviceList();
+  scrollToSelected();
+  updateFooter();
+  announceSelected();
+}
+
+let _announceTimer = null;
+function announceSelected() {
+  clearTimeout(_announceTimer);
+  _announceTimer = setTimeout(() => {
+    const dev = state.devices[state.selectedIdx];
+    if (!dev) return;
+    const cls = classifyDevice(dev);
+    const host = dev.hostname || dev.vendor || 'Unknown vendor';
+    const statusWord = cls === 'known' ? 'trusted' : cls === 'blocked' ? 'blocked' : 'unknown';
+    R1.speak(`${dev.ip}, ${R1.truncate(host, 20)}, ${statusWord}`);
+  }, 600);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════ */
+async function init() {
+  R1.setLED('green');
+  await loadStorage();
+
+  // Check for any previous scan in history
+  const hist = await R1.storageGet(STORAGE_SCAN_HIST);
+  if (hist && hist.length > 0) {
+    const last = hist[hist.length - 1];
+    state.lastScanTime = last.ts;
+    updateFooter();
+  }
+
+  showView('idle');
+
+  // Wire up events
+  R1.onPTT({
+    onPress: handlePTTPress,
+    onLong:  handleLongPress,
+  });
+
+  R1.onScroll({
+    onUp:   handleScrollUp,
+    onDown: handleScrollDown,
+  });
+
+  await R1.speak('NetRecon ready. Press PTT to scan your network.');
+}
+
+init();
+</script>
+</body>
+</html>
+
+

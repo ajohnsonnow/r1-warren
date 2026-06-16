@@ -1,0 +1,105 @@
+{
+  "_comment": "Single source of truth for the R1 app-art look. Final prompt = house_style + category accent + subject(from description) + constraints. Edit and re-run the pilot (schnell = seconds) to iterate.",
+
+  "house_style": "app icon, single centered symbol, bold flat vector, thick clean shapes, high contrast, on a solid flat dark near-black background, plain uniform background, minimal, limited palette, crisp silhouette, centered composition, generous padding, sticker style, professional UI icon, readable at small size, no text",
+
+  "card_house_style": "key art, bold graphic illustration, dramatic dark background, strong central silhouette, cinematic lighting, high contrast, limited palette, vertical portrait composition, atmospheric, poster style, no text",
+
+  "negative": "text, words, letters, watermark, signature, ui, buttons, menu, frame, border, rounded frame, app frame, icon frame, photorealistic, photograph, 3d render, busy, cluttered, intricate detail, fine detail, multiple objects, realistic skin, gradient mesh, drop shadow, noise, blurry, low contrast, white background, light background, bright background, scenery, landscape, full scene, low-poly, faceted, polygonal, mosaic, textured background, patterned background, speckled, confetti, geometric noise, jpeg artifacts, nsfw",
+
+  "negative_card": "text, words, letters, watermark, signature, ui, buttons, menu, frame, border, busy edges, cluttered, blurry, low contrast, washed out, white background, jpeg artifacts, nsfw",
+
+  "style_keys": {
+    "Health & Wellness":     "calming teal #1D9E75 and green #639922 accent, soft rounded forms, gentle, soothing",
+    "Finance":               "amber #EF9F27 and green #639922 accent, geometric, sharp, trustworthy, solid",
+    "Developer Tools":       "blue #378ADD accent, terminal and monospace motif, angular, technical, precise",
+    "Security & Privacy":    "red #E24B4A accent on dark, shield and lock motif, solid, bold, protective",
+    "Creative & Generative": "playful vibrant multi-accent, expressive, artistic, energetic",
+    "Vision & Camera":       "blue #378ADD accent, lens and aperture motif, precise, optical",
+    "Utility":               "green #639922 accent, simple clean geometric, functional"
+  },
+
+  "category_map": {
+    "_doc": "Maps a raw doc/heuristic category to one of the 7 style_keys. Resolver also falls back to keyword matching, then 'Utility'.",
+    "Image Generation": "Creative & Generative",
+    "Video Generation": "Creative & Generative",
+    "Music Generation": "Creative & Generative",
+    "Voice Cloning": "Creative & Generative",
+    "3D Generation": "Creative & Generative",
+    "Multi-Agent Coding": "Developer Tools",
+    "Developer Tools": "Developer Tools",
+    "Research": "Developer Tools",
+    "Business & Professional": "Finance",
+    "Finance": "Finance",
+    "Health & Wellness": "Health & Wellness",
+    "Security & Privacy": "Security & Privacy",
+    "Creative & Generative": "Creative & Generative",
+    "Vision & Camera": "Vision & Camera"
+  },
+
+  "keyword_rules": {
+    "_doc": "Ordered keyword -> style_key. First match wins. Applied to the raw category, then to name+description, before defaulting to Utility.",
+    "rules": [
+      ["security|privacy|opsec|recon|threat|defen|encrypt|secure|safe-zone|safe zone", "Security & Privacy"],
+      ["develop|coding|code|api|engineer|refactor|bug|test-gen|devtool|terminal|git", "Developer Tools"],
+      ["camera|vision|lens|photo|snap|scan|detect|ocr|sky|plant|fractal-cam", "Vision & Camera"],
+      ["health|wellness|medical|fitness|sleep|calm|breath|mind|mood|medication|posture|heart|hydro|stress|therapy|shrink", "Health & Wellness"],
+      ["finance|money|budget|invest|business|professional|deal|pitch|negotiat|gig|invoice|expense", "Finance"],
+      ["image|video|music|art|creativ|generativ|3d|voice|audio|story|draw|paint|design|logo|comic|poem|novel|dj|drum|chord|sound", "Creative & Generative"]
+    ]
+  },
+
+  "_models_doc": "HiDream-I1 is what's installed on this host (no FLUX/SDXL checkpoint present). It loads via UNETLoader + QuadrupleCLIPLoader + VAELoader + ModelSamplingSD3 (loader='hidream'), NOT the all-in-one CheckpointLoaderSimple. clips order MUST be clip_l, clip_g, t5xxl, llama. Full = 50 steps / cfg 5.0 / uni_pc / shift 3.0 (HiDream-ai reference). hidream-fast reuses the same Full weights at fewer steps for plumbing + quick look-iteration.",
+  "models": {
+    "hidream-full": {
+      "loader": "hidream",
+      "unet": "hidream_i1_full_fp8.safetensors",
+      "weight_dtype": "default",
+      "clips": ["clip_l_hidream.safetensors", "clip_g_hidream.safetensors", "t5xxl_fp8_e4m3fn_scaled.safetensors", "llama_3.1_8b_instruct_fp8_scaled.safetensors"],
+      "vae": "ae.safetensors",
+      "shift": 3.0,
+      "steps": 50, "cfg": 5.0, "sampler": "uni_pc", "scheduler": "normal",
+      "lora": null, "poll_interval": 2.0
+    },
+    "hidream-fast": {
+      "loader": "hidream",
+      "unet": "hidream_i1_full_fp8.safetensors",
+      "weight_dtype": "default",
+      "clips": ["clip_l_hidream.safetensors", "clip_g_hidream.safetensors", "t5xxl_fp8_e4m3fn_scaled.safetensors", "llama_3.1_8b_instruct_fp8_scaled.safetensors"],
+      "vae": "ae.safetensors",
+      "shift": 3.0,
+      "steps": 16, "cfg": 5.0, "sampler": "uni_pc", "scheduler": "normal",
+      "lora": null, "poll_interval": 1.0
+    },
+    "sdxl-icon": {
+      "_doc": "Tiny-asset workhorse: SDXL base (resident, no weight-streaming) + Hyper-SDXL 8-step CFG-preserving speed LoRA (keeps real CFG so the dark-bg negative still bites). 8 steps -> seconds/img. GATE FINDING (Jun 16): IconsRedmond icon LoRA was DROPPED - it stamps an iOS-app rounded frame + gray bg that fights our flat-symbol-on-near-black house style, and muddied subjects even at 0.5. Best icons = base SDXL + speed LoRA + strong negative + weighted (solid pure black background:1.5) in build_prompt. icon_loras kept as [] so the stack is trivially re-enabled later.",
+      "loader": "checkpoint",
+      "ckpt": "sd_xl_base_1.0.safetensors",
+      "loras": [{"name": "Hyper-SDXL-8steps-CFG-lora.safetensors", "strength": 1.0}],
+      "icon_loras": [],
+      "steps": 8, "cfg": 5.0, "sampler": "euler", "scheduler": "sgm_uniform",
+      "poll_interval": 0.5
+    }
+  },
+
+  "assets": {
+    "icon": {
+      "gen_w": 1024, "gen_h": 1024,
+      "out_w": 128, "out_h": 128,
+      "format": "png", "max_bytes": 51200,
+      "max_colors": 64, "min_colors": 8,
+      "bg": "#111111"
+    },
+    "card": {
+      "gen_w": 896, "gen_h": 1024,
+      "out_w": 240, "out_h": 282,
+      "format": "jpeg", "quality": 85, "min_quality": 50, "max_bytes": 51200,
+      "bg": "#0d0608"
+    }
+  },
+
+  "pilot_apps": [
+    "avatar-forge", "chess-coach", "email-triage", "breath-coach", "crisis-companion",
+    "doom-r1", "flight-plan", "contract-scan", "fractal-cam", "drum-machine"
+  ]
+}

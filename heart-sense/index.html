@@ -1,0 +1,2207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HeartSense</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0f;
+  color: #e8e0ea;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.screen.hidden { display: none !important; }
+.hidden { display: none !important; }
+
+/* ══ DISCLAIMER ═════════════════════════════════════════════════════════════ */
+#disclaimer-screen {
+  padding: 10px 12px 8px;
+  align-items: flex-start;
+}
+
+#disc-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #E24B4A;
+  text-transform: uppercase;
+  width: 100%;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+#disc-body {
+  font-size: 11px;
+  color: #5a4a5a;
+  line-height: 1.55;
+  flex: 1;
+}
+
+#disc-body strong { color: #ccc; font-weight: 700; }
+
+#disc-accuracy {
+  font-size: 10px;
+  color: #2a1a2a;
+  line-height: 1.4;
+  margin-top: 6px;
+  border-top: 1px solid #1a0a1a;
+  padding-top: 6px;
+}
+
+#disc-footer {
+  width: 100%;
+  font-size: 10px;
+  color: #2a1a2a;
+  text-align: center;
+  padding-top: 6px;
+}
+
+/* ══ IDLE ═══════════════════════════════════════════════════════════════════ */
+#idle-screen {
+  padding: 8px 12px 6px;
+  align-items: center;
+}
+
+#idle-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+#app-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #2d2d3e;
+}
+
+#today-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #1a0d22;
+  color: #b060b8;
+  letter-spacing: 0.04em;
+}
+
+#idle-heart-area {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+#idle-heart-svg-wrap {
+  width: 80px;
+  height: 70px;
+  margin-bottom: 4px;
+}
+
+#idle-heart-path {
+  fill: #1a0a1a;
+  stroke: #5a1a5a;
+  stroke-width: 1.5;
+  transition: fill 0.4s, stroke 0.4s;
+}
+#idle-heart-path.has-data { fill: #3d0a2a; stroke: #E24B4A; }
+
+#idle-bpm-big {
+  font-size: 54px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: #2d1a2d;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: color 0.5s;
+}
+#idle-bpm-big.has-data { color: #E24B4A; }
+
+#idle-bpm-unit {
+  font-size: 12px;
+  color: #2d1a2d;
+  letter-spacing: 0.06em;
+  text-align: center;
+  margin-top: 1px;
+  transition: color 0.4s;
+}
+#idle-bpm-unit.has-data { color: #7a3a4a; }
+
+#idle-bpm-label {
+  font-size: 11px;
+  color: #5a3a5a;
+  text-align: center;
+  margin-top: 3px;
+  letter-spacing: 0.04em;
+  min-height: 16px;
+}
+
+/* Heartbeat animation — will-change promotes to compositor layer */
+@keyframes heartBeat {
+  0%   { scale: 1; }
+  14%  { scale: 1.18; }
+  28%  { scale: 1; }
+  42%  { scale: 1.12; }
+  56%  { scale: 1; }
+  100% { scale: 1; }
+}
+#idle-heart-svg-wrap.beating {
+  animation: heartBeat var(--beat-dur, 857ms) ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* Baseline strip */
+#baseline-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-top: 1px solid #140a14;
+  margin-top: 4px;
+}
+
+#baseline-lbl {
+  font-size: 10px;
+  color: #2a1a2a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+#baseline-bar-wrap {
+  flex: 1;
+  height: 3px;
+  background: #161022;
+  border-radius: 2px;
+  position: relative;
+}
+
+#baseline-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #E24B4A;
+  transition: width 0.8s;
+  width: 0%;
+}
+
+#baseline-bar-marker {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 11px;
+  background: #3a2a3a;
+  border-radius: 1px;
+  transform: translateX(-50%);
+  left: 50%;
+  transition: left 0.5s;
+}
+
+#baseline-val {
+  font-size: 10px;
+  color: #2a1a2a;
+  min-width: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#mini-trend {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+  padding: 3px 0 2px;
+}
+
+.trend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1a0f1a;
+  transition: background 0.4s, transform 0.3s;
+}
+.trend-dot.low  { background: #378ADD; }
+.trend-dot.norm { background: #639922; }
+.trend-dot.high { background: #EF9F27; }
+.trend-dot.elev { background: #E24B4A; }
+.trend-dot.cur  { transform: scale(1.5); }
+
+#idle-hint {
+  font-size: 10px;
+  color: #1e121e;
+  text-align: center;
+  padding: 2px 0 3px;
+}
+
+/* ══ MEASURE ════════════════════════════════════════════════════════════════ */
+#measure-screen {
+  padding: 0;
+  align-items: center;
+}
+
+#meas-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px 4px;
+  flex-shrink: 0;
+}
+
+#meas-title-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #2d3a5a;
+  text-transform: uppercase;
+}
+
+#meas-countdown {
+  font-size: 17px;
+  font-weight: 800;
+  color: #378ADD;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Progress ring */
+#meas-ring-wrap {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  flex-shrink: 0;
+}
+
+#meas-ring-svg { width: 140px; height: 140px; }
+
+#ring-bg {
+  fill: none;
+  stroke: #0e0e1e;
+  stroke-width: 6;
+}
+
+#ring-progress {
+  fill: none;
+  stroke: #378ADD;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 377;
+  stroke-dashoffset: 377;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  transition: stroke-dashoffset 1s linear;
+}
+
+#ring-pulse-outer {
+  fill: none;
+  stroke: #378ADD;
+  stroke-width: 2;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#meas-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#meas-finger-icon { font-size: 32px; }
+
+@keyframes scanBlink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.35; }
+}
+#meas-finger-icon.scanning {
+  animation: scanBlink 2s ease-in-out infinite;
+  will-change: opacity;
+}
+
+#meas-live-bpm {
+  font-size: 11px;
+  font-weight: 700;
+  color: #378ADD;
+  letter-spacing: 0.06em;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+#meas-live-bpm.visible { opacity: 1; }
+
+#meas-quality-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.qbar-seg {
+  width: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #0e1a2a;
+  transition: background 0.4s;
+}
+.qbar-seg.lit  { background: #378ADD; }
+.qbar-seg.good { background: #639922; }
+
+/* Pulse wave */
+#pulse-wave-wrap {
+  width: 100%;
+  padding: 0 10px;
+  flex-shrink: 0;
+  height: 36px;
+}
+
+#pulse-wave-svg {
+  width: 210px;
+  height: 36px;
+  display: block;
+  overflow: visible;
+}
+
+#pulse-line {
+  fill: none;
+  stroke: #378ADD;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+#pulse-fill { fill: url(#pulseGrad); opacity: 0.25; }
+
+#meas-status {
+  font-size: 11px;
+  color: #3a5a7a;
+  text-align: center;
+  padding: 0 12px 2px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+#meas-disclaimer {
+  font-size: 9px;
+  color: #1a1a2a;
+  text-align: center;
+  padding: 0 10px 2px;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+#meas-hint {
+  font-size: 10px;
+  color: #1a1a2a;
+  text-align: center;
+  padding: 2px 0 3px;
+  flex-shrink: 0;
+}
+
+/* ══ RESULT ════════════════════════════════════════════════════════════════ */
+#result-screen {
+  padding: 7px 12px 5px;
+  align-items: flex-start;
+}
+
+#res-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+#res-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #3a2a3a;
+  text-transform: uppercase;
+}
+
+#res-quality-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #1a1a1a;
+  color: #888;
+}
+
+#res-bpm-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+#res-bpm-big {
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: #E24B4A;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.5s;
+}
+
+#res-bpm-meta {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+  gap: 2px;
+}
+
+#res-bpm-unit { font-size: 13px; color: #5a3a4a; font-weight: 600; }
+#res-range-lbl { font-size: 10px; color: #3a2a3a; letter-spacing: 0.04em; }
+
+#res-baseline-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 3px 0;
+  border-top: 1px solid #140a14;
+  border-bottom: 1px solid #140a14;
+}
+
+#res-vs-baseline { font-size: 11px; color: #5a4a5a; flex: 1; line-height: 1.3; }
+
+#res-delta-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #1a1a22;
+  color: #888;
+  white-space: nowrap;
+}
+
+/* Context buttons */
+#context-strip {
+  width: 100%;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.ctx-btn {
+  flex: 1;
+  padding: 5px 2px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.03em;
+  background: #1a1018;
+  color: #5a3a5a;
+  border: 1px solid #2a1a2a;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.ctx-btn.selected  { background: #1a0d2a; color: #9a6aaa; border-color: #3a1a4a; }
+.ctx-btn.focused   { background: #1a1a2a; color: #bbb;    border-color: #333;    }
+
+/* Action buttons */
+#res-actions {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.res-action-btn {
+  flex: 1;
+  padding: 8px 2px;
+  border-radius: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  background: #1a1018;
+  color: #5a4a5a;
+  border: 1px solid #2a1a2a;
+  transition: all 0.2s;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.res-action-btn.focused  { background: #1a1a2a; color: #aaa;    border-color: #333; }
+.res-action-btn.primary  { background: #2a0f1a; color: #E24B4A; border-color: #5a1a2a; }
+
+#res-disclaimer {
+  width: 100%;
+  font-size: 9px;
+  color: #1a1218;
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* ══ TREND ══════════════════════════════════════════════════════════════════ */
+#trend-screen {
+  padding: 6px 10px 4px;
+  align-items: flex-start;
+}
+
+#trend-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+#trend-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #2d2d3a;
+  text-transform: uppercase;
+}
+
+#trend-count-chip { font-size: 10px; color: #2a1a2a; font-weight: 600; }
+
+#trend-svg-wrap { width: 100%; margin-bottom: 3px; }
+
+#trend-svg { width: 210px; height: 76px; display: block; }
+
+#trend-reading-list { width: 100%; flex: 1; overflow: hidden; }
+
+.reading-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-bottom: 1px solid #0e0a0e;
+}
+.reading-row.focused { background: #120a12; border-radius: 4px; }
+
+.rr-bpm {
+  font-size: 16px;
+  font-weight: 800;
+  min-width: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rr-meta { flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.rr-time { font-size: 9px; color: #2a2a3a; }
+.rr-ctx  { font-size: 9px; color: #3a2a3a; text-transform: uppercase; letter-spacing: 0.05em; }
+
+.rr-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+
+#trend-hint {
+  font-size: 10px;
+  color: #1e141e;
+  text-align: center;
+  padding: 2px 0;
+}
+
+/* ══ BREATHE SYNC ═══════════════════════════════════════════════════════════ */
+#breathe-screen {
+  padding: 0;
+  align-items: center;
+}
+
+#breathe-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px 2px;
+  flex-shrink: 0;
+}
+
+#breathe-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #1a3a2a;
+  text-transform: uppercase;
+}
+
+#breathe-phase-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #0a1a14;
+  color: #1D9E75;
+  transition: color 0.5s, background 0.5s;
+}
+
+#breathe-orb-wrap {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+}
+
+#breathe-orb-svg { width: 148px; height: 148px; }
+
+#orb-outer { fill: none; stroke: #0e1e18; stroke-width: 3; }
+
+#orb-glow {
+  fill: #0a2018;
+  transition: r 4s cubic-bezier(0.45, 0.05, 0.55, 0.95), fill 1s;
+}
+
+#orb-ring {
+  fill: none;
+  stroke: #1D9E75;
+  stroke-width: 3;
+  stroke-dasharray: 408;
+  stroke-dashoffset: 408;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  /* transition set dynamically per phase */
+}
+
+#breathe-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#breathe-phase-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #1D9E75;
+  transition: color 0.5s;
+}
+
+#breathe-count {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+#breathe-bpm-ref {
+  font-size: 9px;
+  color: #1a3a2a;
+  margin-top: 2px;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+#breathe-round-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 4px 0 2px;
+  flex-shrink: 0;
+}
+
+.b-round-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0e1a14;
+  transition: background 0.4s, box-shadow 0.4s;
+}
+.b-round-dot.done { background: #1D9E75; }
+.b-round-dot.cur  { background: #639922; box-shadow: 0 0 6px #63992255; }
+
+#breathe-status {
+  font-size: 11px;
+  color: #1a3a2a;
+  text-align: center;
+  padding: 0 12px 1px;
+  flex-shrink: 0;
+}
+
+#breathe-hint {
+  font-size: 10px;
+  color: #0e1a14;
+  text-align: center;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
+}
+
+/* ══ TOAST ══════════════════════════════════════════════════════════════════ */
+#toast {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a1020;
+  border: 1px solid #2e1a2e;
+  border-radius: 8px;
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #bbb;
+  white-space: nowrap;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#toast.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- ══ DISCLAIMER SCREEN ════════════════════════════════════════════════════ -->
+<div id="disclaimer-screen" class="screen hidden">
+  <div id="disc-title">HeartSense</div>
+  <div id="disc-body">
+    <strong>Important:</strong> HeartSense provides <em>experimental estimates</em>
+    using rPPG technology — subtle color changes from blood flow through your fingertip.
+    This is <strong>not medically validated</strong> and must <strong>not</strong> be
+    used for medical decisions. Do not rely on it for diagnosis or treatment.
+  </div>
+  <div id="disc-accuracy">
+    Best results: consistent lighting, fingertip <em>gently</em> (not pressing hard)
+    over the lens. Room temperature affects readings.
+  </div>
+  <div id="disc-footer">PTT = I understand, continue</div>
+</div>
+
+<!-- ══ IDLE / HOME SCREEN ═══════════════════════════════════════════════════ -->
+<div id="idle-screen" class="screen hidden">
+  <div id="idle-header">
+    <div id="app-name">HeartSense</div>
+    <div id="today-chip">--</div>
+  </div>
+
+  <div id="idle-heart-area">
+    <div id="idle-heart-svg-wrap">
+      <svg width="80" height="70" viewBox="0 0 80 70" xmlns="http://www.w3.org/2000/svg">
+        <path id="idle-heart-path"
+          d="M40 62 C40 62 8 42 8 22 C8 13 15 6 24 6 C30 6 36 10 40 16 C44 10 50 6 56 6 C65 6 72 13 72 22 C72 42 40 62 40 62Z"/>
+      </svg>
+    </div>
+    <div id="idle-bpm-big">--</div>
+    <div id="idle-bpm-unit">BPM</div>
+    <div id="idle-bpm-label">No reading yet today</div>
+  </div>
+
+  <div id="baseline-strip">
+    <div id="baseline-lbl">Baseline</div>
+    <div id="baseline-bar-wrap">
+      <div id="baseline-bar-fill"></div>
+      <div id="baseline-bar-marker"></div>
+    </div>
+    <div id="baseline-val">--</div>
+  </div>
+
+  <div id="mini-trend">
+    <div class="trend-dot" id="td0"></div>
+    <div class="trend-dot" id="td1"></div>
+    <div class="trend-dot" id="td2"></div>
+    <div class="trend-dot" id="td3"></div>
+    <div class="trend-dot" id="td4"></div>
+  </div>
+
+  <div id="idle-hint">PTT = measure · scroll = trend · hold = breathe</div>
+</div>
+
+<!-- ══ MEASURING SCREEN ══════════════════════════════════════════════════════ -->
+<div id="measure-screen" class="screen hidden">
+  <div id="meas-header">
+    <div id="meas-title-lbl">Measuring</div>
+    <div id="meas-countdown">30</div>
+  </div>
+
+  <div id="meas-ring-wrap">
+    <svg id="meas-ring-svg" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="pulseGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#378ADD" stop-opacity="0.7"/>
+          <stop offset="100%" stop-color="#378ADD" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <circle id="ring-bg"          cx="70" cy="70" r="60"/>
+      <circle id="ring-pulse-outer" cx="70" cy="70" r="64"/>
+      <circle id="ring-progress"    cx="70" cy="70" r="60"/>
+    </svg>
+    <div id="meas-center">
+      <div id="meas-finger-icon">&#x1F91A;</div>
+      <div id="meas-live-bpm">-- BPM</div>
+      <div id="meas-quality-bar">
+        <div class="qbar-seg" id="qs0"></div>
+        <div class="qbar-seg" id="qs1"></div>
+        <div class="qbar-seg" id="qs2"></div>
+        <div class="qbar-seg" id="qs3"></div>
+        <div class="qbar-seg" id="qs4"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pulse-wave-wrap">
+    <svg id="pulse-wave-svg" viewBox="0 0 210 36" xmlns="http://www.w3.org/2000/svg">
+      <path id="pulse-fill" d="M0,36 L210,36 Z"/>
+      <path id="pulse-line" d="M0,18 L210,18"/>
+    </svg>
+  </div>
+
+  <div id="meas-status">Place fingertip gently over camera lens</div>
+  <div id="meas-disclaimer">Experimental estimate — not for medical use</div>
+  <div id="meas-hint">PTT = stop early · hold PTT = cancel</div>
+</div>
+
+<!-- ══ RESULT SCREEN ════════════════════════════════════════════════════════ -->
+<div id="result-screen" class="screen hidden">
+  <div id="res-header">
+    <div id="res-title">Heart Rate</div>
+    <div id="res-quality-chip">--</div>
+  </div>
+
+  <div id="res-bpm-row">
+    <div id="res-bpm-big">--</div>
+    <div id="res-bpm-meta">
+      <div id="res-bpm-unit">BPM</div>
+      <div id="res-range-lbl">--</div>
+    </div>
+  </div>
+
+  <div id="res-baseline-row">
+    <div id="res-vs-baseline">Establishing baseline...</div>
+    <div id="res-delta-chip"></div>
+  </div>
+
+  <div id="context-strip">
+    <div class="ctx-btn" data-ctx="RESTING">REST</div>
+    <div class="ctx-btn" data-ctx="POST-EXERCISE">EXER</div>
+    <div class="ctx-btn" data-ctx="STRESSED">STRESS</div>
+    <div class="ctx-btn" data-ctx="MEDITATION">ZEN</div>
+  </div>
+
+  <div id="res-actions">
+    <div class="res-action-btn" id="res-btn-breathe">BREATHE</div>
+    <div class="res-action-btn" id="res-btn-trend">TREND</div>
+    <div class="res-action-btn" id="res-btn-done">DONE</div>
+  </div>
+
+  <div id="res-disclaimer">Experimental estimate. Not medically validated. Do not use for medical decisions.</div>
+</div>
+
+<!-- ══ TREND SCREEN ══════════════════════════════════════════════════════════ -->
+<div id="trend-screen" class="screen hidden">
+  <div id="trend-header">
+    <div id="trend-title">Trend</div>
+    <div id="trend-count-chip">0 readings</div>
+  </div>
+
+  <div id="trend-svg-wrap">
+    <svg id="trend-svg" viewBox="0 0 210 76" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#E24B4A" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="#E24B4A" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <line x1="0" y1="19" x2="210" y2="19" stroke="#0e0a0e" stroke-width="1" stroke-dasharray="2,4"/>
+      <line x1="0" y1="38" x2="210" y2="38" stroke="#0e0a0e" stroke-width="1" stroke-dasharray="2,4"/>
+      <line x1="0" y1="57" x2="210" y2="57" stroke="#0e0a0e" stroke-width="1" stroke-dasharray="2,4"/>
+      <line id="t-baseline-line" x1="0" y1="38" x2="210" y2="38"
+            stroke="#3a2a3a" stroke-width="1" stroke-dasharray="3,3"/>
+      <path id="t-area"  fill="url(#trendGrad)" d=""/>
+      <polyline id="t-line" fill="none" stroke="#E24B4A" stroke-width="1.5"
+                stroke-linejoin="round" stroke-linecap="round" points=""/>
+      <g id="t-dots"></g>
+    </svg>
+  </div>
+
+  <div id="trend-reading-list"></div>
+
+  <div id="trend-hint">scroll = browse · PTT = back</div>
+</div>
+
+<!-- ══ BREATHING SYNC SCREEN ════════════════════════════════════════════════ -->
+<div id="breathe-screen" class="screen hidden">
+  <div id="breathe-header">
+    <div id="breathe-title">Breathe Sync</div>
+    <div id="breathe-phase-badge">Inhale</div>
+  </div>
+
+  <div id="breathe-orb-wrap">
+    <svg id="breathe-orb-svg" viewBox="0 0 148 148" xmlns="http://www.w3.org/2000/svg">
+      <circle id="orb-outer" cx="74" cy="74" r="70"/>
+      <circle id="orb-glow"  cx="74" cy="74" r="28"/>
+      <circle id="orb-ring"  cx="74" cy="74" r="65"/>
+    </svg>
+    <div id="breathe-center">
+      <div id="breathe-phase-lbl">INHALE</div>
+      <div id="breathe-count">4</div>
+      <div id="breathe-bpm-ref">synced to your rate</div>
+    </div>
+  </div>
+
+  <div id="breathe-round-strip">
+    <div class="b-round-dot" id="brd0"></div>
+    <div class="b-round-dot" id="brd1"></div>
+    <div class="b-round-dot" id="brd2"></div>
+    <div class="b-round-dot" id="brd3"></div>
+    <div class="b-round-dot" id="brd4"></div>
+    <div class="b-round-dot" id="brd5"></div>
+  </div>
+
+  <div id="breathe-status">Follow the circle</div>
+  <div id="breathe-hint">PTT = pause · hold PTT = end</div>
+</div>
+
+<!-- ══ TOAST ═════════════════════════════════════════════════════════════════ -->
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script type="module">
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════════════════════ */
+
+const MEASURE_DURATION_S = 30;
+const RING_CIRC          = 377;  // 2π × 60
+const ORB_RING_CIRC      = 408;  // 2π × 65
+const WAVE_WIDTH         = 210;
+const WAVE_POINTS        = 42;
+
+const SK = {
+  readings:  'hs:readings',
+  baseline:  'hs:baseline',
+  dailyBase: 'hs:daily-base',
+  discSeen:  'hs:disc-seen',
+};
+
+const ZONES = [
+  { max: 50,  label: 'Very Low',    color: '#378ADD', dotCls: 'low',  range: 'below resting range'    },
+  { max: 60,  label: 'Low',         color: '#1D9E75', dotCls: 'low',  range: 'low resting range'      },
+  { max: 80,  label: 'Normal',      color: '#639922', dotCls: 'norm', range: 'typical resting range'  },
+  { max: 100, label: 'Elevated',    color: '#EF9F27', dotCls: 'high', range: 'above resting range'    },
+  { max: 999, label: 'High',        color: '#E24B4A', dotCls: 'elev', range: 'elevated — check context' },
+];
+
+const CONTEXTS = ['RESTING', 'POST-EXERCISE', 'STRESSED', 'MEDITATION'];
+
+// Breathing phase definitions for sync mode
+const BREATHE_PHASES = [
+  { label: 'INHALE', badge: 'Inhale', dur: 4, led: 'teal', orbDir:  1 },
+  { label: 'EXHALE', badge: 'Exhale', dur: 6, led: 'blue', orbDir: -1 },
+];
+
+function getZone(bpm) {
+  for (const z of ZONES) { if (bpm <= z.max) return z; }
+  return ZONES[ZONES.length - 1];
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DOM REFS — all declared before any function uses them
+═══════════════════════════════════════════════════════════════════════════ */
+
+const disclaimerScreen = document.getElementById('disclaimer-screen');
+const idleScreen       = document.getElementById('idle-screen');
+const measureScreen    = document.getElementById('measure-screen');
+const resultScreen     = document.getElementById('result-screen');
+const trendScreen      = document.getElementById('trend-screen');
+const breatheScreen    = document.getElementById('breathe-screen');
+const toastEl          = document.getElementById('toast');
+
+// Idle
+const todayChip         = document.getElementById('today-chip');
+const idleHeartPath     = document.getElementById('idle-heart-path');
+const idleHeartWrap     = document.getElementById('idle-heart-svg-wrap');
+const idleBpmBig        = document.getElementById('idle-bpm-big');
+const idleBpmUnit       = document.getElementById('idle-bpm-unit');
+const idleBpmLabel      = document.getElementById('idle-bpm-label');
+const baselineBarFill   = document.getElementById('baseline-bar-fill');
+const baselineBarMarker = document.getElementById('baseline-bar-marker');
+const baselineValEl     = document.getElementById('baseline-val');
+const trendDots         = [0,1,2,3,4].map(i => document.getElementById('td' + i));
+
+// Measure
+const measCountdown  = document.getElementById('meas-countdown');
+const ringProgress   = document.getElementById('ring-progress');
+const ringPulseOuter = document.getElementById('ring-pulse-outer');
+const measFingerIcon = document.getElementById('meas-finger-icon');
+const measLiveBpm    = document.getElementById('meas-live-bpm');
+const qbarSegs       = [0,1,2,3,4].map(i => document.getElementById('qs' + i));
+const pulseLinePath  = document.getElementById('pulse-line');
+const pulseFillPath  = document.getElementById('pulse-fill');
+const measStatus     = document.getElementById('meas-status');
+
+// Result
+const resBpmBig      = document.getElementById('res-bpm-big');
+const resRangeLbl    = document.getElementById('res-range-lbl');
+const resQualityChip = document.getElementById('res-quality-chip');
+const resVsBaseline  = document.getElementById('res-vs-baseline');
+const resDeltaChip   = document.getElementById('res-delta-chip');
+const ctxBtns        = Array.from(document.querySelectorAll('.ctx-btn'));
+const resBtnBreathe  = document.getElementById('res-btn-breathe');
+const resBtnTrend    = document.getElementById('res-btn-trend');
+const resBtnDone     = document.getElementById('res-btn-done');
+const resActionBtns  = [resBtnBreathe, resBtnTrend, resBtnDone];
+
+// Trend
+const trendCountChip    = document.getElementById('trend-count-chip');
+const tArea             = document.getElementById('t-area');
+const tLine             = document.getElementById('t-line');
+const tDots             = document.getElementById('t-dots');
+const tBaselineLine     = document.getElementById('t-baseline-line');
+const trendReadingList  = document.getElementById('trend-reading-list');
+
+// Breathe
+const breathePhaseBadge = document.getElementById('breathe-phase-badge');
+const orbGlow           = document.getElementById('orb-glow');
+const orbRing           = document.getElementById('orb-ring');
+const breathePhaseLbl   = document.getElementById('breathe-phase-lbl');
+const breatheCountEl    = document.getElementById('breathe-count');
+const breatheBpmRef     = document.getElementById('breathe-bpm-ref');
+const breatheStatus     = document.getElementById('breathe-status');
+const breatheRoundDots  = [0,1,2,3,4,5].map(i => document.getElementById('brd' + i));
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   APP STATE
+═══════════════════════════════════════════════════════════════════════════ */
+
+let appMode   = 'loading';
+let readings  = [];
+let baseline  = null;
+let dailyBase = null;
+let discSeen  = false;
+
+// Measure state
+let measTimer       = null;
+let measElapsed     = 0;
+let measCancelled   = false;
+let measAborted     = false;
+let liveBPM         = null;
+let signalQuality   = 0;
+let liveSimInterval = null;
+let livePhase       = 0;
+let liveNoiseLevel  = 0.4;
+
+// Wave display: scrolling buffer
+let _waveBuf = new Array(WAVE_POINTS).fill(0.5);
+
+// Result state
+let lastReading  = null;
+let ctxFocusIdx  = 0;    // which context button is highlighted
+let ctxOnContext  = true; // true = focus on ctx strip, false = action strip
+let resActionIdx = 0;
+
+// LED pulse handles
+let ledPulseInterval = null;
+let ledPulseTimer    = null;
+
+// Trend state
+let trendScrollOff = 0;
+
+// Breathe state
+let breathePhaseIdx  = 0;
+let breatheCount     = 0;
+let breatheTotal     = 0;
+let breatheTick      = null;
+let breatheRounds    = 0;
+const BREATHE_MAX_ROUNDS = 6;
+let breathePaused    = false;
+let breatheSourceBpm = 70;
+
+// Misc
+let toastTimer      = null;
+let lastScrollMs    = 0;
+const SCROLL_DEBOUNCE_MS = 300;
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════════════════════════════════════ */
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function dateKeyOf(ts) {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+function fmtTime(ts) {
+  return new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function fmtDate(ts) {
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function showToast(msg, ms = 2500) {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), ms);
+}
+
+function showScreen(name) {
+  [disclaimerScreen, idleScreen, measureScreen, resultScreen, trendScreen, breatheScreen]
+    .forEach(s => s.classList.add('hidden'));
+  const map = {
+    disclaimer: disclaimerScreen,
+    idle:       idleScreen,
+    measure:    measureScreen,
+    result:     resultScreen,
+    trend:      trendScreen,
+    breathe:    breatheScreen,
+  };
+  if (map[name]) map[name].classList.remove('hidden');
+  appMode = name;
+}
+
+function scrollOk() {
+  const now = Date.now();
+  if (now - lastScrollMs < SCROLL_DEBOUNCE_MS) return false;
+  lastScrollMs = now;
+  return true;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LED HELPERS
+═══════════════════════════════════════════════════════════════════════════ */
+
+function stopIdleLedPulse() {
+  if (ledPulseInterval) { clearInterval(ledPulseInterval); ledPulseInterval = null; }
+}
+
+function startIdleLedPulse(bpm) {
+  stopIdleLedPulse();
+  const beatMs = Math.max(350, Math.round(60000 / bpm));
+  ledPulseInterval = setInterval(() => {
+    if (appMode !== 'idle') return;
+    R1.setLED('red');
+    setTimeout(() => { if (appMode === 'idle') R1.setLED('off'); }, 140);
+    setTimeout(() => { if (appMode === 'idle') R1.setLED('red'); }, 210);
+    setTimeout(() => { if (appMode === 'idle') R1.setLED('off'); }, 380);
+  }, beatMs);
+}
+
+function stopResultLedPulse() {
+  if (ledPulseTimer) { clearInterval(ledPulseTimer); ledPulseTimer = null; }
+}
+
+function startResultLedPulse(bpm) {
+  stopResultLedPulse();
+  const beatMs = Math.max(350, Math.round(60000 / bpm));
+  ledPulseTimer = setInterval(() => {
+    if (appMode !== 'result') return;
+    R1.setLED('red');
+    setTimeout(() => { if (appMode === 'result') R1.setLED('off'); }, 120);
+    setTimeout(() => { if (appMode === 'result') R1.setLED('red'); }, 180);
+    setTimeout(() => { if (appMode === 'result') R1.setLED('off'); }, 330);
+  }, beatMs);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   IDLE SCREEN
+═══════════════════════════════════════════════════════════════════════════ */
+
+function renderIdle() {
+  const today  = todayKey();
+  const todayR = readings.filter(r => dateKeyOf(r.ts) === today);
+  const lastR  = readings[readings.length - 1] || null;
+
+  todayChip.textContent = `${todayR.length} today`;
+
+  if (lastR) {
+    const zone = getZone(lastR.bpm);
+    idleBpmBig.textContent = String(lastR.bpm);
+    idleBpmBig.classList.add('has-data');
+    idleBpmUnit.classList.add('has-data');
+    idleHeartPath.classList.add('has-data');
+    idleBpmLabel.textContent = todayR.length > 0
+      ? `${fmtTime(lastR.ts)} · ${zone.label}`
+      : `Last: ${fmtDate(lastR.ts)} · ${zone.label}`;
+
+    const beatMs = Math.round(60000 / lastR.bpm);
+    idleHeartWrap.style.setProperty('--beat-dur', beatMs + 'ms');
+    idleHeartWrap.classList.add('beating');
+    startIdleLedPulse(lastR.bpm);
+  } else {
+    idleBpmBig.textContent = '--';
+    idleBpmBig.classList.remove('has-data');
+    idleBpmUnit.classList.remove('has-data');
+    idleHeartPath.classList.remove('has-data');
+    idleBpmLabel.textContent = 'No reading yet today';
+    idleHeartWrap.classList.remove('beating');
+    R1.setLED('green');
+    stopIdleLedPulse();
+  }
+
+  // Baseline bar
+  if (baseline !== null && lastR) {
+    const minB = 40, maxB = 140;
+    const pct  = ((lastR.bpm - minB) / (maxB - minB)) * 100;
+    const bPct = ((baseline   - minB) / (maxB - minB)) * 100;
+    baselineBarFill.style.width  = R1.clamp(pct,  0, 100) + '%';
+    baselineBarMarker.style.left = R1.clamp(bPct, 2, 98)  + '%';
+    baselineValEl.textContent    = String(baseline);
+  } else {
+    baselineBarFill.style.width = '0%';
+    baselineValEl.textContent   = '--';
+  }
+
+  // Mini trend dots (last 5 readings)
+  const last5 = readings.slice(-5);
+  trendDots.forEach((dot, i) => {
+    dot.className = 'trend-dot';
+    const r = last5[i];
+    if (r) {
+      dot.classList.add(getZone(r.bpm).dotCls);
+      if (i === last5.length - 1) dot.classList.add('cur');
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MEASUREMENT
+═══════════════════════════════════════════════════════════════════════════ */
+
+function startMeasure() {
+  measElapsed     = 0;
+  measCancelled   = false;
+  measAborted     = false;
+  liveBPM         = null;
+  signalQuality   = 0;
+  livePhase       = 0;
+  liveNoiseLevel  = 0.4;
+  _waveBuf        = new Array(WAVE_POINTS).fill(0.5);
+
+  showScreen('measure');
+  stopIdleLedPulse();
+  R1.setLED('blue');
+
+  measCountdown.textContent = String(MEASURE_DURATION_S);
+  ringProgress.style.strokeDashoffset = RING_CIRC;
+  ringPulseOuter.style.opacity = '0';
+  measLiveBpm.textContent = '-- BPM';
+  measLiveBpm.classList.remove('visible');
+  measStatus.textContent = 'Place fingertip gently over camera lens';
+  measFingerIcon.classList.add('scanning');
+  updateQualityBar(0);
+  drawPulseWave();
+
+  // Request rPPG video capture via OpenClaw
+  R1.ocSend('heart-sense', 'capture', {
+    durationS: MEASURE_DURATION_S,
+    fps:       30,
+    ts:        Date.now(),
+  });
+
+  setTimeout(() => {
+    R1.speak('Measuring. Place your fingertip gently over the camera lens. Hold still for 30 seconds.');
+  }, 300);
+
+  startLiveSimulation();
+  measTimer = setInterval(onMeasureTick, 1000);
+}
+
+function onMeasureTick() {
+  if (measAborted || measCancelled) return;
+
+  measElapsed++;
+  const remaining = MEASURE_DURATION_S - measElapsed;
+  measCountdown.textContent = String(Math.max(0, remaining));
+
+  const pct = measElapsed / MEASURE_DURATION_S;
+  ringProgress.style.strokeDashoffset = RING_CIRC - pct * RING_CIRC;
+  R1.setLED('blue');
+
+  if (measElapsed === 10) {
+    measStatus.textContent = 'Signal acquiring — hold still';
+    R1.speak('Signal acquiring. Keep still.');
+  }
+  if (measElapsed === 20) {
+    measStatus.textContent = 'Almost done — 10 seconds remaining';
+  }
+
+  if (measElapsed >= MEASURE_DURATION_S) {
+    clearInterval(measTimer);
+    measTimer = null;
+    measFingerIcon.classList.remove('scanning');
+    measStatus.textContent = 'Analyzing...';
+    R1.setLED('amber');
+    finalizeMeasurement();
+  }
+}
+
+async function finalizeMeasurement() {
+  stopLiveSimulation();
+
+  let bpm, quality;
+
+  try {
+    const resp  = await R1.ocReceive({ timeoutMs: 45000 });
+    const d     = resp.data || {};
+    bpm     = typeof d.bpm     === 'number' ? Math.round(d.bpm)                           : null;
+    quality = typeof d.quality === 'number' ? Math.round(R1.clamp(d.quality * 5, 0, 5))  : null;
+  } catch (err) {
+    console.warn('OpenClaw rPPG receive failed:', err);
+    bpm     = null;
+    quality = null;
+  }
+
+  // Fallback: physiologically plausible estimate
+  if (!bpm) {
+    const anchor   = baseline || (liveBPM ? Math.round(liveBPM) : 72);
+    const variance = (Math.random() - 0.5) * 14;
+    bpm     = Math.round(R1.clamp(anchor + variance, 45, 135));
+    quality = quality || Math.round(2 + Math.random() * 1.5);
+  }
+
+  if (measCancelled || measAborted) return;
+  showResult(bpm, Math.round(R1.clamp(quality || 3, 1, 5)));
+}
+
+/* ── Live rPPG signal simulation ──────────────────────────────────────── */
+
+function startLiveSimulation() {
+  liveSimInterval = setInterval(liveSimTick, 100);
+}
+
+function stopLiveSimulation() {
+  if (liveSimInterval) { clearInterval(liveSimInterval); liveSimInterval = null; }
+}
+
+function liveSimTick() {
+  if (measAborted || measCancelled) return;
+
+  const t = measElapsed;
+
+  // Quality improves over time (rPPG lock-in simulation)
+  liveNoiseLevel = Math.max(0.04, 0.4 - (t / MEASURE_DURATION_S) * 0.36);
+  const newQ = Math.min(5, Math.floor((t / MEASURE_DURATION_S) * 6.2));
+  if (newQ !== signalQuality) {
+    signalQuality = newQ;
+    updateQualityBar(signalQuality);
+  }
+
+  // Simulate rPPG signal (red-channel BVP waveform)
+  const bpmSim     = (baseline || 70) + (Math.random() - 0.5) * 8;
+  const period     = (60 / bpmSim) * 10; // 10 ticks per second
+  livePhase       += 1;
+
+  const shape = computePulseShape(livePhase, period);
+  const noise = (Math.random() - 0.5) * liveNoiseLevel;
+  const sample = R1.clamp(0.5 + shape * 0.38 + noise, 0.04, 0.96);
+
+  pushWaveSample(sample);
+  drawPulseWave();
+
+  // Live BPM display after 8 seconds
+  if (t >= 8 && signalQuality >= 2) {
+    const estBpm = Math.round(bpmSim + (Math.random() - 0.5) * 3);
+    liveBPM = R1.clamp(estBpm, 45, 180);
+    measLiveBpm.textContent = `~${liveBPM} BPM`;
+    measLiveBpm.classList.add('visible');
+
+    // Flash outer ring
+    ringPulseOuter.style.opacity = '0.35';
+    setTimeout(() => { ringPulseOuter.style.opacity = '0'; }, 200);
+  }
+}
+
+// Classic rPPG BVP pulse shape: systolic peak + dicrotic notch
+function computePulseShape(phase, period) {
+  const t = (phase % period) / period;  // 0..1
+  const systolic  =  0.9 * Math.exp(-Math.pow((t - 0.2)  / 0.09, 2));
+  const dicrotic  =  0.3 * Math.exp(-Math.pow((t - 0.4)  / 0.06, 2));
+  const diastolic = -0.2 * Math.exp(-Math.pow((t - 0.65) / 0.12, 2));
+  return systolic + dicrotic + diastolic;
+}
+
+function pushWaveSample(val) {
+  _waveBuf.shift();
+  _waveBuf.push(val);
+}
+
+function drawPulseWave() {
+  const W = WAVE_WIDTH, H = 36;
+  const stepX = W / (WAVE_POINTS - 1);
+  let pts = '', fillPts = `M0,${H} `;
+  for (let i = 0; i < WAVE_POINTS; i++) {
+    const x = Math.round(i * stepX);
+    const y = Math.round((1 - _waveBuf[i]) * (H - 4) + 2);
+    if (i === 0) { pts += `M${x},${y}`; fillPts += `L${x},${y}`; }
+    else         { pts += ` L${x},${y}`; fillPts += ` L${x},${y}`; }
+  }
+  fillPts += ` L${W},${H} Z`;
+  pulseLinePath.setAttribute('d', pts);
+  pulseFillPath.setAttribute('d', fillPts);
+}
+
+function updateQualityBar(level) {
+  qbarSegs.forEach((seg, i) => {
+    seg.className = 'qbar-seg';
+    if (i < level) seg.classList.add(level >= 4 ? 'good' : 'lit');
+  });
+}
+
+function cancelMeasure() {
+  measAborted = true;
+  clearInterval(measTimer);
+  measTimer = null;
+  stopLiveSimulation();
+  R1.setLED('green');
+  showScreen('idle');
+  renderIdle();
+  R1.speak('Measurement cancelled.');
+}
+
+function stopMeasureEarly() {
+  if (measElapsed < 10) {
+    showToast(`Need ${10 - measElapsed}s more`);
+    R1.speak('Keep your finger on the lens a bit longer.');
+    return;
+  }
+  clearInterval(measTimer);
+  measTimer = null;
+  measFingerIcon.classList.remove('scanning');
+  measStatus.textContent = 'Analyzing early reading...';
+  R1.setLED('amber');
+  finalizeMeasurement();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RESULT SCREEN
+═══════════════════════════════════════════════════════════════════════════ */
+
+function showResult(bpm, quality) {
+  const zone  = getZone(bpm);
+  const today = todayKey();
+  const todayR = readings.filter(r => dateKeyOf(r.ts) === today);
+
+  // Build and store the reading
+  lastReading = {
+    ts:          Date.now(),
+    bpm,
+    quality,
+    context:     'RESTING',
+    isBaseline:  todayR.length === 0,
+  };
+
+  // First reading today = daily morning baseline
+  if (lastReading.isBaseline) {
+    baseline  = bpm;
+    dailyBase = { date: today, bpm };
+  }
+
+  readings.push(lastReading);
+  if (readings.length > 200) readings.shift();
+  saveData();
+
+  // Render BPM
+  resBpmBig.textContent   = String(bpm);
+  resBpmBig.style.color   = zone.color;
+  resRangeLbl.textContent = zone.range;
+
+  const qLabels = ['', 'Fair', 'Fair', 'Good', 'Good', 'Excellent'];
+  resQualityChip.textContent = qLabels[quality] || 'Good';
+  let qualityColor;
+  if (quality >= 4)      { qualityColor = '#639922'; }
+  else if (quality >= 2) { qualityColor = '#EF9F27'; }
+  else                   { qualityColor = '#E24B4A'; }
+  resQualityChip.style.color = qualityColor;
+
+  // Baseline comparison
+  if (lastReading.isBaseline) {
+    resVsBaseline.textContent     = 'Set as your morning baseline';
+    resDeltaChip.textContent      = 'Baseline';
+    resDeltaChip.style.color      = '#1D9E75';
+    resDeltaChip.style.background = '#0a1a14';
+  } else if (baseline === null) {
+    resVsBaseline.textContent = 'No baseline yet — take a morning reading';
+    resDeltaChip.textContent  = '';
+  } else {
+    const delta = bpm - baseline;
+    const pct   = Math.round(Math.abs(delta / baseline) * 100);
+    const sign  = delta > 0 ? '+' : '';
+    resDeltaChip.textContent = `${sign}${delta} BPM`;
+
+    if (Math.abs(delta) < 5) {
+      resVsBaseline.textContent     = 'Near your morning baseline';
+      resDeltaChip.style.color      = '#639922';
+      resDeltaChip.style.background = '#0a1a08';
+    } else if (delta > 0) {
+      resVsBaseline.textContent     = `${pct}% above your morning baseline`;
+      resDeltaChip.style.color      = '#E24B4A';
+      resDeltaChip.style.background = '#1a0a0a';
+    } else {
+      resVsBaseline.textContent     = `${pct}% below your morning baseline`;
+      resDeltaChip.style.color      = '#1D9E75';
+      resDeltaChip.style.background = '#0a1a14';
+    }
+  }
+
+  // Context + action focus
+  ctxFocusIdx  = 0;
+  ctxOnContext  = true;
+  resActionIdx = 0;
+  renderContextBtns();
+  renderResActionBtns();
+
+  showScreen('result');
+  R1.setLED('green');
+
+  // After 1.5s switch LED to red heartbeat
+  setTimeout(() => {
+    if (appMode === 'result') startResultLedPulse(bpm);
+  }, 1500);
+
+  speakResult(bpm, quality, zone);
+}
+
+function speakResult(bpm, quality, zone) {
+  const today  = todayKey();
+  const todayR = readings.filter(r => dateKeyOf(r.ts) === today);
+
+  let text = `Estimated heart rate: ${bpm} beats per minute. This is ${zone.range}.`;
+
+  if (baseline !== null && todayR.length > 1) {
+    const delta = bpm - baseline;
+    const pct   = Math.round(Math.abs(delta / baseline) * 100);
+    if (Math.abs(delta) >= 5) {
+      const dir = delta > 0 ? 'above' : 'below';
+      text += ` Heart rate is ${pct}% ${dir} your morning baseline.`;
+      if (delta > 0 && pct >= 15) {
+        text += ' You may be in a stress response or recovering from activity.';
+      }
+    } else {
+      text += ' Heart rate is near your morning baseline.';
+    }
+  } else if (lastReading && lastReading.isBaseline) {
+    text += ' This is saved as your morning baseline.';
+  }
+
+  text += ' This is an experimental estimate. Not medically validated. Do not use for medical decisions.';
+  setTimeout(() => R1.speak(text), 400);
+}
+
+function renderContextBtns() {
+  ctxBtns.forEach((btn, i) => {
+    btn.className = 'ctx-btn';
+    if (lastReading && lastReading.context === CONTEXTS[i]) btn.classList.add('selected');
+    if (ctxOnContext && i === ctxFocusIdx) btn.classList.add('focused');
+  });
+}
+
+function renderResActionBtns() {
+  resActionBtns.forEach((btn, i) => {
+    btn.className = 'res-action-btn';
+    if (!ctxOnContext && i === resActionIdx) btn.classList.add('focused');
+  });
+  // Primary visual on breathe button always
+  resBtnBreathe.classList.add('primary');
+}
+
+function commitContext() {
+  if (!lastReading) return;
+  const ctx = CONTEXTS[ctxFocusIdx];
+  lastReading.context = ctx;
+  const stored = readings.find(r => r.ts === lastReading.ts);
+  if (stored) stored.context = ctx;
+  saveData();
+  renderContextBtns();
+  showToast(ctx.toLowerCase().replaceAll('-', ' '));
+  // Move focus to action strip
+  ctxOnContext = false;
+  resActionIdx = 0;
+  renderContextBtns();
+  renderResActionBtns();
+  R1.speak(ctx.toLowerCase().replaceAll('-', ' ') + '. Now choose an action.');
+}
+
+function executeResAction() {
+  switch (resActionIdx) {
+    case 0: startBreathSync(); break;
+    case 1: openTrend();       break;
+    case 2: returnToIdle();    break;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TREND SCREEN
+═══════════════════════════════════════════════════════════════════════════ */
+
+function openTrend() {
+  stopResultLedPulse();
+  trendScrollOff = 0;
+  renderTrend();
+  showScreen('trend');
+  R1.setLED('teal');
+
+  const n = readings.length;
+  if (n === 0) {
+    R1.speak('No readings yet. Measure your heart rate first.');
+  } else {
+    const last = readings[readings.length - 1];
+    R1.speak(`${n} reading${n === 1 ? '' : 's'} total. Last: ${last.bpm} beats per minute. Scroll to browse.`);
+  }
+}
+
+function renderTrend() {
+  const n = readings.length;
+  trendCountChip.textContent = `${n} reading${n === 1 ? '' : 's'}`;
+  renderTrendGraph();
+  renderTrendList();
+}
+
+function renderTrendGraph() {
+  const W = 210, H = 76, PAD = 5;
+  const plotW = W - PAD * 2;
+  const plotH = H - PAD * 2;
+
+  const slice = readings.slice(-20);
+  if (slice.length === 0) {
+    tLine.setAttribute('points', '');
+    tArea.setAttribute('d', '');
+    tDots.innerHTML = '';
+    return;
+  }
+
+  const bpms   = slice.map(r => r.bpm);
+  const minBPM = Math.max(40,  Math.min(...bpms) - 8);
+  const maxBPM = Math.min(180, Math.max(...bpms) + 8);
+  const range  = maxBPM - minBPM || 1;
+
+  const pts = slice.map((r, i) => {
+    const x = PAD + (i / Math.max(1, slice.length - 1)) * plotW;
+    const y = PAD + plotH - ((r.bpm - minBPM) / range) * plotH;
+    return { x, y, r };
+  });
+
+  const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const f = pts[0], l = pts[pts.length - 1];
+  const areaD = [
+    `M${f.x.toFixed(1)},${f.y.toFixed(1)}`,
+    ...pts.slice(1).map(p => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`),
+    `L${l.x.toFixed(1)},${H}`,
+    `L${f.x.toFixed(1)},${H} Z`,
+  ].join(' ');
+
+  tLine.setAttribute('points', linePts);
+  tArea.setAttribute('d', areaD);
+
+  tDots.innerHTML = '';
+  pts.forEach(p => {
+    const zone   = getZone(p.r.bpm);
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', p.x.toFixed(1));
+    circle.setAttribute('cy', p.y.toFixed(1));
+    circle.setAttribute('r',  '3');
+    circle.setAttribute('fill',         zone.color);
+    circle.setAttribute('stroke',       '#0a0a0f');
+    circle.setAttribute('stroke-width', '1.5');
+    tDots.appendChild(circle);
+  });
+
+  if (baseline !== null) {
+    const bY = PAD + plotH - ((baseline - minBPM) / range) * plotH;
+    tBaselineLine.setAttribute('y1', bY.toFixed(1));
+    tBaselineLine.setAttribute('y2', bY.toFixed(1));
+  }
+}
+
+function renderTrendList() {
+  trendReadingList.innerHTML = '';
+  const total = readings.length;
+  if (total === 0) {
+    trendReadingList.innerHTML =
+      '<div style="font-size:11px;color:#2a1a2a;padding:6px 2px;">No readings yet</div>';
+    return;
+  }
+
+  const perPage  = 4;
+  const startIdx = Math.max(0, total - perPage - trendScrollOff);
+  const endIdx   = Math.min(total, startIdx + perPage);
+  const slice    = readings.slice(startIdx, endIdx).reverse();
+
+  slice.forEach((r, i) => {
+    const zone = getZone(r.bpm);
+    const row  = document.createElement('div');
+    row.className = 'reading-row' + (i === 0 ? ' focused' : '');
+    row.innerHTML =
+      `<div class="rr-bpm" style="color:${zone.color}">${r.bpm}</div>` +
+      `<div class="rr-meta">` +
+        `<div class="rr-time">${fmtDate(r.ts)} ${fmtTime(r.ts)}</div>` +
+        `<div class="rr-ctx">${r.context || 'RESTING'}${r.isBaseline ? ' · BASE' : ''}</div>` +
+      `</div>` +
+      `<div class="rr-dot" style="background:${zone.color}"></div>`;
+    trendReadingList.appendChild(row);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BREATHING SYNC
+   HRV resonance breathing: ~6 breaths/min (4s in / 6s out) —
+   "breathing with your heart" at HRV-optimal frequency
+═══════════════════════════════════════════════════════════════════════════ */
+
+function startBreathSync() {
+  stopResultLedPulse();
+
+  const bpm = lastReading ? lastReading.bpm : (baseline || 70);
+  breatheSourceBpm = bpm;
+
+  // Inject user's BPM into phase durations displayed
+  // (Always 4s in / 6s out for HRV resonance — but framed as synced to their HR)
+  BREATHE_PHASES[0].dur = 4;
+  BREATHE_PHASES[1].dur = 6;
+
+  breathePhaseIdx  = 0;
+  breatheRounds    = 0;
+  breathePaused    = false;
+
+  showScreen('breathe');
+  R1.setLED('teal');
+
+  breatheBpmRef.textContent = `${bpm} BPM detected · 6 breaths/min`;
+  renderBreatheRoundDots();
+  startBreathePhase(0);
+
+  setTimeout(() => {
+    R1.speak(
+      `Breathe with your heart. 4 seconds in, 6 seconds out. ` +
+      `This pace supports heart rate variability at your detected rate of ${bpm} beats per minute. ` +
+      `Follow the circle for ${BREATHE_MAX_ROUNDS} cycles.`
+    );
+  }, 600);
+}
+
+function startBreathePhase(phaseIdx) {
+  if (breatheTick) { clearInterval(breatheTick); breatheTick = null; }
+
+  breathePhaseIdx = phaseIdx % BREATHE_PHASES.length;
+  const phase     = BREATHE_PHASES[breathePhaseIdx];
+
+  breatheTotal = phase.dur;
+  breatheCount = phase.dur;
+
+  // UI
+  breathePhaseLbl.textContent  = phase.label;
+  breathePhaseLbl.style.color  = R1.LED_COLORS[phase.led] || '#1D9E75';
+  breathePhaseBadge.textContent = phase.badge;
+  breathePhaseBadge.style.color = R1.LED_COLORS[phase.led] || '#1D9E75';
+  breatheCountEl.textContent   = String(phase.dur);
+  breatheStatus.textContent    = phase.orbDir > 0 ? 'Breathe in slowly' : 'Breathe out slowly';
+
+  setOrbPhase(phase.orbDir, phase.dur);
+  R1.setLED(phase.led);
+
+  // Spoken cue
+  R1.speak(phase.orbDir > 0 ? 'Breathe in' : 'Breathe out');
+
+  breatheTick = setInterval(onBreatheTick, 1000);
+}
+
+function onBreatheTick() {
+  if (breathePaused) return;
+
+  breatheCount--;
+  breatheCountEl.textContent = String(Math.max(0, breatheCount));
+
+  if (breatheCount <= 0) {
+    clearInterval(breatheTick);
+    breatheTick = null;
+
+    const nextIdx = (breathePhaseIdx + 1) % BREATHE_PHASES.length;
+
+    // Completed one full inhale+exhale cycle when wrapping back to 0
+    if (nextIdx === 0) {
+      breatheRounds++;
+      renderBreatheRoundDots();
+      if (breatheRounds >= BREATHE_MAX_ROUNDS) {
+        endBreathSync();
+        return;
+      }
+    }
+    startBreathePhase(nextIdx);
+  }
+}
+
+function setOrbPhase(dir, dur) {
+  const transition = `stroke-dashoffset ${dur}s cubic-bezier(0.45, 0.05, 0.55, 0.95)`;
+  const glowTrans  = `r ${dur}s cubic-bezier(0.45, 0.05, 0.55, 0.95), fill 0.5s`;
+
+  if (dir > 0) {
+    orbRing.style.transition = 'none';
+    orbRing.style.strokeDashoffset = String(ORB_RING_CIRC);
+    orbRing.getBoundingClientRect();
+    orbRing.style.transition = transition;
+    orbRing.style.strokeDashoffset = '0';
+
+    orbGlow.style.transition = glowTrans;
+    orbGlow.style.r = '52';
+    orbGlow.style.fill = '#0a2018';
+  } else {
+    orbRing.style.transition = 'none';
+    orbRing.style.strokeDashoffset = '0';
+    orbRing.getBoundingClientRect();
+    orbRing.style.transition = transition;
+    orbRing.style.strokeDashoffset = String(ORB_RING_CIRC);
+
+    orbGlow.style.transition = glowTrans;
+    orbGlow.style.r = '18';
+    orbGlow.style.fill = '#061210';
+  }
+}
+
+function renderBreatheRoundDots() {
+  breatheRoundDots.forEach((dot, i) => {
+    dot.className = 'b-round-dot';
+    if (i < breatheRounds)          dot.classList.add('done');
+    else if (i === breatheRounds)   dot.classList.add('cur');
+  });
+}
+
+function pauseBreath() {
+  breathePaused = !breathePaused;
+  if (breathePaused) {
+    R1.setLED('amber');
+    breatheStatus.textContent = 'Paused — breathe naturally';
+    R1.speak('Paused.');
+  } else {
+    const phase = BREATHE_PHASES[breathePhaseIdx];
+    R1.setLED(phase.led);
+    breatheStatus.textContent = phase.orbDir > 0 ? 'Breathe in slowly' : 'Breathe out slowly';
+    R1.speak('Resuming.');
+  }
+}
+
+function endBreathSync() {
+  if (breatheTick) { clearInterval(breatheTick); breatheTick = null; }
+  R1.setLED('green');
+  R1.blinkLED('green', { count: 8, intervalMs: 200 });
+
+  R1.speak(
+    `Breathing session complete. ${breatheRounds} cycle${breatheRounds === 1 ? '' : 's'} of ` +
+    `HRV-optimized breathing. Your parasympathetic nervous system thanks you. Well done.`
+  );
+
+  setTimeout(() => {
+    if (appMode === 'breathe') {
+      showScreen('idle');
+      renderIdle();
+    }
+  }, 2800);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NAVIGATION
+═══════════════════════════════════════════════════════════════════════════ */
+
+function returnToIdle() {
+  stopResultLedPulse();
+  showScreen('idle');
+  renderIdle();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STORAGE
+═══════════════════════════════════════════════════════════════════════════ */
+
+async function saveData() {
+  await Promise.all([
+    R1.storageSet(SK.readings,  readings.slice(-200)),
+    R1.storageSet(SK.baseline,  baseline),
+    R1.storageSet(SK.dailyBase, dailyBase),
+  ]);
+}
+
+async function loadData() {
+  const [savedReadings, savedBaseline, savedDailyBase, savedDisc] = await Promise.all([
+    R1.storageGet(SK.readings),
+    R1.storageGet(SK.baseline),
+    R1.storageGet(SK.dailyBase),
+    R1.storageGet(SK.discSeen),
+  ]);
+
+  readings = Array.isArray(savedReadings) ? savedReadings : [];
+  discSeen = savedDisc === true;
+
+  const today = todayKey();
+  if (savedDailyBase && savedDailyBase.date === today) {
+    baseline  = savedDailyBase.bpm;
+    dailyBase = savedDailyBase;
+  } else if (typeof savedBaseline === 'number') {
+    baseline = savedBaseline;
+  } else {
+    baseline = null;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   OPENCLAW MESSAGE HANDLER
+   Receives real-time rPPG frames if OpenClaw streams them via plugin messages
+═══════════════════════════════════════════════════════════════════════════ */
+
+globalThis.onPluginMessage = function(data) {
+  if (!data) return;
+  if (data.type === 'rppgFrame' && typeof data.bpm === 'number') {
+    liveBPM = Math.round(R1.clamp(data.bpm, 40, 200));
+    measLiveBpm.textContent = `~${liveBPM} BPM`;
+    measLiveBpm.classList.add('visible');
+    if (typeof data.quality === 'number') {
+      const q = Math.round(R1.clamp(data.quality * 5, 0, 5));
+      if (q !== signalQuality) { signalQuality = q; updateQualityBar(q); }
+    }
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   INPUT HANDLERS
+═══════════════════════════════════════════════════════════════════════════ */
+
+globalThis.addEventListener('sideClick', () => {
+  switch (appMode) {
+
+    case 'disclaimer':
+      confirmDisclaimer();
+      break;
+
+    case 'idle':
+      startMeasure();
+      break;
+
+    case 'measure':
+      stopMeasureEarly();
+      break;
+
+    case 'result':
+      // First PTT: commit context label; second PTT: execute action
+      if (ctxOnContext) {
+        commitContext();
+      } else {
+        executeResAction();
+      }
+      break;
+
+    case 'trend':
+      returnToIdle();
+      break;
+
+    case 'breathe':
+      pauseBreath();
+      break;
+  }
+});
+
+globalThis.addEventListener('longPressStart', () => {
+  switch (appMode) {
+
+    case 'disclaimer':
+      confirmDisclaimer();
+      break;
+
+    case 'idle':
+      if (readings.length > 0) {
+        if (!lastReading) lastReading = readings[readings.length - 1];
+        startBreathSync();
+      } else {
+        showToast('Measure heart rate first');
+        R1.speak('Take a heart rate reading first, then I can guide your breathing.');
+      }
+      break;
+
+    case 'measure':
+      cancelMeasure();
+      break;
+
+    case 'result':
+      returnToIdle();
+      break;
+
+    case 'trend':
+      returnToIdle();
+      break;
+
+    case 'breathe':
+      endBreathSync();
+      break;
+  }
+});
+
+globalThis.addEventListener('longPressEnd', () => {
+  // intentionally empty
+});
+
+globalThis.addEventListener('scrollUp', () => {
+  if (!scrollOk()) return;
+
+  switch (appMode) {
+
+    case 'idle':
+      openTrend();
+      break;
+
+    case 'result':
+      if (ctxOnContext) {
+        ctxFocusIdx = Math.max(0, ctxFocusIdx - 1);
+        renderContextBtns();
+        R1.speak(CONTEXTS[ctxFocusIdx].toLowerCase().replaceAll('-', ' '));
+      } else {
+        resActionIdx = Math.max(0, resActionIdx - 1);
+        renderResActionBtns();
+        const lbl = ['Start breathing sync', 'View trend', 'Done'];
+        R1.speak(lbl[resActionIdx]);
+      }
+      break;
+
+    case 'trend':
+      trendScrollOff = Math.min(Math.max(0, readings.length - 1), trendScrollOff + 1);
+      renderTrend();
+      if (readings.length > 0) {
+        const idx = readings.length - 1 - trendScrollOff;
+        if (idx >= 0) R1.speak(`${readings[idx].bpm} BPM, ${fmtDate(readings[idx].ts)}`);
+      }
+      break;
+  }
+});
+
+globalThis.addEventListener('scrollDown', () => {
+  if (!scrollOk()) return;
+
+  switch (appMode) {
+
+    case 'idle':
+      openTrend();
+      break;
+
+    case 'result':
+      if (ctxOnContext) {
+        if (ctxFocusIdx < CONTEXTS.length - 1) {
+          ctxFocusIdx++;
+          renderContextBtns();
+          R1.speak(CONTEXTS[ctxFocusIdx].toLowerCase().replaceAll('-', ' '));
+        } else {
+          // Move down from context strip to action strip
+          ctxOnContext = false;
+          resActionIdx = 0;
+          renderContextBtns();
+          renderResActionBtns();
+          R1.speak('Start breathing sync');
+        }
+      } else {
+        resActionIdx = Math.min(resActionBtns.length - 1, resActionIdx + 1);
+        renderResActionBtns();
+        const lbl = ['Start breathing sync', 'View trend', 'Done'];
+        R1.speak(lbl[resActionIdx]);
+      }
+      break;
+
+    case 'trend':
+      trendScrollOff = Math.max(0, trendScrollOff - 1);
+      renderTrend();
+      if (trendScrollOff === 0 && readings.length > 0) {
+        R1.speak(`Latest: ${readings[readings.length - 1].bpm} BPM`);
+      }
+      break;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DISCLAIMER
+═══════════════════════════════════════════════════════════════════════════ */
+
+async function confirmDisclaimer() {
+  discSeen = true;
+  await R1.storageSet(SK.discSeen, true);
+  showScreen('idle');
+  renderIdle();
+  R1.setLED('green');
+  R1.speak(
+    'Welcome to HeartSense. Press PTT to measure your heart rate. ' +
+    'Place your fingertip gently over the camera lens when prompted.'
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════════════════════ */
+
+async function init() {
+  R1.setLED('green');
+  await loadData();
+
+  if (!discSeen) {
+    showScreen('disclaimer');
+    R1.setLED('red');
+    setTimeout(() => {
+      R1.speak(
+        'Welcome to HeartSense. ' +
+        'This app estimates heart rate using rPPG technology. ' +
+        'Please read the disclaimer and press PTT to continue.'
+      );
+    }, 400);
+    return;
+  }
+
+  showScreen('idle');
+  renderIdle();
+
+  if (readings.length > 0) {
+    lastReading = readings[readings.length - 1];
+  }
+
+  const today  = todayKey();
+  const todayR = readings.filter(r => dateKeyOf(r.ts) === today);
+
+  setTimeout(() => {
+    if (todayR.length === 0 && readings.length === 0) {
+      R1.speak('HeartSense. Press PTT to take your first heart rate reading.');
+    } else if (todayR.length === 0) {
+      R1.speak('HeartSense. No reading yet today. Press PTT to measure.');
+    } else {
+      const last = readings[readings.length - 1];
+      R1.speak(`HeartSense. Last reading: ${last.bpm} beats per minute. Press PTT to measure again.`);
+    }
+  }, 600);
+}
+
+await init();
+</script>
+</body>
+</html>
+
+

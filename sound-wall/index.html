@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SoundWall</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a10;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Root container ── */
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 3px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #181824;
+}
+
+#app-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#header-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#timer-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #1a1a2a;
+  color: #666;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  display: none;
+}
+
+#timer-badge.active {
+  display: block;
+  color: #EF9F27;
+  background: #1e1800;
+}
+
+#preset-name-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #1a2010;
+  color: #639922;
+  letter-spacing: 0.04em;
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── ACTIVE MIX ── */
+#mix-section {
+  padding: 4px 8px 2px;
+  flex-shrink: 0;
+}
+
+#mix-label {
+  font-size: 9px;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 3px;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  height: 22px;
+  background: #111118;
+  border-radius: 6px;
+  padding: 0 6px;
+  border: 1px solid #1e1e2e;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.layer-row.selected {
+  border-color: #378ADD;
+}
+
+.layer-row.empty {
+  opacity: 0.3;
+  border-style: dashed;
+}
+
+.layer-icon {
+  font-size: 12px;
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+}
+
+.layer-sound-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ccc;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-row.empty .layer-sound-name {
+  color: #333;
+  font-weight: 400;
+}
+
+.layer-vol-track {
+  width: 36px;
+  height: 5px;
+  background: #1a1a2a;
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.layer-vol-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #639922;
+  transition: width 0.15s ease-out, background 0.3s;
+}
+
+.layer-vol-pct {
+  font-size: 9px;
+  color: #555;
+  width: 22px;
+  text-align: right;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── DIVIDER ── */
+.divider {
+  height: 1px;
+  background: #181824;
+  margin: 2px 8px;
+  flex-shrink: 0;
+}
+
+/* ── BROWSER ── */
+#browser-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 8px 0;
+}
+
+#browser-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  flex-shrink: 0;
+}
+
+#browser-label {
+  font-size: 9px;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#category-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #639922;
+  letter-spacing: 0.04em;
+}
+
+/* Sound list scroll area — we render one visible item at a time */
+#browser-viewport {
+  flex: 1;
+  position: relative;
+}
+
+#browser-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.sound-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #111118;
+  border: 1px solid #1e1e2e;
+  cursor: default;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.sound-item.cursor {
+  background: #141428;
+  border-color: #378ADD;
+}
+
+.sound-item.in-mix {
+  border-color: #639922;
+  background: #111a10;
+}
+
+.sound-item.cursor.in-mix {
+  border-color: #7dcf2a;
+  background: #162014;
+}
+
+.sound-item-icon {
+  font-size: 13px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.sound-item-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #bbb;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sound-item.cursor .sound-item-name { color: #fff; }
+.sound-item.in-mix  .sound-item-name { color: #7dcf2a; }
+
+.sound-in-mix-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #639922;
+  flex-shrink: 0;
+  display: none;
+}
+
+.sound-item.in-mix .sound-in-mix-dot { display: block; }
+
+/* Category header row inside sound list */
+.cat-header-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.cat-header-icon {
+  font-size: 11px;
+  color: #555;
+}
+
+.cat-header-text {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+/* ── PRESETS PANEL ── */
+#presets-panel {
+  position: absolute;
+  inset: 0;
+  background: #0a0a10;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+#presets-panel.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#presets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid #181824;
+}
+
+#presets-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ccc;
+}
+
+#presets-close-hint {
+  font-size: 9px;
+  color: #444;
+}
+
+#presets-list {
+  flex: 1;
+  padding: 4px 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #111118;
+  border: 1px solid #1e1e2e;
+  flex-shrink: 0;
+}
+
+.preset-row.cursor {
+  background: #141428;
+  border-color: #378ADD;
+}
+
+.preset-icon { font-size: 14px; flex-shrink: 0; }
+
+.preset-info {
+  flex: 1;
+  overflow: hidden;
+}
+
+.preset-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ccc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-row.cursor .preset-name { color: #fff; }
+
+.preset-sounds {
+  font-size: 9px;
+  color: #555;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-new {
+  border-style: dashed;
+  border-color: #2a2a40;
+  opacity: 0.6;
+}
+
+.preset-new.cursor { opacity: 1; border-color: #378ADD; }
+
+#presets-hint {
+  padding: 4px 10px 6px;
+  font-size: 9px;
+  color: #333;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ── TIMER PANEL ── */
+#timer-panel {
+  position: absolute;
+  inset: 0;
+  background: #0a0a10;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+#timer-panel.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#timer-orb {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #1a1200, #080810);
+  border: 2px solid #EF9F27;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+#timer-panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #EF9F27;
+  letter-spacing: 0.04em;
+}
+
+#timer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.timer-option {
+  font-size: 20px;
+  font-weight: 800;
+  color: #444;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  transition: color 0.2s;
+}
+
+.timer-option.selected {
+  color: #fff;
+  font-size: 28px;
+}
+
+.timer-option.nearby {
+  color: #888;
+  font-size: 18px;
+}
+
+#timer-panel-hint {
+  font-size: 10px;
+  color: #444;
+}
+
+/* ── VOLUME EDIT OVERLAY ── */
+#vol-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10,10,16,0.93);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#vol-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#vol-sound-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ccc;
+  text-align: center;
+  padding: 0 12px;
+}
+
+#vol-arc-wrap {
+  position: relative;
+  width: 90px;
+  height: 90px;
+}
+
+#vol-arc-svg {
+  position: absolute;
+  inset: 0;
+}
+
+#vol-pct-display {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+#vol-hint {
+  font-size: 10px;
+  color: #444;
+  text-align: center;
+}
+
+/* ── SAVE PRESET OVERLAY ── */
+#save-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10,10,16,0.95);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#save-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#save-icon { font-size: 28px; }
+
+#save-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1D9E75;
+}
+
+#save-status {
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+  padding: 0 16px;
+}
+
+#save-hint {
+  font-size: 10px;
+  color: #444;
+}
+
+/* ── CONTROLS HINT ROW ── */
+#controls-row {
+  padding: 3px 8px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  border-top: 1px solid #181824;
+}
+
+#ctrl-left {
+  font-size: 8px;
+  color: #2e2e40;
+  line-height: 1.6;
+}
+
+#ctrl-right {
+  font-size: 8px;
+  color: #2e2e40;
+  line-height: 1.6;
+  text-align: right;
+}
+
+/* ── TOAST ── */
+#toast {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #18182e;
+  border: 1px solid #2e2e4e;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 11px;
+  color: #bbb;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  white-space: nowrap;
+  max-width: 210px;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+#toast.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ── HEADER ── -->
+  <div id="header">
+    <div id="app-title">SoundWall</div>
+    <div id="header-right">
+      <div id="timer-badge">00:00</div>
+      <div id="preset-name-badge">No preset</div>
+    </div>
+  </div>
+
+  <!-- ── ACTIVE MIX ── -->
+  <div id="mix-section">
+    <div id="mix-label">Active mix</div>
+
+    <div class="layer-row empty" id="layer-0">
+      <div class="layer-icon" id="layer-icon-0">·</div>
+      <div class="layer-sound-name" id="layer-name-0">empty slot</div>
+      <div class="layer-vol-track">
+        <div class="layer-vol-fill" id="layer-vol-0" style="width:75%"></div>
+      </div>
+      <div class="layer-vol-pct" id="layer-pct-0">–</div>
+    </div>
+
+    <div class="layer-row empty" id="layer-1">
+      <div class="layer-icon" id="layer-icon-1">·</div>
+      <div class="layer-sound-name" id="layer-name-1">empty slot</div>
+      <div class="layer-vol-track">
+        <div class="layer-vol-fill" id="layer-vol-1" style="width:75%"></div>
+      </div>
+      <div class="layer-vol-pct" id="layer-pct-1">–</div>
+    </div>
+
+    <div class="layer-row empty" id="layer-2">
+      <div class="layer-icon" id="layer-icon-2">·</div>
+      <div class="layer-sound-name" id="layer-name-2">empty slot</div>
+      <div class="layer-vol-track">
+        <div class="layer-vol-fill" id="layer-vol-2" style="width:75%"></div>
+      </div>
+      <div class="layer-vol-pct" id="layer-pct-2">–</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- ── SOUND BROWSER ── -->
+  <div id="browser-section">
+    <div id="browser-header">
+      <div id="browser-label">Library · scroll to browse</div>
+      <div id="category-name">NATURE</div>
+    </div>
+    <div id="browser-viewport">
+      <div id="browser-track"></div>
+    </div>
+  </div>
+
+  <!-- ── BOTTOM HINT ROW ── -->
+  <div id="controls-row">
+    <div id="ctrl-left">PTT: add/remove<br>hold: vol · presets</div>
+    <div id="ctrl-right">2×tap: timer<br>scroll: browse</div>
+  </div>
+
+  <!-- ── PRESETS PANEL ── -->
+  <div id="presets-panel">
+    <div id="presets-header">
+      <div id="presets-title">Presets</div>
+      <div id="presets-close-hint">PTT to load</div>
+    </div>
+    <div id="presets-list"></div>
+    <div id="presets-hint">scroll to choose · hold PTT to save · PTT to load</div>
+  </div>
+
+  <!-- ── TIMER PANEL ── -->
+  <div id="timer-panel">
+    <div id="timer-orb">⏱</div>
+    <div id="timer-panel-title">Sleep Timer</div>
+    <div id="timer-options">
+      <div class="timer-option" id="topt-0">15 min</div>
+      <div class="timer-option selected" id="topt-1">30 min</div>
+      <div class="timer-option" id="topt-2">45 min</div>
+      <div class="timer-option" id="topt-3">60 min</div>
+      <div class="timer-option" id="topt-4">90 min</div>
+    </div>
+    <div id="timer-panel-hint">PTT to start · long-press to cancel</div>
+  </div>
+
+  <!-- ── VOLUME EDIT OVERLAY ── -->
+  <div id="vol-overlay">
+    <div id="vol-sound-name">Rain on Leaves</div>
+    <div id="vol-arc-wrap">
+      <svg id="vol-arc-svg" viewBox="0 0 90 90" width="90" height="90">
+        <circle cx="45" cy="45" r="38" fill="none" stroke="#1e1e2e" stroke-width="8"/>
+        <circle id="vol-arc-fill" cx="45" cy="45" r="38" fill="none" stroke="#378ADD"
+          stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="239" stroke-dashoffset="60"
+          transform="rotate(-90 45 45)"/>
+      </svg>
+      <div id="vol-pct-display">75%</div>
+    </div>
+    <div id="vol-hint">scroll to adjust · PTT to confirm</div>
+  </div>
+
+  <!-- ── SAVE PRESET OVERLAY ── -->
+  <div id="save-overlay">
+    <div id="save-icon">💾</div>
+    <div id="save-title">Save Preset</div>
+    <div id="save-status">Listening for name…</div>
+    <div id="save-hint">speak a name, then wait</div>
+  </div>
+
+  <!-- ── TOAST ── -->
+  <div id="toast"></div>
+
+</div><!-- #app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Sound Library ────────────────────────────────────────────────────────────
+// Each entry: { id, name, icon, category, led, file }
+// file is the audio filename the OpenClaw skill plays from the local sounds/ folder.
+
+const CATEGORIES = [
+  { id: 'nature',   label: 'NATURE',   icon: '🌿' },
+  { id: 'urban',    label: 'URBAN',    icon: '☕' },
+  { id: 'focus',    label: 'FOCUS',    icon: '🎧' },
+  { id: 'sleep',    label: 'SLEEP',    icon: '🌙' },
+  { id: 'abstract', label: 'ABSTRACT', icon: '✦'  },
+];
+
+const SOUNDS = [
+  // ── NATURE ──
+  { id: 'rain-leaves',   name: 'Rain on Leaves',    icon: '🌧',  cat: 'nature',   led: '#378ADD', file: 'rain-leaves.mp3'    },
+  { id: 'thunderstorm',  name: 'Thunderstorm',       icon: '⛈',  cat: 'nature',   led: '#378ADD', file: 'thunderstorm.mp3'   },
+  { id: 'ocean-waves',   name: 'Ocean Waves',        icon: '🌊',  cat: 'nature',   led: '#378ADD', file: 'ocean-waves.mp3'    },
+  { id: 'forest-birds',  name: 'Forest Birds',       icon: '🐦',  cat: 'nature',   led: '#639922', file: 'forest-birds.mp3'   },
+  { id: 'mtn-stream',    name: 'Mountain Stream',    icon: '💧',  cat: 'nature',   led: '#378ADD', file: 'mountain-stream.mp3'},
+  { id: 'wind',          name: 'Wind',               icon: '💨',  cat: 'nature',   led: '#639922', file: 'wind.mp3'           },
+  { id: 'fire',          name: 'Fire Crackling',     icon: '🔥',  cat: 'nature',   led: '#EF9F27', file: 'fire.mp3'           },
+
+  // ── URBAN ──
+  { id: 'cafe',          name: 'Café Ambience',      icon: '☕',  cat: 'urban',    led: '#EF9F27', file: 'cafe.mp3'           },
+  { id: 'city-rain',     name: 'City Rain',          icon: '🌆',  cat: 'urban',    led: '#378ADD', file: 'city-rain.mp3'      },
+  { id: 'coffee-shop',   name: 'Coffee Shop',        icon: '🫖',  cat: 'urban',    led: '#EF9F27', file: 'coffee-shop.mp3'    },
+  { id: 'library',       name: 'Library',            icon: '📚',  cat: 'urban',    led: '#1D9E75', file: 'library.mp3'        },
+  { id: 'train',         name: 'Train',              icon: '🚂',  cat: 'urban',    led: '#EF9F27', file: 'train.mp3'          },
+  { id: 'vinyl',         name: 'Vinyl Record Room',  icon: '💿',  cat: 'urban',    led: '#EF9F27', file: 'vinyl.mp3'          },
+
+  // ── FOCUS ──
+  { id: 'brown-noise',   name: 'Brown Noise',        icon: '🟤',  cat: 'focus',    led: '#1D9E75', file: 'brown-noise.mp3'    },
+  { id: 'pink-noise',    name: 'Pink Noise',         icon: '🔶',  cat: 'focus',    led: '#1D9E75', file: 'pink-noise.mp3'     },
+  { id: 'white-noise',   name: 'White Noise',        icon: '⬜',  cat: 'focus',    led: '#1D9E75', file: 'white-noise.mp3'    },
+  { id: 'binaural-40',   name: 'Binaural 40Hz γ',    icon: '🧠',  cat: 'focus',    led: '#1D9E75', file: 'binaural-40hz.mp3'  },
+  { id: 'binaural-10',   name: 'Binaural 10Hz α',    icon: '🧘',  cat: 'focus',    led: '#1D9E75', file: 'binaural-10hz.mp3'  },
+  { id: 'binaural-4',    name: 'Binaural 4Hz θ',     icon: '💤',  cat: 'focus',    led: '#1D9E75', file: 'binaural-4hz.mp3'   },
+
+  // ── SLEEP ──
+  { id: 'gentle-rain',   name: 'Gentle Rain',        icon: '🌂',  cat: 'sleep',    led: '#378ADD', file: 'gentle-rain.mp3'    },
+  { id: 'waves',         name: 'Waves',              icon: '🌙',  cat: 'sleep',    led: '#378ADD', file: 'waves.mp3'          },
+  { id: 'heartbeat',     name: 'Heartbeat',          icon: '❤',   cat: 'sleep',    led: '#E24B4A', file: 'heartbeat.mp3'      },
+  { id: 'deep-forest',   name: 'Deep Forest Night',  icon: '🌲',  cat: 'sleep',    led: '#639922', file: 'deep-forest.mp3'    },
+  { id: 'soft-wind',     name: 'Soft Wind',          icon: '🍃',  cat: 'sleep',    led: '#639922', file: 'soft-wind.mp3'      },
+
+  // ── ABSTRACT ──
+  { id: 'cosmic-hum',    name: 'Cosmic Hum',         icon: '🌌',  cat: 'abstract', led: '#378ADD', file: 'cosmic-hum.mp3'     },
+  { id: 'space-amb',     name: 'Space Ambience',     icon: '🚀',  cat: 'abstract', led: '#378ADD', file: 'space-ambience.mp3' },
+  { id: 'cave-drip',     name: 'Ancient Cave Drip',  icon: '🕳',  cat: 'abstract', led: '#1D9E75', file: 'cave-drip.mp3'      },
+];
+
+// Flat list used for scrolling — category headers interleaved with sounds
+const FLAT_LIST = buildFlatList();
+
+function buildFlatList() {
+  const list = [];
+  list.push({ type: 'presets-entry' });
+  CATEGORIES.forEach(cat => {
+    list.push({ type: 'cat', cat: cat.id, label: cat.label, icon: cat.icon });
+    SOUNDS.filter(s => s.cat === cat.id).forEach(s => list.push({ type: 'sound', sound: s }));
+  });
+  return list;
+}
+
+// Default presets
+const DEFAULT_PRESETS = [
+  {
+    id: 'focus',
+    name: 'Focus',
+    icon: '🎧',
+    layers: [
+      { soundId: 'brown-noise', vol: 70 },
+      { soundId: 'cafe',        vol: 40 },
+    ],
+  },
+  {
+    id: 'sleep',
+    name: 'Sleep',
+    icon: '🌙',
+    layers: [
+      { soundId: 'gentle-rain', vol: 65 },
+      { soundId: 'waves',       vol: 45 },
+    ],
+  },
+  {
+    id: 'nature',
+    name: 'Nature',
+    icon: '🌿',
+    layers: [
+      { soundId: 'forest-birds', vol: 60 },
+      { soundId: 'mtn-stream',   vol: 55 },
+    ],
+  },
+];
+
+// Storage keys
+const SK = {
+  presets:        'sw:presets',
+  lastPreset:     'sw:last-preset',
+  browserCursor:  'sw:browser-cursor',
+};
+
+// Arc SVG constants — circumference of r=38 circle
+const ARC_CIRC = 2 * Math.PI * 38; // ≈ 238.76
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+// Mix: up to 3 layers
+const MAX_LAYERS = 3;
+let layers = [null, null, null]; // each: { soundId, vol (0-100) } or null
+let activePresetName = 'No preset';
+
+// Browser scroll cursor into FLAT_LIST
+let browserCursor = 0;
+// How many rows we show in the viewport
+const VISIBLE_ROWS = 4;
+// Offset into flat list for the visible window
+let scrollOffset  = 0;
+
+// Mode enum
+const MODE = {
+  BROWSE:     'browse',    // default: scrolling sound library
+  PRESETS:    'presets',   // presets panel open
+  TIMER_SET:  'timer-set', // choosing timer duration
+  VOL_EDIT:   'vol-edit',  // adjusting layer volume
+  SAVE_WAIT:  'save-wait', // waiting for STT name for preset
+};
+let mode = MODE.BROWSE;
+
+// Volume editing
+let volEditLayerIdx = -1; // which layer is being edited
+
+// Timer
+const TIMER_OPTIONS = [15, 30, 45, 60, 90]; // minutes
+let timerOptionIdx   = 1;  // index into TIMER_OPTIONS
+let timerHandle      = null;
+let timerRemainingMs = 0;
+let timerActive      = false;
+let fadingOut        = false;
+
+// Double-tap detection
+let lastPttMs   = 0;
+const DTAP_MS   = 380;
+let dtapTimer   = null;
+
+// Long-press context flag
+let longPressMode = ''; // 'vol' | 'preset-save' | ''
+
+// Presets state
+let presets        = [];
+let presetsCursor  = 0;
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const timerBadge     = document.getElementById('timer-badge');
+const presetBadge    = document.getElementById('preset-name-badge');
+const categoryName   = document.getElementById('category-name');
+const browserTrack   = document.getElementById('browser-track');
+
+const presetsPanel   = document.getElementById('presets-panel');
+const presetsList    = document.getElementById('presets-list');
+
+const timerPanel     = document.getElementById('timer-panel');
+const timerOptEls    = TIMER_OPTIONS.map((_, i) => document.getElementById('topt-' + i));
+
+const volOverlay     = document.getElementById('vol-overlay');
+const volSoundName   = document.getElementById('vol-sound-name');
+const volArcFill     = document.getElementById('vol-arc-fill');
+const volPctDisplay  = document.getElementById('vol-pct-display');
+
+const saveOverlay    = document.getElementById('save-overlay');
+const saveStatus     = document.getElementById('save-status');
+
+const toastEl        = document.getElementById('toast');
+
+// Layer DOM refs
+const layerEls = [0, 1, 2].map(i => ({
+  row:  document.getElementById('layer-' + i),
+  icon: document.getElementById('layer-icon-' + i),
+  name: document.getElementById('layer-name-' + i),
+  vol:  document.getElementById('layer-vol-' + i),
+  pct:  document.getElementById('layer-pct-' + i),
+}));
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+
+let toastTimer = null;
+function showToast(msg, ms = 2200) {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), ms);
+}
+
+// ─── Layer rendering ──────────────────────────────────────────────────────────
+
+function renderLayers() {
+  for (let i = 0; i < MAX_LAYERS; i++) {
+    const layer = layers[i];
+    const el    = layerEls[i];
+    if (layer) {
+      const s = SOUNDS.find(x => x.id === layer.soundId);
+      el.row.classList.remove('empty');
+      el.row.classList.toggle('selected', mode === MODE.VOL_EDIT && volEditLayerIdx === i);
+      el.icon.textContent = s ? s.icon : '?';
+      el.name.textContent = s ? s.name : layer.soundId;
+      el.vol.style.width  = layer.vol + '%';
+      el.vol.style.background = volColor(layer.vol);
+      el.pct.textContent  = layer.vol + '%';
+    } else {
+      el.row.classList.add('empty');
+      el.row.classList.remove('selected');
+      el.icon.textContent = '·';
+      el.name.textContent = 'empty slot';
+      el.vol.style.width  = '0%';
+      el.pct.textContent  = '–';
+    }
+  }
+}
+
+function volColor(vol) {
+  if (vol >= 80) return '#E24B4A';
+  if (vol >= 50) return '#639922';
+  return '#378ADD';
+}
+
+// ─── Preset badge ─────────────────────────────────────────────────────────────
+
+function renderPresetBadge() {
+  presetBadge.textContent = activePresetName;
+}
+
+// ─── LED from mix ─────────────────────────────────────────────────────────────
+
+function updateLED() {
+  const active = layers.filter(Boolean);
+  if (fadingOut) {
+    R1.setLED('amber');
+    return;
+  }
+  if (active.length === 0) {
+    R1.setLED('off');
+    return;
+  }
+  // Dominant LED: take first non-null layer's LED
+  const s = SOUNDS.find(x => x.id === active[0].soundId);
+  const hex = s ? s.led : '#639922';
+  document.documentElement.style.border = '5px solid ' + hex;
+  document.body.style.borderColor = hex;
+  document.documentElement.style.borderColor = hex;
+}
+
+// ─── Category label from cursor ───────────────────────────────────────────────
+
+function currentCategoryLabel() {
+  const item = FLAT_LIST[browserCursor];
+  if (!item) return '';
+  if (item.type === 'presets-entry') return 'PRESETS';
+  if (item.type === 'cat') return item.label;
+  const s = item.sound;
+  const cat = CATEGORIES.find(c => c.id === s.cat);
+  return cat ? cat.label : '';
+}
+
+// ─── Browser rendering ────────────────────────────────────────────────────────
+
+function clampScrollOffset() {
+  // Center cursor in the visible window when possible
+  const idealStart = browserCursor - Math.floor(VISIBLE_ROWS / 2);
+  scrollOffset = Math.max(0, Math.min(idealStart, FLAT_LIST.length - VISIBLE_ROWS));
+}
+
+function renderBrowser() {
+  clampScrollOffset();
+  categoryName.textContent = currentCategoryLabel();
+
+  browserTrack.innerHTML = '';
+  const end = Math.min(scrollOffset + VISIBLE_ROWS, FLAT_LIST.length);
+
+  for (let i = scrollOffset; i < end; i++) {
+    const item      = FLAT_LIST[i];
+    const isCursor  = (i === browserCursor);
+
+    if (item.type === 'presets-entry') {
+      const div = document.createElement('div');
+      div.className = 'sound-item' + (isCursor ? ' cursor' : '');
+      div.innerHTML =
+        '<span class="sound-item-icon">📂</span>' +
+        '<span class="sound-item-name" style="color:' + (isCursor ? '#EF9F27' : '#666') + ';font-weight:700;">Presets</span>' +
+        '<span class="sound-in-mix-dot"></span>';
+      browserTrack.appendChild(div);
+      continue;
+    }
+
+    if (item.type === 'cat') {
+      const div = document.createElement('div');
+      div.className = 'cat-header-item';
+      div.innerHTML =
+        '<span class="cat-header-icon">' + item.icon + '</span>' +
+        '<span class="cat-header-text">' + item.label + '</span>';
+      browserTrack.appendChild(div);
+      continue;
+    }
+
+    const s      = item.sound;
+    const inMix  = layers.some(l => l && l.soundId === s.id);
+
+    const div = document.createElement('div');
+    div.className = 'sound-item' +
+      (isCursor ? ' cursor' : '') +
+      (inMix    ? ' in-mix' : '');
+
+    div.innerHTML =
+      '<span class="sound-item-icon">' + s.icon + '</span>' +
+      '<span class="sound-item-name">' + s.name + '</span>' +
+      '<span class="sound-in-mix-dot"></span>';
+
+    browserTrack.appendChild(div);
+  }
+}
+
+// ─── Presets panel ────────────────────────────────────────────────────────────
+
+function renderPresetsPanel() {
+  presetsList.innerHTML = '';
+
+  presets.forEach((p, i) => {
+    const isCursor = (i === presetsCursor);
+    const sounds = p.layers
+      .map(l => { const s = SOUNDS.find(x => x.id === l.soundId); return s ? s.name : l.soundId; })
+      .join(' + ');
+
+    const div = document.createElement('div');
+    div.className = 'preset-row' + (isCursor ? ' cursor' : '');
+    div.innerHTML =
+      '<span class="preset-icon">' + p.icon + '</span>' +
+      '<div class="preset-info">' +
+        '<div class="preset-name">' + p.name + '</div>' +
+        '<div class="preset-sounds">' + sounds + '</div>' +
+      '</div>';
+    presetsList.appendChild(div);
+  });
+
+  // "+ New preset" row (shown as ghost)
+  const newDiv = document.createElement('div');
+  const isNewCursor = (presetsCursor === presets.length);
+  newDiv.className = 'preset-row preset-new' + (isNewCursor ? ' cursor' : '');
+  newDiv.innerHTML =
+    '<span class="preset-icon">＋</span>' +
+    '<div class="preset-info"><div class="preset-name">Save current mix</div></div>';
+  presetsList.appendChild(newDiv);
+}
+
+// ─── Timer panel ──────────────────────────────────────────────────────────────
+
+function renderTimerOptions() {
+  TIMER_OPTIONS.forEach((_, i) => {
+    const el    = timerOptEls[i];
+    const delta = Math.abs(i - timerOptionIdx);
+    el.className = 'timer-option' +
+      (i === timerOptionIdx ? ' selected' : (delta === 1 ? ' nearby' : ''));
+  });
+}
+
+function renderTimerBadge() {
+  if (!timerActive) {
+    timerBadge.classList.remove('active');
+    return;
+  }
+  timerBadge.classList.add('active');
+  const totalSec = Math.ceil(timerRemainingMs / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  timerBadge.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+// ─── Volume arc rendering ─────────────────────────────────────────────────────
+
+function renderVolArc(vol) {
+  // Stroke offset: full circ = empty (0%), 0 = full (100%)
+  const offset = ARC_CIRC * (1 - vol / 100);
+  volArcFill.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  volArcFill.setAttribute('stroke', volColor(vol));
+  volPctDisplay.textContent = vol + '%';
+}
+
+// ─── Add / remove sounds from mix ────────────────────────────────────────────
+
+function soundInMix(soundId) {
+  return layers.findIndex(l => l && l.soundId === soundId);
+}
+
+function mixCount() {
+  return layers.filter(Boolean).length;
+}
+
+function firstEmptySlot() {
+  return layers.findIndex(l => l === null);
+}
+
+function addToMix(soundId) {
+  if (soundInMix(soundId) !== -1) return false; // already in mix
+  const slot = firstEmptySlot();
+  if (slot === -1) return false; // mix full
+  layers[slot] = { soundId, vol: 75 };
+  return true;
+}
+
+function removeFromMix(soundId) {
+  const idx = soundInMix(soundId);
+  if (idx === -1) return false;
+  layers[idx] = null;
+  return true;
+}
+
+// ─── OpenClaw sound control ───────────────────────────────────────────────────
+
+async function ocPlayMix() {
+  const activeLayers = layers.map((l, i) => l ? { slot: i, soundId: l.soundId, vol: l.vol, file: (SOUNDS.find(s => s.id === l.soundId) || {}).file || '' } : null).filter(Boolean);
+  await R1.ocSend('sound-wall', 'set-mix', { layers: activeLayers });
+}
+
+async function ocSetLayerVol(slot, vol) {
+  await R1.ocSend('sound-wall', 'set-volume', { slot, vol });
+}
+
+async function ocStopAll() {
+  await R1.ocSend('sound-wall', 'stop-all', {});
+}
+
+async function ocFadeOut(durationMs) {
+  await R1.ocSend('sound-wall', 'fade-out', { durationMs });
+}
+
+// ─── Preset operations ────────────────────────────────────────────────────────
+
+async function savePresets() {
+  await R1.storageSet(SK.presets, presets);
+}
+
+async function loadPreset(idx) {
+  if (idx < 0 || idx >= presets.length) return;
+  const p = presets[idx];
+
+  // Stop current mix
+  await ocStopAll();
+
+  // Apply layers
+  layers = [null, null, null];
+  p.layers.forEach((l, i) => {
+    if (i < MAX_LAYERS) layers[i] = { soundId: l.soundId, vol: l.vol };
+  });
+
+  activePresetName = p.name;
+  renderPresetBadge();
+  updateLED();
+  renderLayers();
+
+  await ocPlayMix();
+  R1.speak(p.name + ' preset loaded');
+  showToast(p.icon + ' ' + p.name + ' loaded');
+}
+
+// ─── Timer logic ──────────────────────────────────────────────────────────────
+
+let timerTickInterval = null;
+
+function startTimer(minutes) {
+  if (timerHandle) clearTimeout(timerHandle);
+  if (timerTickInterval) clearInterval(timerTickInterval);
+
+  timerRemainingMs = minutes * 60 * 1000;
+  timerActive      = true;
+  fadingOut        = false;
+
+  const FADE_LEAD_MS = 30000; // begin fading 30s before end
+  const fadeAt       = timerRemainingMs - FADE_LEAD_MS;
+
+  const startAt = Date.now();
+
+  timerTickInterval = setInterval(() => {
+    timerRemainingMs = (minutes * 60 * 1000) - (Date.now() - startAt);
+    if (timerRemainingMs <= 0) {
+      clearInterval(timerTickInterval);
+      timerTickInterval = null;
+      timerRemainingMs  = 0;
+      timerActive       = false;
+      fadingOut         = false;
+      renderTimerBadge();
+      updateLED();
+      return;
+    }
+    renderTimerBadge();
+  }, 1000);
+
+  // Schedule fade-out
+  if (fadeAt > 0) {
+    setTimeout(() => {
+      if (!timerActive) return;
+      fadingOut = true;
+      updateLED();
+      ocFadeOut(FADE_LEAD_MS);
+      R1.speak('Sounds fading out in 30 seconds');
+    }, fadeAt);
+  }
+
+  // Schedule hard stop
+  timerHandle = setTimeout(async () => {
+    timerActive = false;
+    fadingOut   = false;
+    if (timerTickInterval) clearInterval(timerTickInterval);
+    timerTickInterval = null;
+    timerRemainingMs  = 0;
+    layers = [null, null, null];
+    await ocStopAll();
+    renderLayers();
+    renderTimerBadge();
+    updateLED();
+    R1.speak('Sleep timer ended. Sounds stopped.');
+  }, timerRemainingMs);
+
+  renderTimerBadge();
+  updateLED();
+  R1.speak('Sleep timer set for ' + minutes + ' minutes');
+  showToast('Timer: ' + minutes + ' min');
+}
+
+function cancelTimer() {
+  if (timerHandle) clearTimeout(timerHandle);
+  if (timerTickInterval) clearInterval(timerTickInterval);
+  timerHandle       = null;
+  timerTickInterval = null;
+  timerActive       = false;
+  fadingOut         = false;
+  timerRemainingMs  = 0;
+  renderTimerBadge();
+  updateLED();
+  showToast('Timer cancelled');
+  R1.speak('Sleep timer cancelled');
+}
+
+// ─── Preset naming via STT ───────────────────────────────────────────────────
+
+function openSavePreset() {
+  mode = MODE.SAVE_WAIT;
+  saveStatus.textContent = 'Listening for name…';
+  saveOverlay.classList.add('visible');
+  R1.setLED('blue');
+  R1.speak('What would you like to name this preset?');
+
+  window.onPluginMessage = function(d) {
+    if (d.type === 'sttEnded' && d.transcript) {
+      const name = d.transcript.trim();
+      commitSavePreset(name);
+    }
+  };
+
+  CreationVoiceHandler.postMessage('start');
+}
+
+async function commitSavePreset(name) {
+  CreationVoiceHandler.postMessage('stop');
+
+  const activeLayers = layers
+    .map(l => l ? { soundId: l.soundId, vol: l.vol } : null)
+    .filter(Boolean);
+
+  if (activeLayers.length === 0) {
+    saveStatus.textContent = 'Mix is empty — add sounds first';
+    setTimeout(() => closeSavePreset(), 2000);
+    return;
+  }
+
+  const icon = iconForMix(activeLayers);
+  const preset = {
+    id:     'custom-' + Date.now(),
+    name:   name || 'My Mix',
+    icon,
+    layers: activeLayers,
+  };
+
+  presets.push(preset);
+  await savePresets();
+
+  activePresetName = preset.name;
+  renderPresetBadge();
+
+  saveStatus.textContent = icon + ' "' + preset.name + '" saved!';
+  R1.setLED('teal');
+  R1.speak('Preset "' + preset.name + '" saved');
+
+  setTimeout(() => closeSavePreset(), 2000);
+}
+
+function closeSavePreset() {
+  mode = MODE.BROWSE;
+  saveOverlay.classList.remove('visible');
+  updateLED();
+  window.onPluginMessage = null;
+}
+
+function iconForMix(activeLayers) {
+  // Pick icon from the first layer's sound category
+  if (activeLayers.length === 0) return '🔊';
+  const s = SOUNDS.find(x => x.id === activeLayers[0].soundId);
+  if (!s) return '🔊';
+  const cat = s.cat;
+  if (cat === 'nature')   return '🌿';
+  if (cat === 'urban')    return '☕';
+  if (cat === 'focus')    return '🎧';
+  if (cat === 'sleep')    return '🌙';
+  if (cat === 'abstract') return '✦';
+  return '🔊';
+}
+
+// ─── Mode transitions ─────────────────────────────────────────────────────────
+
+function openPresetsPanel() {
+  mode          = MODE.PRESETS;
+  presetsCursor = 0;
+  renderPresetsPanel();
+  presetsPanel.classList.add('visible');
+  R1.setLED('blue');
+  R1.speak('Presets. Scroll to choose, PTT to load');
+}
+
+function closePresetsPanel() {
+  mode = MODE.BROWSE;
+  presetsPanel.classList.remove('visible');
+  updateLED();
+}
+
+function openTimerPanel() {
+  mode = MODE.TIMER_SET;
+  renderTimerOptions();
+  timerPanel.classList.add('visible');
+  R1.setLED('amber');
+  R1.speak('Sleep timer. Scroll to choose duration');
+}
+
+function closeTimerPanel() {
+  mode = MODE.BROWSE;
+  timerPanel.classList.remove('visible');
+  updateLED();
+}
+
+function openVolEdit(layerIdx) {
+  if (layers[layerIdx] === null) return;
+  mode            = MODE.VOL_EDIT;
+  volEditLayerIdx = layerIdx;
+
+  const s = SOUNDS.find(x => x.id === layers[layerIdx].soundId);
+  volSoundName.textContent = s ? s.name : 'Layer ' + (layerIdx + 1);
+  renderVolArc(layers[layerIdx].vol);
+  renderLayers();
+
+  volOverlay.classList.add('visible');
+  R1.setLED('blue');
+  R1.speak('Adjusting volume for ' + (s ? s.name : 'layer') + '. Scroll to change');
+}
+
+function closeVolEdit() {
+  mode = MODE.BROWSE;
+  volOverlay.classList.remove('visible');
+  renderLayers();
+  updateLED();
+}
+
+// ─── PTT single-tap action ────────────────────────────────────────────────────
+
+async function handleSingleTap() {
+  if (mode === MODE.PRESETS) {
+    // Load selected preset or open save flow
+    if (presetsCursor === presets.length) {
+      closePresetsPanel();
+      openSavePreset();
+    } else {
+      await loadPreset(presetsCursor);
+      closePresetsPanel();
+    }
+    return;
+  }
+
+  if (mode === MODE.TIMER_SET) {
+    // Start timer with selected option
+    const minutes = TIMER_OPTIONS[timerOptionIdx];
+    closeTimerPanel();
+    startTimer(minutes);
+    return;
+  }
+
+  if (mode === MODE.VOL_EDIT) {
+    // Confirm volume and close
+    closeVolEdit();
+    await ocPlayMix();
+    showToast('Volume set to ' + layers[volEditLayerIdx]?.vol + '%');
+    return;
+  }
+
+  if (mode === MODE.SAVE_WAIT) {
+    // Cancel save
+    CreationVoiceHandler.postMessage('stop');
+    closeSavePreset();
+    return;
+  }
+
+  // BROWSE mode: check what's under cursor
+  const item = FLAT_LIST[browserCursor];
+  if (!item) return;
+
+  if (item.type === 'presets-entry') {
+    openPresetsPanel();
+    return;
+  }
+
+  if (item.type !== 'sound') return;
+
+  const s      = item.sound;
+  const inMix  = soundInMix(s.id);
+
+  if (inMix !== -1) {
+    // Remove
+    removeFromMix(s.id);
+    activePresetName = 'Custom';
+    renderPresetBadge();
+    renderLayers();
+    renderBrowser();
+    updateLED();
+    await ocPlayMix();
+    showToast('Removed: ' + s.name);
+    R1.speak(s.name + ' removed');
+  } else {
+    if (mixCount() >= MAX_LAYERS) {
+      showToast('Mix full — remove a sound first');
+      R1.speak('Mix is full. Remove a sound first.');
+      return;
+    }
+    addToMix(s.id);
+    activePresetName = 'Custom';
+    renderPresetBadge();
+    renderLayers();
+    renderBrowser();
+    updateLED();
+    await ocPlayMix();
+    showToast('Added: ' + s.name);
+    R1.speak(s.name + ' added');
+  }
+}
+
+// ─── PTT long-press actions ───────────────────────────────────────────────────
+
+function handleLongPressStart() {
+  // Cancel any pending single-tap
+  if (dtapTimer) { clearTimeout(dtapTimer); dtapTimer = null; }
+
+  if (mode === MODE.BROWSE) {
+    // Long-press in browse mode: vol-edit for the cursor's sound if it's in the mix,
+    // otherwise for the first non-null layer.
+    const cursorItem = FLAT_LIST[browserCursor];
+    let targetLayer = -1;
+
+    if (cursorItem && cursorItem.type === 'sound') {
+      targetLayer = soundInMix(cursorItem.sound.id);
+    }
+
+    if (targetLayer === -1) {
+      targetLayer = layers.findIndex(l => l !== null);
+    }
+
+    if (targetLayer === -1) {
+      showToast('No sounds in mix yet');
+      return;
+    }
+    longPressMode = 'vol';
+    openVolEdit(targetLayer);
+    return;
+  }
+
+  if (mode === MODE.PRESETS) {
+    // Long-press in presets panel: save current mix
+    longPressMode = 'preset-save';
+    closePresetsPanel();
+    openSavePreset();
+    return;
+  }
+
+  if (mode === MODE.TIMER_SET) {
+    // Long-press cancels timer panel
+    closeTimerPanel();
+    if (timerActive) cancelTimer();
+    return;
+  }
+}
+
+function handleLongPressEnd() {
+  longPressMode = '';
+}
+
+// ─── Scroll ───────────────────────────────────────────────────────────────────
+
+async function handleScrollUp() {
+  if (mode === MODE.PRESETS) {
+    presetsCursor = Math.max(0, presetsCursor - 1);
+    renderPresetsPanel();
+    return;
+  }
+
+  if (mode === MODE.TIMER_SET) {
+    timerOptionIdx = Math.max(0, timerOptionIdx - 1);
+    renderTimerOptions();
+    return;
+  }
+
+  if (mode === MODE.VOL_EDIT) {
+    if (volEditLayerIdx === -1 || !layers[volEditLayerIdx]) return;
+    layers[volEditLayerIdx].vol = Math.min(100, layers[volEditLayerIdx].vol + 5);
+    renderVolArc(layers[volEditLayerIdx].vol);
+    renderLayers();
+    await ocSetLayerVol(volEditLayerIdx, layers[volEditLayerIdx].vol);
+    return;
+  }
+
+  if (mode === MODE.BROWSE) {
+    // Move cursor backward in flat list (skip category headers that are at top of view)
+    if (browserCursor > 0) browserCursor--;
+    renderBrowser();
+    return;
+  }
+}
+
+async function handleScrollDown() {
+  if (mode === MODE.PRESETS) {
+    presetsCursor = Math.min(presets.length, presetsCursor + 1); // +1 for "save new" slot
+    renderPresetsPanel();
+    return;
+  }
+
+  if (mode === MODE.TIMER_SET) {
+    timerOptionIdx = Math.min(TIMER_OPTIONS.length - 1, timerOptionIdx + 1);
+    renderTimerOptions();
+    return;
+  }
+
+  if (mode === MODE.VOL_EDIT) {
+    if (volEditLayerIdx === -1 || !layers[volEditLayerIdx]) return;
+    layers[volEditLayerIdx].vol = Math.max(5, layers[volEditLayerIdx].vol - 5);
+    renderVolArc(layers[volEditLayerIdx].vol);
+    renderLayers();
+    await ocSetLayerVol(volEditLayerIdx, layers[volEditLayerIdx].vol);
+    return;
+  }
+
+  if (mode === MODE.BROWSE) {
+    if (browserCursor < FLAT_LIST.length - 1) browserCursor++;
+    renderBrowser();
+    return;
+  }
+}
+
+// ─── Event wiring ─────────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick', () => {
+  if (mode === MODE.SAVE_WAIT) {
+    handleSingleTap();
+    return;
+  }
+
+  const now = Date.now();
+  const delta = now - lastPttMs;
+  lastPttMs = now;
+
+  if (delta < DTAP_MS && dtapTimer) {
+    // Double-tap
+    clearTimeout(dtapTimer);
+    dtapTimer = null;
+
+    if (mode === MODE.BROWSE) {
+      if (timerActive) {
+        // Second double-tap while timer is running: cancel it
+        cancelTimer();
+      } else {
+        openTimerPanel();
+      }
+    } else if (mode === MODE.TIMER_SET) {
+      closeTimerPanel();
+    } else if (mode === MODE.PRESETS) {
+      closePresetsPanel();
+    } else if (mode === MODE.VOL_EDIT) {
+      closeVolEdit();
+    }
+    return;
+  }
+
+  // Arm single-tap timer
+  dtapTimer = setTimeout(() => {
+    dtapTimer = null;
+    handleSingleTap();
+  }, DTAP_MS);
+});
+
+window.addEventListener('longPressStart', handleLongPressStart);
+window.addEventListener('longPressEnd',   handleLongPressEnd);
+window.addEventListener('scrollUp',       handleScrollUp);
+window.addEventListener('scrollDown',     handleScrollDown);
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+async function init() {
+  R1.setLED('amber');
+
+  // Load persisted presets
+  const saved = await R1.storageGet(SK.presets);
+  if (saved && Array.isArray(saved) && saved.length > 0) {
+    presets = saved;
+  } else {
+    // Seed with defaults
+    presets = DEFAULT_PRESETS.map(p => ({ ...p }));
+    await savePresets();
+  }
+
+  // Restore cursor position
+  const savedCursor = await R1.storageGet(SK.browserCursor);
+  if (savedCursor !== null && Number.isInteger(savedCursor) && savedCursor < FLAT_LIST.length) {
+    browserCursor = savedCursor;
+  }
+
+  renderLayers();
+  renderBrowser();
+  renderPresetBadge();
+  renderTimerBadge();
+
+  R1.setLED('off');
+  showToast('scroll to browse · PTT to add', 3000);
+  R1.speak('SoundWall ready. Scroll to browse sounds, press PTT to add to your mix.');
+}
+
+// Save cursor on unload equivalent — best effort via visibility change
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    R1.storageSet(SK.browserCursor, browserCursor);
+  }
+});
+
+init();
+</script>
+</body>
+</html>
+
+

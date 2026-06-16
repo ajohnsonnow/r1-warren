@@ -1,0 +1,2437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FlightPlan</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0e14;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout ──────────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  background: #0f1520;
+  border-bottom: 1px solid #1e2d45;
+  min-height: 30px;
+  flex-shrink: 0;
+}
+
+#header-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #60a5fa;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#header-phase {
+  font-size: 10px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── Content area ────────────────────────────────────────── */
+#content {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── HOME VIEW ───────────────────────────────────────────── */
+#view-home {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#home-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px 6px;
+  background: linear-gradient(180deg, #0f1d30 0%, #0a1220 100%);
+  border-bottom: 1px solid #1e2d45;
+}
+
+#drone-icon {
+  font-size: 32px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+#go-nogo-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: all 0.3s;
+}
+
+#go-nogo-badge.go {
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #4ade80;
+}
+
+#go-nogo-badge.nogo {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+#go-nogo-badge.pending {
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: #fbbf24;
+}
+
+.badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.badge-dot.pulse {
+  animation: pulse-badge 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse-badge {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* Drone list */
+#drone-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.drone-row {
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border-bottom: 1px solid #1a2336;
+  min-height: 44px;
+  cursor: default;
+  transition: background 0.15s;
+}
+
+.drone-row.selected {
+  background: #111d2e;
+  border-left: 2px solid #60a5fa;
+  padding-left: 6px;
+}
+
+.drone-row:not(.selected):not(.add-btn-row):hover { background: #0d1726; }
+
+.drone-avatar {
+  font-size: 20px;
+  margin-right: 6px;
+  width: 26px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.drone-info { flex: 1; overflow: hidden; }
+
+.drone-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drone-sub {
+  font-size: 10px;
+  color: #4a5568;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drone-ready-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.ready-green { background: #22c55e; }
+.ready-amber { background: #f59e0b; }
+.ready-gray  { background: #334155; }
+
+.add-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid #1a2336;
+  color: #3b82f6;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── CHECKLIST VIEW ──────────────────────────────────────── */
+#view-checklist {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  display: none;
+}
+
+/* Progress bar */
+#progress-wrap {
+  padding: 6px 8px 4px;
+  background: #0d1520;
+  border-bottom: 1px solid #1e2d45;
+  flex-shrink: 0;
+}
+
+#progress-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+#progress-pct {
+  font-size: 18px;
+  font-weight: 800;
+  color: #60a5fa;
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+}
+
+#progress-track {
+  flex: 1;
+  height: 8px;
+  background: #1e2d45;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#progress-bar {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s ease, background 0.4s ease;
+  background: linear-gradient(90deg, #3b82f6, #06b6d4);
+}
+
+#progress-bar.complete { background: linear-gradient(90deg, #22c55e, #10b981); }
+#progress-bar.blocked  { background: linear-gradient(90deg, #ef4444, #f59e0b); }
+
+#progress-sub {
+  font-size: 10px;
+  color: #4a5568;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Current item card */
+#current-item-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 6px;
+}
+
+#item-num {
+  font-size: 10px;
+  color: #4a5568;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#item-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.3;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+}
+
+#item-detail {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.4;
+  min-height: 28px;
+}
+
+#item-status-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.status-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid transparent;
+  min-height: 28px;
+}
+
+.pill-ok {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #4ade80;
+}
+
+.pill-fail {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #f87171;
+}
+
+.pill-na {
+  background: rgba(100, 116, 139, 0.12);
+  border-color: rgba(100, 116, 139, 0.25);
+  color: #64748b;
+}
+
+.pill-active {
+  box-shadow: 0 0 0 1px currentColor;
+  background-color: rgba(255,255,255,0.08);
+}
+
+/* Checklist mini-list */
+#checklist-mini {
+  border-top: 1px solid #1e2d45;
+  flex-shrink: 0;
+  max-height: 60px;
+  overflow: hidden;
+}
+
+.mini-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  min-height: 20px;
+}
+
+.mini-icon { font-size: 10px; flex-shrink: 0; }
+.mini-label {
+  font-size: 10px;
+  color: #4a5568;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.mini-item.done .mini-label  { color: #22c55e; }
+.mini-item.fail .mini-label  { color: #ef4444; }
+.mini-item.active .mini-label { color: #93c5fd; font-weight: 600; }
+
+/* ── AIRSPACE VIEW ───────────────────────────────────────── */
+#view-airspace {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  display: none;
+}
+
+#airspace-icon { font-size: 30px; line-height: 1; }
+
+#airspace-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #93c5fd;
+  text-align: center;
+}
+
+#airspace-result {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+  line-height: 1.5;
+  max-height: 80px;
+  overflow: hidden;
+}
+
+#airspace-class-badge {
+  padding: 3px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  display: none;
+}
+
+.class-clear { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
+.class-caution { background: rgba(251,191,36,0.15); color: #fcd34d; border: 1px solid rgba(251,191,36,0.4); }
+.class-restricted { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+
+.airspace-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #1e2d45;
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+  display: none;
+}
+
+.airspace-spinner.visible { display: block; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── WEATHER VIEW ────────────────────────────────────────── */
+#view-weather {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  display: none;
+}
+
+#weather-header {
+  padding: 6px 8px 4px;
+  background: #0d1520;
+  border-bottom: 1px solid #1e2d45;
+  flex-shrink: 0;
+}
+
+#weather-station {
+  font-size: 11px;
+  color: #4a5568;
+  margin-bottom: 1px;
+}
+
+#weather-time {
+  font-size: 10px;
+  color: #334155;
+}
+
+#weather-body {
+  flex: 1;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wx-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 0;
+  border-bottom: 1px solid #0f1826;
+}
+
+.wx-icon { font-size: 14px; flex-shrink: 0; width: 20px; text-align: center; }
+.wx-label { font-size: 10px; color: #4a5568; min-width: 52px; flex-shrink: 0; }
+.wx-value { font-size: 12px; color: #cbd5e1; font-weight: 500; flex: 1; }
+
+.wx-go {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.wx-go.ok  { background: rgba(34,197,94,0.12); color: #4ade80; }
+.wx-go.warn { background: rgba(251,191,36,0.12); color: #fcd34d; }
+.wx-go.bad  { background: rgba(239,68,68,0.12); color: #f87171; }
+
+#wx-verdict {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#wx-verdict.go-wx    { background: rgba(34,197,94,0.1); color: #4ade80; border: 1px solid rgba(34,197,94,0.25); }
+#wx-verdict.caution-wx { background: rgba(251,191,36,0.1); color: #fcd34d; border: 1px solid rgba(251,191,36,0.25); }
+#wx-verdict.nogo-wx  { background: rgba(239,68,68,0.1); color: #f87171; border: 1px solid rgba(239,68,68,0.25); }
+
+/* ── INCIDENT VIEW ───────────────────────────────────────── */
+#view-incident {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  display: none;
+}
+
+#incident-log-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.incident-row {
+  padding: 5px 8px;
+  border-bottom: 1px solid #0f1826;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: default;
+}
+
+.incident-row.selected { background: #111d2e; border-left: 2px solid #f59e0b; padding-left: 6px; }
+
+.incident-time { font-size: 10px; color: #4a5568; margin-bottom: 1px; }
+.incident-text { font-size: 11px; color: #cbd5e1; line-height: 1.3; }
+
+.incident-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 6px;
+  color: #2d3f56;
+  font-size: 12px;
+  text-align: center;
+}
+
+#incident-record-bar {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  background: #0d1520;
+  border-top: 1px solid #1e2d45;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#incident-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  flex-shrink: 0;
+  display: none;
+}
+
+#incident-rec-dot.active { display: block; animation: pulse-badge 0.8s ease-in-out infinite; }
+
+#incident-rec-label {
+  font-size: 11px;
+  color: #4a5568;
+  flex: 1;
+}
+
+/* ── POST-FLIGHT VIEW ────────────────────────────────────── */
+#view-postflight {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  display: none;
+}
+
+/* ── FLIGHT LOG VIEW ─────────────────────────────────────── */
+#view-flightlog {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  display: none;
+}
+
+.log-row {
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border-bottom: 1px solid #0f1826;
+  min-height: 44px;
+  cursor: default;
+}
+
+.log-row.selected { background: #111d2e; border-left: 2px solid #60a5fa; padding-left: 6px; }
+
+.log-date { font-size: 10px; color: #4a5568; min-width: 52px; }
+.log-info { flex: 1; }
+.log-drone { font-size: 12px; color: #cbd5e1; font-weight: 500; }
+.log-result {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 600;
+}
+.log-result.go  { background: rgba(34,197,94,0.12); color: #4ade80; }
+.log-result.nogo { background: rgba(239,68,68,0.12); color: #f87171; }
+
+/* ── LOADING OVERLAY ─────────────────────────────────────── */
+#loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 20, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 50;
+  display: none;
+}
+
+#loading-overlay.visible { display: flex; }
+
+.oc-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #1e2d45;
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+#loading-label { font-size: 12px; color: #64748b; text-align: center; }
+
+/* ── CONFIRM DIALOG ──────────────────────────────────────── */
+#view-confirm {
+  position: absolute;
+  inset: 0;
+  background: rgba(10,14,20,0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  z-index: 60;
+  display: none;
+}
+
+#view-confirm.visible { display: flex; }
+
+#confirm-icon { font-size: 28px; }
+#confirm-msg  { font-size: 12px; color: #e2e8f0; text-align: center; line-height: 1.5; }
+#confirm-action { font-size: 13px; font-weight: 700; text-align: center; }
+#confirm-hint { font-size: 10px; color: #4a5568; text-align: center; }
+
+/* ── LISTENING INDICATOR ─────────────────────────────────── */
+#listen-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  background: rgba(59, 130, 246, 0.12);
+  border-top: 1px solid rgba(59, 130, 246, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #60a5fa;
+  z-index: 40;
+  display: none;
+}
+
+#listen-bar.visible { display: flex; }
+
+.listen-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.listen-bar-el {
+  width: 3px;
+  background: #3b82f6;
+  border-radius: 2px;
+  animation: wave 0.8s ease-in-out infinite;
+}
+
+.listen-bar-el:nth-child(1) { height: 6px; animation-delay: 0s; }
+.listen-bar-el:nth-child(2) { height: 10px; animation-delay: 0.15s; }
+.listen-bar-el:nth-child(3) { height: 14px; animation-delay: 0.3s; }
+.listen-bar-el:nth-child(4) { height: 10px; animation-delay: 0.15s; }
+.listen-bar-el:nth-child(5) { height: 6px; animation-delay: 0s; }
+
+@keyframes wave {
+  0%, 100% { transform: scaleY(1); }
+  50%       { transform: scaleY(0.4); }
+}
+
+/* ── NAV BAR ─────────────────────────────────────────────── */
+#nav-bar {
+  display: flex;
+  background: #080c13;
+  border-top: 1px solid #1a2538;
+  flex-shrink: 0;
+  min-height: 30px;
+}
+
+.nav-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+  font-size: 8px;
+  color: #2d4060;
+  cursor: default;
+  min-height: 30px;
+  transition: color 0.2s;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nav-tab .nav-icon { font-size: 12px; line-height: 1; margin-bottom: 1px; }
+.nav-tab.active { color: #60a5fa; }
+.nav-tab.active .nav-icon { filter: brightness(1.5); }
+
+/* ── VOICE RESPONSE BANNER ───────────────────────────────── */
+#voice-banner {
+  position: absolute;
+  bottom: 30px;
+  left: 0;
+  right: 0;
+  background: rgba(15, 21, 32, 0.95);
+  border-top: 1px solid #1e2d45;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.4;
+  max-height: 48px;
+  overflow: hidden;
+  z-index: 35;
+  display: none;
+  transition: opacity 0.3s;
+}
+
+#voice-banner.visible { display: block; }
+
+/* ── DRONE REGISTRATION VIEW ─────────────────────────────── */
+#view-register {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  display: none;
+}
+
+#register-title { font-size: 14px; font-weight: 700; color: #93c5fd; text-align: center; }
+#register-hint  { font-size: 11px; color: #4a5568; text-align: center; line-height: 1.5; }
+#register-input {
+  width: 100%;
+  background: #0d1520;
+  border: 1px solid #1e3a5f;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #e2e8f0;
+  min-height: 32px;
+  text-align: center;
+}
+
+#register-step { font-size: 10px; color: #334155; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── HEADER ──────────────────────────────────────── -->
+  <div id="header">
+    <div id="header-title">
+      <span>&#9992;</span>
+      <span>FlightPlan</span>
+    </div>
+    <span id="header-phase">Home</span>
+  </div>
+
+  <!-- ── MAIN CONTENT AREA ────────────────────────────── -->
+  <div id="content">
+
+    <!-- HOME VIEW -->
+    <div id="view-home">
+      <div id="home-hero">
+        <div id="drone-icon">&#128641;</div>
+        <div id="go-nogo-badge" class="pending">
+          <span class="badge-dot pulse"></span>
+          <span id="go-nogo-text">SELECT DRONE</span>
+        </div>
+      </div>
+      <div id="drone-list">
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- CHECKLIST VIEW -->
+    <div id="view-checklist">
+      <div id="progress-wrap">
+        <div id="progress-row">
+          <span id="progress-pct">0%</span>
+          <div id="progress-track">
+            <div id="progress-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div id="progress-sub">
+          <span id="progress-done">0 / 0 items</span>
+          <span id="progress-flags" style="color:#ef4444;"></span>
+        </div>
+      </div>
+      <div id="current-item-wrap">
+        <div id="item-num">Item 1 of 9</div>
+        <div id="item-title">Loading...</div>
+        <div id="item-detail"></div>
+        <div id="item-status-row">
+          <div class="status-pill pill-ok" id="pill-ok">&#10003; Checked</div>
+          <div class="status-pill pill-fail" id="pill-fail">&#10007; Not Ready</div>
+          <div class="status-pill pill-na" id="pill-na">N/A</div>
+        </div>
+      </div>
+      <div id="checklist-mini"></div>
+    </div>
+
+    <!-- AIRSPACE VIEW -->
+    <div id="view-airspace">
+      <div id="airspace-icon">&#127968;</div>
+      <div id="airspace-title">Airspace Check</div>
+      <div class="airspace-spinner" id="airspace-spinner"></div>
+      <div id="airspace-class-badge">Class G</div>
+      <div id="airspace-result">Press PTT and speak your flight location to check airspace authorization.</div>
+    </div>
+
+    <!-- WEATHER VIEW -->
+    <div id="view-weather">
+      <div id="weather-header">
+        <div id="weather-station">Nearest METAR Station</div>
+        <div id="weather-time">Not fetched yet</div>
+      </div>
+      <div id="weather-body">
+        <div style="display:flex;align-items:center;justify-content:center;height:100%;color:#2d4060;font-size:12px;text-align:center;" id="wx-empty">
+          Press PTT to fetch weather brief for your location.
+        </div>
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- INCIDENT VIEW -->
+    <div id="view-incident">
+      <div id="incident-log-list">
+        <div class="incident-empty" id="incident-empty">
+          <span style="font-size:28px;">&#128203;</span>
+          No incidents logged this session.
+        </div>
+      </div>
+      <div id="incident-record-bar">
+        <div id="incident-rec-dot"></div>
+        <span id="incident-rec-label">Hold PTT to voice-log an incident</span>
+      </div>
+    </div>
+
+    <!-- POST-FLIGHT VIEW -->
+    <div id="view-postflight">
+      <div id="progress-wrap" style="padding:6px 8px 4px;">
+        <div id="progress-row" style="margin-bottom:0;">
+          <span id="post-pct" style="font-size:18px;font-weight:800;color:#10b981;font-variant-numeric:tabular-nums;min-width:38px;">0%</span>
+          <div id="progress-track">
+            <div id="post-bar" style="height:100%;border-radius:4px;transition:width 0.4s ease;background:linear-gradient(90deg,#10b981,#06b6d4);width:0%;"></div>
+          </div>
+        </div>
+      </div>
+      <div id="post-item-wrap" style="flex:1;display:flex;flex-direction:column;padding:8px;gap:6px;">
+        <div id="post-item-num" style="font-size:10px;color:#4a5568;text-transform:uppercase;letter-spacing:0.08em;">Step 1 of 6</div>
+        <div id="post-item-title" style="font-size:14px;font-weight:700;color:#e2e8f0;line-height:1.3;min-height:38px;display:flex;align-items:center;">Post-flight check</div>
+        <div id="post-item-detail" style="font-size:11px;color:#64748b;line-height:1.4;"></div>
+        <div id="post-status-row" class="item-status-row" style="display:flex;gap:4px;margin-top:2px;">
+          <div class="status-pill pill-ok" id="post-pill-ok">&#10003; Done</div>
+          <div class="status-pill pill-fail" id="post-pill-fail">&#10007; Issue</div>
+          <div class="status-pill pill-na" id="post-pill-na">Skip</div>
+        </div>
+      </div>
+      <div id="post-mini" style="border-top:1px solid #1e2d45;flex-shrink:0;max-height:60px;overflow:hidden;"></div>
+    </div>
+
+    <!-- FLIGHT LOG VIEW -->
+    <div id="view-flightlog">
+      <div id="flight-log-list" style="flex:1;overflow:hidden;">
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#2d4060;font-size:12px;text-align:center;" id="log-empty">
+          <span style="font-size:28px;">&#128196;</span>
+          No flight logs yet.
+        </div>
+      </div>
+    </div>
+
+    <!-- REGISTER VIEW -->
+    <div id="view-register">
+      <div id="register-title">Add Drone Profile</div>
+      <div id="register-hint">Press PTT and speak the drone name, then scroll to confirm.</div>
+      <div id="register-input">Listening...</div>
+      <div id="register-step">Step 1 of 3: Drone name</div>
+    </div>
+
+    <!-- CONFIRM DIALOG -->
+    <div id="view-confirm">
+      <div id="confirm-icon">&#9888;</div>
+      <div id="confirm-msg">Are you sure?</div>
+      <div id="confirm-action" style="color:#ef4444;"></div>
+      <div id="confirm-hint">Hold PTT to confirm · Press to cancel</div>
+    </div>
+
+    <!-- LOADING OVERLAY -->
+    <div id="loading-overlay">
+      <div class="oc-spinner"></div>
+      <div id="loading-label">Checking...</div>
+    </div>
+
+    <!-- LISTENING INDICATOR -->
+    <div id="listen-bar">
+      <div class="listen-wave">
+        <div class="listen-bar-el"></div>
+        <div class="listen-bar-el"></div>
+        <div class="listen-bar-el"></div>
+        <div class="listen-bar-el"></div>
+        <div class="listen-bar-el"></div>
+      </div>
+      <span>Listening...</span>
+    </div>
+
+    <!-- VOICE RESPONSE BANNER -->
+    <div id="voice-banner"></div>
+  </div>
+
+  <!-- ── NAV BAR ───────────────────────────────────────── -->
+  <div id="nav-bar">
+    <div class="nav-tab active" id="tab-home" data-view="home">
+      <span class="nav-icon">&#128641;</span>
+      <span>Home</span>
+    </div>
+    <div class="nav-tab" id="tab-checklist" data-view="checklist">
+      <span class="nav-icon">&#9989;</span>
+      <span>Check</span>
+    </div>
+    <div class="nav-tab" id="tab-airspace" data-view="airspace">
+      <span class="nav-icon">&#127968;</span>
+      <span>Air</span>
+    </div>
+    <div class="nav-tab" id="tab-weather" data-view="weather">
+      <span class="nav-icon">&#127780;</span>
+      <span>WX</span>
+    </div>
+    <div class="nav-tab" id="tab-incident" data-view="incident">
+      <span class="nav-icon">&#128203;</span>
+      <span>Log</span>
+    </div>
+    <div class="nav-tab" id="tab-postflight" data-view="postflight">
+      <span class="nav-icon">&#127968;</span>
+      <span>Post</span>
+    </div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════
+   CONSTANTS & DATA
+═══════════════════════════════════════════════════════════ */
+const SK_DRONES     = 'flightplan:drones';
+const SK_FLIGHTLOGS = 'flightplan:flight-logs';
+const SK_INCIDENTS  = 'flightplan:incidents';
+const SK_PILOT      = 'flightplan:pilot';
+const SK_CHECKLISTS = 'flightplan:checklists';
+
+const PRE_CHECKLIST = [
+  {
+    id: 'battery-main',
+    title: 'Main Battery',
+    detail: 'Check charge level. Minimum 80% for safe flight.',
+    speak: 'Check main battery charge level. It should be at least 80 percent.',
+    category: 'power',
+  },
+  {
+    id: 'battery-ctrl',
+    title: 'Controller Battery',
+    detail: 'Controller must be fully charged or above 50%.',
+    speak: 'Check controller battery. Should be above 50 percent.',
+    category: 'power',
+  },
+  {
+    id: 'props',
+    title: 'Propellers',
+    detail: 'Inspect each prop for cracks, chips, or loose mounting.',
+    speak: 'Inspect all propellers for damage. Check for cracks, chips, or loose mounts.',
+    category: 'airframe',
+  },
+  {
+    id: 'gimbal',
+    title: 'Gimbal Calibration',
+    detail: 'Verify gimbal boots correctly and horizon is level.',
+    speak: 'Check gimbal calibration. Verify horizon is level and movement is smooth.',
+    category: 'sensor',
+  },
+  {
+    id: 'obstacle',
+    title: 'Obstacle Sensors',
+    detail: 'Test forward, rear, and lateral obstacle avoidance.',
+    speak: 'Test all obstacle detection sensors. Confirm forward, rear, and side sensors are responding.',
+    category: 'sensor',
+  },
+  {
+    id: 'sd-card',
+    title: 'SD Card',
+    detail: 'Confirm card is inserted and has sufficient free space.',
+    speak: 'Check SD card. Confirm it is inserted and has enough free space for this flight.',
+    category: 'storage',
+  },
+  {
+    id: 'home-point',
+    title: 'Home Point Set',
+    detail: 'RTH home point must be confirmed before takeoff.',
+    speak: 'Verify home point is set. Return-to-home requires a valid home point.',
+    category: 'nav',
+  },
+  {
+    id: 'gps',
+    title: 'GPS Lock',
+    detail: 'Wait for GPS lock. Minimum 6 satellites for stable flight.',
+    speak: 'Wait for GPS lock. You need at least 6 satellites for safe flight.',
+    category: 'nav',
+  },
+  {
+    id: 'compass',
+    title: 'Compass Calibration',
+    detail: 'Calibrate if in a new location or after transport.',
+    speak: 'Check compass calibration. Recalibrate if you have moved more than 5 miles from last flight location.',
+    category: 'nav',
+  },
+];
+
+const POST_CHECKLIST = [
+  {
+    id: 'post-landing',
+    title: 'Safe Landing Confirmed',
+    detail: 'Drone landed safely, motors disarmed.',
+    speak: 'Confirm safe landing. Verify motors are disarmed.',
+  },
+  {
+    id: 'post-battery',
+    title: 'Battery Log',
+    detail: 'Record battery charge remaining and cycle count.',
+    speak: 'Log battery charge remaining and update cycle count.',
+  },
+  {
+    id: 'post-storage-charge',
+    title: 'Storage Charge',
+    detail: 'Set battery to storage charge (50-60%) if not flying within 3 days.',
+    speak: 'If you will not fly within 3 days, set batteries to storage charge mode, 50 to 60 percent.',
+  },
+  {
+    id: 'post-props-inspect',
+    title: 'Post-flight Props',
+    detail: 'Re-inspect props for damage from this flight.',
+    speak: 'Re-inspect propellers for any damage sustained during flight.',
+  },
+  {
+    id: 'post-sd-offload',
+    title: 'SD Card Offload',
+    detail: 'Confirm footage backed up or card removal noted.',
+    speak: 'Confirm SD card footage has been offloaded or note that backup is pending.',
+  },
+  {
+    id: 'post-incident',
+    title: 'Incident Review',
+    detail: 'Any incidents or anomalies? Voice-log them now.',
+    speak: 'Review this flight for any incidents or anomalies. Log them now if needed.',
+  },
+];
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════ */
+const state = {
+  view: 'home',                // home | checklist | airspace | weather | weather | incident | postflight | flightlog | register
+  drones: [],                  // [{id, name, model, regNumber, cycles, lastFlown}]
+  selectedDroneIdx: 0,
+  pilot: null,                 // {name, certNumber, certClass}
+  flightLogs: [],              // [{id, ts, droneId, droneName, preResult, postResult, incidents, airspace, weather}]
+  incidents: [],               // [{id, ts, transcript, flightId}]
+  currentFlightId: null,
+
+  // Pre-flight checklist
+  preItems: [],                // [{...item, status:'pending'|'ok'|'fail'|'na', failDetail:''}]
+  preItemIdx: 0,
+  preBlocked: false,
+
+  // Post-flight checklist
+  postItems: [],
+  postItemIdx: 0,
+
+  // Airspace
+  airspaceResult: null,        // {class:'G'|'B'|'restricted', ceiling:400, auth:'none'|'required'|'blocked', summary:''}
+  lastLocation: '',
+
+  // Weather
+  weatherResult: null,         // {station, time, wind, visibility, ceiling, precip, verdict:'go'|'caution'|'nogo'}
+
+  // UI
+  confirmCtx: null,            // {action, payload, onConfirm}
+  isListening: false,
+  listenContext: null,         // 'checklist-response' | 'airspace-location' | 'weather-location' | 'incident' | 'register-name'
+  voiceBannerTimer: null,
+  scrollHideTimer: null,
+
+  // Incident recording
+  incidentRecording: false,
+  incidentTranscript: '',
+
+  // Drone registration
+  registerStep: 0,
+  registerDraft: {},
+
+  // Home nav
+  homeCursor: 0,               // index in drone list (or "add" button)
+  homeScrollOffset: 0,
+
+  // Tab nav
+  navTabs: ['home','checklist','airspace','weather','incident','postflight'],
+  navIdx: 0,
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DOM
+═══════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+const ui = {
+  headerPhase:    $('header-phase'),
+  goNogoBadge:    $('go-nogo-badge'),
+  goNogoText:     $('go-nogo-text'),
+  droneList:      $('drone-list'),
+  droneIcon:      $('drone-icon'),
+
+  viewHome:       $('view-home'),
+  viewChecklist:  $('view-checklist'),
+  viewAirspace:   $('view-airspace'),
+  viewWeather:    $('view-weather'),
+  viewIncident:   $('view-incident'),
+  viewPostflight: $('view-postflight'),
+  viewFlightlog:  $('view-flightlog'),
+  viewRegister:   $('view-register'),
+  viewConfirm:    $('view-confirm'),
+
+  progressPct:    $('progress-pct'),
+  progressBar:    $('progress-bar'),
+  progressDone:   $('progress-done'),
+  progressFlags:  $('progress-flags'),
+  itemNum:        $('item-num'),
+  itemTitle:      $('item-title'),
+  itemDetail:     $('item-detail'),
+  pillOk:         $('pill-ok'),
+  pillFail:       $('pill-fail'),
+  pillNa:         $('pill-na'),
+  checklistMini:  $('checklist-mini'),
+
+  postPct:        $('post-pct'),
+  postBar:        $('post-bar'),
+  postItemNum:    $('post-item-num'),
+  postItemTitle:  $('post-item-title'),
+  postItemDetail: $('post-item-detail'),
+  postPillOk:     $('post-pill-ok'),
+  postPillFail:   $('post-pill-fail'),
+  postPillNa:     $('post-pill-na'),
+  postMini:       $('post-mini'),
+
+  airspaceSpinner:  $('airspace-spinner'),
+  airspaceResult:   $('airspace-result'),
+  airspaceClassBadge: $('airspace-class-badge'),
+
+  weatherEmpty:   $('wx-empty'),
+  weatherBody:    $('weather-body'),
+  weatherStation: $('weather-station'),
+  weatherTime:    $('weather-time'),
+
+  incidentLogList: $('incident-log-list'),
+  incidentEmpty:  $('incident-empty'),
+  incidentRecDot: $('incident-rec-dot'),
+  incidentRecLabel: $('incident-rec-label'),
+
+  loadingOverlay: $('loading-overlay'),
+  loadingLabel:   $('loading-label'),
+
+  listenBar:      $('listen-bar'),
+  voiceBanner:    $('voice-banner'),
+
+  confirmIcon:    $('confirm-icon'),
+  confirmMsg:     $('confirm-msg'),
+  confirmAction:  $('confirm-action'),
+
+  registerTitle:  $('register-title'),
+  registerHint:   $('register-hint'),
+  registerInput:  $('register-input'),
+  registerStep:   $('register-step'),
+};
+
+const ALL_VIEWS = [
+  ui.viewHome, ui.viewChecklist, ui.viewAirspace, ui.viewWeather,
+  ui.viewIncident, ui.viewPostflight, ui.viewFlightlog, ui.viewRegister,
+];
+
+/* ═══════════════════════════════════════════════════════════
+   VIEW SWITCHING
+═══════════════════════════════════════════════════════════ */
+function showView(name) {
+  state.view = name;
+
+  // Hide all
+  ALL_VIEWS.forEach(v => { v.style.display = 'none'; });
+  ui.viewConfirm.classList.remove('visible');
+  ui.loadingOverlay.classList.remove('visible');
+
+  // Show target
+  const map = {
+    home:       ui.viewHome,
+    checklist:  ui.viewChecklist,
+    airspace:   ui.viewAirspace,
+    weather:    ui.viewWeather,
+    incident:   ui.viewIncident,
+    postflight: ui.viewPostflight,
+    flightlog:  ui.viewFlightlog,
+    register:   ui.viewRegister,
+  };
+
+  const view = map[name];
+  if (view) view.style.display = 'flex';
+
+  // Sync nav bar
+  const phaseMap = {
+    home: 'Home', checklist: 'Pre-Flight', airspace: 'Airspace',
+    weather: 'Weather', incident: 'Incidents', postflight: 'Post-Flight',
+    flightlog: 'Logs', register: 'Add Drone',
+  };
+  ui.headerPhase.textContent = phaseMap[name] || name;
+
+  document.querySelectorAll('.nav-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.view === name);
+  });
+
+  const tabOrder = ['home','checklist','airspace','weather','incident','postflight'];
+  state.navIdx = tabOrder.indexOf(name);
+  if (state.navIdx < 0) state.navIdx = 0;
+}
+
+function showLoading(label) {
+  ui.loadingLabel.textContent = label || 'Checking...';
+  ui.loadingOverlay.classList.add('visible');
+}
+
+function hideLoading() {
+  ui.loadingOverlay.classList.remove('visible');
+}
+
+function showConfirm({ icon='⚠️', msg, action, actionColor='#ef4444', onConfirm, onCancel }) {
+  state.confirmCtx = { onConfirm, onCancel };
+  ui.confirmIcon.textContent    = icon;
+  ui.confirmMsg.textContent     = msg;
+  ui.confirmAction.textContent  = action;
+  ui.confirmAction.style.color  = actionColor;
+  ui.viewConfirm.classList.add('visible');
+  R1.setLED('amber');
+}
+
+function dismissConfirm() {
+  ui.viewConfirm.classList.remove('visible');
+  state.confirmCtx = null;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   VOICE HELPERS
+═══════════════════════════════════════════════════════════ */
+function showVoiceBanner(text) {
+  clearTimeout(state.voiceBannerTimer);
+  ui.voiceBanner.textContent = text;
+  ui.voiceBanner.classList.add('visible');
+  state.voiceBannerTimer = setTimeout(() => {
+    ui.voiceBanner.classList.remove('visible');
+  }, 5000);
+}
+
+function startListening(context) {
+  state.isListening = true;
+  state.listenContext = context;
+  ui.listenBar.classList.add('visible');
+  try { CreationVoiceHandler.postMessage('start'); } catch(_) {}
+}
+
+function stopListening() {
+  state.isListening = false;
+  state.listenContext = null;
+  ui.listenBar.classList.remove('visible');
+  try { CreationVoiceHandler.postMessage('stop'); } catch(_) {}
+}
+
+window.onPluginMessage = function(d) {
+  if (!d) return;
+
+  if (d.type === 'sttEnded' && d.transcript) {
+    const transcript = d.transcript.trim();
+    const ctx = state.listenContext;
+    stopListening();
+    handleVoiceInput(ctx, transcript);
+    return;
+  }
+
+  if (d.message) {
+    showVoiceBanner(d.message);
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   VOICE INPUT HANDLER
+═══════════════════════════════════════════════════════════ */
+function handleVoiceInput(context, transcript) {
+  const lower = transcript.toLowerCase();
+
+  if (context === 'checklist-response') {
+    handleChecklistVoiceResponse(lower, transcript);
+    return;
+  }
+
+  if (context === 'post-response') {
+    handlePostVoiceResponse(lower, transcript);
+    return;
+  }
+
+  if (context === 'airspace-location') {
+    queryAirspace(transcript);
+    return;
+  }
+
+  if (context === 'weather-location') {
+    queryWeather(transcript);
+    return;
+  }
+
+  if (context === 'incident') {
+    logIncident(transcript);
+    return;
+  }
+
+  if (context === 'register-name') {
+    state.registerDraft.name = transcript;
+    ui.registerInput.textContent = transcript;
+    ui.registerStep.textContent = 'Step 2 of 3: Model (e.g., DJI Mini 4 Pro)';
+    ui.registerHint.textContent = 'Press PTT to speak the drone model.';
+    state.registerStep = 1;
+    R1.speak(`Got it — "${transcript}". Now press PTT and say the drone model.`);
+    return;
+  }
+
+  if (context === 'register-model') {
+    state.registerDraft.model = transcript;
+    ui.registerInput.textContent = transcript;
+    ui.registerStep.textContent = 'Step 3 of 3: FAA Reg. Number (optional)';
+    ui.registerHint.textContent = 'Press PTT to say your FAA registration number, or scroll down to skip.';
+    state.registerStep = 2;
+    R1.speak(`Model set to "${transcript}". Now say your FAA registration number, or scroll down to skip.`);
+    return;
+  }
+
+  if (context === 'register-reg') {
+    state.registerDraft.regNumber = transcript;
+    ui.registerInput.textContent = transcript;
+    finishRegisterDrone();
+    return;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STORAGE
+═══════════════════════════════════════════════════════════ */
+async function loadAll() {
+  const [drones, logs, incidents, pilot] = await Promise.all([
+    R1.storageGet(SK_DRONES),
+    R1.storageGet(SK_FLIGHTLOGS),
+    R1.storageGet(SK_INCIDENTS),
+    R1.storageGet(SK_PILOT),
+  ]);
+  state.drones       = drones     || [];
+  state.flightLogs   = logs       || [];
+  state.incidents    = incidents  || [];
+  state.pilot        = pilot      || { name: 'Pilot', certNumber: '', certClass: '' };
+}
+
+async function saveDrones()    { await R1.storageSet(SK_DRONES,     state.drones); }
+async function saveLogs()      { await R1.storageSet(SK_FLIGHTLOGS, state.flightLogs); }
+async function saveIncidents() { await R1.storageSet(SK_INCIDENTS,  state.incidents); }
+
+/* ═══════════════════════════════════════════════════════════
+   HOME VIEW
+═══════════════════════════════════════════════════════════ */
+function renderHome() {
+  const list = ui.droneList;
+  list.innerHTML = '';
+
+  if (state.drones.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'drone-row add-btn-row';
+    empty.innerHTML = '<span style="font-size:16px;">+</span> Add your first drone';
+    empty.addEventListener('pointerdown', () => startRegisterFlow());
+    list.appendChild(empty);
+
+    updateGoNogo(null);
+    R1.setLED('amber');
+    return;
+  }
+
+  state.drones.forEach((drone, idx) => {
+    const row = document.createElement('div');
+    const hasChecked = hasRecentChecklist(drone.id);
+    row.className = 'drone-row' + (idx === state.selectedDroneIdx ? ' selected' : '');
+    row.setAttribute('role', 'listitem');
+
+    const readyColor = hasChecked ? 'ready-green' : 'ready-gray';
+    const lastFl = drone.lastFlown
+      ? formatDate(drone.lastFlown)
+      : 'Never';
+
+    row.innerHTML = `
+      <div class="drone-avatar">&#128641;</div>
+      <div class="drone-info">
+        <div class="drone-name">${R1.truncate(drone.name, 18)}</div>
+        <div class="drone-sub">${R1.truncate(drone.model || 'Unknown model', 20)} · ${lastFl}</div>
+      </div>
+      <div class="drone-ready-dot ${readyColor}"></div>
+    `;
+    list.appendChild(row);
+  });
+
+  // Add drone button
+  const addRow = document.createElement('div');
+  addRow.className = 'drone-row add-btn-row';
+  addRow.innerHTML = '<span style="font-size:14px;">+</span> Add drone';
+  addRow.addEventListener('pointerdown', () => startRegisterFlow());
+  list.appendChild(addRow);
+
+  updateGoNogo(state.drones[state.selectedDroneIdx]);
+}
+
+function updateGoNogo(drone) {
+  if (!drone) {
+    ui.goNogoBadge.className = 'pending';
+    ui.goNogoText.textContent = 'SELECT DRONE';
+    document.querySelector('.badge-dot').classList.add('pulse');
+    return;
+  }
+
+  const preState = getChecklistState(drone.id, 'pre');
+  if (!preState || preState.total === 0) {
+    ui.goNogoBadge.className = 'pending';
+    ui.goNogoText.textContent = 'CHECKLIST NEEDED';
+    document.querySelector('.badge-dot').classList.add('pulse');
+    return;
+  }
+
+  if (preState.blocked) {
+    ui.goNogoBadge.className = 'nogo';
+    ui.goNogoText.textContent = 'NO-GO';
+    document.querySelector('.badge-dot').classList.remove('pulse');
+    R1.setLED('red');
+  } else if (preState.pct >= 100) {
+    ui.goNogoBadge.className = 'go';
+    ui.goNogoText.textContent = 'GO';
+    document.querySelector('.badge-dot').classList.remove('pulse');
+    R1.setLED('green');
+  } else {
+    ui.goNogoBadge.className = 'pending';
+    ui.goNogoText.textContent = `${preState.pct}% COMPLETE`;
+    document.querySelector('.badge-dot').classList.add('pulse');
+    R1.setLED('amber');
+  }
+}
+
+function hasRecentChecklist(droneId) {
+  const key = `flightplan:cl:${droneId}:pre`;
+  return false; // will be async in real use; simplified for sync render
+}
+
+function getChecklistState(droneId, type) {
+  const items = type === 'pre' ? state.preItems : state.postItems;
+  if (!items || items.length === 0) return null;
+  const done = items.filter(i => i.status === 'ok' || i.status === 'na').length;
+  const fail = items.filter(i => i.status === 'fail').length;
+  const total = items.length;
+  const pct = Math.round((done / total) * 100);
+  return { done, fail, total, pct, blocked: fail > 0 };
+}
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return `${m}/${day}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PRE-FLIGHT CHECKLIST
+═══════════════════════════════════════════════════════════ */
+function initChecklist() {
+  state.preItems = PRE_CHECKLIST.map(item => ({
+    ...item,
+    status: 'pending',
+    failDetail: '',
+  }));
+  state.preItemIdx = 0;
+  renderChecklistItem();
+  renderChecklistMini();
+  updateChecklistProgress();
+  R1.setLED('amber');
+  const drone = state.drones[state.selectedDroneIdx];
+  const droneName = drone ? drone.name : 'your drone';
+  R1.speak(`Pre-flight checklist for ${droneName}. ${PRE_CHECKLIST.length} items. Press PTT to respond: Checked, Not Ready, or N-A. ${PRE_CHECKLIST[0].speak}`);
+}
+
+function renderChecklistItem() {
+  const item = state.preItems[state.preItemIdx];
+  if (!item) return;
+
+  ui.itemNum.textContent    = `Item ${state.preItemIdx + 1} of ${state.preItems.length}`;
+  ui.itemTitle.textContent  = item.title;
+  ui.itemDetail.textContent = item.detail;
+
+  // Highlight active pill
+  [ui.pillOk, ui.pillFail, ui.pillNa].forEach(p => p.classList.remove('pill-active'));
+  if (item.status === 'ok')   ui.pillOk.classList.add('pill-active');
+  if (item.status === 'fail') ui.pillFail.classList.add('pill-active');
+  if (item.status === 'na')   ui.pillNa.classList.add('pill-active');
+}
+
+function renderChecklistMini() {
+  let html = '';
+  state.preItems.forEach((item, idx) => {
+    const isCurrent = idx === state.preItemIdx;
+    const cls = isCurrent ? 'active' : (item.status === 'ok' || item.status === 'na') ? 'done' : item.status === 'fail' ? 'fail' : '';
+    const icon = item.status === 'ok' ? '✓' : item.status === 'fail' ? '✗' : item.status === 'na' ? '–' : '·';
+    html += `<div class="mini-item ${cls}">
+      <span class="mini-icon">${icon}</span>
+      <span class="mini-label">${item.title}</span>
+    </div>`;
+  });
+  ui.checklistMini.innerHTML = html;
+}
+
+function updateChecklistProgress() {
+  const items = state.preItems;
+  const done  = items.filter(i => i.status !== 'pending').length;
+  const fail  = items.filter(i => i.status === 'fail').length;
+  const pct   = Math.round((done / items.length) * 100);
+
+  ui.progressPct.textContent  = pct + '%';
+  ui.progressBar.style.width  = pct + '%';
+  ui.progressDone.textContent = `${done} / ${items.length} items`;
+  ui.progressFlags.textContent = fail > 0 ? `${fail} NOT READY` : '';
+
+  if (pct >= 100 && fail === 0) {
+    ui.progressBar.className = 'complete';
+    R1.setLED('green');
+  } else if (fail > 0) {
+    ui.progressBar.className = 'blocked';
+    R1.setLED('red');
+  } else {
+    ui.progressBar.className = '';
+    R1.setLED('amber');
+  }
+
+  state.preBlocked = fail > 0;
+  updateGoNogo(state.drones[state.selectedDroneIdx]);
+}
+
+function handleChecklistVoiceResponse(lower, raw) {
+  const item = state.preItems[state.preItemIdx];
+  if (!item) return;
+
+  let status = null;
+  if (lower.includes('check') || lower.includes('ok') || lower.includes('good') ||
+      lower.includes('yes') || lower.includes('clear') || lower.includes('ready')) {
+    status = 'ok';
+  } else if (lower.includes('not') || lower.includes('fail') || lower.includes('bad') ||
+             lower.includes('issue') || lower.includes('problem') || lower.includes('no')) {
+    status = 'fail';
+    item.failDetail = raw;
+  } else if (lower.includes('na') || lower.includes('n/a') || lower.includes('skip') ||
+             lower.includes('not applicable') || lower.includes('not apply')) {
+    status = 'na';
+  } else {
+    R1.speak(`I didn't catch that. Say "Checked", "Not Ready", or "N-A" for ${item.title}.`);
+    return;
+  }
+
+  item.status = status;
+  renderChecklistItem();
+  updateChecklistProgress();
+  renderChecklistMini();
+
+  const statusWords = { ok: 'Checked.', fail: 'Flagged as not ready.', na: 'Marked N/A.' };
+  R1.speak(statusWords[status]);
+
+  // Advance to next item
+  setTimeout(() => {
+    const nextIdx = state.preItemIdx + 1;
+    if (nextIdx >= state.preItems.length) {
+      finishChecklist();
+    } else {
+      state.preItemIdx = nextIdx;
+      renderChecklistItem();
+      renderChecklistMini();
+      const next = state.preItems[nextIdx];
+      setTimeout(() => {
+        R1.speak(next.speak);
+      }, 800);
+    }
+  }, 600);
+}
+
+function finishChecklist() {
+  const fail = state.preItems.filter(i => i.status === 'fail');
+  const done = state.preItems.filter(i => i.status === 'ok' || i.status === 'na').length;
+
+  saveChecklistResult('pre');
+
+  if (fail.length === 0) {
+    R1.setLED('green');
+    R1.speak(`Pre-flight checklist complete. All ${done} items checked. You are GO for flight. Proceed to airspace check.`);
+    updateGoNogo(state.drones[state.selectedDroneIdx]);
+  } else {
+    R1.setLED('red');
+    const failNames = fail.map(f => f.title).join(', ');
+    R1.speak(`Pre-flight checklist complete. ${fail.length} item${fail.length > 1 ? 's' : ''} not ready: ${failNames}. You are NO-GO until these are resolved.`);
+    state.preBlocked = true;
+    updateGoNogo(state.drones[state.selectedDroneIdx]);
+  }
+}
+
+async function saveChecklistResult(type) {
+  const drone = state.drones[state.selectedDroneIdx];
+  if (!drone) return;
+  const key = `flightplan:cl:${drone.id}:${type}`;
+  await R1.storageSet(key, {
+    ts: Date.now(),
+    items: type === 'pre' ? state.preItems : state.postItems,
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   AIRSPACE CHECK
+═══════════════════════════════════════════════════════════ */
+async function queryAirspace(location) {
+  state.lastLocation = location;
+  showLoading('Checking airspace...');
+  R1.setLED('blue');
+  ui.airspaceSpinner.classList.add('visible');
+  ui.airspaceClassBadge.style.display = 'none';
+  ui.airspaceResult.textContent = `Querying airspace for: ${location}`;
+
+  try {
+    await R1.ocSend('flight-plan', 'airspace-check', { location });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    hideLoading();
+
+    if (!resp || !resp.data) throw new Error('No data');
+
+    const d = resp.data;
+    state.airspaceResult = d;
+
+    ui.airspaceSpinner.classList.remove('visible');
+    ui.airspaceClassBadge.style.display = 'block';
+    ui.airspaceClassBadge.textContent = `Class ${d.class || 'G'}`;
+
+    const classColors = {
+      G: 'class-clear', E: 'class-caution',
+      D: 'class-caution', C: 'class-caution',
+      B: 'class-restricted', A: 'class-restricted',
+      restricted: 'class-restricted',
+    };
+    ui.airspaceClassBadge.className = classColors[d.class] || 'class-clear';
+    ui.airspaceResult.textContent = d.summary || 'Airspace check complete.';
+
+    if (d.auth === 'blocked') {
+      R1.setLED('red');
+    } else if (d.auth === 'required') {
+      R1.setLED('amber');
+    } else {
+      R1.setLED('green');
+    }
+
+    // Speak result
+    const spoken = buildAirspaceSpeak(d);
+    R1.speak(spoken);
+
+  } catch(err) {
+    hideLoading();
+    ui.airspaceSpinner.classList.remove('visible');
+    R1.setLED('amber');
+    const errMsg = 'Airspace check unavailable. The flight-plan OpenClaw skill may not be running.';
+    ui.airspaceResult.textContent = errMsg;
+    R1.speak(errMsg);
+  }
+}
+
+function buildAirspaceSpeak(d) {
+  if (d.auth === 'blocked') {
+    return `Warning. ${d.summary || 'This airspace is restricted. You cannot fly here.'}${d.nearest ? ` Nearest flyable area is ${d.nearest}.` : ''}`;
+  }
+  if (d.auth === 'required') {
+    return `Caution. ${d.summary || 'This airspace requires authorization before flight.'}`;
+  }
+  return `Airspace at that location is Class ${d.class || 'G'}. ${d.summary || 'No authorization required for recreational flight below 400 feet.'}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   WEATHER BRIEF
+═══════════════════════════════════════════════════════════ */
+async function queryWeather(location) {
+  showLoading('Fetching METAR...');
+  R1.setLED('blue');
+
+  try {
+    await R1.ocSend('flight-plan', 'weather-brief', { location });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    hideLoading();
+
+    if (!resp || !resp.data) throw new Error('No data');
+
+    const w = resp.data;
+    state.weatherResult = w;
+    renderWeather(w);
+    R1.speak(buildWeatherSpeak(w));
+
+    if (w.verdict === 'go') R1.setLED('green');
+    else if (w.verdict === 'caution') R1.setLED('amber');
+    else R1.setLED('red');
+
+  } catch(err) {
+    hideLoading();
+    R1.setLED('amber');
+    const msg = 'Weather brief unavailable. Check that the flight-plan OpenClaw skill is running.';
+    R1.speak(msg);
+    renderWeatherError(msg);
+  }
+}
+
+function renderWeather(w) {
+  ui.weatherStation.textContent = w.station || 'METAR Station';
+  ui.weatherTime.textContent    = w.time    || new Date().toLocaleTimeString();
+  ui.weatherEmpty.style.display = 'none';
+
+  const rows = [
+    { icon: '💨', label: 'Wind', value: w.wind || '—', status: w.windOk },
+    { icon: '👁', label: 'Visibility', value: w.visibility || '—', status: w.visOk },
+    { icon: '☁', label: 'Ceiling', value: w.ceiling || '—', status: w.ceilOk },
+    { icon: '🌧', label: 'Precip', value: w.precip || 'None', status: w.precipOk },
+    { icon: '🌡', label: 'Temp', value: w.temp || '—', status: true },
+  ];
+
+  let html = rows.map(r => `
+    <div class="wx-row">
+      <span class="wx-icon">${r.icon}</span>
+      <span class="wx-label">${r.label}</span>
+      <span class="wx-value">${r.value}</span>
+      <span class="wx-go ${r.status === false ? 'bad' : r.status === 'warn' ? 'warn' : 'ok'}">${r.status === false ? 'CAUTION' : 'OK'}</span>
+    </div>
+  `).join('');
+
+  const verdictClass = w.verdict === 'go' ? 'go-wx' : w.verdict === 'caution' ? 'caution-wx' : 'nogo-wx';
+  const verdictText  = w.verdict === 'go' ? '✓ GO' : w.verdict === 'caution' ? '⚠ CAUTION' : '✗ NO-GO';
+  html += `<div id="wx-verdict" class="${verdictClass}">${verdictText} — ${w.summary || ''}</div>`;
+
+  ui.weatherBody.innerHTML = html;
+}
+
+function renderWeatherError(msg) {
+  ui.weatherEmpty.style.display = 'flex';
+  ui.weatherEmpty.textContent = msg;
+  ui.weatherEmpty.style.color = '#4a5568';
+}
+
+function buildWeatherSpeak(w) {
+  return `Weather brief: ${w.wind || 'winds calm'}, visibility ${w.visibility || 'unknown'}, ${w.ceiling || 'no significant ceiling'}. ${w.summary || ''} Verdict: ${w.verdict === 'go' ? 'Acceptable for most consumer drones.' : w.verdict === 'caution' ? 'Use caution. Conditions are marginal.' : 'Not recommended for flight.'}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   INCIDENT LOG
+═══════════════════════════════════════════════════════════ */
+function startIncidentRecord() {
+  state.incidentRecording = true;
+  ui.incidentRecDot.classList.add('active');
+  ui.incidentRecLabel.textContent = 'Recording... speak your incident';
+  R1.setLED('red');
+  startListening('incident');
+}
+
+async function logIncident(transcript) {
+  state.incidentRecording = false;
+  ui.incidentRecDot.classList.remove('active');
+  ui.incidentRecLabel.textContent = 'Hold PTT to voice-log an incident';
+  R1.setLED('amber');
+
+  const incident = {
+    id: 'inc_' + Date.now(),
+    ts: Date.now(),
+    transcript,
+    flightId: state.currentFlightId || null,
+    droneId:  state.drones[state.selectedDroneIdx]?.id || null,
+  };
+
+  state.incidents.push(incident);
+  await saveIncidents();
+  renderIncidentList();
+
+  R1.speak(`Incident logged at ${formatTime12(incident.ts)}: ${transcript}`);
+}
+
+function renderIncidentList() {
+  const list = ui.incidentLogList;
+  const flightIncidents = state.incidents.filter(i =>
+    !state.currentFlightId || i.flightId === state.currentFlightId
+  );
+
+  if (flightIncidents.length === 0) {
+    list.innerHTML = '<div class="incident-empty" id="incident-empty"><span style="font-size:28px;">📋</span>No incidents logged this session.</div>';
+    return;
+  }
+
+  let html = '';
+  [...flightIncidents].reverse().forEach((inc, idx) => {
+    const selected = idx === 0;
+    html += `
+      <div class="incident-row ${selected ? 'selected' : ''}">
+        <div class="incident-time">${formatTime12(inc.ts)}</div>
+        <div class="incident-text">${R1.truncate(inc.transcript, 60)}</div>
+      </div>
+    `;
+  });
+  list.innerHTML = html;
+}
+
+function formatTime12(ts) {
+  const d = new Date(ts);
+  let h = d.getHours();
+  const m = d.getMinutes().toString().padStart(2,'0');
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m} ${ap}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   POST-FLIGHT CHECKLIST
+═══════════════════════════════════════════════════════════ */
+function initPostChecklist() {
+  state.postItems = POST_CHECKLIST.map(item => ({
+    ...item,
+    status: 'pending',
+    failDetail: '',
+  }));
+  state.postItemIdx = 0;
+  renderPostItem();
+  renderPostMini();
+  updatePostProgress();
+  R1.setLED('amber');
+  R1.speak(`Post-flight checklist. ${POST_CHECKLIST.length} items. Press PTT to respond. ${POST_CHECKLIST[0].speak}`);
+}
+
+function renderPostItem() {
+  const item = state.postItems[state.postItemIdx];
+  if (!item) return;
+
+  ui.postItemNum.textContent    = `Step ${state.postItemIdx + 1} of ${state.postItems.length}`;
+  ui.postItemTitle.textContent  = item.title;
+  ui.postItemDetail.textContent = item.detail;
+
+  [ui.postPillOk, ui.postPillFail, ui.postPillNa].forEach(p => p.classList.remove('pill-active'));
+  if (item.status === 'ok')   ui.postPillOk.classList.add('pill-active');
+  if (item.status === 'fail') ui.postPillFail.classList.add('pill-active');
+  if (item.status === 'na')   ui.postPillNa.classList.add('pill-active');
+}
+
+function renderPostMini() {
+  let html = '';
+  state.postItems.forEach((item, idx) => {
+    const isCurrent = idx === state.postItemIdx;
+    const cls = isCurrent ? 'active' : (item.status === 'ok' || item.status === 'na') ? 'done' : item.status === 'fail' ? 'fail' : '';
+    const icon = item.status === 'ok' ? '✓' : item.status === 'fail' ? '✗' : item.status === 'na' ? '–' : '·';
+    html += `<div class="mini-item ${cls}">
+      <span class="mini-icon">${icon}</span>
+      <span class="mini-label">${item.title}</span>
+    </div>`;
+  });
+  ui.postMini.innerHTML = html;
+}
+
+function updatePostProgress() {
+  const items = state.postItems;
+  const done  = items.filter(i => i.status !== 'pending').length;
+  const pct   = Math.round((done / items.length) * 100);
+  ui.postPct.textContent = pct + '%';
+  ui.postBar.style.width = pct + '%';
+}
+
+function handlePostVoiceResponse(lower, raw) {
+  const item = state.postItems[state.postItemIdx];
+  if (!item) return;
+
+  let status = null;
+  if (lower.includes('done') || lower.includes('complete') || lower.includes('yes') ||
+      lower.includes('ok') || lower.includes('check') || lower.includes('good')) {
+    status = 'ok';
+  } else if (lower.includes('issue') || lower.includes('problem') || lower.includes('no') ||
+             lower.includes('fail') || lower.includes('not')) {
+    status = 'fail';
+    item.failDetail = raw;
+  } else if (lower.includes('skip') || lower.includes('na') || lower.includes('n/a')) {
+    status = 'na';
+  } else {
+    R1.speak(`Say "Done", "Issue", or "Skip" for ${item.title}.`);
+    return;
+  }
+
+  item.status = status;
+  renderPostItem();
+  updatePostProgress();
+  renderPostMini();
+
+  const statusWords = { ok: 'Done.', fail: 'Issue noted.', na: 'Skipped.' };
+  R1.speak(statusWords[status]);
+
+  setTimeout(() => {
+    const nextIdx = state.postItemIdx + 1;
+    if (nextIdx >= state.postItems.length) {
+      finishPostChecklist();
+    } else {
+      state.postItemIdx = nextIdx;
+      renderPostItem();
+      renderPostMini();
+      const next = state.postItems[nextIdx];
+      setTimeout(() => R1.speak(next.speak), 800);
+    }
+  }, 600);
+}
+
+async function finishPostChecklist() {
+  const fail = state.postItems.filter(i => i.status === 'fail').length;
+  await saveChecklistResult('post');
+
+  // Update drone last-flown
+  const drone = state.drones[state.selectedDroneIdx];
+  if (drone) {
+    drone.lastFlown = Date.now();
+    await saveDrones();
+  }
+
+  // Save flight log
+  const log = {
+    id: 'fl_' + Date.now(),
+    ts: Date.now(),
+    droneId:   drone?.id || null,
+    droneName: drone?.name || 'Unknown',
+    preResult: state.preBlocked ? 'nogo' : 'go',
+    postResult: fail > 0 ? 'issues' : 'clean',
+    incidents: state.incidents.filter(i => i.flightId === state.currentFlightId).length,
+    location: state.lastLocation || '',
+  };
+  state.flightLogs.unshift(log);
+  if (state.flightLogs.length > 50) state.flightLogs.pop();
+  await saveLogs();
+
+  R1.setLED('green');
+  R1.speak(`Post-flight checklist complete. ${fail > 0 ? `${fail} issue${fail > 1 ? 's' : ''} noted.` : 'No issues.'} Flight log saved. Safe landing!`);
+  updateGoNogo(null);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DRONE REGISTRATION
+═══════════════════════════════════════════════════════════ */
+function startRegisterFlow() {
+  state.registerStep = 0;
+  state.registerDraft = {};
+  showView('register');
+  ui.registerTitle.textContent = 'Add Drone Profile';
+  ui.registerHint.textContent = 'Press PTT and say the drone name.';
+  ui.registerInput.textContent = '...';
+  ui.registerStep.textContent = 'Step 1 of 3: Drone name';
+  R1.setLED('blue');
+  R1.speak('Adding a new drone. Press PTT and say the drone name.');
+}
+
+async function finishRegisterDrone() {
+  const drone = {
+    id: 'drone_' + Date.now(),
+    name:      state.registerDraft.name      || 'My Drone',
+    model:     state.registerDraft.model     || '',
+    regNumber: state.registerDraft.regNumber || '',
+    cycles:    0,
+    lastFlown: null,
+    addedAt:   Date.now(),
+  };
+
+  state.drones.push(drone);
+  state.selectedDroneIdx = state.drones.length - 1;
+  await saveDrones();
+
+  state.registerDraft = {};
+  state.registerStep  = 0;
+  showView('home');
+  renderHome();
+  R1.setLED('green');
+  R1.speak(`Drone "${drone.name}" added successfully. Scroll to select it, then press PTT to start the pre-flight checklist.`);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PTT HANDLER
+═══════════════════════════════════════════════════════════ */
+function handlePTTPress() {
+  const v = state.view;
+
+  // If confirm dialog is open — dismiss (cancel)
+  if (ui.viewConfirm.classList.contains('visible')) {
+    dismissConfirm();
+    if (state.confirmCtx?.onCancel) state.confirmCtx.onCancel();
+    R1.speak('Cancelled.');
+    return;
+  }
+
+  // If listening — stop
+  if (state.isListening) {
+    stopListening();
+    return;
+  }
+
+  if (v === 'home') {
+    if (state.drones.length === 0) {
+      startRegisterFlow();
+      return;
+    }
+    // Start pre-flight checklist for selected drone
+    showView('checklist');
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    $('tab-checklist').classList.add('active');
+    initChecklist();
+    return;
+  }
+
+  if (v === 'checklist') {
+    // PTT = start STT for checklist response
+    startListening('checklist-response');
+    R1.speak(`${state.preItems[state.preItemIdx]?.title}. Say Checked, Not Ready, or N-A.`);
+    return;
+  }
+
+  if (v === 'airspace') {
+    startListening('airspace-location');
+    R1.speak('Say your flight location — city, address, or landmark.');
+    return;
+  }
+
+  if (v === 'weather') {
+    startListening('weather-location');
+    R1.speak('Say your location for the weather brief.');
+    return;
+  }
+
+  if (v === 'incident') {
+    if (state.incidentRecording) {
+      stopListening();
+      state.incidentRecording = false;
+      ui.incidentRecDot.classList.remove('active');
+      ui.incidentRecLabel.textContent = 'Hold PTT to voice-log an incident';
+      R1.setLED('amber');
+      return;
+    }
+    // Short press = read back last incident
+    if (state.incidents.length > 0) {
+      const last = state.incidents[state.incidents.length - 1];
+      R1.speak(`Last incident: ${last.transcript}`);
+    } else {
+      R1.speak('No incidents logged. Hold PTT to record an incident.');
+    }
+    return;
+  }
+
+  if (v === 'postflight') {
+    startListening('post-response');
+    R1.speak(`${state.postItems[state.postItemIdx]?.title}. Say Done, Issue, or Skip.`);
+    return;
+  }
+
+  if (v === 'register') {
+    const ctxMap = ['register-name', 'register-model', 'register-reg'];
+    startListening(ctxMap[state.registerStep] || 'register-name');
+    return;
+  }
+}
+
+function handleLongPress() {
+  const v = state.view;
+
+  // Confirm dialog long-press = confirm action
+  if (ui.viewConfirm.classList.contains('visible')) {
+    dismissConfirm();
+    if (state.confirmCtx?.onConfirm) state.confirmCtx.onConfirm();
+    return;
+  }
+
+  if (v === 'home') {
+    // Long press = view flight log
+    showView('flightlog');
+    renderFlightLog();
+    R1.speak('Flight log.');
+    return;
+  }
+
+  if (v === 'checklist') {
+    // Long press = restart checklist
+    showConfirm({
+      icon: '🔄',
+      msg: 'Restart pre-flight checklist?',
+      action: 'RESTART CHECKLIST',
+      actionColor: '#f59e0b',
+      onConfirm: () => { showView('checklist'); initChecklist(); },
+      onCancel: () => { R1.speak('Cancelled.'); },
+    });
+    return;
+  }
+
+  if (v === 'airspace') {
+    if (state.lastLocation) {
+      queryAirspace(state.lastLocation);
+      R1.speak(`Refreshing airspace check for ${state.lastLocation}.`);
+    } else {
+      startListening('airspace-location');
+      R1.speak('Say your flight location.');
+    }
+    return;
+  }
+
+  if (v === 'weather') {
+    if (state.lastLocation) {
+      queryWeather(state.lastLocation);
+      R1.speak(`Refreshing weather brief.`);
+    } else {
+      startListening('weather-location');
+      R1.speak('Say your location for the weather brief.');
+    }
+    return;
+  }
+
+  if (v === 'incident') {
+    // Long press = start recording
+    startIncidentRecord();
+    return;
+  }
+
+  if (v === 'postflight') {
+    // Long press = restart post-flight
+    showConfirm({
+      icon: '🔄',
+      msg: 'Restart post-flight checklist?',
+      action: 'RESTART',
+      actionColor: '#f59e0b',
+      onConfirm: () => { showView('postflight'); initPostChecklist(); },
+      onCancel: () => {},
+    });
+    return;
+  }
+
+  if (v === 'register') {
+    // Long press on register step 2 = skip reg number
+    if (state.registerStep === 2) {
+      state.registerDraft.regNumber = '';
+      finishRegisterDrone();
+    }
+    return;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SCROLL HANDLER
+═══════════════════════════════════════════════════════════ */
+function handleScrollUp() {
+  const v = state.view;
+
+  if (ui.viewConfirm.classList.contains('visible')) return;
+
+  if (v === 'home') {
+    if (state.selectedDroneIdx > 0) {
+      state.selectedDroneIdx--;
+      renderHome();
+      announceDrone();
+    }
+    return;
+  }
+
+  if (v === 'checklist') {
+    // Scroll up = go to previous item
+    if (state.preItemIdx > 0) {
+      state.preItemIdx--;
+      renderChecklistItem();
+      renderChecklistMini();
+      R1.speak(state.preItems[state.preItemIdx].speak);
+    }
+    return;
+  }
+
+  if (v === 'postflight') {
+    if (state.postItemIdx > 0) {
+      state.postItemIdx--;
+      renderPostItem();
+      renderPostMini();
+      R1.speak(state.postItems[state.postItemIdx].speak);
+    }
+    return;
+  }
+
+  if (v === 'incident' || v === 'flightlog') {
+    return; // future: scroll list
+  }
+
+  // Nav between tabs on scroll up while in airspace/weather
+  navigateTabUp();
+}
+
+function handleScrollDown() {
+  const v = state.view;
+
+  if (ui.viewConfirm.classList.contains('visible')) return;
+
+  if (v === 'home') {
+    const maxIdx = state.drones.length; // +1 for "add" row
+    if (state.selectedDroneIdx < state.drones.length - 1) {
+      state.selectedDroneIdx++;
+      renderHome();
+      announceDrone();
+    }
+    return;
+  }
+
+  if (v === 'checklist') {
+    if (state.preItemIdx < state.preItems.length - 1) {
+      state.preItemIdx++;
+      renderChecklistItem();
+      renderChecklistMini();
+      R1.speak(state.preItems[state.preItemIdx].speak);
+    }
+    return;
+  }
+
+  if (v === 'postflight') {
+    if (state.postItemIdx < state.postItems.length - 1) {
+      state.postItemIdx++;
+      renderPostItem();
+      renderPostMini();
+      R1.speak(state.postItems[state.postItemIdx].speak);
+    }
+    return;
+  }
+
+  if (v === 'register' && state.registerStep === 2) {
+    // Scroll down on reg number step = skip
+    state.registerDraft.regNumber = '';
+    finishRegisterDrone();
+    return;
+  }
+
+  navigateTabDown();
+}
+
+function navigateTabUp() {
+  const tabs = ['home','checklist','airspace','weather','incident','postflight'];
+  const cur = tabs.indexOf(state.view);
+  if (cur > 0) {
+    const next = tabs[cur - 1];
+    switchTab(next);
+  }
+}
+
+function navigateTabDown() {
+  const tabs = ['home','checklist','airspace','weather','incident','postflight'];
+  const cur = tabs.indexOf(state.view);
+  if (cur >= 0 && cur < tabs.length - 1) {
+    const next = tabs[cur + 1];
+    switchTab(next);
+  }
+}
+
+function switchTab(name) {
+  showView(name);
+  if (name === 'checklist' && state.preItems.length === 0 && state.drones.length > 0) {
+    initChecklist();
+  }
+  if (name === 'postflight' && state.postItems.length === 0) {
+    initPostChecklist();
+  }
+  if (name === 'incident') renderIncidentList();
+  if (name === 'flightlog') renderFlightLog();
+
+  const phaseSpeak = {
+    home: 'Home. Select a drone.',
+    checklist: 'Pre-flight checklist.',
+    airspace: 'Airspace check. Press PTT to check a location.',
+    weather: 'Weather brief. Press PTT to get conditions.',
+    incident: 'Incident log. Hold PTT to record.',
+    postflight: 'Post-flight checklist.',
+  };
+  R1.speak(phaseSpeak[name] || name);
+}
+
+let _droneAnnounceTimer = null;
+function announceDrone() {
+  clearTimeout(_droneAnnounceTimer);
+  _droneAnnounceTimer = setTimeout(() => {
+    const drone = state.drones[state.selectedDroneIdx];
+    if (drone) {
+      R1.speak(`${drone.name}. ${drone.model || 'No model set'}.`);
+    }
+  }, 500);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FLIGHT LOG VIEW
+═══════════════════════════════════════════════════════════ */
+function renderFlightLog() {
+  const list = $('flight-log-list');
+  if (!list) return;
+
+  if (state.flightLogs.length === 0) {
+    list.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#2d4060;font-size:12px;text-align:center;"><span style="font-size:28px;">📄</span>No flight logs yet.</div>';
+    return;
+  }
+
+  let html = '';
+  state.flightLogs.slice(0, 15).forEach((log, idx) => {
+    const selected = idx === 0;
+    const date = new Date(log.ts);
+    const dateStr = `${date.getMonth()+1}/${date.getDate()} ${formatTime12(log.ts)}`;
+    html += `
+      <div class="log-row ${selected ? 'selected' : ''}">
+        <div>
+          <div class="log-drone">${R1.truncate(log.droneName, 16)}</div>
+          <div class="log-date">${dateStr}</div>
+        </div>
+        <div style="margin-left:auto;">
+          <span class="log-result ${log.preResult === 'go' ? 'go' : 'nogo'}">${log.preResult === 'go' ? 'GO' : 'NO-GO'}</span>
+        </div>
+      </div>
+    `;
+  });
+  list.innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   NAV TAB TOUCH TARGETS
+═══════════════════════════════════════════════════════════ */
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('pointerdown', () => {
+    const name = tab.dataset.view;
+    if (name) switchTab(name);
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════ */
+async function init() {
+  R1.setLED('amber');
+
+  await loadAll();
+
+  // Generate a flight session ID
+  state.currentFlightId = 'flight_' + Date.now();
+
+  // Wire events
+  R1.onPTT({
+    onPress: handlePTTPress,
+    onLong:  handleLongPress,
+  });
+
+  R1.onScroll({
+    onUp:   handleScrollUp,
+    onDown: handleScrollDown,
+  });
+
+  showView('home');
+  renderHome();
+
+  // Startup announcement
+  if (state.drones.length === 0) {
+    R1.setLED('amber');
+    await R1.speak('FlightPlan ready. No drone profiles found. Press PTT to add your first drone.');
+  } else {
+    const drone = state.drones[state.selectedDroneIdx];
+    R1.setLED('amber');
+    await R1.speak(`FlightPlan ready. ${drone?.name || 'Drone'} selected. Press PTT to start pre-flight checklist. Scroll to navigate sections.`);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
+
+

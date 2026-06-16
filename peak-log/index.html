@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Peak Log</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-log {
+  background: #0d0608;
+  flex-direction: column;
+}
+
+#log-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+}
+
+.log-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.log-label {
+  font-size: 9px;
+  color: #5a4a40;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.log-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #a8c88a;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-change {
+  font-size: 9px;
+  color: #8a7060;
+  margin-top: 1px;
+}
+
+#log-history {
+  flex: 1;
+  overflow-y: auto;
+  width: 100%;
+  padding: 5px;
+  border-top: 1px solid #1e1015;
+}
+
+.log-entry {
+  padding: 6px 8px;
+  margin-bottom: 2px;
+  background: #1a0d12;
+  border-radius: 3px;
+  border-left: 3px solid #639922;
+  font-size: 10px;
+  color: #9a8a80;
+}
+
+.log-entry-alt {
+  font-weight: 600;
+  color: #b8a8a0;
+}
+
+.log-entry-sub {
+  font-size: 8px;
+  color: #6a5a50;
+}
+
+#log-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3a2828;
+  font-size: 10px;
+  padding: 20px;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ HOME SCREEN ══ -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Peak Log</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">⛰️</div>
+    <div id="home-title">Peak Log</div>
+    <div id="home-subtitle">
+      Track elevation gain on the trail.
+      Real-time altitude via GPS and barometric pressure.
+    </div>
+  </div>
+
+  <div class="hint">PTT = start · scroll = history</div>
+</div>
+
+<!-- ══ LOG SCREEN ══ -->
+<div id="screen-log" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Elevation</div>
+    <div class="hdr-badge" id="log-badge">⚙️</div>
+  </div>
+
+  <div id="log-content">
+    <div class="log-stat">
+      <div class="log-label">Current</div>
+      <div class="log-value" id="current-elev">-- m</div>
+      <div class="log-change" id="elev-rate">↔ 0 m/min</div>
+    </div>
+
+    <div class="log-stat">
+      <div class="log-label">Total Gain</div>
+      <div class="log-value" id="total-gain">-- m</div>
+    </div>
+
+    <div class="log-stat">
+      <div class="log-label">Max Elevation</div>
+      <div class="log-value" id="max-elev">-- m</div>
+    </div>
+  </div>
+
+  <div id="log-history">
+    <div id="log-empty">Press PTT to log waypoint</div>
+  </div>
+
+  <div class="hint">PTT = mark · hold = save</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Peak Log', appIcon: '⛰️' };
+
+const S = {
+  screen: 'home',
+  logging: false,
+  startTime: null,
+  currentAlt: null,
+  baselineAlt: null,
+  maxAlt: null,
+  totalGain: 0,
+  lastAlt: null,
+  waypoints: [],
+  watchId: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.R1.setLED(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { R1.speak(text); } catch (_) {}
+}
+
+function updateDisplay() {
+  const curr = S.currentAlt !== null ? Math.round(S.currentAlt) : '-- ';
+  const gain = Math.round(S.totalGain);
+  const maxe = S.maxAlt !== null ? Math.round(S.maxAlt) : '-- ';
+
+  $('current-elev').textContent = curr + ' m';
+  $('total-gain').textContent = gain + ' m';
+  $('max-elev').textContent = maxe + ' m';
+
+  const rate = S.lastAlt && S.currentAlt ? Math.round((S.currentAlt - S.lastAlt) * 10) / 10 : 0;
+  const arrow = rate > 0.5 ? '↑' : rate < -0.5 ? '↓' : '↔';
+  $('elev-rate').textContent = `${arrow} ${Math.abs(rate).toFixed(1)} m/min`;
+}
+
+function recordWaypoint() {
+  if (S.currentAlt === null) return;
+
+  const wp = {
+    alt: Math.round(S.currentAlt),
+    ts: new Date().toLocaleTimeString(),
+    gain: Math.round(S.totalGain)
+  };
+
+  S.waypoints.push(wp);
+  renderHistory();
+  speak(`Waypoint: ${wp.alt} meters, ${wp.gain} gain`);
+  led('blue');
+
+  setTimeout(() => led('green'), 300);
+}
+
+function renderHistory() {
+  const hist = $('log-history');
+  const empty = $('log-empty');
+
+  if (S.waypoints.length === 0) {
+    hist.innerHTML = '<div id="log-empty">Press PTT to log waypoint</div>';
+    return;
+  }
+
+  hist.innerHTML = S.waypoints.map((wp, i) => `
+    <div class="log-entry">
+      <div class="log-entry-alt">#${i + 1} ${wp.alt} m</div>
+      <div class="log-entry-sub">${wp.ts} · gain: ${wp.gain} m</div>
+    </div>
+  `).join('');
+}
+
+function handleGeoSuccess(pos) {
+  const alt = pos.coords.altitude;
+  if (alt !== null) {
+    if (S.currentAlt === null) S.currentAlt = alt;
+
+    if (S.baselineAlt === null) S.baselineAlt = alt;
+
+    const delta = alt - (S.lastAlt || alt);
+    if (delta > 0 && delta < 50) S.totalGain += delta;
+    if (S.maxAlt === null || alt > S.maxAlt) S.maxAlt = alt;
+
+    S.lastAlt = alt;
+    S.currentAlt = alt;
+
+    if (S.logging) updateDisplay();
+
+    led('#7a9a4a');
+  }
+}
+
+function handleGeoError() {
+  if (S.logging) speak('GPS signal lost.');
+}
+
+function startLogging() {
+  S.logging = true;
+  S.startTime = Date.now();
+  S.baselineAlt = null;
+  S.lastAlt = null;
+  S.waypoints = [];
+  S.totalGain = 0;
+  S.maxAlt = null;
+
+  showScreen('log');
+  renderHistory();
+  updateDisplay();
+
+  if (navigator.geolocation) {
+    S.watchId = navigator.geolocation.watchPosition(
+      handleGeoSuccess,
+      handleGeoError,
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 1000 }
+    );
+    speak('Elevation tracking started.');
+  } else {
+    speak('Geolocation unavailable.');
+  }
+
+  led('green');
+}
+
+function stopLogging() {
+  S.logging = false;
+  if (S.watchId) navigator.geolocation.clearWatch(S.watchId);
+  speak('Tracking paused.');
+}
+
+async function saveLocked() {
+  const session = {
+    startTime: S.startTime,
+    waypoints: S.waypoints,
+    totalGain: S.totalGain,
+    maxAlt: S.maxAlt
+  };
+  const sessions = await R1.storageGet('pl-sessions') || [];
+  sessions.push(session);
+  await R1.storageSet('pl-sessions', sessions);
+  speak('Session saved.');
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      startLogging();
+      break;
+    case 'log':
+      recordWaypoint();
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'log') stopLogging();
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'log') startLogging();
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'log') {
+    stopLogging();
+    saveLocked();
+  }
+});
+
+led('off');
+speak('Peak Log ready.');
+</script>
+
+</html>

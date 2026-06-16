@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PrintMonitor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0f14;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── HEADER ── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 3px;
+  background: #13161f;
+  border-bottom: 1px solid #242730;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+#header-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  color: #7eb3e0;
+  text-transform: uppercase;
+}
+
+#header-time {
+  font-size: 11px;
+  color: #566078;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── STATUS BADGE ── */
+#status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 10px;
+  transition: background 0.3s, color 0.3s;
+}
+#status-badge.running   { background: #1a3320; color: #56d364; }
+#status-badge.scanning  { background: #2a2010; color: #d29922; }
+#status-badge.issue     { background: #3a1010; color: #f85149; }
+#status-badge.complete  { background: #1a3320; color: #56d364; }
+#status-badge.idle      { background: #1c1f2a; color: #7eb3e0; }
+#status-badge.alert     { background: #3a1010; color: #f85149; }
+#status-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#status-badge.running .badge-dot   { animation: blink 1.8s infinite; }
+#status-badge.scanning .badge-dot  { animation: blink 0.7s infinite; }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ── MAIN AREA ── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── PANELS (all absolute, shown/hidden by .active) ── */
+.panel {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  padding: 6px 8px;
+}
+.panel.active { display: flex; }
+
+/* ── IDLE PANEL ── */
+#idle-panel {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#idle-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #1a1d27;
+  border: 2px solid #2c3040;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#idle-icon svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.55;
+}
+
+#idle-label {
+  font-size: 13px;
+  color: #7eb3e0;
+  font-weight: 600;
+  text-align: center;
+}
+
+#idle-hint {
+  font-size: 11px;
+  color: #3d4455;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 180px;
+}
+
+#idle-interval-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+#idle-interval-label {
+  font-size: 11px;
+  color: #566078;
+}
+
+#idle-interval-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7eb3e0;
+  background: #161a24;
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+
+/* ── SCANNING PANEL ── */
+#scan-panel {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#scan-spinner {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid #242730;
+  border-top-color: #EF9F27;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#scan-label {
+  font-size: 13px;
+  color: #EF9F27;
+  font-weight: 600;
+}
+
+#scan-step {
+  font-size: 11px;
+  color: #566078;
+  text-align: center;
+  max-width: 180px;
+}
+
+/* ── STATUS PANEL (print running) ── */
+#status-panel {
+  gap: 0;
+}
+
+/* Progress row */
+.section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #566078;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.progress-bar-track {
+  width: 100%;
+  height: 8px;
+  background: #1c1f2a;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.6s ease;
+}
+.progress-bar-fill.good    { background: linear-gradient(90deg, #1a6b35, #56d364); }
+.progress-bar-fill.warn    { background: linear-gradient(90deg, #7a5000, #d29922); }
+.progress-bar-fill.danger  { background: linear-gradient(90deg, #7a1010, #f85149); }
+
+.progress-pct {
+  font-size: 20px;
+  font-weight: 800;
+  color: #e8eaf0;
+  line-height: 1;
+  margin-bottom: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-top: 8px;
+  gap: 6px;
+}
+
+.info-block {
+  flex: 1;
+  background: #13161f;
+  border: 1px solid #1e2230;
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+.info-block-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #566078;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.info-block-value {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.info-block-value.good   { color: #56d364; }
+.info-block-value.warn   { color: #d29922; }
+.info-block-value.danger { color: #f85149; }
+
+/* Spool visual */
+.spool-bar {
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+.spool-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: #1c1f2a;
+}
+.spool-seg.filled { background: #7eb3e0; }
+.spool-seg.filled.warn { background: #d29922; }
+.spool-seg.filled.danger { background: #f85149; }
+
+/* Issue badges */
+.issues-row {
+  margin-top: 7px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.issue-chip {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 8px;
+  text-transform: uppercase;
+}
+.issue-chip.minor { background: #2a2010; color: #d29922; }
+.issue-chip.major { background: #3a1010; color: #f85149; }
+.issue-chip.none  { background: #1a2a1a; color: #56d364; font-size: 9px; }
+
+/* Air quality strip */
+.aq-strip {
+  margin-top: 7px;
+  background: #13161f;
+  border: 1px solid #1e2230;
+  border-radius: 6px;
+  padding: 4px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.aq-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #566078;
+  text-transform: uppercase;
+}
+
+.aq-value {
+  font-size: 12px;
+  font-weight: 700;
+}
+.aq-value.good   { color: #56d364; }
+.aq-value.warn   { color: #d29922; }
+.aq-value.danger { color: #f85149; }
+.aq-value.no-sensor { color: #3d4455; font-size: 10px; }
+
+/* ── INTERVAL PANEL ── */
+#interval-panel {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#interval-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7eb3e0;
+  text-align: center;
+}
+
+#interval-display {
+  font-size: 32px;
+  font-weight: 800;
+  color: #e8eaf0;
+  font-variant-numeric: tabular-nums;
+}
+
+#interval-unit {
+  font-size: 13px;
+  color: #566078;
+  margin-top: -6px;
+  text-align: center;
+}
+
+#interval-hint {
+  font-size: 11px;
+  color: #3d4455;
+  text-align: center;
+  max-width: 180px;
+  line-height: 1.5;
+}
+
+/* ── ALERT PANEL ── */
+#alert-panel {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#alert-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #2a0a0a;
+  border: 2px solid #f85149;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+#alert-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f85149;
+  text-align: center;
+}
+
+#alert-msg {
+  font-size: 11px;
+  color: #c0a0a0;
+  text-align: center;
+  max-width: 190px;
+  line-height: 1.5;
+}
+
+#alert-aq-warning {
+  font-size: 11px;
+  color: #d29922;
+  text-align: center;
+  padding: 4px 8px;
+  background: #2a2010;
+  border-radius: 6px;
+  max-width: 200px;
+}
+
+/* ── COMPLETE PANEL ── */
+#complete-panel {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#complete-icon {
+  font-size: 36px;
+}
+
+#complete-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #56d364;
+  text-align: center;
+}
+
+#complete-stats {
+  font-size: 11px;
+  color: #566078;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* ── HISTORY PANEL ── */
+#history-panel {
+  gap: 4px;
+  padding: 6px 6px;
+}
+
+#history-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #566078;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+#history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.hist-row {
+  background: #13161f;
+  border: 1px solid #1e2230;
+  border-radius: 5px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.hist-time {
+  font-size: 10px;
+  color: #566078;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.hist-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7eb3e0;
+  flex-shrink: 0;
+}
+
+.hist-tag {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+.hist-tag.ok     { background: #1a2a1a; color: #56d364; }
+.hist-tag.warn   { background: #2a2010; color: #d29922; }
+.hist-tag.fail   { background: #3a1010; color: #f85149; }
+.hist-tag.done   { background: #1a2a1a; color: #56d364; }
+
+/* ── FOOTER ── */
+#footer {
+  height: 26px;
+  background: #0d0f14;
+  border-top: 1px solid #191c26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+
+.footer-hint {
+  font-size: 10px;
+  color: #3d4455;
+}
+
+.footer-view {
+  font-size: 10px;
+  color: #566078;
+  font-weight: 600;
+}
+
+/* ── CELEBRATION sparkle ── */
+@keyframes celebrate {
+  0%   { transform: scale(1);    opacity: 1;   }
+  50%  { transform: scale(1.18); opacity: 0.8; }
+  100% { transform: scale(1);    opacity: 1;   }
+}
+.celebrating { animation: celebrate 0.6s ease 3; }
+
+/* ── AQ warning pulse ── */
+@keyframes aq-pulse {
+  0%,100% { border-color: #f85149; }
+  50%      { border-color: #7a1010; }
+}
+.aq-danger { animation: aq-pulse 1s infinite; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <span id="header-title">PrintMonitor</span>
+    <div id="status-badge" class="idle">
+      <span class="badge-dot" id="status-badge-dot"></span>
+      <span id="status-badge-text">IDLE</span>
+    </div>
+    <span id="header-time">--:--</span>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <div id="main">
+
+    <!-- IDLE -->
+    <div class="panel active" id="idle-panel">
+      <div id="idle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#7eb3e0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="14" rx="2"/>
+          <path d="M7 4V2M17 4V2"/>
+          <path d="M8 14l2-2 3 3 4-5"/>
+          <circle cx="17" cy="17" r="3"/>
+          <path d="M19 17h2M17 15v-2"/>
+        </svg>
+      </div>
+      <div id="idle-label">No Active Print</div>
+      <div id="idle-hint">Press PTT to scan your printer now. Long-press PTT to set auto-check interval.</div>
+      <div id="idle-interval-row">
+        <span id="idle-interval-label">Auto-check:</span>
+        <span id="idle-interval-val">OFF</span>
+      </div>
+    </div>
+
+    <!-- SCANNING -->
+    <div class="panel" id="scan-panel">
+      <div id="scan-spinner"></div>
+      <div id="scan-label">Analyzing Print...</div>
+      <div id="scan-step" id="scan-step-text">Capturing print area</div>
+    </div>
+
+    <!-- STATUS (running print) -->
+    <div class="panel" id="status-panel">
+      <div class="section-label">Print Progress</div>
+      <div class="progress-pct" id="progress-pct">--<span style="font-size:13px;color:#566078">%</span></div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill good" id="progress-fill" style="width:0%"></div>
+      </div>
+
+      <div class="section-row">
+        <div class="info-block">
+          <div class="info-block-title">Filament</div>
+          <div class="info-block-value" id="spool-label">Unknown</div>
+          <div class="spool-bar" id="spool-bar">
+            <div class="spool-seg"></div>
+            <div class="spool-seg"></div>
+            <div class="spool-seg"></div>
+            <div class="spool-seg"></div>
+            <div class="spool-seg"></div>
+          </div>
+        </div>
+        <div class="info-block">
+          <div class="info-block-title">Last Scan</div>
+          <div class="info-block-value" id="last-scan-val">Never</div>
+        </div>
+      </div>
+
+      <div class="issues-row" id="issues-row">
+        <span class="issue-chip none">No Issues</span>
+      </div>
+
+      <div class="aq-strip" id="aq-strip">
+        <span class="aq-label">Air Quality</span>
+        <span class="aq-value no-sensor" id="aq-value">No Sensor</span>
+      </div>
+    </div>
+
+    <!-- INTERVAL SETTER -->
+    <div class="panel" id="interval-panel">
+      <div id="interval-title">Auto-Check Interval</div>
+      <div id="interval-display">5</div>
+      <div id="interval-unit">minutes</div>
+      <div id="interval-hint">Scroll to adjust. Press PTT to confirm. Long-press PTT to disable.</div>
+    </div>
+
+    <!-- ALERT (failure / AQ) -->
+    <div class="panel" id="alert-panel">
+      <div id="alert-icon">⚠</div>
+      <div id="alert-title" id="alert-title-text">Print Failure!</div>
+      <div id="alert-msg" id="alert-msg-text">Spaghetti detected — possible print failure.</div>
+      <div id="alert-aq-warning" style="display:none" id="aq-warning-box">VOC: elevated — check ventilation</div>
+    </div>
+
+    <!-- COMPLETE -->
+    <div class="panel" id="complete-panel">
+      <div id="complete-icon" class="celebrating">🎉</div>
+      <div id="complete-title">Print Complete!</div>
+      <div id="complete-stats" id="complete-stats-text">Detecting...</div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="panel" id="history-panel">
+      <div id="history-title">Scan History</div>
+      <div id="history-list">
+        <div style="color:#3d4455;font-size:11px;text-align:center;margin-top:20px">No scans yet</div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+
+  <!-- FOOTER -->
+  <div id="footer">
+    <span class="footer-hint" id="footer-hint">PTT = scan now</span>
+    <span class="footer-view" id="footer-view">MONITOR</span>
+  </div>
+
+</div><!-- /app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Constants ──────────────────────────────────────────────────────────────
+  const STORAGE_KEY_HISTORY   = "pm_history";
+  const STORAGE_KEY_INTERVAL  = "pm_interval";
+  const STORAGE_KEY_PROFILES  = "pm_profiles";
+  const STORAGE_KEY_AQ_LOG    = "pm_aq_log";
+
+  const INTERVAL_OPTIONS = [1, 2, 5, 10, 15, 30, 60]; // minutes
+  const SPOOL_LEVELS = {
+    full:    { segs: 5, label: "Full",      cls: "" },
+    high:    { segs: 4, label: "~75%",      cls: "" },
+    half:    { segs: 3, label: "~50%",      cls: "" },
+    low:     { segs: 2, label: "Low ~25%",  cls: "warn" },
+    empty:   { segs: 1, label: "Almost Empty", cls: "danger" },
+    unknown: { segs: 0, label: "Unknown",   cls: "" },
+  };
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let appState = "idle";           // idle | scanning | running | alert | complete | history | interval
+  let prevState = "idle";
+  let scanHistory = [];            // [{ts, pct, issues, aqLevel, spoolLevel, tag}]
+  let aqLog = [];                  // [{ts, level, voc}]
+  let currentScan = null;          // last successful scan result
+  let intervalMinutes = 0;         // 0 = off
+  let intervalOptionIdx = 2;       // index into INTERVAL_OPTIONS
+  let autoCheckTimer = null;
+  let clockTimer = null;
+  let alertBlinkTimer = null;
+  let printStartTs = null;
+  let completeTs = null;
+  let hasSensor = false;
+
+  // ── Element refs ──────────────────────────────────────────────────────────
+  const $ = id => document.getElementById(id);
+  const elBadge     = $("status-badge");
+  const elBadgeText = $("status-badge-text");
+  const elTime      = $("header-time");
+  const elIdleInterval = $("idle-interval-val");
+  const elScanStep   = $("scan-step");
+  const elProgressPct  = $("progress-pct");
+  const elProgressFill = $("progress-fill");
+  const elSpoolLabel   = $("spool-label");
+  const elSpoolBar     = $("spool-bar");
+  const elIssuesRow    = $("issues-row");
+  const elAqValue      = $("aq-value");
+  const elAqStrip      = $("aq-strip");
+  const elLastScan     = $("last-scan-val");
+  const elIntervalDisplay = $("interval-display");
+  const elAlertTitle   = $("alert-title");
+  const elAlertMsg     = $("alert-msg");
+  const elAqWarningBox = $("aq-warning-box");
+  const elCompleteStats = $("complete-stats");
+  const elHistoryList  = $("history-list");
+  const elFooterHint   = $("footer-hint");
+  const elFooterView   = $("footer-view");
+
+  // Panel map
+  const PANELS = {
+    idle:     $("idle-panel"),
+    scanning: $("scan-panel"),
+    running:  $("status-panel"),
+    interval: $("interval-panel"),
+    alert:    $("alert-panel"),
+    complete: $("complete-panel"),
+    history:  $("history-panel"),
+  };
+
+  // ── Storage helpers ────────────────────────────────────────────────────────
+  async function storeSave(key, val) {
+    try {
+      await window.creationStorage.plain.setItem(key, btoa(JSON.stringify(val)));
+    } catch (_) {}
+  }
+
+  async function storeLoad(key, def) {
+    try {
+      const raw = await window.creationStorage.plain.getItem(key);
+      return raw ? JSON.parse(atob(raw)) : def;
+    } catch (_) {
+      return def;
+    }
+  }
+
+  // ── Clock ─────────────────────────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, "0");
+    const m = String(now.getMinutes()).padStart(2, "0");
+    elTime.textContent = `${h}:${m}`;
+  }
+
+  // ── LED helpers ───────────────────────────────────────────────────────────
+  function setLED(color) {
+    if (window.R1 && R1.setLED) {
+      R1.setLED(color);
+    } else {
+      const map = {
+        green: "#639922", amber: "#EF9F27", red: "#E24B4A",
+        blue: "#378ADD", teal: "#1D9E75", off: "transparent"
+      };
+      document.documentElement.style.border = `5px solid ${map[color] || map.green}`;
+    }
+  }
+
+  function blinkLED(color, opts) {
+    if (window.R1 && R1.blinkLED) {
+      R1.blinkLED(color, opts);
+    }
+  }
+
+  // ── Badge ─────────────────────────────────────────────────────────────────
+  function setBadge(cls, text) {
+    elBadge.className = cls;
+    elBadgeText.textContent = text;
+  }
+
+  // ── Panel switcher ────────────────────────────────────────────────────────
+  function showPanel(name) {
+    Object.keys(PANELS).forEach(k => {
+      PANELS[k].classList.remove("active");
+    });
+    if (PANELS[name]) PANELS[name].classList.add("active");
+
+    const hints = {
+      idle:     "PTT = scan  •  Long PTT = schedule",
+      scanning: "Analyzing...",
+      running:  "PTT = scan  •  Long PTT = schedule",
+      interval: "Scroll = adjust  •  PTT = confirm",
+      alert:    "PTT = dismiss  •  Long PTT = silence",
+      complete: "PTT = dismiss  •  Scroll = history",
+      history:  "Scroll = browse  •  PTT = back",
+    };
+    const views = {
+      idle:     "MONITOR",
+      scanning: "SCANNING",
+      running:  "RUNNING",
+      interval: "SCHEDULE",
+      alert:    "ALERT",
+      complete: "COMPLETE",
+      history:  "HISTORY",
+    };
+    elFooterHint.textContent = hints[name] || "";
+    elFooterView.textContent = views[name] || "";
+  }
+
+  // ── State machine ─────────────────────────────────────────────────────────
+  function transition(newState) {
+    prevState = appState;
+    appState = newState;
+    showPanel(newState);
+
+    switch (newState) {
+      case "idle":
+        setBadge("idle", "IDLE");
+        setLED("teal");
+        updateIdleInterval();
+        break;
+      case "scanning":
+        setBadge("scanning", "SCANNING");
+        setLED("amber");
+        break;
+      case "running":
+        setBadge("running", "RUNNING");
+        setLED("green");
+        renderStatusPanel();
+        break;
+      case "interval":
+        setBadge("idle", "SCHEDULE");
+        setLED("blue");
+        renderIntervalPanel();
+        break;
+      case "alert":
+        setBadge("alert", "ALERT");
+        setLED("red");
+        blinkLED("red", { count: 4, intervalMs: 350 });
+        break;
+      case "complete":
+        setBadge("complete", "DONE");
+        setLED("green");
+        blinkLED("green", { count: 6, intervalMs: 250 });
+        renderCompletePanel();
+        break;
+      case "history":
+        setBadge("idle", "HISTORY");
+        setLED("teal");
+        renderHistoryPanel();
+        break;
+    }
+  }
+
+  // ── Render helpers ────────────────────────────────────────────────────────
+  function updateIdleInterval() {
+    elIdleInterval.textContent = intervalMinutes > 0
+      ? `${intervalMinutes}min`
+      : "OFF";
+  }
+
+  function renderStatusPanel() {
+    if (!currentScan) return;
+
+    const pct = currentScan.progress;
+    elProgressPct.innerHTML = `${pct}<span style="font-size:13px;color:#566078">%</span>`;
+
+    const fill = elProgressFill;
+    fill.style.width = `${pct}%`;
+    fill.className = "progress-bar-fill " + (pct < 25 ? "warn" : "good");
+
+    // Spool
+    const spool = SPOOL_LEVELS[currentScan.spoolLevel] || SPOOL_LEVELS.unknown;
+    elSpoolLabel.textContent = spool.label;
+    elSpoolLabel.className = "info-block-value " + spool.cls;
+    const segs = elSpoolBar.children;
+    for (let i = 0; i < segs.length; i++) {
+      segs[i].className = "spool-seg" + (i < spool.segs ? " filled" + (spool.cls ? " " + spool.cls : "") : "");
+    }
+
+    // Last scan time
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, "0");
+    const m = String(now.getMinutes()).padStart(2, "0");
+    elLastScan.textContent = `${h}:${m}`;
+
+    // Issues
+    renderIssues(currentScan.issues);
+
+    // Air quality
+    renderAQ(currentScan.aqLevel, currentScan.aqVOC);
+  }
+
+  function renderIssues(issues) {
+    if (!issues || issues.length === 0) {
+      elIssuesRow.innerHTML = '<span class="issue-chip none">No Issues</span>';
+      return;
+    }
+    elIssuesRow.innerHTML = issues.map(iss => {
+      const cls = iss.severity === "major" ? "major" : "minor";
+      return `<span class="issue-chip ${cls}">${iss.label}</span>`;
+    }).join("");
+  }
+
+  function renderAQ(level, voc) {
+    if (!level || level === "none") {
+      elAqValue.textContent = "No Sensor";
+      elAqValue.className = "aq-value no-sensor";
+      elAqStrip.classList.remove("aq-danger");
+      return;
+    }
+    const map = {
+      good:    { cls: "good",   text: "Good" },
+      moderate:{ cls: "warn",   text: "Moderate" },
+      elevated:{ cls: "danger", text: `Elevated${voc ? " VOC" : ""}` },
+      high:    { cls: "danger", text: `High VOC` },
+    };
+    const entry = map[level] || map.good;
+    elAqValue.textContent = entry.text;
+    elAqValue.className = "aq-value " + entry.cls;
+    if (level === "elevated" || level === "high") {
+      elAqStrip.classList.add("aq-danger");
+    } else {
+      elAqStrip.classList.remove("aq-danger");
+    }
+  }
+
+  function renderIntervalPanel() {
+    elIntervalDisplay.textContent = INTERVAL_OPTIONS[intervalOptionIdx];
+  }
+
+  function renderCompletePanel() {
+    if (!currentScan) return;
+    const duration = printStartTs
+      ? formatDuration(Date.now() - printStartTs)
+      : "unknown duration";
+    const aqNote = currentScan.aqLevel && currentScan.aqLevel !== "none"
+      ? `\nAir quality: ${currentScan.aqLevel}`
+      : "";
+    elCompleteStats.textContent = `Print ran for ${duration}${aqNote}`;
+  }
+
+  function renderHistoryPanel() {
+    if (scanHistory.length === 0) {
+      elHistoryList.innerHTML = '<div style="color:#3d4455;font-size:11px;text-align:center;margin-top:20px">No scans yet</div>';
+      return;
+    }
+    const rows = scanHistory.slice(-20).reverse().map(entry => {
+      const d = new Date(entry.ts);
+      const timeStr = `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+      const tagMap = {
+        ok: "ok", warn: "warn", fail: "fail", done: "done"
+      };
+      const tagCls = tagMap[entry.tag] || "ok";
+      const tagLabel = entry.tag === "done" ? "DONE" : entry.tag === "fail" ? "FAIL" : entry.tag === "warn" ? "WARN" : "OK";
+      return `<div class="hist-row">
+        <span class="hist-time">${timeStr}</span>
+        <span class="hist-pct">${entry.pct}%</span>
+        <span class="hist-tag ${tagCls}">${tagLabel}</span>
+      </div>`;
+    }).join("");
+    elHistoryList.innerHTML = rows;
+  }
+
+  // ── Format helpers ────────────────────────────────────────────────────────
+  function formatDuration(ms) {
+    const s = Math.floor(ms / 1000);
+    const m = Math.floor(s / 60);
+    const h = Math.floor(m / 60);
+    if (h > 0) return `${h}h ${m % 60}m`;
+    if (m > 0) return `${m}m`;
+    return `${s}s`;
+  }
+
+  // ── OpenClaw: camera capture + LLM vision ─────────────────────────────────
+  async function doScan(isScheduled) {
+    if (appState === "scanning") return;
+
+    transition("scanning");
+    elScanStep.textContent = isScheduled ? "Scheduled check..." : "Capturing print area";
+
+    try {
+      // Step 1: camera capture via OpenClaw
+      elScanStep.textContent = "Requesting camera capture";
+      await R1.ocSend("print-monitor", "capture_frame", {
+        camera: "print_station",
+      });
+
+      elScanStep.textContent = "Running LLM vision analysis";
+      const captureResp = await R1.ocReceive({ timeoutMs: 25000 });
+
+      if (!captureResp || captureResp.error) {
+        throw new Error(captureResp?.error || "Camera capture failed");
+      }
+
+      const frameData = captureResp.data;
+
+      // Step 2: vision analysis
+      await R1.ocSend("print-monitor", "analyze_frame", {
+        frameBase64: frameData.frameBase64,
+        frameUrl:    frameData.frameUrl,
+        printerProfile: loadedProfile(),
+      });
+
+      elScanStep.textContent = "Processing results";
+      const analysisResp = await R1.ocReceive({ timeoutMs: 35000 });
+
+      if (!analysisResp || analysisResp.error) {
+        throw new Error(analysisResp?.error || "Vision analysis failed");
+      }
+
+      const result = analysisResp.data;
+
+      // Step 3: air quality (optional, non-blocking)
+      let aqLevel = "none";
+      let aqVOC = null;
+      if (hasSensor || result.sensorAvailable) {
+        hasSensor = true;
+        const aqResult = await readAQSensor();
+        aqLevel = aqResult.level;
+        aqVOC   = aqResult.voc;
+      }
+
+      // Assemble scan record
+      const scan = {
+        ts:         Date.now(),
+        progress:   Math.min(100, Math.max(0, Math.round(result.progressPercent || 0))),
+        spoolLevel: result.spoolLevel || "unknown",
+        issues:     result.issues || [],
+        printActive: result.printActive !== false,
+        aqLevel,
+        aqVOC,
+      };
+
+      processScanResult(scan);
+
+    } catch (err) {
+      handleScanError(err);
+    }
+  }
+
+  async function readAQSensor() {
+    try {
+      await R1.ocSend("print-monitor", "read_aq_sensor", {});
+      const resp = await R1.ocReceive({ timeoutMs: 8000 });
+      if (!resp || resp.error) return { level: "none", voc: null };
+      return {
+        level: resp.data.level || "none",
+        voc:   resp.data.voc   || null,
+      };
+    } catch (_) {
+      return { level: "none", voc: null };
+    }
+  }
+
+  function loadedProfile() {
+    return { type: "fdm_generic" };
+  }
+
+  // ── Scan result processing ────────────────────────────────────────────────
+  function processScanResult(scan) {
+    currentScan = scan;
+
+    // Log AQ
+    if (scan.aqLevel && scan.aqLevel !== "none") {
+      aqLog.push({ ts: scan.ts, level: scan.aqLevel, voc: scan.aqVOC });
+      if (aqLog.length > 200) aqLog.shift();
+      storeSave(STORAGE_KEY_AQ_LOG, aqLog);
+    }
+
+    // Determine scan tag
+    const hasMajorIssue = scan.issues.some(i => i.severity === "major");
+    const hasMinorIssue = scan.issues.some(i => i.severity === "minor");
+    const aqDanger = scan.aqLevel === "elevated" || scan.aqLevel === "high";
+
+    let tag = "ok";
+    if (hasMajorIssue) tag = "fail";
+    else if (hasMinorIssue || scan.spoolLevel === "empty" || aqDanger) tag = "warn";
+
+    scanHistory.push({
+      ts:         scan.ts,
+      pct:        scan.progress,
+      issues:     scan.issues,
+      aqLevel:    scan.aqLevel,
+      spoolLevel: scan.spoolLevel,
+      tag,
+    });
+    if (scanHistory.length > 100) scanHistory.shift();
+    storeSave(STORAGE_KEY_HISTORY, scanHistory);
+
+    // Print complete detection (LLM says no active print + we had a print running)
+    if (!scan.printActive && prevState === "running") {
+      completeTs = Date.now();
+      const duration = printStartTs ? formatDuration(completeTs - printStartTs) : null;
+      const stats = duration ? `Print ran for ${duration}` : "Job finished";
+      elCompleteStats.textContent = stats + (scan.aqLevel !== "none" ? `\nAir quality: ${scan.aqLevel}` : "");
+
+      // Push notification via OpenClaw
+      R1.ocSend("print-monitor", "push_notification", {
+        type: "complete",
+        title: "Print Complete!",
+        body: stats,
+      }).catch(() => {});
+
+      transition("complete");
+      R1.speak("Print appears complete! " + stats);
+      return;
+    }
+
+    // Critical failure
+    if (hasMajorIssue) {
+      const issue = scan.issues.find(i => i.severity === "major");
+      elAlertTitle.textContent = "Print Failure!";
+      elAlertMsg.textContent = issue ? issue.description : "Critical print issue detected.";
+
+      if (aqDanger) {
+        elAqWarningBox.style.display = "block";
+        elAqWarningBox.textContent = scan.aqVOC
+          ? `VOC: ${scan.aqVOC} — check ventilation`
+          : "Elevated fumes — check ventilation";
+      } else {
+        elAqWarningBox.style.display = "none";
+      }
+
+      // Push failure alert
+      R1.ocSend("print-monitor", "push_notification", {
+        type: "failure",
+        title: "Print Failure Detected",
+        body: issue ? issue.description : "Check your printer immediately.",
+      }).catch(() => {});
+
+      transition("alert");
+      R1.speak("Warning! " + (issue ? issue.description : "Print failure detected. Check your printer immediately."));
+      return;
+    }
+
+    // AQ-only alert when no print running
+    if (aqDanger && !scan.printActive) {
+      elAlertTitle.textContent = "Air Quality Alert";
+      elAlertMsg.textContent = "Elevated VOC levels detected at your print station.";
+      elAqWarningBox.style.display = "block";
+      elAqWarningBox.textContent = scan.aqVOC
+        ? `VOC: ${scan.aqVOC} ppm — ventilate now`
+        : "Elevated fumes detected — check ventilation";
+      transition("alert");
+      R1.speak("Warning: elevated fumes detected. Check ventilation at your print station.");
+      return;
+    }
+
+    // Normal running state
+    if (!scan.printActive) {
+      // No print and no failure — just idle
+      if (prevState !== "idle") {
+        transition("idle");
+        R1.speak("No active print detected in frame.");
+      } else {
+        transition("idle");
+      }
+      return;
+    }
+
+    // Print is running — track start time
+    if (!printStartTs) {
+      printStartTs = Date.now();
+    }
+
+    transition("running");
+    renderStatusPanel();
+
+    // Build spoken summary
+    buildSpokenSummary(scan);
+  }
+
+  function buildSpokenSummary(scan) {
+    const parts = [];
+
+    // Progress
+    parts.push(`Print looks about ${scan.progress}% complete.`);
+
+    // Issues
+    if (scan.issues.length === 0) {
+      parts.push("No quality issues visible.");
+    } else {
+      scan.issues.forEach(iss => {
+        parts.push(iss.description + ".");
+      });
+    }
+
+    // Spool
+    const spoolLabelMap = {
+      full: "Spool appears full.",
+      high: "Spool looks about three-quarters remaining.",
+      half: "Spool is about half remaining.",
+      low:  "Spool is getting low — about a quarter left.",
+      empty: "Warning: spool appears nearly empty!",
+      unknown: "",
+    };
+    const spoolMsg = spoolLabelMap[scan.spoolLevel] || "";
+    if (spoolMsg) parts.push(spoolMsg);
+
+    // AQ
+    if (scan.aqLevel && scan.aqLevel !== "none") {
+      const aqMsg = {
+        good:    "VOC levels are low, ventilation looks adequate.",
+        moderate:"Moderate VOC levels — ensure ventilation is on.",
+        elevated:"Warning: elevated fumes detected — check ventilation.",
+        high:    "Warning! High VOC levels. Ventilate immediately.",
+      };
+      parts.push(aqMsg[scan.aqLevel] || "");
+    }
+
+    R1.speak(parts.filter(Boolean).join(" "));
+  }
+
+  function handleScanError(err) {
+    console.error("PrintMonitor scan error:", err);
+
+    // Fall back to idle or running depending on previous state
+    if (prevState === "running" && currentScan) {
+      transition("running");
+      R1.speak("Camera check failed. Showing last known status.");
+    } else {
+      transition("idle");
+      R1.speak("Could not reach camera. Check OpenClaw connection and try again.");
+    }
+    setLED("amber");
+  }
+
+  // ── Interval scheduling ───────────────────────────────────────────────────
+  function applyInterval(minutes) {
+    intervalMinutes = minutes;
+    storeSave(STORAGE_KEY_INTERVAL, minutes);
+    updateIdleInterval();
+    clearAutoCheck();
+
+    if (minutes > 0) {
+      scheduleAutoCheck(minutes);
+      // Also tell OpenClaw to set up server-side cron in case R1 sleeps
+      R1.ocSend("print-monitor", "set_schedule", { intervalMinutes: minutes }).catch(() => {});
+    } else {
+      R1.ocSend("print-monitor", "set_schedule", { intervalMinutes: 0 }).catch(() => {});
+    }
+  }
+
+  function scheduleAutoCheck(minutes) {
+    clearAutoCheck();
+    autoCheckTimer = setTimeout(() => {
+      doScan(true);
+      scheduleAutoCheck(minutes); // re-arm
+    }, minutes * 60 * 1000);
+  }
+
+  function clearAutoCheck() {
+    if (autoCheckTimer) {
+      clearTimeout(autoCheckTimer);
+      autoCheckTimer = null;
+    }
+  }
+
+  // ── PTT events ────────────────────────────────────────────────────────────
+  window.addEventListener("sideClick", () => {
+    switch (appState) {
+      case "idle":
+        doScan(false);
+        break;
+      case "running":
+        doScan(false);
+        break;
+      case "interval":
+        // Confirm the selected interval
+        const chosen = INTERVAL_OPTIONS[intervalOptionIdx];
+        applyInterval(chosen);
+        R1.speak(`Auto-check set to every ${chosen} minute${chosen !== 1 ? "s" : ""}.`);
+        // Return to previous useful state
+        if (currentScan && currentScan.printActive) {
+          transition("running");
+        } else {
+          transition("idle");
+        }
+        break;
+      case "alert":
+        // Dismiss alert — back to running or idle
+        if (currentScan && currentScan.printActive) {
+          transition("running");
+          R1.speak("Alert dismissed. Continuing to monitor print.");
+        } else {
+          transition("idle");
+          R1.speak("Alert dismissed.");
+        }
+        break;
+      case "complete":
+        // Dismiss completion — reset for next print
+        printStartTs = null;
+        completeTs = null;
+        currentScan = null;
+        transition("idle");
+        R1.speak("Ready for next print.");
+        break;
+      case "history":
+        // Back to main view
+        if (currentScan && currentScan.printActive) {
+          transition("running");
+        } else {
+          transition("idle");
+        }
+        R1.speak("Back to monitor.");
+        break;
+      case "scanning":
+        // No-op during scan
+        break;
+    }
+  });
+
+  window.addEventListener("longPressStart", () => {
+    switch (appState) {
+      case "idle":
+      case "running":
+        // Enter interval setter
+        transition("interval");
+        R1.speak(`Set auto-check interval. Currently ${intervalMinutes > 0 ? intervalMinutes + " minutes" : "off"}. Scroll to adjust.`);
+        break;
+      case "interval":
+        // Disable auto-check
+        applyInterval(0);
+        R1.speak("Auto-check disabled.");
+        if (currentScan && currentScan.printActive) {
+          transition("running");
+        } else {
+          transition("idle");
+        }
+        break;
+      case "alert":
+        // Silence (disable auto-check) and dismiss
+        applyInterval(0);
+        if (currentScan && currentScan.printActive) {
+          transition("running");
+          R1.speak("Alert silenced. Auto-check disabled. Monitoring continues.");
+        } else {
+          transition("idle");
+          R1.speak("Alert silenced. Auto-check disabled.");
+        }
+        break;
+      case "complete":
+        // View history from complete screen
+        transition("history");
+        R1.speak("Scan history.");
+        break;
+    }
+  });
+
+  // Scroll: navigate interval options or history
+  window.addEventListener("scrollUp", () => {
+    if (appState === "interval") {
+      intervalOptionIdx = Math.min(INTERVAL_OPTIONS.length - 1, intervalOptionIdx + 1);
+      renderIntervalPanel();
+      const val = INTERVAL_OPTIONS[intervalOptionIdx];
+      R1.speak(`${val} minute${val !== 1 ? "s" : ""}`);
+    } else if (appState === "history") {
+      // History is scrollable via CSS overflow
+      elHistoryList.scrollBy({ top: -50, behavior: "smooth" });
+    } else if (appState === "idle" || appState === "running") {
+      // Scroll up = open history
+      transition("history");
+      R1.speak("Scan history.");
+    }
+  });
+
+  window.addEventListener("scrollDown", () => {
+    if (appState === "interval") {
+      intervalOptionIdx = Math.max(0, intervalOptionIdx - 1);
+      renderIntervalPanel();
+      const val = INTERVAL_OPTIONS[intervalOptionIdx];
+      R1.speak(`${val} minute${val !== 1 ? "s" : ""}`);
+    } else if (appState === "history") {
+      elHistoryList.scrollBy({ top: 50, behavior: "smooth" });
+    } else if (appState === "idle" || appState === "running") {
+      if (currentScan && currentScan.printActive) {
+        transition("running");
+      } else {
+        transition("idle");
+      }
+    }
+  });
+
+  // ── OpenClaw push (server → R1): handle scheduled check results ───────────
+  window.onPluginMessage = function (data) {
+    if (!data) return;
+
+    // OpenClaw-initiated scheduled scan result
+    if (data.type === "scheduled_scan_result" && data.scan) {
+      const scan = data.scan;
+      scan.ts = scan.ts || Date.now();
+      processScanResult(scan);
+      return;
+    }
+
+    // AQ alert pushed from server-side sensor monitor
+    if (data.type === "aq_alert") {
+      elAlertTitle.textContent = "Air Quality Alert";
+      elAlertMsg.textContent = data.message || "Elevated VOC at print station.";
+      elAqWarningBox.style.display = "block";
+      elAqWarningBox.textContent = data.voc
+        ? `VOC: ${data.voc} ppm — ventilate`
+        : "Elevated fumes — ventilate now";
+      transition("alert");
+      R1.speak(data.message || "Warning: elevated fumes detected. Check ventilation.");
+      return;
+    }
+
+    // General LLM spoken response (if wantsR1Response was set)
+    if (data.message) {
+      R1.speak(data.message);
+      return;
+    }
+
+    // STT result (not normally used here but handle gracefully)
+    if (data.type === "sttEnded" && data.transcript) {
+      // Future: handle voice commands to set printer profile
+      return;
+    }
+  };
+
+  // ── Startup ───────────────────────────────────────────────────────────────
+  async function init() {
+    // Clock
+    updateClock();
+    clockTimer = setInterval(updateClock, 30000);
+
+    // Load persisted data
+    scanHistory    = await storeLoad(STORAGE_KEY_HISTORY,   []);
+    intervalMinutes = await storeLoad(STORAGE_KEY_INTERVAL, 0);
+    aqLog          = await storeLoad(STORAGE_KEY_AQ_LOG,    []);
+
+    // Restore interval option index closest to saved value
+    if (intervalMinutes > 0) {
+      const closest = INTERVAL_OPTIONS.reduce((prev, cur, idx) => {
+        return Math.abs(cur - intervalMinutes) < Math.abs(INTERVAL_OPTIONS[prev] - intervalMinutes)
+          ? idx
+          : prev;
+      }, 0);
+      intervalOptionIdx = closest;
+      scheduleAutoCheck(intervalMinutes);
+    }
+
+    // Show idle
+    transition("idle");
+
+    // Probe for AQ sensor silently on startup
+    probeSensor();
+  }
+
+  async function probeSensor() {
+    try {
+      await R1.ocSend("print-monitor", "probe_sensors", {});
+      const resp = await R1.ocReceive({ timeoutMs: 5000 });
+      if (resp && resp.data && resp.data.aqSensor) {
+        hasSensor = true;
+      }
+    } catch (_) {
+      // No sensor or OpenClaw not running — continue without it
+    }
+  }
+
+  function saveState() {
+    storeSave(STORAGE_KEY_HISTORY,  scanHistory);
+    storeSave(STORAGE_KEY_INTERVAL, intervalMinutes);
+    storeSave(STORAGE_KEY_AQ_LOG,   aqLog);
+  }
+
+  window.addEventListener('backHome', function() {
+    // Flush state when user navigates away
+    try { saveState(); } catch(_) {}
+  });
+
+  init();
+
+})();
+</script>
+</body>
+</html>
+
+

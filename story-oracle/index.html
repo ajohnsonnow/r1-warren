@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StoryOracle</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0c0a14;
+  color: #e0d8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Root canvas (230×272 after border) ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Header bar ── */
+#header {
+  height: 28px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  background: #12101e;
+  border-bottom: 1px solid #1e1a30;
+  flex-shrink: 0;
+}
+
+#genre-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #1a1430;
+  border: 1px solid #4a2a80;
+  color: #b088ff;
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#chapter-progress {
+  font-size: 10px;
+  color: #6a5a90;
+  letter-spacing: 0.04em;
+}
+
+#status-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+#status-badge.narrating {
+  background: #0f1a30;
+  color: #6aadff;
+  border: 1px solid #2a5a9a;
+}
+
+#status-badge.choosing {
+  background: #1a1a0a;
+  color: #e0c04a;
+  border: 1px solid #7a6a10;
+}
+
+#status-badge.idle {
+  background: #0a1a0a;
+  color: #60b060;
+  border: 1px solid #2a6a2a;
+}
+
+#status-badge.thinking {
+  background: #1a0e28;
+  color: #c080ff;
+  border: 1px solid #6030a0;
+}
+
+/* ── Mood strip ── */
+#mood-strip {
+  height: 3px;
+  min-height: 3px;
+  flex-shrink: 0;
+  transition: background 1.2s ease;
+  background: #639922;
+}
+
+/* ── Main passage area ── */
+#passage-area {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+#passage-scroll {
+  height: 100%;
+  overflow-y: auto;
+  padding: 7px 8px 4px;
+  scrollbar-width: none;
+}
+
+#passage-scroll::-webkit-scrollbar { display: none; }
+
+#passage-text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #d8d0ea;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+#passage-text .char-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: block;
+  margin-top: 7px;
+  margin-bottom: 1px;
+}
+
+#passage-text .char-speech {
+  display: block;
+  padding-left: 8px;
+  border-left: 2px solid;
+  margin-bottom: 4px;
+  font-style: italic;
+}
+
+#passage-text .narration {
+  display: block;
+  margin-bottom: 4px;
+}
+
+#passage-text .prop-reveal {
+  display: block;
+  margin: 5px 0;
+  padding: 4px 6px;
+  background: #1a1230;
+  border: 1px solid #4a2a80;
+  border-radius: 4px;
+  font-size: 13px;
+  color: #c090ff;
+  font-style: italic;
+}
+
+#passage-text .scene-divider {
+  display: block;
+  text-align: center;
+  color: #3a2a60;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  margin: 6px 0;
+}
+
+/* Typing cursor animation */
+#typing-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  background: #8060c0;
+  margin-left: 2px;
+  vertical-align: middle;
+  animation: blink-cur 0.7s step-end infinite;
+}
+
+@keyframes blink-cur {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* ── Choice panel ── */
+#choice-panel {
+  display: none;
+  flex-direction: column;
+  padding: 5px 7px;
+  background: #0e0c1c;
+  border-top: 1px solid #1e1840;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+#choice-panel.visible { display: flex; }
+
+#choice-label {
+  font-size: 10px;
+  color: #5a4880;
+  letter-spacing: 0.06em;
+  text-align: center;
+  margin-bottom: 1px;
+}
+
+.choice-item {
+  min-height: 36px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  border: 1px solid #2a2040;
+  background: #14101e;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c0b0e0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.choice-item.highlighted {
+  background: #1e1640;
+  border-color: #6040b0;
+  color: #d8ccff;
+}
+
+.choice-item.selected {
+  background: #261a50;
+  border-color: #8060d0;
+  color: #e8dcff;
+}
+
+.choice-letter {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6040b0;
+  min-width: 14px;
+  flex-shrink: 0;
+}
+
+.choice-highlighted .choice-letter {
+  color: #9060ff;
+}
+
+/* ── Hint bar ── */
+#hint-bar {
+  height: 18px;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e0c1c;
+  border-top: 1px solid #1a1630;
+  flex-shrink: 0;
+}
+
+#hint-text {
+  font-size: 9px;
+  color: #3a3060;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+/* ── Overlays ── */
+.overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #0c0a14;
+  z-index: 10;
+  flex-direction: column;
+}
+
+.overlay.active { display: flex; }
+
+.ovl-header {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid #1e1840;
+  flex-shrink: 0;
+}
+
+.ovl-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b088ff;
+}
+
+.ovl-sub {
+  font-size: 10px;
+  color: #4a3870;
+  margin-top: 2px;
+}
+
+.ovl-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 9px;
+  scrollbar-width: none;
+}
+
+.ovl-body::-webkit-scrollbar { display: none; }
+
+.ovl-footer {
+  padding: 4px 9px;
+  background: #0e0c1c;
+  border-top: 1px solid #1a1630;
+  flex-shrink: 0;
+}
+
+.ovl-hint {
+  font-size: 9px;
+  color: #3a3060;
+  text-align: center;
+}
+
+/* ── Genre selector overlay ── */
+.genre-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 5px;
+  border-radius: 5px;
+  margin-bottom: 3px;
+  border: 1px solid transparent;
+  gap: 7px;
+}
+
+.genre-row.cursor {
+  background: #1a1440;
+  border-color: #5030a0;
+}
+
+.genre-icon { font-size: 20px; width: 26px; flex-shrink: 0; }
+
+.genre-info { flex: 1; }
+
+.genre-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.genre-tagline {
+  font-size: 10px;
+  color: #6a5888;
+  margin-top: 1px;
+}
+
+/* ── Rewind overlay ── */
+.branch-row {
+  display: flex;
+  flex-direction: column;
+  min-height: 44px;
+  padding: 6px 5px;
+  border-radius: 5px;
+  margin-bottom: 4px;
+  border: 1px solid #1e1840;
+  background: #12101e;
+  gap: 2px;
+}
+
+.branch-row.cursor {
+  background: #1a1440;
+  border-color: #5030a0;
+}
+
+.branch-chap {
+  font-size: 10px;
+  color: #6040a0;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.branch-choice {
+  font-size: 13px;
+  color: #c0b0e0;
+  line-height: 1.3;
+}
+
+.branch-alt {
+  font-size: 11px;
+  color: #4a3870;
+  font-style: italic;
+}
+
+/* ── Processing overlay ── */
+#proc-overlay {
+  z-index: 20;
+  background: rgba(12, 10, 20, 0.94);
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#proc-icon {
+  font-size: 30px;
+  animation: proc-float 2s ease-in-out infinite;
+}
+
+@keyframes proc-float {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 0.7; }
+  50%       { transform: translateY(-5px) scale(1.1); opacity: 1; }
+}
+
+#proc-label {
+  font-size: 13px;
+  color: #9070d0;
+  letter-spacing: 0.06em;
+  text-align: center;
+  padding: 0 14px;
+}
+
+#proc-sub {
+  font-size: 11px;
+  color: #4a3870;
+  text-align: center;
+}
+
+/* ── Camera prop flash ── */
+@keyframes prop-flash {
+  0%   { background: #0c0a14; }
+  20%  { background: #18103a; }
+  100% { background: #0c0a14; }
+}
+
+body.prop-flash {
+  animation: prop-flash 0.8s ease-out;
+}
+
+/* ── Mood transition flash ── */
+@keyframes mood-transition {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+body.mood-shift {
+  animation: mood-transition 0.5s ease-in-out;
+}
+
+/* ── New story pulse ── */
+@keyframes story-born {
+  0%   { background: #0c0a14; }
+  30%  { background: #0a1a28; }
+  70%  { background: #0a1a28; }
+  100% { background: #0c0a14; }
+}
+
+body.story-born {
+  animation: story-born 1.4s ease-in-out;
+}
+
+/* ── Rewind flash ── */
+@keyframes rewind-flash {
+  0%   { background: #0c0a14; }
+  25%  { background: #280a0a; }
+  50%  { background: #0c0a14; }
+  75%  { background: #280a0a; }
+  100% { background: #0c0a14; }
+}
+
+body.rewind-flash {
+  animation: rewind-flash 0.6s ease-in-out;
+}
+
+/* ── Scroll shadow hint ── */
+#scroll-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  background: linear-gradient(transparent, #0c0a14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#scroll-shadow.visible { opacity: 1; }
+
+/* ── Listening ring ── */
+#listen-ring {
+  display: none;
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  animation: listen-pulse 1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+#listen-ring.active { display: block; }
+
+@keyframes listen-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50%       { transform: scale(1.3); opacity: 0.2; }
+}
+
+/* ── Library overlay ── */
+.lib-row {
+  display: flex;
+  flex-direction: column;
+  min-height: 44px;
+  padding: 5px 5px;
+  border-radius: 5px;
+  margin-bottom: 3px;
+  border: 1px solid #1e1840;
+  background: #12101e;
+  gap: 2px;
+}
+
+.lib-row.cursor {
+  background: #1a1440;
+  border-color: #5030a0;
+}
+
+.lib-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c0b0e0;
+  line-height: 1.3;
+}
+
+.lib-meta {
+  font-size: 10px;
+  color: #4a3870;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <span id="genre-badge">ORACLE</span>
+    <span id="chapter-progress">CH 1 · P 1</span>
+    <span id="status-badge" class="idle">READY</span>
+  </div>
+
+  <!-- Mood color strip -->
+  <div id="mood-strip"></div>
+
+  <!-- Story passage area -->
+  <div id="passage-area">
+    <div id="passage-scroll">
+      <div id="passage-text"></div>
+    </div>
+    <div id="scroll-shadow"></div>
+    <div id="listen-ring"></div>
+  </div>
+
+  <!-- Choice panel (shown at decision points) -->
+  <div id="choice-panel">
+    <div id="choice-label">WHAT DO YOU DO?</div>
+    <div id="choice-a" class="choice-item highlighted">
+      <span class="choice-letter">A</span>
+      <span id="choice-a-text">Choice A</span>
+    </div>
+    <div id="choice-b" class="choice-item">
+      <span class="choice-letter">B</span>
+      <span id="choice-b-text">Choice B</span>
+    </div>
+  </div>
+
+  <!-- Hint bar -->
+  <div id="hint-bar">
+    <div id="hint-text">PTT=narrate · scroll=browse</div>
+  </div>
+
+</div>
+
+<!-- Genre picker overlay -->
+<div id="genre-overlay" class="overlay">
+  <div class="ovl-header">
+    <div class="ovl-title">CHOOSE GENRE</div>
+    <div class="ovl-sub">scroll=browse · PTT=select</div>
+  </div>
+  <div class="ovl-body" id="genre-list"></div>
+  <div class="ovl-footer">
+    <div class="ovl-hint">hold PTT=start story now</div>
+  </div>
+</div>
+
+<!-- Rewind overlay -->
+<div id="rewind-overlay" class="overlay">
+  <div class="ovl-header">
+    <div class="ovl-title">REWIND</div>
+    <div class="ovl-sub">scroll=browse · PTT=retake</div>
+  </div>
+  <div class="ovl-body" id="branch-list"></div>
+  <div class="ovl-footer">
+    <div class="ovl-hint">scroll past end to cancel</div>
+  </div>
+</div>
+
+<!-- Story library overlay -->
+<div id="library-overlay" class="overlay">
+  <div class="ovl-header">
+    <div class="ovl-title">STORY LIBRARY</div>
+    <div class="ovl-sub">scroll=browse · PTT=load</div>
+  </div>
+  <div class="ovl-body" id="library-list"></div>
+  <div class="ovl-footer">
+    <div class="ovl-hint">hold PTT=delete selected</div>
+  </div>
+</div>
+
+<!-- Processing overlay -->
+<div id="proc-overlay" class="overlay">
+  <div id="proc-icon">&#9679;</div>
+  <div id="proc-label">The Oracle speaks...</div>
+  <div id="proc-sub"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Genre definitions ─────────────────────────────────────────────────────────
+
+const GENRES = [
+  {
+    id: "mystery",
+    name: "Mystery",
+    icon: "&#128270;",
+    tagline: "Clues & hidden truths",
+    moodColors: { safe: "#3a6a3a", tension: "#7a5a20", danger: "#8a2a2a", magic: "#2a5a7a", mystery: "#2a2a7a" },
+    defaultMood: "mystery",
+    systemPrompt: `You are a master mystery author. Write terse, atmospheric prose with careful clue-planting and rising suspense. Every object might be a clue. Characters have secrets. Keep prose to 2-3 sentences per passage unless describing a crucial discovery.`,
+    seedPrompt: `A mystery story begins with an unexpected discovery that raises more questions than it answers. Establish the protagonist, the initial mystery, and one detail that feels deeply wrong. Atmospheric, 2-3 sentences.`,
+    characters: [
+      { name: "Detective", style: "clipped, precise, never quite reveals their hand" },
+      { name: "Suspect", style: "nervous, over-explains, lets slip one true thing" },
+      { name: "Witness", style: "reluctant, remembers more than they say" },
+    ],
+  },
+  {
+    id: "dark-fantasy",
+    name: "Dark Fantasy",
+    icon: "&#129812;",
+    tagline: "Magic with a price",
+    moodColors: { safe: "#2a4a2a", tension: "#6a3a10", danger: "#7a1a2a", magic: "#4a1a7a", mystery: "#1a2a5a" },
+    defaultMood: "magic",
+    systemPrompt: `You are a dark fantasy author in the tradition of Joe Abercrombie and Robin Hobb. Write with vivid world-building, moral complexity, and magic that costs something. Violence is real. Power corrupts. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A dark fantasy story opens in a world where magic is dangerous and power comes at great cost. Establish a protagonist at a crossroads — they have power, or want it, or fear it. Evocative, world-building 2-3 sentences.`,
+    characters: [
+      { name: "The Mage", style: "archaic, precise, hints at knowledge too old for comfort" },
+      { name: "The Warrior", style: "blunt, exhausted, speaks truth others won't" },
+      { name: "The Oracle", style: "cryptic, kind, knows the ending but won't say" },
+    ],
+  },
+  {
+    id: "scifi",
+    name: "Sci-Fi",
+    icon: "&#127756;",
+    tagline: "Stars & strange futures",
+    moodColors: { safe: "#1a3a5a", tension: "#4a3a10", danger: "#5a1a1a", magic: "#1a3a4a", mystery: "#2a1a5a" },
+    defaultMood: "mystery",
+    systemPrompt: `You are a science fiction author channeling Ursula K. Le Guin and Philip K. Dick. Write with scientific plausibility, philosophical depth, and a sense that the universe is stranger than we imagine. Technology has consequences. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A science fiction story begins with a discovery that challenges what the protagonist thought they knew about the universe. Establish the setting — a future, a station, a planet's surface — and the moment everything changes. 2-3 vivid sentences.`,
+    characters: [
+      { name: "AI Companion", style: "helpful, precise, asks uncomfortable questions" },
+      { name: "Commander", style: "pragmatic, carries the weight of hard decisions" },
+      { name: "Scientist", style: "excited, distracted, sees implications others miss" },
+    ],
+  },
+  {
+    id: "folklore",
+    name: "Folklore",
+    icon: "&#127795;",
+    tagline: "Old magic, older debts",
+    moodColors: { safe: "#2a4a1a", tension: "#5a4a10", danger: "#6a2a0a", magic: "#3a1a5a", mystery: "#1a2a4a" },
+    defaultMood: "safe",
+    systemPrompt: `You are a folklore storyteller in the tradition of Angela Carter and Neil Gaiman. Write with mythic weight, symbolic imagery, and the sense that the land remembers. Every bargain has a cost. Every gift hides a trap. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A folklore tale begins at a threshold — a crossroads, a forest's edge, a well at midnight. Establish a protagonist who is about to cross into the world of old magic. 2-3 sentences with mythic weight.`,
+    characters: [
+      { name: "The Trickster", style: "playful, dangerous, never lies but always misleads" },
+      { name: "The Elder", style: "slow, knowing, speaks in half-remembered things" },
+      { name: "The Stranger", style: "too polite, too still, watches with hungry eyes" },
+    ],
+  },
+  {
+    id: "horror",
+    name: "Horror",
+    icon: "&#128123;",
+    tagline: "Something follows you home",
+    moodColors: { safe: "#2a3a2a", tension: "#5a3010", danger: "#7a1010", magic: "#3a1060", mystery: "#1a1a4a" },
+    defaultMood: "tension",
+    systemPrompt: `You are a horror author writing visceral, psychological dread. Build tension slowly then strike fast. Use all the senses. The mundane becoming wrong is more frightening than monsters. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A horror story begins with something slightly wrong in a place that should be safe. Establish an ordinary setting, a protagonist, and one detail — small, easy to dismiss — that is deeply wrong. 2-3 sentences.`,
+    characters: [
+      { name: "The Voice", style: "calm, precise, describes horrible things without affect" },
+      { name: "The Survivor", style: "fragmented, convinced, the only one who sees it" },
+      { name: "The Skeptic", style: "reasonable, about to be proved terribly wrong" },
+    ],
+  },
+  {
+    id: "romance",
+    name: "Romance",
+    icon: "&#10084;&#65039;",
+    tagline: "Slow burn, earned truth",
+    moodColors: { safe: "#3a2a1a", tension: "#5a2a30", danger: "#6a1a2a", magic: "#3a1a3a", mystery: "#2a1a3a" },
+    defaultMood: "safe",
+    systemPrompt: `You are a romance author writing with emotional intelligence and sensory richness. Focus on internal states, charged silences, what is not said. The physical world reflects emotional truth. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A romance story begins with a charged first meeting or a loaded reunion between two people who have history, or should. Establish an immediate, unspoken tension. 2-3 sentences of slow burn.`,
+    characters: [
+      { name: "The Lead", style: "guarded, observant, softer than they let on" },
+      { name: "The Love Interest", style: "direct, warm, sees through the guard immediately" },
+      { name: "The Confidant", style: "wry, honest, gives advice the lead ignores" },
+    ],
+  },
+  {
+    id: "childrens",
+    name: "Children's",
+    icon: "&#11088;",
+    tagline: "Wonders around every corner",
+    moodColors: { safe: "#1a4a1a", tension: "#4a3a00", danger: "#4a1a00", magic: "#1a2a5a", mystery: "#0a2a3a" },
+    defaultMood: "safe",
+    systemPrompt: `You are a children's author in the tradition of Philip Pullman and Diana Wynne Jones — rich imagination, real stakes, genuine kindness. Wonder is everywhere. Danger is real but overcome. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A children's adventure begins with an ordinary child discovering something extraordinary that changes their world. Establish warmth, wonder, and the sense that an adventure is beginning. 2-3 bright, vivid sentences.`,
+    characters: [
+      { name: "The Wise Guide", style: "gentle, speaks in questions, always believed the child" },
+      { name: "The Friend", style: "brave but scared, honest about being scared" },
+      { name: "The Challenge", style: "not evil, just wrong — or misunderstood" },
+    ],
+  },
+  {
+    id: "historical",
+    name: "Historical",
+    icon: "&#128214;",
+    tagline: "The past as it really was",
+    moodColors: { safe: "#2a3a1a", tension: "#4a3010", danger: "#5a1a0a", magic: "#2a2a4a", mystery: "#1a2a4a" },
+    defaultMood: "mystery",
+    systemPrompt: `You are a historical fiction author with meticulous attention to period detail. Ground every scene in sensory reality — the smells, the textures, the sounds of the era. Characters are shaped by their time but reach beyond it. Keep prose to 2-3 sentences per passage.`,
+    seedPrompt: `A historical story begins in a specific time and place with a protagonist facing something that will change their life and perhaps history. Establish the era through sensory detail, not exposition. 2-3 grounded sentences.`,
+    characters: [
+      { name: "The Insider", style: "knows the rules, knows they're wrong, does what they must" },
+      { name: "The Outsider", style: "sees clearly, at risk because of it" },
+      { name: "The Power", style: "polite, implacable, represents what must change" },
+    ],
+  },
+];
+
+// ─── Mood definitions ──────────────────────────────────────────────────────────
+
+const MOODS = {
+  safe:    { label: "Safe",    led: "green",  cssColor: "#639922", speak: "calm" },
+  tension: { label: "Tension", led: "amber",  cssColor: "#EF9F27", speak: "tense" },
+  danger:  { label: "Danger",  led: "red",    cssColor: "#E24B4A", speak: "urgent" },
+  magic:   { label: "Magic",   led: "teal",   cssColor: "#1D9E75", speak: "wondrous" },
+  mystery: { label: "Mystery", led: "blue",   cssColor: "#378ADD", speak: "mysterious" },
+};
+
+// ─── Character voice styles per genre ──────────────────────────────────────────
+
+// Each genre's character gets a TTS prefix injected before their speech
+// so TTS delivery has context
+const VOICE_PREFIXES = {
+  mystery:    { Detective: "[Quietly, controlled]", Suspect: "[Nervously]", Witness: "[Reluctantly]" },
+  "dark-fantasy": { "The Mage": "[Archaic, slow]", "The Warrior": "[Blunt, tired]", "The Oracle": "[Distant, kind]" },
+  scifi:      { "AI Companion": "[Precise, curious]", Commander: "[Measured, heavy]", Scientist: "[Excited, distracted]" },
+  folklore:   { "The Trickster": "[Playful, dangerous]", "The Elder": "[Very slow]", "The Stranger": "[Too calm]" },
+  horror:     { "The Voice": "[Flat, calm]", "The Survivor": "[Fragmented]", "The Skeptic": "[Confident, wrong]" },
+  romance:    { "The Lead": "[Careful, guarded]", "The Love Interest": "[Warm, direct]", "The Confidant": "[Wry]" },
+  childrens:  { "The Wise Guide": "[Gentle, warm]", "The Friend": "[Brave, a bit scared]", "The Challenge": "[Uncertain]" },
+  historical: { "The Insider": "[Proper, strained]", "The Outsider": "[Clear-eyed, careful]", "The Power": "[Polite, firm]" },
+};
+
+// ─── App state ─────────────────────────────────────────────────────────────────
+
+const state = {
+  // Story content
+  genreIndex: 0,
+  currentMood: "mystery",
+  passages: [],         // [{ type, text, charName?, mood, chapter, passageNum, branchId? }]
+  choices: [],          // current pending choices: [{ text, id }]
+  selectedChoice: 0,    // 0 or 1 — which choice is highlighted
+  choiceActive: false,  // whether we're in a choice moment
+
+  // Session log (branch tree)
+  sessionLog: [],       // [{ passageNum, choices: [a,b], chosen, chosenText, chapter }]
+
+  // Chapters
+  chapter: 1,
+  passageNum: 1,
+
+  // Rewind
+  branchPoints: [],     // populated from sessionLog when entering rewind
+
+  // Library
+  savedStories: [],     // [{ id, title, genre, date, passages, sessionLog }]
+
+  // Modes
+  mode: "story",        // 'story' | 'genre-select' | 'rewind' | 'library'
+
+  // Interaction
+  status: "idle",       // 'idle' | 'narrating' | 'choosing' | 'thinking'
+  isProcessing: false,
+  isSpeaking: false,
+  isListening: false,
+
+  // PTT double-tap tracking
+  tapTimer: null,
+  tapPending: false,
+
+  // Genre picker cursor
+  genreCursor: 0,
+
+  // Rewind cursor
+  rewindCursor: 0,
+
+  // Library cursor
+  libraryCursor: 0,
+
+  // First boot flag
+  initialized: false,
+};
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const $genreBadge    = document.getElementById("genre-badge");
+const $chapterProg   = document.getElementById("chapter-progress");
+const $statusBadge   = document.getElementById("status-badge");
+const $moodStrip     = document.getElementById("mood-strip");
+const $passageText   = document.getElementById("passage-text");
+const $passageScroll = document.getElementById("passage-scroll");
+const $scrollShadow  = document.getElementById("scroll-shadow");
+const $listenRing    = document.getElementById("listen-ring");
+const $choicePanel   = document.getElementById("choice-panel");
+const $choiceAText   = document.getElementById("choice-a-text");
+const $choiceBText   = document.getElementById("choice-b-text");
+const $choiceAEl     = document.getElementById("choice-a");
+const $choiceBEl     = document.getElementById("choice-b");
+const $hintText      = document.getElementById("hint-text");
+const $genreOverlay  = document.getElementById("genre-overlay");
+const $genreList     = document.getElementById("genre-list");
+const $rewindOverlay = document.getElementById("rewind-overlay");
+const $branchList    = document.getElementById("branch-list");
+const $libraryOvl    = document.getElementById("library-overlay");
+const $libraryList   = document.getElementById("library-list");
+const $procOverlay   = document.getElementById("proc-overlay");
+const $procLabel     = document.getElementById("proc-label");
+const $procSub       = document.getElementById("proc-sub");
+
+// ─── LED helpers ──────────────────────────────────────────────────────────────
+
+const LED_MAP = {
+  green: "#639922", amber: "#EF9F27", red: "#E24B4A",
+  blue: "#378ADD", teal: "#1D9E75", off: "transparent",
+};
+
+let _blinkTimer = null;
+
+function ledSet(color) {
+  if (_blinkTimer) { clearInterval(_blinkTimer); _blinkTimer = null; }
+  document.documentElement.style.border = `5px solid ${LED_MAP[color] || LED_MAP.off}`;
+  document.body.style.border = `5px solid ${LED_MAP[color] || LED_MAP.off}`;
+}
+
+function ledBlink(color, { count = 4, intervalMs = 300 } = {}) {
+  if (_blinkTimer) clearInterval(_blinkTimer);
+  let i = 0;
+  _blinkTimer = setInterval(() => {
+    const c = i % 2 === 0 ? color : "off";
+    document.documentElement.style.border = `5px solid ${LED_MAP[c] || LED_MAP.off}`;
+    document.body.style.border = `5px solid ${LED_MAP[c] || LED_MAP.off}`;
+    if (++i >= count * 2) {
+      clearInterval(_blinkTimer);
+      _blinkTimer = null;
+    }
+  }, intervalMs);
+}
+
+// ─── Genre/mood helpers ────────────────────────────────────────────────────────
+
+function genre() { return GENRES[state.genreIndex]; }
+
+function moodDef() { return MOODS[state.currentMood] || MOODS.mystery; }
+
+function genreMoodColor(moodKey) {
+  return genre().moodColors[moodKey] || "#1a1a2a";
+}
+
+// ─── UI render helpers ─────────────────────────────────────────────────────────
+
+function renderHeader() {
+  $genreBadge.textContent = genre().name.toUpperCase();
+
+  $chapterProg.textContent = `CH ${state.chapter} · P ${state.passageNum}`;
+
+  $statusBadge.className = ""; // clear
+  const statusClass = {
+    idle: "idle", narrating: "narrating",
+    choosing: "choosing", thinking: "thinking",
+  }[state.status] || "idle";
+  $statusBadge.classList.add("status-badge", statusClass);
+
+  const statusText = {
+    idle: "READY", narrating: "NARRATE",
+    choosing: "CHOOSE", thinking: "THINKING",
+  }[state.status] || "READY";
+  $statusBadge.textContent = statusText;
+}
+
+function renderMoodStrip() {
+  const color = genreMoodColor(state.currentMood);
+  $moodStrip.style.background = color;
+  const mood = moodDef();
+  ledSet(mood.led);
+}
+
+function setMood(moodKey, animate) {
+  if (state.currentMood === moodKey) return;
+  state.currentMood = moodKey;
+  if (animate) {
+    document.body.classList.remove("mood-shift");
+    requestAnimationFrame(() => document.body.classList.add("mood-shift"));
+    document.body.addEventListener("animationend", () => document.body.classList.remove("mood-shift"), { once: true });
+  }
+  renderMoodStrip();
+}
+
+function renderHint() {
+  const hints = {
+    "story-idle":      "PTT=narrate · scroll=genre · hold=rewind",
+    "story-choosing":  "scroll=choice · PTT=select",
+    "story-narrating": "narrating...",
+    "story-thinking":  "thinking...",
+    "genre-select":    "scroll=browse · PTT=select · hold=start",
+    "rewind":          "scroll=branch · PTT=retake · hold=cancel",
+    "library":         "scroll=browse · PTT=load · hold=delete",
+  };
+  let key;
+  if (state.mode === "genre-select") key = "genre-select";
+  else if (state.mode === "rewind")  key = "rewind";
+  else if (state.mode === "library") key = "library";
+  else key = `story-${state.status}`;
+  $hintText.textContent = hints[key] || "PTT=narrate";
+}
+
+// ─── Passage text rendering ────────────────────────────────────────────────────
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function renderPassages() {
+  const parts = [];
+  for (const p of state.passages) {
+    if (p.type === "narration") {
+      parts.push(`<span class="narration">${escHtml(p.text)}</span>`);
+    } else if (p.type === "character") {
+      const g = genre();
+      const charDef = g.characters.find(c => c.name === p.charName);
+      const colorHex = charDef ? charColor(state.genreIndex, g.characters.indexOf(charDef)) : "#9090b0";
+      parts.push(
+        `<span class="char-name" style="color:${colorHex}">${escHtml(p.charName)}</span>` +
+        `<span class="char-speech" style="border-color:${colorHex}60">${escHtml(p.text)}</span>`
+      );
+    } else if (p.type === "prop") {
+      parts.push(`<span class="prop-reveal">${escHtml(p.text)}</span>`);
+    } else if (p.type === "divider") {
+      parts.push(`<span class="scene-divider">&#xB7; &#xB7; &#xB7;</span>`);
+    } else if (p.type === "choice-made") {
+      parts.push(`<span class="narration" style="color:#6a5090;font-style:italic">&gt; ${escHtml(p.text)}</span>`);
+    }
+  }
+  $passageText.innerHTML = parts.join("") + '<span id="typing-cursor" style="display:none"></span>';
+  scrollToBottom();
+  checkScrollShadow();
+}
+
+function charColor(genreIdx, charIdx) {
+  const palettes = [
+    ["#6ab0e0", "#e0a060", "#a0d080"],   // mystery
+    ["#b080ff", "#ff8050", "#80ffc0"],   // dark-fantasy
+    ["#60c0ff", "#ffc060", "#60ffa0"],   // scifi
+    ["#a0d060", "#ffb040", "#60c0e0"],   // folklore
+    ["#e06060", "#e0a060", "#a060e0"],   // horror
+    ["#ff8888", "#ffcc80", "#cc80ff"],   // romance
+    ["#80e080", "#ffdd60", "#80c0ff"],   // childrens
+    ["#c0b080", "#e09060", "#80a0c0"],   // historical
+  ];
+  const palette = palettes[genreIdx % palettes.length] || palettes[0];
+  return palette[charIdx % palette.length];
+}
+
+function scrollToBottom() {
+  requestAnimationFrame(() => {
+    $passageScroll.scrollTop = $passageScroll.scrollHeight;
+  });
+}
+
+function scrollPassageBy(delta) {
+  $passageScroll.scrollTop += delta;
+  checkScrollShadow();
+}
+
+function checkScrollShadow() {
+  const atBottom = $passageScroll.scrollTop + $passageScroll.clientHeight >= $passageScroll.scrollHeight - 10;
+  $scrollShadow.classList.toggle("visible", !atBottom);
+}
+
+// ─── Choice panel ─────────────────────────────────────────────────────────────
+
+function showChoices(choiceA, choiceB) {
+  state.choices = [{ text: choiceA }, { text: choiceB }];
+  state.selectedChoice = 0;
+  state.choiceActive = true;
+  state.status = "choosing";
+
+  $choiceAText.textContent = choiceA;
+  $choiceBText.textContent = choiceB;
+  $choiceAEl.classList.add("highlighted");
+  $choiceAEl.classList.remove("selected");
+  $choiceBEl.classList.remove("highlighted", "selected");
+
+  $choicePanel.classList.add("visible");
+  renderHeader();
+  renderHint();
+  setMood("tension", true);
+  R1.speak(`Choose your path. Scroll to toggle. ${choiceA}. Or: ${choiceB}.`);
+}
+
+function hideChoices() {
+  state.choiceActive = false;
+  state.status = "idle";
+  $choicePanel.classList.remove("visible");
+}
+
+function toggleChoice() {
+  state.selectedChoice = state.selectedChoice === 0 ? 1 : 0;
+  $choiceAEl.classList.toggle("highlighted", state.selectedChoice === 0);
+  $choiceAEl.classList.remove("selected");
+  $choiceBEl.classList.toggle("highlighted", state.selectedChoice === 1);
+  $choiceBEl.classList.remove("selected");
+  const chosen = state.choices[state.selectedChoice];
+  R1.speak(chosen.text);
+}
+
+// ─── Processing overlay ────────────────────────────────────────────────────────
+
+function showProc(label, sub) {
+  $procLabel.textContent = label || "The Oracle speaks...";
+  $procSub.textContent   = sub   || "";
+  $procOverlay.classList.add("active");
+}
+
+function hideProc() {
+  $procOverlay.classList.remove("active");
+}
+
+// ─── LLM bridge ───────────────────────────────────────────────────────────────
+
+async function callLLM(message, systemPrompt, speakIt) {
+  return new Promise((resolve) => {
+    const prevHandler = window.onPluginMessage;
+    let done = false;
+
+    window.onPluginMessage = function(data) {
+      if (done) return;
+      if (data.message !== undefined) {
+        done = true;
+        window.onPluginMessage = prevHandler || handlePluginMessage;
+        resolve(data.message);
+        return;
+      }
+      if (data.type === "sttEnded") {
+        if (prevHandler) prevHandler(data);
+        else handlePluginMessage(data);
+      }
+    };
+
+    const payload = { message, useLLM: true, wantsR1Response: !!speakIt };
+    if (systemPrompt) payload.systemPrompt = systemPrompt;
+
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify(payload));
+    } catch (_) {
+      window.onPluginMessage = prevHandler || handlePluginMessage;
+      R1.sendToLLM(message, { speak: !!speakIt, systemPrompt }).then(r => resolve(r || "")).catch(() => resolve(""));
+    }
+
+    setTimeout(() => {
+      if (!done) {
+        done = true;
+        window.onPluginMessage = prevHandler || handlePluginMessage;
+        resolve("");
+      }
+    }, 60000);
+  });
+}
+
+// ─── Story generation ─────────────────────────────────────────────────────────
+
+function buildStoryContext() {
+  // Recent passages as context (last 12)
+  return state.passages
+    .slice(-12)
+    .filter(p => p.type !== "divider")
+    .map(p => {
+      if (p.type === "character") return `${p.charName}: "${p.text}"`;
+      if (p.type === "choice-made") return `[Player chose: ${p.text}]`;
+      return p.text;
+    })
+    .join("\n");
+}
+
+function cleanResponse(text) {
+  // Strip common LLM preambles
+  text = text.replace(/^(Here'?s?|Continuing|Next passage|Story continues|Sure[,!])[:\s]*/i, "");
+  // Strip surrounding quotes
+  if (text.startsWith('"') && text.endsWith('"')) text = text.slice(1, -1);
+  return text.trim();
+}
+
+function detectMoodFromText(text) {
+  const t = text.toLowerCase();
+  if (/danger|threat|attack|scream|blood|flee|escape|kill|die|dead/.test(t)) return "danger";
+  if (/strange|mysterious|shadow|whisper|secret|unknown|hidden|mist/.test(t)) return "mystery";
+  if (/magic|power|spell|glow|shimmer|ancient|wonder|radiant/.test(t)) return "magic";
+  if (/fear|warn|trouble|careful|wrong|tense|warning|alarm|uneasy/.test(t)) return "tension";
+  return "safe";
+}
+
+async function generatePassage(instruction, speakPassage) {
+  state.status = "thinking";
+  state.isProcessing = true;
+  renderHeader();
+  renderHint();
+
+  const g = genre();
+  const storyCtx = buildStoryContext();
+  const chapterCtx = `Current chapter: ${state.chapter}, passage: ${state.passageNum}.`;
+
+  const fullPrompt = storyCtx
+    ? `${chapterCtx}\n\nStory so far:\n${storyCtx}\n\n${instruction || "Continue the story naturally. Write 2-3 sentences of narration."}`
+    : `${g.seedPrompt}`;
+
+  showProc("The Oracle speaks...", g.name + " · chapter " + state.chapter);
+  ledSet("blue");
+
+  // AI content generation ──
+  let text = await callLLM(
+    fullPrompt + "\n\nWrite ONLY the passage (2-3 sentences). No meta-commentary.",
+    g.systemPrompt,
+    speakPassage !== false
+  );
+
+  hideProc();
+
+  if (!text) text = "The silence stretched, heavy with meaning.";
+  text = cleanResponse(text);
+
+  const detectedMood = detectMoodFromText(text);
+  setMood(detectedMood, true);
+
+  const passage = {
+    type: "narration",
+    text,
+    mood: detectedMood,
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+  };
+  state.passages.push(passage);
+  state.passageNum++;
+
+  renderPassages();
+  renderHeader();
+  await saveState();
+
+  state.isProcessing = false;
+
+  if (speakPassage !== false) {
+    state.status = "narrating";
+    renderHeader();
+    renderHint();
+    await R1.speak(text);
+  }
+
+  return passage;
+}
+
+async function generateCharacterLine(charName, instruction) {
+  const g = genre();
+  const charDef = g.characters.find(c => c.name === charName);
+  if (!charDef) return null;
+
+  const storyCtx = buildStoryContext();
+  const voicePrefix = VOICE_PREFIXES[g.id]?.[charName] || "";
+
+  const prompt = `${storyCtx}\n\n${charName} speaks now. Their voice style: ${charDef.style}. ${instruction || `Write one ${charName} line of dialogue that fits the current story moment.`} Return ONLY the dialogue (no speech tags, no quotes, 1-2 sentences).`;
+
+  showProc(`${charName} speaks...`, g.name);
+  ledSet("teal");
+
+  // AI content generation ──
+  let text = await callLLM(prompt, g.systemPrompt, false);
+
+  hideProc();
+  if (!text) return null;
+  text = cleanResponse(text);
+
+  const passage = {
+    type: "character",
+    charName,
+    text,
+    mood: state.currentMood,
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+  };
+  state.passages.push(passage);
+  state.passageNum++;
+
+  renderPassages();
+  renderHeader();
+  await saveState();
+
+  // Speak with voice style context
+  const speakText = voicePrefix ? `${voicePrefix} ${text}` : text;
+  state.status = "narrating";
+  renderHeader();
+  renderHint();
+  await R1.speak(speakText);
+
+  return passage;
+}
+
+async function generateChoices() {
+  const g = genre();
+  const storyCtx = buildStoryContext();
+
+  const prompt = `${storyCtx}\n\nThe player has reached a decision point. Generate exactly 2 choices for them. Each choice should be a meaningful action that will take the story in a genuinely different direction. Format:\nA: [choice A, under 10 words]\nB: [choice B, under 10 words]`;
+
+  showProc("Weaving choices...", "your path diverges");
+  ledBlink("amber", { count: 6, intervalMs: 250 });
+
+  // AI content generation ──
+  const rawText = await callLLM(prompt, g.systemPrompt + "\n\nReturn ONLY the two choices in A:/B: format.", false);
+
+  hideProc();
+
+  let choiceA = "Press forward";
+  let choiceB = "Step back";
+
+  if (rawText) {
+    const aMatch = rawText.match(/A:\s*(.+)/i);
+    const bMatch = rawText.match(/B:\s*(.+)/i);
+    if (aMatch) choiceA = cleanResponse(aMatch[1].trim());
+    if (bMatch) choiceB = cleanResponse(bMatch[1].trim());
+  }
+
+  // Log this branch point
+  const branchId = `b${state.sessionLog.length}`;
+  const branchEntry = {
+    branchId,
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+    choiceA,
+    choiceB,
+    chosen: null,
+    chosenText: null,
+    passagesBeforeBranch: state.passages.length,
+  };
+  state.sessionLog.push(branchEntry);
+
+  await saveState();
+  showChoices(choiceA, choiceB);
+
+  // Attach branchId to next passage
+  state._pendingBranchId = branchId;
+}
+
+async function confirmChoice() {
+  if (!state.choiceActive || state.isProcessing) return;
+
+  const chosen = state.choices[state.selectedChoice];
+  const branchEntry = state.sessionLog[state.sessionLog.length - 1];
+
+  if (branchEntry) {
+    branchEntry.chosen = state.selectedChoice === 0 ? "A" : "B";
+    branchEntry.chosenText = chosen.text;
+  }
+
+  // Highlight selected
+  if (state.selectedChoice === 0) {
+    $choiceAEl.classList.add("selected");
+  } else {
+    $choiceBEl.classList.add("selected");
+  }
+
+  await R1.speak(`You chose: ${chosen.text}`);
+
+  // Log the choice in passages
+  const choicePassage = {
+    type: "choice-made",
+    text: chosen.text,
+    mood: state.currentMood,
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+    branchId: state._pendingBranchId,
+  };
+  state.passages.push(choicePassage);
+  state.passageNum++;
+  state._pendingBranchId = null;
+
+  hideChoices();
+  renderPassages();
+
+  // Generate a scene divider
+  state.passages.push({ type: "divider", chapter: state.chapter, passageNum: state.passageNum });
+  state.passageNum++;
+
+  renderPassages();
+  await saveState();
+
+  // Generate the next passage based on the chosen path
+  state.status = "thinking";
+  renderHeader();
+  renderHint();
+
+  await generatePassage(
+    `The player just chose: "${chosen.text}". Continue the story from this choice — show immediate consequences and move the scene forward.`,
+    true
+  );
+
+  // After 3 passages, check if we should generate choices or a character line
+  const passagesSinceChoice = state.passages.filter(p => p.chapter === state.chapter && p.type === "narration").length;
+  if (passagesSinceChoice % 3 === 0) {
+    // Every 3 narration passages: character line then choices
+    const g = genre();
+    const randomChar = g.characters[Math.floor(Math.random() * g.characters.length)];
+    await generateCharacterLine(randomChar.name, null);
+    await generateChoices();
+  } else {
+    // Just narrate more
+    state.status = "idle";
+    renderHeader();
+    renderHint();
+    await R1.speak("Press PTT to continue.");
+  }
+}
+
+// ─── New story generation ──────────────────────────────────────────────────────
+
+async function startNewStory(genreIdx) {
+  if (genreIdx !== undefined) state.genreIndex = genreIdx;
+
+  state.passages = [];
+  state.sessionLog = [];
+  state.choices = [];
+  state.choiceActive = false;
+  state.chapter = 1;
+  state.passageNum = 1;
+  state.currentMood = genre().defaultMood;
+  state._pendingBranchId = null;
+
+  // Clear displayed state
+  hideChoices();
+  renderPassages();
+  renderMoodStrip();
+  renderHeader();
+
+  // Flash effect
+  document.body.classList.remove("story-born");
+  requestAnimationFrame(() => document.body.classList.add("story-born"));
+  document.body.addEventListener("animationend", () => document.body.classList.remove("story-born"), { once: true });
+
+  await R1.speak(`New ${genre().name} story begins.`);
+
+  // Generate opening passage
+  await generatePassage(null, true);
+
+  // Then opening character line
+  const g = genre();
+  await generateCharacterLine(g.characters[0].name, `This is the opening moment of the story. The character speaks briefly to establish the situation.`);
+
+  // Then first choice
+  await generateChoices();
+}
+
+// ─── Camera prop mode ─────────────────────────────────────────────────────────
+
+async function processCameraObject(description) {
+  state.isListening = false;
+  $listenRing.classList.remove("active");
+
+  if (!description || description.trim().length < 2) {
+    state.isProcessing = false;
+    state.status = "idle";
+    renderHeader();
+    await R1.speak("Nothing captured. Continuing story.");
+    return;
+  }
+
+  // Flash
+  document.body.classList.remove("prop-flash");
+  requestAnimationFrame(() => document.body.classList.add("prop-flash"));
+  document.body.addEventListener("animationend", () => document.body.classList.remove("prop-flash"), { once: true });
+
+  await R1.speak(`You see: ${description}. The Oracle weaves it into the story.`);
+
+  const g = genre();
+  const storyCtx = buildStoryContext();
+
+  const prompt = `${storyCtx}\n\nThe player pointed a camera at: "${description.trim()}". Transform this real-world object into a story prop that fits naturally in the ${g.name} narrative. Write 2-3 sentences introducing it into the scene in a dramatically interesting way. Example: if it's a coffee mug, it becomes an ancient chalice, a poisoned cup, a communication device. ONLY the passage text.`;
+
+  showProc("Weaving prop...", `"${description.trim().slice(0, 20)}"`);
+
+  // AI content generation ──
+  let propText = await callLLM(prompt, g.systemPrompt, false);
+
+  hideProc();
+
+  if (!propText) propText = `Before you, the ${description.trim()} takes on new meaning in this moment.`;
+  propText = cleanResponse(propText);
+
+  const passage = {
+    type: "prop",
+    text: propText,
+    mood: "magic",
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+    propSource: description,
+  };
+  state.passages.push(passage);
+  state.passageNum++;
+
+  setMood("magic", true);
+  renderPassages();
+  renderHeader();
+  await saveState();
+
+  state.isProcessing = false;
+  state.status = "narrating";
+  renderHeader();
+  renderHint();
+
+  await R1.speak(propText);
+
+  state.status = "idle";
+  renderHeader();
+  renderHint();
+  await R1.speak("Continue the story with PTT.");
+}
+
+// ─── Voice command handler ────────────────────────────────────────────────────
+
+async function handleVoiceCommand(transcript) {
+  state.isListening = false;
+  $listenRing.classList.remove("active");
+  state.isProcessing = false;
+
+  const t = transcript.toLowerCase().trim();
+
+  if (t.includes("new story") || t.includes("start over") || t.includes("begin again")) {
+    await startNewStory();
+    return;
+  }
+
+  // Check for genre names
+  for (let i = 0; i < GENRES.length; i++) {
+    if (t.includes(GENRES[i].name.toLowerCase()) || t.includes(GENRES[i].id)) {
+      await startNewStory(i);
+      return;
+    }
+  }
+
+  // Otherwise treat as prop
+  await processCameraObject(transcript);
+}
+
+// ─── Rewind system ────────────────────────────────────────────────────────────
+
+function openRewind() {
+  if (state.sessionLog.length === 0) {
+    R1.speak("No branches to rewind to yet. Make some choices first.");
+    return;
+  }
+
+  state.mode = "rewind";
+  state.rewindCursor = state.sessionLog.length - 1;
+  renderBranchList();
+  $rewindOverlay.classList.add("active");
+
+  // Flash
+  document.body.classList.remove("rewind-flash");
+  requestAnimationFrame(() => document.body.classList.add("rewind-flash"));
+  document.body.addEventListener("animationend", () => document.body.classList.remove("rewind-flash"), { once: true });
+
+  ledBlink("red", { count: 4, intervalMs: 400 });
+  renderHint();
+  R1.speak(`Rewind. ${state.sessionLog.length} branch points. Scroll to browse, press PTT to retake a choice.`);
+}
+
+function closeRewind() {
+  state.mode = "story";
+  $rewindOverlay.classList.remove("active");
+  renderMoodStrip();
+  renderHint();
+}
+
+function renderBranchList() {
+  $branchList.innerHTML = "";
+  const branches = state.sessionLog.filter(b => b.chosen !== null);
+
+  if (branches.length === 0) {
+    const el = document.createElement("div");
+    el.style.cssText = "padding:16px 0;text-align:center;font-size:13px;color:#4a3870;";
+    el.textContent = "No choices made yet.";
+    $branchList.appendChild(el);
+    return;
+  }
+
+  branches.forEach((b, i) => {
+    const el = document.createElement("div");
+    el.className = "branch-row" + (i === state.rewindCursor ? " cursor" : "");
+
+    const altText = b.chosen === "A" ? b.choiceB : b.choiceA;
+    el.innerHTML =
+      `<div class="branch-chap">CH ${b.chapter} · Branch ${i + 1}</div>` +
+      `<div class="branch-choice">&#x2713; ${escHtml(b.chosenText || "")}</div>` +
+      `<div class="branch-alt">Alt: ${escHtml(altText)}</div>`;
+    $branchList.appendChild(el);
+  });
+
+  requestAnimationFrame(() => {
+    const items = $branchList.querySelectorAll(".branch-row");
+    if (items[state.rewindCursor]) items[state.rewindCursor].scrollIntoView({ block: "nearest" });
+  });
+}
+
+async function rewindToBranch(branchIdx) {
+  const branches = state.sessionLog.filter(b => b.chosen !== null);
+  const branch = branches[branchIdx];
+  if (!branch) return;
+
+  closeRewind();
+
+  const originalBranchLogIdx = state.sessionLog.indexOf(branch);
+  if (originalBranchLogIdx < 0) return;
+
+  // Rewind passages to before this branch
+  state.passages = state.passages.slice(0, branch.passagesBeforeBranch);
+  state.sessionLog = state.sessionLog.slice(0, originalBranchLogIdx);
+  state.passageNum = state.passages.length + 1;
+
+  // Determine alternate choice
+  const altChoiceText = branch.chosen === "A" ? branch.choiceB : branch.choiceA;
+  const altChosen = branch.chosen === "A" ? "B" : "A";
+
+  hideChoices();
+  renderPassages();
+
+  await R1.speak(`Rewinding to Chapter ${branch.chapter}. Taking the other path: ${altChoiceText}`);
+
+  // Re-log this branch with the alternate choice
+  const newBranchEntry = {
+    branchId: branch.branchId,
+    chapter: branch.chapter,
+    passageNum: branch.passageNum,
+    choiceA: branch.choiceA,
+    choiceB: branch.choiceB,
+    chosen: altChosen,
+    chosenText: altChoiceText,
+    passagesBeforeBranch: state.passages.length,
+  };
+  state.sessionLog.push(newBranchEntry);
+
+  // Add the rewound choice to passages
+  state.passages.push({
+    type: "choice-made",
+    text: altChoiceText,
+    mood: state.currentMood,
+    chapter: branch.chapter,
+    passageNum: state.passageNum,
+  });
+  state.passageNum++;
+
+  state.passages.push({ type: "divider", chapter: branch.chapter, passageNum: state.passageNum });
+  state.passageNum++;
+
+  renderPassages();
+
+  // Generate continuation from alternate path
+  state.status = "thinking";
+  renderHeader();
+  renderHint();
+
+  await generatePassage(
+    `The player rewound and chose the alternate path: "${altChoiceText}". Write 2-3 sentences showing the consequences of this different choice — a genuinely different direction than before.`,
+    true
+  );
+
+  state.status = "idle";
+  renderHeader();
+  renderHint();
+  await R1.speak("Story continues. Press PTT for next passage.");
+}
+
+// ─── Genre overlay ────────────────────────────────────────────────────────────
+
+function openGenreSelect() {
+  state.mode = "genre-select";
+  state.genreCursor = state.genreIndex;
+  renderGenreList();
+  $genreOverlay.classList.add("active");
+  ledSet("amber");
+  renderHint();
+  R1.speak("Genre selection. Scroll to browse, press PTT to pick.");
+}
+
+function closeGenreOverlay() {
+  state.mode = "story";
+  $genreOverlay.classList.remove("active");
+  renderMoodStrip();
+  renderHint();
+}
+
+function renderGenreList() {
+  $genreList.innerHTML = "";
+  GENRES.forEach((g, i) => {
+    const el = document.createElement("div");
+    el.className = "genre-row" + (i === state.genreCursor ? " cursor" : "");
+    el.innerHTML =
+      `<span class="genre-icon">${g.icon}</span>` +
+      `<div class="genre-info">` +
+      `<div class="genre-name" style="color:${Object.values(g.moodColors)[0] ? '#b0a0e0' : '#b0a0e0'}">${g.name}</div>` +
+      `<div class="genre-tagline">${g.tagline}</div>` +
+      `</div>`;
+    $genreList.appendChild(el);
+  });
+
+  requestAnimationFrame(() => {
+    const items = $genreList.querySelectorAll(".genre-row");
+    if (items[state.genreCursor]) items[state.genreCursor].scrollIntoView({ block: "nearest" });
+  });
+}
+
+// ─── Library overlay ──────────────────────────────────────────────────────────
+
+function openLibrary() {
+  state.mode = "library";
+  state.libraryCursor = 0;
+  renderLibraryList();
+  $libraryOvl.classList.add("active");
+  ledSet("teal");
+  renderHint();
+  R1.speak(`Story library. ${state.savedStories.length} saved stories.`);
+}
+
+function closeLibrary() {
+  state.mode = "story";
+  $libraryOvl.classList.remove("active");
+  renderMoodStrip();
+  renderHint();
+}
+
+function renderLibraryList() {
+  $libraryList.innerHTML = "";
+  if (state.savedStories.length === 0) {
+    const el = document.createElement("div");
+    el.style.cssText = "padding:16px 0;text-align:center;font-size:13px;color:#4a3870;";
+    el.textContent = "No saved stories yet.\nLong-press in story to save.";
+    $libraryList.appendChild(el);
+    return;
+  }
+
+  state.savedStories.forEach((s, i) => {
+    const el = document.createElement("div");
+    el.className = "lib-row" + (i === state.libraryCursor ? " cursor" : "");
+    const date = new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const wordCount = s.passages.filter(p => p.type === "narration" || p.type === "character").length;
+    el.innerHTML =
+      `<div class="lib-title">${escHtml(s.title || s.genre + " Story")}</div>` +
+      `<div class="lib-meta">${s.genre} · ${wordCount} passages · ${date}</div>`;
+    $libraryList.appendChild(el);
+  });
+
+  requestAnimationFrame(() => {
+    const items = $libraryList.querySelectorAll(".lib-row");
+    if (items[state.libraryCursor]) items[state.libraryCursor].scrollIntoView({ block: "nearest" });
+  });
+}
+
+async function saveCurrentStory() {
+  if (state.passages.length < 2) {
+    await R1.speak("Not enough story to save yet.");
+    return;
+  }
+
+  ledSet("amber");
+  const g = genre();
+
+  // Generate a title via LLM
+  const titlePrompt = `Based on these story passages, create a short evocative title (3-6 words) for a ${g.name} story:\n${state.passages.slice(0, 3).map(p => p.text || "").join(" ").slice(0, 200)}\n\nReturn ONLY the title, no quotes.`;
+
+  let title = "";
+  try {
+    title = await callLLM(titlePrompt, "Generate a short story title. Return only the title.", false);
+    title = cleanResponse(title).slice(0, 40);
+  } catch (_) {}
+
+  if (!title) title = `${g.name} Story`;
+
+  const savedStory = {
+    id: `story_${Date.now()}`,
+    title,
+    genre: g.name,
+    genreIndex: state.genreIndex,
+    date: Date.now(),
+    passages: [...state.passages],
+    sessionLog: [...state.sessionLog],
+    chapter: state.chapter,
+    passageNum: state.passageNum,
+    currentMood: state.currentMood,
+  };
+
+  state.savedStories.push(savedStory);
+  await saveState();
+
+  ledSet(moodDef().led);
+  await R1.speak(`Story saved: ${title}`);
+}
+
+async function loadStory(idx) {
+  const story = state.savedStories[idx];
+  if (!story) return;
+
+  closeLibrary();
+
+  state.genreIndex   = story.genreIndex;
+  state.passages     = [...story.passages];
+  state.sessionLog   = [...story.sessionLog];
+  state.chapter      = story.chapter;
+  state.passageNum   = story.passageNum;
+  state.currentMood  = story.currentMood || genre().defaultMood;
+  state.choiceActive = false;
+
+  hideChoices();
+  renderPassages();
+  renderHeader();
+  renderMoodStrip();
+  renderHint();
+
+  await R1.speak(`Loaded: ${story.title}. Chapter ${story.chapter}. Press PTT to continue.`);
+}
+
+async function deleteStory(idx) {
+  const story = state.savedStories[idx];
+  if (!story) return;
+
+  state.savedStories.splice(idx, 1);
+  await saveState();
+
+  if (state.libraryCursor >= state.savedStories.length && state.libraryCursor > 0) {
+    state.libraryCursor--;
+  }
+  renderLibraryList();
+  await R1.speak("Story deleted.");
+}
+
+// ─── PTT handlers ─────────────────────────────────────────────────────────────
+
+const DOUBLE_TAP_MS = 380;
+const SINGLE_WAIT_MS = 400;
+
+function handleSingleTap() {
+  switch (state.mode) {
+    case "genre-select":
+      handleGenreSelectTap();
+      break;
+    case "rewind":
+      handleRewindTap();
+      break;
+    case "library":
+      handleLibraryTap();
+      break;
+    default:
+      handleStoryTap();
+      break;
+  }
+}
+
+function handleDoubleTap() {
+  if (state.mode !== "story") return;
+  // Double-tap = camera prop mode
+  activateCameraMode();
+}
+
+async function handleStoryTap() {
+  if (state.isProcessing) return;
+
+  if (state.choiceActive) {
+    await confirmChoice();
+    return;
+  }
+
+  if (state.isListening) {
+    // Stop listening
+    try { CreationVoiceHandler.postMessage("stop"); } catch (_) {}
+    return;
+  }
+
+  // Idle: narrate the next passage, or start new story if empty
+  if (state.passages.length === 0) {
+    await startNewStory();
+    return;
+  }
+
+  state.status = "thinking";
+  renderHeader();
+  renderHint();
+
+  // Check if we should do a character line or narration
+  const narrationCount = state.passages.filter(p => p.type === "narration" && p.chapter === state.chapter).length;
+  const charCount = state.passages.filter(p => p.type === "character" && p.chapter === state.chapter).length;
+
+  if (narrationCount > 0 && charCount < Math.floor(narrationCount / 2)) {
+    // Do a character line
+    const g = genre();
+    const charToSpeak = g.characters[charCount % g.characters.length];
+    await generateCharacterLine(charToSpeak.name, null);
+  } else {
+    await generatePassage(null, true);
+  }
+
+  // After a few passages in a row, offer choices
+  const totalThisChapter = state.passages.filter(p => (p.type === "narration" || p.type === "character") && p.chapter === state.chapter).length;
+  if (totalThisChapter > 0 && totalThisChapter % 5 === 0 && !state.choiceActive) {
+    await generateChoices();
+  } else {
+    state.status = "idle";
+    renderHeader();
+    renderHint();
+  }
+}
+
+async function handleGenreSelectTap() {
+  const newGenreIdx = state.genreCursor;
+  closeGenreOverlay();
+  await startNewStory(newGenreIdx);
+}
+
+async function handleRewindTap() {
+  const branches = state.sessionLog.filter(b => b.chosen !== null);
+  if (branches.length > 0 && state.rewindCursor < branches.length) {
+    await rewindToBranch(state.rewindCursor);
+  }
+}
+
+async function handleLibraryTap() {
+  if (state.savedStories.length > 0) {
+    await loadStory(state.libraryCursor);
+  } else {
+    await R1.speak("No saved stories.");
+  }
+}
+
+window.addEventListener("sideClick", () => {
+  if (state.tapPending) {
+    clearTimeout(state.tapTimer);
+    state.tapTimer = null;
+    state.tapPending = false;
+    handleDoubleTap();
+    return;
+  }
+  state.tapPending = true;
+  state.tapTimer = setTimeout(() => {
+    state.tapPending = false;
+    state.tapTimer = null;
+    handleSingleTap();
+  }, SINGLE_WAIT_MS);
+});
+
+window.addEventListener("longPressStart", async () => {
+  // Clear any pending single tap
+  if (state.tapTimer) {
+    clearTimeout(state.tapTimer);
+    state.tapTimer = null;
+    state.tapPending = false;
+  }
+
+  switch (state.mode) {
+    case "genre-select":
+      // Start story with currently highlighted genre (same as tap)
+      handleGenreSelectTap();
+      break;
+    case "rewind":
+      closeRewind();
+      await R1.speak("Rewind cancelled.");
+      break;
+    case "library":
+      if (state.savedStories.length > 0) {
+        await deleteStory(state.libraryCursor);
+      }
+      break;
+    default:
+      handleLongPressStory();
+      break;
+  }
+});
+
+async function handleLongPressStory() {
+  if (state.isProcessing) return;
+
+  if (state.choiceActive) {
+    // Long-press during choice = cancel choice, continue narrating
+    hideChoices();
+    state.status = "idle";
+    renderHeader();
+    renderHint();
+    await R1.speak("Choice cancelled. Continuing story.");
+    return;
+  }
+
+  // Open rewind if we have branches, else open genre select
+  if (state.sessionLog.filter(b => b.chosen !== null).length > 0) {
+    openRewind();
+  } else {
+    openGenreSelect();
+  }
+}
+
+window.addEventListener("longPressEnd", () => {
+  // No action needed on release for story oracle
+});
+
+// ─── Scroll handler ───────────────────────────────────────────────────────────
+
+window.addEventListener("scrollUp", async () => {
+  switch (state.mode) {
+    case "genre-select":
+      state.genreCursor = (state.genreCursor - 1 + GENRES.length) % GENRES.length;
+      renderGenreList();
+      R1.speak(GENRES[state.genreCursor].name);
+      break;
+    case "rewind": {
+      const branches = state.sessionLog.filter(b => b.chosen !== null);
+      if (branches.length === 0) { closeRewind(); break; }
+      if (state.rewindCursor > 0) {
+        state.rewindCursor--;
+        renderBranchList();
+        const b = branches[state.rewindCursor];
+        R1.speak(`Chapter ${b.chapter}: ${b.chosenText}`);
+      } else {
+        closeRewind();
+        await R1.speak("Rewind cancelled.");
+      }
+      break;
+    }
+    case "library":
+      if (state.savedStories.length > 0) {
+        state.libraryCursor = (state.libraryCursor - 1 + state.savedStories.length) % state.savedStories.length;
+        renderLibraryList();
+        R1.speak(state.savedStories[state.libraryCursor].title || "Story");
+      } else {
+        closeLibrary();
+      }
+      break;
+    default:
+      if (state.choiceActive) {
+        // Scroll toggles between choices
+        toggleChoice();
+      } else {
+        // Scroll up story text
+        scrollPassageBy(-70);
+      }
+      break;
+  }
+});
+
+window.addEventListener("scrollDown", async () => {
+  switch (state.mode) {
+    case "genre-select":
+      state.genreCursor = (state.genreCursor + 1) % GENRES.length;
+      renderGenreList();
+      R1.speak(GENRES[state.genreCursor].name);
+      break;
+    case "rewind": {
+      const branches = state.sessionLog.filter(b => b.chosen !== null);
+      if (branches.length === 0) { closeRewind(); break; }
+      if (state.rewindCursor < branches.length - 1) {
+        state.rewindCursor++;
+        renderBranchList();
+        const b = branches[state.rewindCursor];
+        R1.speak(`Chapter ${b.chapter}: ${b.chosenText}`);
+      } else {
+        closeRewind();
+        await R1.speak("Rewind cancelled.");
+      }
+      break;
+    }
+    case "library":
+      if (state.savedStories.length > 0) {
+        state.libraryCursor = (state.libraryCursor + 1) % state.savedStories.length;
+        renderLibraryList();
+        R1.speak(state.savedStories[state.libraryCursor].title || "Story");
+      } else {
+        closeLibrary();
+      }
+      break;
+    default:
+      if (state.choiceActive) {
+        toggleChoice();
+      } else if (!state.isProcessing) {
+        // Scroll down: cycle through genre select
+        openGenreSelect();
+      }
+      break;
+  }
+});
+
+// ─── Plugin message / STT handler ─────────────────────────────────────────────
+
+function handlePluginMessage(data) {
+  if (data.type === "sttEnded") {
+    const transcript = (data.transcript || "").trim();
+
+    if (!state.isListening) return;
+
+    state.isListening = false;
+    $listenRing.classList.remove("active");
+
+    if (!transcript) {
+      state.isProcessing = false;
+      state.status = "idle";
+      renderHeader();
+      ledSet(moodDef().led);
+      R1.speak("Nothing heard. Try again.");
+      return;
+    }
+
+    // Determine context: camera mode or voice command
+    if (state._cameraMode) {
+      state._cameraMode = false;
+      state.isProcessing = false;
+      processCameraObject(transcript);
+    } else {
+      handleVoiceCommand(transcript);
+    }
+  }
+}
+
+window.onPluginMessage = handlePluginMessage;
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+
+async function saveState() {
+  try {
+    await R1.storageSet("so-genre",   state.genreIndex);
+    await R1.storageSet("so-mood",    state.currentMood);
+    await R1.storageSet("so-chapter", state.chapter);
+    await R1.storageSet("so-pnum",    state.passageNum);
+    // Limit passages stored to last 50 for storage limits
+    await R1.storageSet("so-passages", state.passages.slice(-50));
+    await R1.storageSet("so-log",      state.sessionLog.slice(-20));
+    await R1.storageSet("so-library",  state.savedStories.slice(0, 10));
+  } catch (_) {
+    // Non-fatal — storage may be unavailable in dev
+  }
+}
+
+async function loadState() {
+  try {
+    const genre   = await R1.storageGet("so-genre");
+    const mood    = await R1.storageGet("so-mood");
+    const chapter = await R1.storageGet("so-chapter");
+    const pnum    = await R1.storageGet("so-pnum");
+    const passages = await R1.storageGet("so-passages");
+    const log     = await R1.storageGet("so-log");
+    const library = await R1.storageGet("so-library");
+
+    if (genre !== null && genre >= 0 && genre < GENRES.length)  state.genreIndex  = genre;
+    if (mood && MOODS[mood])                                      state.currentMood = mood;
+    if (chapter !== null && chapter >= 1)                         state.chapter     = chapter;
+    if (pnum !== null && pnum >= 1)                               state.passageNum  = pnum;
+    if (Array.isArray(passages))                                  state.passages    = passages;
+    if (Array.isArray(log))                                       state.sessionLog  = log;
+    if (Array.isArray(library))                                   state.savedStories = library;
+  } catch (_) {
+    // Start fresh on storage error
+  }
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+async function boot() {
+  await loadState();
+
+  renderHeader();
+  renderMoodStrip();
+  renderHint();
+
+  const hasStory = state.passages.length > 0;
+
+  if (hasStory) {
+    renderPassages();
+    state.status = "idle";
+    renderHeader();
+
+    const g = genre();
+    const choiceCount = state.sessionLog.filter(b => b.chosen !== null).length;
+    await R1.speak(
+      `Welcome back to your ${g.name} story. Chapter ${state.chapter}, ${state.passages.length} passages in, ${choiceCount} choices made. Press PTT to continue.`
+    );
+  } else {
+    // Fresh start: go to genre picker
+    openGenreSelect();
+    await R1.speak("StoryOracle. Choose your genre to begin.");
+  }
+
+  state.initialized = true;
+}
+
+async function activateCameraMode() {
+  if (state.isProcessing || state.choiceActive) return;
+
+  state._cameraMode = true;
+  state.isProcessing = true;
+  state.status = "thinking";
+  renderHeader();
+  renderHint();
+  ledBlink("teal", { count: 8, intervalMs: 300 });
+
+  await R1.speak("Camera mode. Describe what you see.");
+
+  state.isListening = true;
+  $listenRing.classList.add("active");
+
+  try {
+    CreationVoiceHandler.postMessage("start");
+  } catch (_) {
+    state._cameraMode = false;
+    state.isListening = false;
+    state.isProcessing = false;
+    state.status = "idle";
+    $listenRing.classList.remove("active");
+    renderHeader();
+    ledSet(moodDef().led);
+    await R1.speak("Voice unavailable in dev mode.");
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

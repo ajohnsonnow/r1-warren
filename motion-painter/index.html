@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MotionPainter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── CHROME: 230×272 inside the 5px LED border ── */
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── SCREENS ── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+.screen.active { display: flex; }
+
+/* ── CANVAS SCREEN (primary painting surface) ── */
+#screen-paint {
+  background: #000;
+}
+
+#paint-canvas {
+  display: block;
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* HUD — floats over canvas, minimal chrome */
+#paint-hud {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, transparent 100%);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hud-palette {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.7);
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+}
+
+#hud-points {
+  font-size: 10px;
+  color: rgba(255,255,255,0.4);
+  font-variant-numeric: tabular-nums;
+}
+
+#hud-sensitivity {
+  font-size: 10px;
+  color: rgba(255,255,255,0.45);
+}
+
+/* Freeze overlay badge */
+#freeze-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.7);
+  color: rgba(255,255,255,0.6);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 10px;
+  display: none;
+  pointer-events: none;
+  z-index: 10;
+}
+#freeze-badge.vis { display: block; }
+
+/* ── CLEAR CONFIRM OVERLAY ── */
+#clear-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.88);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+#clear-overlay.vis { display: flex; }
+#clear-icon { font-size: 34px; }
+#clear-msg {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  text-align: center;
+  line-height: 1.3;
+}
+#clear-hint {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  text-align: center;
+}
+
+/* ── PALETTE SELECT OVERLAY ── */
+#palette-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.9);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  z-index: 20;
+  padding: 8px 0;
+}
+#palette-overlay.vis { display: flex; }
+
+#palette-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+  margin-bottom: 6px;
+}
+
+.palette-row {
+  width: 210px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 10px;
+  transition: background 0.1s;
+}
+.palette-row.sel {
+  background: rgba(255,255,255,0.12);
+}
+.palette-swatch {
+  width: 28px;
+  height: 14px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.palette-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.75);
+}
+.palette-row.sel .palette-name { color: #fff; }
+
+#palette-hint {
+  font-size: 10px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 4px;
+}
+
+/* ── EXPORT OVERLAY ── */
+#export-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.9);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+#export-overlay.vis { display: flex; }
+#export-icon { font-size: 32px; }
+#export-msg {
+  font-size: 13px;
+  color: rgba(255,255,255,0.7);
+  text-align: center;
+  line-height: 1.4;
+  padding: 0 14px;
+}
+#export-spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid rgba(255,255,255,0.12);
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── WELCOME SCREEN ── */
+#screen-welcome {
+  background: #000;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+#welcome-logo {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  color: #fff;
+  text-shadow: 0 0 20px rgba(255,120,60,0.7), 0 0 40px rgba(100,60,200,0.4);
+}
+#welcome-sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+#welcome-preview {
+  width: 160px;
+  height: 80px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  position: relative;
+  background: #050505;
+}
+#preview-canvas { display: block; }
+
+#welcome-palettes {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.welcome-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+}
+
+#welcome-hint {
+  font-size: 11px;
+  color: rgba(255,255,255,0.28);
+}
+#welcome-hint span {
+  color: rgba(255,255,255,0.55);
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- WELCOME -->
+  <div id="screen-welcome" class="screen active">
+    <div id="welcome-logo">MotionPainter</div>
+    <div id="welcome-sub">move · paint · create</div>
+    <div id="welcome-preview">
+      <canvas id="preview-canvas" width="160" height="80"></canvas>
+    </div>
+    <div id="welcome-palettes">
+      <div class="welcome-dot" style="background:#aaa"></div>
+      <div class="welcome-dot" style="background:#378ADD"></div>
+      <div class="welcome-dot" style="background:#E86A2F"></div>
+      <div class="welcome-dot" style="background:#2E8B57"></div>
+      <div class="welcome-dot" style="background:#FF00FF"></div>
+      <div class="welcome-dot" style="background:#6A0DAD"></div>
+    </div>
+    <div id="welcome-hint">PTT to <span>start</span></div>
+  </div>
+
+  <!-- PAINTING -->
+  <div id="screen-paint" class="screen">
+    <canvas id="paint-canvas" width="230" height="272"></canvas>
+
+    <!-- Minimal HUD floating over canvas -->
+    <div id="paint-hud">
+      <div id="hud-palette">MONOCHROME</div>
+      <div id="hud-sensitivity">●●●○○</div>
+      <div id="hud-points">0 pts</div>
+    </div>
+
+    <!-- Freeze badge -->
+    <div id="freeze-badge">FROZEN</div>
+
+    <!-- Clear confirmation -->
+    <div id="clear-overlay">
+      <div id="clear-icon">⌫</div>
+      <div id="clear-msg">Hold PTT to clear canvas</div>
+      <div id="clear-hint">Release to cancel</div>
+    </div>
+
+    <!-- Palette selection -->
+    <div id="palette-overlay">
+      <div id="palette-title">Palette</div>
+      <div class="palette-row sel" data-idx="0">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #888, #fff)"></div>
+        <div class="palette-name">Monochrome</div>
+      </div>
+      <div class="palette-row" data-idx="1">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #1a5fa0, #1D9E75)"></div>
+        <div class="palette-name">Ocean</div>
+      </div>
+      <div class="palette-row" data-idx="2">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #E86A2F, #E05082)"></div>
+        <div class="palette-name">Sunset</div>
+      </div>
+      <div class="palette-row" data-idx="3">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #1c5c2e, #7ab648)"></div>
+        <div class="palette-name">Forest</div>
+      </div>
+      <div class="palette-row" data-idx="4">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #FF00FF, #00FFFF)"></div>
+        <div class="palette-name">Neon</div>
+      </div>
+      <div class="palette-row" data-idx="5">
+        <div class="palette-swatch" style="background: linear-gradient(to right, #1a001a, #6A0DAD)"></div>
+        <div class="palette-name">Midnight</div>
+      </div>
+      <div id="palette-hint">scroll · PTT to confirm</div>
+    </div>
+
+    <!-- Export feedback -->
+    <div id="export-overlay">
+      <div id="export-icon">↑</div>
+      <div id="export-spinner"></div>
+      <div id="export-msg">Saving painting…</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PALETTE DEFINITIONS
+//  Each palette: name, and hueMapper(z) → {h, s, l} for a given z-tilt (-1..1)
+//  z is normalized accelerometer z-axis value
+// ─────────────────────────────────────────────────────────────────────────────
+const PALETTES = [
+  {
+    id: 'mono',
+    name: 'MONOCHROME',
+    label: 'Monochrome',
+    ledHex: '#aaaaaa',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const l = 55 + t * 35;
+      return `hsl(0,0%,${l.toFixed(1)}%)`;
+    },
+    ledColor(z) { const l = 55 + ((z+1)/2)*35; return `hsl(0,0%,${l.toFixed(1)}%)`; },
+  },
+  {
+    id: 'ocean',
+    name: 'OCEAN',
+    label: 'Ocean',
+    ledHex: '#378ADD',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const h = 185 + t * 40;
+      const s = 70 + t * 20;
+      const l = 38 + speed * 18;
+      return `hsl(${h.toFixed(1)},${s.toFixed(1)}%,${R1.clamp(l,30,68).toFixed(1)}%)`;
+    },
+    ledColor(z) { const t=(z+1)/2; return `hsl(${(185+t*40).toFixed(0)},80%,45%)`; },
+  },
+  {
+    id: 'sunset',
+    name: 'SUNSET',
+    label: 'Sunset',
+    ledHex: '#E86A2F',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const h = 10 + t * 35;
+      const s = 85 + (1 - t) * 10;
+      const l = 42 + speed * 20;
+      return `hsl(${h.toFixed(1)},${s.toFixed(1)}%,${R1.clamp(l,35,65).toFixed(1)}%)`;
+    },
+    ledColor(z) { const t=(z+1)/2; return `hsl(${(10+t*35).toFixed(0)},90%,50%)`; },
+  },
+  {
+    id: 'forest',
+    name: 'FOREST',
+    label: 'Forest',
+    ledHex: '#2E8B57',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const h = 100 + t * 50;
+      const s = 55 + t * 25;
+      const l = 30 + speed * 22;
+      return `hsl(${h.toFixed(1)},${s.toFixed(1)}%,${R1.clamp(l,22,58).toFixed(1)}%)`;
+    },
+    ledColor(z) { const t=(z+1)/2; return `hsl(${(100+t*50).toFixed(0)},65%,38%)`; },
+  },
+  {
+    id: 'neon',
+    name: 'NEON',
+    label: 'Neon',
+    ledHex: '#FF00FF',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const h = 280 + t * 100;
+      const s = 100;
+      const l = 50 + speed * 15;
+      return `hsl(${(h % 360).toFixed(1)},${s}%,${R1.clamp(l,44,68).toFixed(1)}%)`;
+    },
+    ledColor(z) { const t=(z+1)/2; return `hsl(${((280+t*100)%360).toFixed(0)},100%,55%)`; },
+  },
+  {
+    id: 'midnight',
+    name: 'MIDNIGHT',
+    label: 'Midnight',
+    ledHex: '#6A0DAD',
+    color(speed, z) {
+      const t = (z + 1) / 2;
+      const h = 260 + t * 30;
+      const s = 70 + t * 25;
+      const l = 20 + speed * 25;
+      return `hsl(${h.toFixed(1)},${s.toFixed(1)}%,${R1.clamp(l,12,48).toFixed(1)}%)`;
+    },
+    ledColor(z) { const t=(z+1)/2; return `hsl(${(260+t*30).toFixed(0)},80%,30%)`; },
+  },
+];
+
+const PALETTE_COUNT = PALETTES.length;
+
+// Sensitivity levels: scalar multipliers on speed → line width
+const SENSITIVITY_LEVELS = [0.4, 0.7, 1.0, 1.5, 2.2];
+const SENSITIVITY_LABELS = ['▪▫▫▫▫', '●○○○○', '●●○○○', '●●●○○', '●●●●●'];
+const SENSITIVITY_NAMES  = ['Minimal','Subtle','Normal','Reactive','Max'];
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  APP STATE
+// ─────────────────────────────────────────────────────────────────────────────
+const G = {
+  screen: 'welcome',
+  paletteIdx: 0,
+  sensitivityIdx: 2,
+
+  frozen: false,
+  awaitingClearConfirm: false,
+  showingPalette: false,
+  exporting: false,
+  lastPTTTime: 0,
+
+  // Accelerometer
+  ax: 0, ay: 0, az: 0,
+  lastAx: 0, lastAy: 0,
+
+  // Drawing state
+  drawing: false,         // currently mid-stroke
+  strokeActive: false,    // pen is down (has recent motion)
+  stillFrames: 0,         // consecutive still frames
+  STILL_THRESHOLD: 6,     // frames of stillness to lift pen
+  penX: 115, penY: 136,   // current pen position (center of canvas)
+  lastPenX: 115, lastPenY: 136,
+
+  // Stroke data for undo (stores canvas snapshots)
+  undoStack: [],          // Array of ImageData snapshots (max 20)
+  MAX_UNDO: 20,
+
+  // SVG path accumulation for export
+  svgPaths: [],           // [{d: string, color: string, width: number}]
+  currentPathPoints: [],  // [{x, y}] for current stroke
+  currentPathColor: '#fff',
+  currentPathWidth: 2,
+  totalPoints: 0,
+
+  // Export history (stored locally)
+  exportHistory: [],      // [{filename, ts, points}]
+
+  // RAF
+  rafId: null,
+  frameTs: 0,
+  ledUpdateThrottle: 0,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  DOM
+// ─────────────────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+
+const paintCanvas  = $('paint-canvas');
+const ctx          = paintCanvas.getContext('2d');
+
+const previewCanvas = $('preview-canvas');
+const pvCtx         = previewCanvas.getContext('2d');
+
+const CW = 230, CH = 272;
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SCREEN SWITCHER
+// ─────────────────────────────────────────────────────────────────────────────
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  const el = $(`screen-${name}`);
+  if (el) el.classList.add('active');
+  G.screen = name;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PALETTE HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function currentPalette() {
+  return PALETTES[G.paletteIdx];
+}
+
+function updateHUD() {
+  $('hud-palette').textContent = currentPalette().name;
+  $('hud-sensitivity').textContent = SENSITIVITY_LABELS[G.sensitivityIdx];
+  $('hud-points').textContent = `${G.totalPoints} pts`;
+}
+
+function updatePaletteOverlay() {
+  document.querySelectorAll('.palette-row').forEach((el, i) => {
+    el.classList.toggle('sel', i === G.paletteIdx);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  CANVAS UTILITIES
+// ─────────────────────────────────────────────────────────────────────────────
+function clearCanvas() {
+  ctx.clearRect(0, 0, CW, CH);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, CW, CH);
+}
+
+function snapshotUndo() {
+  const snap = ctx.getImageData(0, 0, CW, CH);
+  G.undoStack.push(snap);
+  if (G.undoStack.length > G.MAX_UNDO) G.undoStack.shift();
+}
+
+function undoLastStroke() {
+  if (G.undoStack.length === 0) {
+    R1.speak('Nothing to undo.');
+    R1.blinkLED('red', { count: 2, intervalMs: 120 });
+    setTimeout(() => updateLEDForCurrentState(), 500);
+    return;
+  }
+  const snap = G.undoStack.pop();
+  ctx.putImageData(snap, 0, 0);
+
+  // Remove last SVG path
+  if (G.svgPaths.length > 0) {
+    const removed = G.svgPaths.pop();
+    G.totalPoints = Math.max(0, G.totalPoints - Math.floor(removed.d.split(' ').length / 3));
+  }
+  updateHUD();
+
+  R1.speak(`Undo. ${G.undoStack.length} strokes remain.`);
+  R1.blinkLED('teal', { count: 2, intervalMs: 100 });
+  setTimeout(() => updateLEDForCurrentState(), 400);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  LED MANAGEMENT
+// ─────────────────────────────────────────────────────────────────────────────
+function updateLEDForCurrentState() {
+  if (G.frozen) {
+    R1.setLED('blue');
+  } else if (G.showingPalette) {
+    R1.setLED('teal');
+  } else if (G.awaitingClearConfirm) {
+    R1.setLED('red');
+  } else {
+    // Ambient: match current drawing hue from palette + z-axis
+    const ledHex = currentPalette().ledColor(G.az);
+    document.documentElement.style.borderColor = ledHex;
+    document.body.style.borderColor = ledHex;
+    document.documentElement.style.borderColor = ledHex;
+  }
+}
+
+function setAmbientLED(color) {
+  document.documentElement.style.borderColor = color;
+  document.body.style.borderColor = color;
+  document.documentElement.style.borderColor = color;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  STROKE RENDERING
+// ─────────────────────────────────────────────────────────────────────────────
+function drawSegment(x1, y1, x2, y2, color, width) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PEN POSITION UPDATE FROM ACCELEROMETER
+//  ax/ay are -1..1 normalized, representing device tilt from vertical
+//  We integrate tilt into pen velocity (painting the direction of tilt)
+// ─────────────────────────────────────────────────────────────────────────────
+const PEN_SPEED_SCALE = 5.5;   // baseline px per frame per unit accel
+
+function updatePenFromAccel() {
+  // Map accelerometer axes: x→horizontal movement, y→vertical movement
+  // Scale by sensitivity
+  const sensMult = SENSITIVITY_LEVELS[G.sensitivityIdx];
+
+  const dxRaw = G.ax * PEN_SPEED_SCALE * sensMult;
+  const dyRaw = G.ay * PEN_SPEED_SCALE * sensMult;
+
+  const speed = Math.sqrt(dxRaw * dxRaw + dyRaw * dyRaw);
+
+  G.lastPenX = G.penX;
+  G.lastPenY = G.penY;
+
+  // Advance pen
+  G.penX = R1.clamp(G.penX + dxRaw, 0, CW);
+  G.penY = R1.clamp(G.penY + dyRaw, 0, CH);
+
+  const moved = Math.abs(G.penX - G.lastPenX) > 0.15 || Math.abs(G.penY - G.lastPenY) > 0.15;
+
+  return { speed, moved };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MAIN RENDER LOOP
+// ─────────────────────────────────────────────────────────────────────────────
+let prevTs = 0;
+
+function paintLoop(ts) {
+  G.rafId = requestAnimationFrame(paintLoop);
+
+  const dt = Math.min(ts - prevTs, 50);
+  prevTs = ts;
+
+  if (G.screen !== 'paint') return;
+  if (G.frozen) return;
+  if (G.showingPalette || G.awaitingClearConfirm || G.exporting) return;
+
+  const { speed, moved } = updatePenFromAccel();
+
+  if (moved) {
+    G.stillFrames = 0;
+
+    if (!G.strokeActive) {
+      // Start new stroke — take undo snapshot before first point
+      snapshotUndo();
+      G.strokeActive = true;
+      G.currentPathPoints = [{ x: G.penX, y: G.penY }];
+    }
+
+    // Compute line width: 0.5–8px based on speed and sensitivity
+    const sensMult = SENSITIVITY_LEVELS[G.sensitivityIdx];
+    const rawWidth = speed * 0.35;
+    const lineWidth = R1.clamp(rawWidth * sensMult, 0.5, 8);
+
+    // Compute color from palette (z-axis for hue shift, speed for lightness)
+    const normSpeed = R1.clamp(speed / (PEN_SPEED_SCALE * 2.2), 0, 1);
+    const color = currentPalette().color(normSpeed, G.az);
+
+    drawSegment(G.lastPenX, G.lastPenY, G.penX, G.penY, color, lineWidth);
+
+    G.currentPathPoints.push({ x: G.penX, y: G.penY });
+    G.currentPathColor = color;
+    G.currentPathWidth = lineWidth;
+    G.totalPoints++;
+
+    // LED ambient update — throttled to every 8 frames
+    G.ledUpdateThrottle++;
+    if (G.ledUpdateThrottle >= 8) {
+      G.ledUpdateThrottle = 0;
+      setAmbientLED(currentPalette().ledColor(G.az));
+    }
+
+  } else {
+    G.stillFrames++;
+    if (G.stillFrames >= G.STILL_THRESHOLD && G.strokeActive) {
+      // Pen lift: finalize current stroke into SVG path
+      finalizeStroke();
+      G.strokeActive = false;
+    }
+  }
+
+  updateHUD();
+}
+
+function finalizeStroke() {
+  if (G.currentPathPoints.length < 2) {
+    G.currentPathPoints = [];
+    return;
+  }
+
+  const pts = G.currentPathPoints;
+  const d = buildSVGPath(pts);
+  G.svgPaths.push({
+    d,
+    color: G.currentPathColor,
+    width: G.currentPathWidth.toFixed(2),
+  });
+  G.currentPathPoints = [];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SVG PATH BUILDER
+//  Converts array of {x,y} points into an SVG path string (cubic smoothing)
+// ─────────────────────────────────────────────────────────────────────────────
+function buildSVGPath(pts) {
+  if (pts.length < 2) return '';
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    if (i === 1) {
+      d += ` L ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
+    } else {
+      // Smooth via quadratic midpoints
+      const mx = ((pts[i-1].x + pts[i].x) / 2).toFixed(1);
+      const my = ((pts[i-1].y + pts[i].y) / 2).toFixed(1);
+      d += ` Q ${pts[i-1].x.toFixed(1)} ${pts[i-1].y.toFixed(1)} ${mx} ${my}`;
+    }
+  }
+  return d;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SVG EXPORT
+// ─────────────────────────────────────────────────────────────────────────────
+function buildSVGDocument() {
+  const paths = [...G.svgPaths];
+  if (G.currentPathPoints.length > 1) {
+    paths.push({
+      d: buildSVGPath(G.currentPathPoints),
+      color: G.currentPathColor,
+      width: G.currentPathWidth.toFixed(2),
+    });
+  }
+
+  const totalPts = paths.reduce((acc, p) => acc + Math.floor(p.d.split(' ').length / 3), 0);
+
+  const pathEls = paths.map(p =>
+    `  <path d="${p.d}" stroke="${p.color}" stroke-width="${p.width}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+  ).join('\n');
+
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${CH}" viewBox="0 0 ${CW} ${CH}">
+  <rect width="${CW}" height="${CH}" fill="#000000"/>
+${pathEls}
+</svg>`;
+
+  return { svg, totalPts };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  EXPORT VIA OPENCLAW
+// ─────────────────────────────────────────────────────────────────────────────
+async function exportPainting() {
+  if (G.exporting) return;
+  G.exporting = true;
+
+  // Finalize any open stroke
+  if (G.strokeActive) {
+    finalizeStroke();
+    G.strokeActive = false;
+  }
+
+  if (G.svgPaths.length === 0) {
+    G.exporting = false;
+    R1.speak('Canvas is empty. Paint something first.');
+    R1.blinkLED('amber', { count: 3, intervalMs: 180 });
+    setTimeout(() => updateLEDForCurrentState(), 1000);
+    return;
+  }
+
+  showExportOverlay('Saving painting…');
+  R1.setLED('amber');
+
+  const { svg, totalPts } = buildSVGDocument();
+  const ts = Date.now();
+  const filename = `motion-painting-${ts}.svg`;
+
+  try {
+    await R1.ocSend('motion-painter', 'save_svg', {
+      filename,
+      svg,
+      palette: currentPalette().label,
+      points: totalPts,
+      strokes: G.svgPaths.length,
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+
+    const savedPath = resp?.data?.path ?? filename;
+    const savedName = savedPath.split(/[/\\]/).pop() ?? filename;
+
+    // Store export history
+    G.exportHistory.push({ filename: savedName, ts, points: totalPts });
+    if (G.exportHistory.length > 10) G.exportHistory.shift();
+    await R1.storageSet('mp-export-history', G.exportHistory);
+
+    hideExportOverlay();
+    G.exporting = false;
+    R1.setLED('green');
+
+    R1.speak(`Painting saved. ${totalPts} path points. File: ${savedName}`);
+    setTimeout(() => updateLEDForCurrentState(), 3000);
+
+  } catch (err) {
+    hideExportOverlay();
+    G.exporting = false;
+    R1.setLED('red');
+    R1.speak('Save failed. Check OpenClaw is running.');
+    setTimeout(() => updateLEDForCurrentState(), 2000);
+  }
+}
+
+function showExportOverlay(msg) {
+  $('export-msg').textContent = msg;
+  $('export-overlay').classList.add('vis');
+}
+
+function hideExportOverlay() {
+  $('export-overlay').classList.remove('vis');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PALETTE SELECTION OVERLAY FLOW
+//  Entered via scrolling on the welcome screen or via a mode in painting
+// ─────────────────────────────────────────────────────────────────────────────
+function openPaletteOverlay() {
+  G.showingPalette = true;
+  updatePaletteOverlay();
+  $('palette-overlay').classList.add('vis');
+  R1.setLED('teal');
+  R1.speak(`Palette: ${currentPalette().label}. Scroll to change, PTT to confirm.`);
+}
+
+function closePaletteOverlay(confirm) {
+  G.showingPalette = false;
+  $('palette-overlay').classList.remove('vis');
+  if (confirm) {
+    updateHUD();
+    R1.speak(`${currentPalette().label} palette.`);
+  }
+  updateLEDForCurrentState();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  CLEAR CONFIRMATION FLOW
+// ─────────────────────────────────────────────────────────────────────────────
+function enterClearConfirm() {
+  G.awaitingClearConfirm = true;
+  $('clear-overlay').classList.add('vis');
+  R1.setLED('red');
+  R1.speak('Hold PTT to clear canvas.');
+}
+
+function commitClear() {
+  G.awaitingClearConfirm = false;
+  $('clear-overlay').classList.remove('vis');
+
+  // Save before clearing for undo
+  snapshotUndo();
+
+  clearCanvas();
+  G.svgPaths = [];
+  G.currentPathPoints = [];
+  G.totalPoints = 0;
+  G.undoStack = [];
+  G.strokeActive = false;
+  G.penX = CW / 2;
+  G.penY = CH / 2;
+
+  updateHUD();
+  R1.speak('Canvas cleared.');
+  R1.blinkLED('green', { count: 3, intervalMs: 140 });
+  setTimeout(() => updateLEDForCurrentState(), 700);
+}
+
+function cancelClear() {
+  G.awaitingClearConfirm = false;
+  $('clear-overlay').classList.remove('vis');
+  R1.speak('Cancelled.');
+  updateLEDForCurrentState();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  FREEZE / UNFREEZE
+// ─────────────────────────────────────────────────────────────────────────────
+function toggleFreeze() {
+  G.frozen = !G.frozen;
+  if (G.frozen) {
+    if (G.strokeActive) { finalizeStroke(); G.strokeActive = false; }
+    $('freeze-badge').classList.add('vis');
+    R1.setLED('blue');
+    R1.speak('Canvas frozen. PTT to resume.');
+  } else {
+    $('freeze-badge').classList.remove('vis');
+    updateLEDForCurrentState();
+    R1.speak('Resumed painting.');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  DOUBLE-TAP DETECTION (PTT sideClick)
+// ─────────────────────────────────────────────────────────────────────────────
+const DOUBLE_TAP_MS = 360;
+let tapTimer = null;
+let tapPending = false;
+
+function handlePTTTap() {
+  const now = Date.now();
+  if (tapPending) {
+    // Second tap within window → double-tap
+    clearTimeout(tapTimer);
+    tapPending = false;
+    handleDoubleTap();
+  } else {
+    tapPending = true;
+    tapTimer = setTimeout(() => {
+      tapPending = false;
+      handleSingleTap();
+    }, DOUBLE_TAP_MS);
+  }
+}
+
+function handleSingleTap() {
+  if (G.screen === 'welcome') {
+    startPainting();
+    return;
+  }
+
+  if (G.screen !== 'paint') return;
+
+  if (G.awaitingClearConfirm) {
+    cancelClear();
+    return;
+  }
+
+  if (G.exporting) return;
+
+  if (G.showingPalette) {
+    closePaletteOverlay(true);
+    return;
+  }
+
+  // Normal: toggle freeze
+  toggleFreeze();
+}
+
+function handleDoubleTap() {
+  if (G.screen !== 'paint') return;
+  if (G.awaitingClearConfirm || G.exporting || G.showingPalette) return;
+
+  // Double-tap = enter clear confirm
+  enterClearConfirm();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  LONG PRESS
+// ─────────────────────────────────────────────────────────────────────────────
+let longPressActive = false;
+
+function handleLongPressStart() {
+  longPressActive = true;
+
+  if (G.screen === 'paint' && G.awaitingClearConfirm) {
+    // User is holding PTT while clear confirm is up → execute clear
+    commitClear();
+    longPressActive = false;
+    return;
+  }
+
+  if (G.screen === 'paint' && !G.exporting && !G.showingPalette) {
+    // Long-press = export
+    exportPainting();
+  }
+}
+
+function handleLongPressEnd() {
+  longPressActive = false;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SCROLL HANDLERS
+//
+//  Welcome screen:  up/down → cycle palette preview
+//  Palette overlay: up/down → cycle palette selection
+//  Paint (active):  up → increase sensitivity; down → undo last stroke
+//  Paint (frozen):  up → open palette overlay; down → undo last stroke
+//  Clear confirm:   scroll is ignored
+// ─────────────────────────────────────────────────────────────────────────────
+function handleScrollUp() {
+  if (G.screen === 'welcome') {
+    G.paletteIdx = (G.paletteIdx - 1 + PALETTE_COUNT) % PALETTE_COUNT;
+    updateWelcomeDots();
+    R1.speak(PALETTES[G.paletteIdx].label);
+    return;
+  }
+
+  if (G.screen !== 'paint') return;
+
+  if (G.showingPalette) {
+    G.paletteIdx = (G.paletteIdx - 1 + PALETTE_COUNT) % PALETTE_COUNT;
+    updatePaletteOverlay();
+    R1.speak(currentPalette().label);
+    return;
+  }
+
+  if (G.awaitingClearConfirm || G.exporting) return;
+
+  if (G.frozen) {
+    // While frozen: scroll up → open palette selector
+    openPaletteOverlay();
+    return;
+  }
+
+  // Active drawing: scroll up → increase sensitivity
+  cycleSensitivity(1);
+}
+
+function handleScrollDown() {
+  if (G.screen === 'welcome') {
+    G.paletteIdx = (G.paletteIdx + 1) % PALETTE_COUNT;
+    updateWelcomeDots();
+    R1.speak(PALETTES[G.paletteIdx].label);
+    return;
+  }
+
+  if (G.screen !== 'paint') return;
+
+  if (G.showingPalette) {
+    G.paletteIdx = (G.paletteIdx + 1) % PALETTE_COUNT;
+    updatePaletteOverlay();
+    R1.speak(currentPalette().label);
+    return;
+  }
+
+  if (G.awaitingClearConfirm || G.exporting) return;
+
+  if (G.frozen) {
+    // While frozen: scroll down → decrease sensitivity
+    cycleSensitivity(-1);
+    return;
+  }
+
+  // Active drawing: scroll down → undo last stroke
+  undoLastStroke();
+}
+
+// Welcome screen dots update
+function updateWelcomeDots() {
+  const dots = document.querySelectorAll('.welcome-dot');
+  dots.forEach((dot, i) => {
+    dot.style.transform = i === G.paletteIdx ? 'scale(1.5)' : 'scale(1)';
+    dot.style.opacity = i === G.paletteIdx ? '1' : '0.4';
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ENTRY INTO PAINTING
+// ─────────────────────────────────────────────────────────────────────────────
+function startPainting() {
+  // Stop the welcome preview animation
+  if (pvAnimId !== null) {
+    cancelAnimationFrame(pvAnimId);
+    pvAnimId = null;
+  }
+
+  clearCanvas();
+  G.svgPaths = [];
+  G.currentPathPoints = [];
+  G.totalPoints = 0;
+  G.undoStack = [];
+  G.strokeActive = false;
+  G.frozen = false;
+  G.penX = CW / 2;
+  G.penY = CH / 2;
+
+  showScreen('paint');
+  $('freeze-badge').classList.remove('vis');
+  $('clear-overlay').classList.remove('vis');
+  $('palette-overlay').classList.remove('vis');
+  $('export-overlay').classList.remove('vis');
+
+  updateHUD();
+  updateLEDForCurrentState();
+
+  R1.speak(`${currentPalette().label} palette. Move R1 to paint. PTT freezes. Long-press to save.`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  WELCOME PREVIEW — animated demo strokes
+// ─────────────────────────────────────────────────────────────────────────────
+let pvAnimId = null;
+let pvT = 0;
+
+function drawPreview() {
+  pvAnimId = requestAnimationFrame(drawPreview);
+  pvT += 0.018;
+
+  pvCtx.fillStyle = 'rgba(0,0,0,0.045)';
+  pvCtx.fillRect(0, 0, 160, 80);
+
+  const palettes = PALETTES;
+  for (let i = 0; i < 6; i++) {
+    const phase = (pvT + i * 1.05) % (Math.PI * 2);
+    const x1 = 20 + i * 22 + Math.sin(pvT * 0.7 + i) * 12;
+    const y1 = 40 + Math.cos(pvT * 0.5 + i * 0.8) * 22;
+    const x2 = x1 + Math.cos(phase) * 18;
+    const y2 = y1 + Math.sin(phase * 1.3) * 14;
+
+    const z = Math.sin(pvT + i);
+    const color = palettes[i].color(0.5, z);
+
+    pvCtx.beginPath();
+    pvCtx.moveTo(x1, y1);
+    pvCtx.lineTo(x2, y2);
+    pvCtx.strokeStyle = color;
+    pvCtx.lineWidth = 1.5 + Math.sin(pvT + i * 0.7) * 1;
+    pvCtx.lineCap = 'round';
+    pvCtx.stroke();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SENSITIVITY ADJUSTMENT
+//  scroll-up while drawing → increase; scroll-up/down while frozen → +/-
+// ─────────────────────────────────────────────────────────────────────────────
+function cycleSensitivity(dir) {
+  G.sensitivityIdx = R1.clamp(G.sensitivityIdx + dir, 0, SENSITIVITY_LEVELS.length - 1);
+  updateHUD();
+  R1.speak(`Sensitivity: ${SENSITIVITY_NAMES[G.sensitivityIdx]}.`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ACCELEROMETER INPUT
+// ─────────────────────────────────────────────────────────────────────────────
+R1.startAccel(({ x, y, z }) => {
+  G.ax = x;
+  G.ay = y;
+  G.az = R1.clamp(z, -1, 1);
+}, { frequencyHz: 30 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PTT & SCROLL EVENT BINDINGS
+// ─────────────────────────────────────────────────────────────────────────────
+window.addEventListener('sideClick', handlePTTTap);
+window.addEventListener('longPressStart', handleLongPressStart);
+window.addEventListener('longPressEnd', handleLongPressEnd);
+window.addEventListener('scrollUp', handleScrollUp);
+window.addEventListener('scrollDown', handleScrollDown);
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────────────────────────────
+async function init() {
+  // Load saved preferences
+  const savedPalette = await R1.storageGet('mp-palette');
+  if (typeof savedPalette === 'number' && savedPalette >= 0 && savedPalette < PALETTE_COUNT) {
+    G.paletteIdx = savedPalette;
+  }
+
+  const savedSens = await R1.storageGet('mp-sensitivity');
+  if (typeof savedSens === 'number' && savedSens >= 0 && savedSens < SENSITIVITY_LEVELS.length) {
+    G.sensitivityIdx = savedSens;
+  }
+
+  const savedHistory = await R1.storageGet('mp-export-history');
+  if (Array.isArray(savedHistory)) {
+    G.exportHistory = savedHistory;
+  }
+
+  // Welcome screen
+  updateWelcomeDots();
+  showScreen('welcome');
+  R1.setLED('green');
+
+  // Animated preview
+  drawPreview();
+
+  // Start main render loop (inactive until painting starts)
+  G.rafId = requestAnimationFrame(paintLoop);
+
+  R1.speak('MotionPainter. Scroll to choose palette, PTT to start.');
+}
+
+// Save preferences when leaving (on page unload best-effort)
+window.addEventListener('pagehide', () => {
+  R1.storageSet('mp-palette', G.paletteIdx);
+  R1.storageSet('mp-sensitivity', G.sensitivityIdx);
+});
+
+init();
+</script>
+</body>
+</html>
+
+

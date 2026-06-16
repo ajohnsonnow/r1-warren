@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect Four R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-canvas {
+  width: 100%;
+  height: calc(100% - 30px);
+  border: 1px solid #1e1015;
+}
+
+#game-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Connect Four R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🔴</div>
+    <div id="home-title">Connect Four R1</div>
+    <div id="home-subtitle">
+      Select a column with the scroll wheel, then press PTT to drop your disc.
+      Two players alternate, or play vs an AI opponent.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = drop disc</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="game-badge"></div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <div id="game-hint">PTT = drop disc · scroll = select column · hold = reset game</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Connect Four R1', appIcon: '🔴' };
+
+const S = {
+  screen: 'home',
+  board: Array.from({ length: 6 }, () => Array(7).fill(null)),
+  currentPlayer: 'red',
+  selectedColumn: 0,
+  winner: null,
+  stats: { wins: 0, losses: 0 },
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function drawBoard() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const cellSize = Math.min(canvas.width / 7, canvas.height / 6);
+  canvas.width = cellSize * 7;
+  canvas.height = cellSize * 6;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 7; col++) {
+      ctx.fillStyle = '#1e1015';
+      ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+      ctx.strokeStyle = '#3a4050';
+      ctx.strokeRect(col * cellSize, row * cellSize, cellSize, cellSize);
+
+      if (S.board[row][col]) {
+        ctx.fillStyle = S.board[row][col];
+        ctx.beginPath();
+        ctx.arc((col + 0.5) * cellSize, (row + 0.5) * cellSize, cellSize / 2 - 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  if (S.selectedColumn >= 0 && S.selectedColumn < 7) {
+    ctx.fillStyle = '#639922';
+    ctx.fillRect(S.selectedColumn * cellSize, 0, cellSize, cellSize / 4);
+  }
+}
+
+function checkWin() {
+  const directions = [
+    [[1, 0], [0, 1], [1, 1], [1, -1]], // horizontal, vertical, diagonal down-right, diagonal up-right
+  ];
+
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 7; col++) {
+      if (!S.board[row][col]) continue;
+      const player = S.board[row][col];
+      for (const [dx, dy] of directions) {
+        let count = 1;
+        for (let i = 1; i < 4; i++) {
+          const x = col + dx * i;
+          const y = row + dy * i;
+          if (x >= 0 && x < 7 && y >= 0 && y < 6 && S.board[y][x] === player) {
+            count++;
+          } else {
+            break;
+          }
+        }
+        for (let i = 1; i < 4; i++) {
+          const x = col - dx * i;
+          const y = row - dy * i;
+          if (x >= 0 && x < 7 && y >= 0 && y < 6 && S.board[y][x] === player) {
+            count++;
+          } else {
+            break;
+          }
+        }
+        if (count >= 4) {
+          S.winner = player;
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function dropDisc(column) {
+  for (let row = 5; row >= 0; row--) {
+    if (!S.board[row][column]) {
+      S.board[row][column] = S.currentPlayer;
+      return true;
+    }
+  }
+  return false;
+}
+
+async function saveStats() {
+  try {
+    await R1.storageSet('connect_four_stats', S.stats);
+  } catch (_) {}
+}
+
+async function loadStats() {
+  try {
+    const stats = await R1.storageGet('connect_four_stats');
+    if (stats) {
+      S.stats.wins = stats.wins || 0;
+      S.stats.losses = stats.losses || 0;
+    }
+  } catch (_) {}
+}
+
+function resetGame() {
+  S.board = Array.from({ length: 6 }, () => Array(7).fill(null));
+  S.currentPlayer = 'red';
+  S.selectedColumn = 0;
+  S.winner = null;
+  drawBoard();
+}
+
+async function aiMove() {
+  const move = minimax(S.board, 5, true);
+  dropDisc(move.column);
+  if (checkWin()) {
+    speak(`AI wins!`);
+    S.stats.losses++;
+    saveStats();
+  } else {
+    S.currentPlayer = 'red';
+  }
+}
+
+function minimax(board, depth, maximizing) {
+  const player = maximizing ? 'yellow' : 'red';
+  let bestScore;
+  let move;
+
+  if (checkWin()) {
+    return { score: maximizing ? -10 : 10 };
+  } else if (depth === 0 || isBoardFull(board)) {
+    return { score: 0 };
+  }
+
+  for (let col = 0; col < 7; col++) {
+    if (!isColumnFull(board, col)) {
+      const row = dropDiscInBoard(board, col, player);
+      let score;
+      if (maximizing) {
+        score = minimax(board, depth - 1, false).score;
+      } else {
+        score = minimax(board, depth - 1, true).score;
+      }
+      undoMove(board, row, col);
+      if (maximizing) {
+        if (!bestScore || score > bestScore) {
+          bestScore = score;
+          move = { column: col };
+        }
+      } else {
+        if (!bestScore || score < bestScore) {
+          bestScore = score;
+          move = { column: col };
+        }
+      }
+    }
+  }
+
+  return move;
+}
+
+function isBoardFull(board) {
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 7; col++) {
+      if (!board[row][col]) return false;
+    }
+  }
+  return true;
+}
+
+function isColumnFull(board, column) {
+  for (let row = 5; row >= 0; row--) {
+    if (!board[row][column]) return false;
+  }
+  return true;
+}
+
+function dropDiscInBoard(board, column, player) {
+  for (let row = 5; row >= 0; row--) {
+    if (!board[row][column]) {
+      board[row][column] = player;
+      return row;
+    }
+  }
+  return -1;
+}
+
+function undoMove(board, row, col) {
+  board[row][col] = null;
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    speak('Select a column and press PTT to drop your disc.');
+    drawBoard();
+  } else if (S.screen === 'game' && !S.winner) {
+    if (dropDisc(S.selectedColumn)) {
+      if (checkWin()) {
+        speak(`You win!`);
+        S.stats.wins++;
+        saveStats();
+      } else {
+        S.currentPlayer = 'yellow';
+        aiMove();
+      }
+    }
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && !S.winner) {
+    S.selectedColumn = Math.max(0, S.selectedColumn - 1);
+    drawBoard();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && !S.winner) {
+    S.selectedColumn = Math.min(6, S.selectedColumn + 1);
+    drawBoard();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    resetGame();
+    speak('Game reset.');
+  }
+});
+
+led('off');
+speak('Connect Four R1 ready. Press PTT to start.');
+loadStats();
+</script>
+
+</html>

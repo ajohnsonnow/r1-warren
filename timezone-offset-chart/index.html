@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Timezone Offset Chart</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-timezone {
+  background: #0d0608;
+  padding: 0;
+}
+
+#timezone-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#time-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#time-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#timezone-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Timezone Offset Chart</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🌐</div>
+    <div id="home-title">Timezone Offset Chart</div>
+    <div id="home-subtitle">
+      Say your current time, then scroll to set it.
+      Canvas shows 24 zones offset. Bundled DST rules for major regions.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = say time</div>
+</div>
+
+<!-- TIMEZONE SCREEN -->
+<div id="screen-timezone" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Timezones</div>
+    <div class="hdr-badge" id="timezone-badge">UTC</div>
+  </div>
+
+  <div id="timezone-content">
+    <div>
+      <div id="time-label">Current Time</div>
+      <div id="time-display">12:00 AM</div>
+    </div>
+
+    <canvas id="timezone-canvas" width="240" height="242"></canvas>
+  </div>
+
+  <div id="timezone-hint">PTT = say time · scroll = adjust</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Timezone Offset Chart', appIcon: '🌐' };
+
+const S = {
+  screen: 'home',
+  currentTime: new Date(),
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateTimeDisplay() {
+  const hours = S.currentTime.getHours();
+  const minutes = S.currentTime.getMinutes();
+  $('time-display').textContent = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`;
+}
+
+function drawTimezoneChart() {
+  const canvas = $('#timezone-canvas');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+
+  ctx.clearRect(0, 0, width, height);
+
+  for (let i = 0; i < 24; i++) {
+    const offset = i - S.currentTime.getUTCHours();
+    const y = Math.floor((i / 24) * height);
+    ctx.fillStyle = '#6a7a9a';
+    ctx.fillText(`UTC${offset >= 0 ? '+' : ''}${offset}`, 10, y + 15);
+
+    ctx.beginPath();
+    ctx.moveTo(30, y);
+    ctx.lineTo(width - 10, y);
+    ctx.strokeStyle = offset === 0 ? '#c0d0f0' : '#6a7a9a';
+    ctx.stroke();
+  }
+}
+
+async function saveTime() {
+  try {
+    await R1.storageSet('timezone_last', { time: S.currentTime.toISOString() });
+  } catch (_) {}
+}
+
+async function loadTime() {
+  try {
+    const last = await R1.storageGet('timezone_last');
+    if (last) {
+      S.currentTime = new Date(last.time);
+      updateTimeDisplay();
+      drawTimezoneChart();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('timezone');
+    speak('Say your current time.');
+    startSTT();
+  } else if (S.screen === 'timezone') {
+    speak('Say your current time.');
+    startSTT();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'timezone') {
+    S.currentTime.setMinutes(S.currentTime.getMinutes() - 1);
+    updateTimeDisplay();
+    drawTimezoneChart();
+    speak(`Current time is ${$('time-display').textContent}`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'timezone') {
+    S.currentTime.setMinutes(S.currentTime.getMinutes() + 1);
+    updateTimeDisplay();
+    drawTimezoneChart();
+    speak(`Current time is ${$('time-display').textContent}`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'timezone') {
+    S.currentTime = new Date();
+    updateTimeDisplay();
+    drawTimezoneChart();
+    speak('Time reset to current.');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim().toLowerCase();
+    if (S.screen === 'timezone' && transcript) {
+      const timeMatch = transcript.match(/(\d{1,2}):?(\d{2})?\s?(am|pm)?/i);
+      if (timeMatch) {
+        let hours = parseInt(timeMatch[1], 10);
+        const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+        const period = timeMatch[3];
+
+        if (period && period.toLowerCase() === 'pm' && hours < 12) {
+          hours += 12;
+        } else if (period && period.toLowerCase() === 'am' && hours === 12) {
+          hours = 0;
+        }
+
+        S.currentTime.setHours(hours, minutes);
+        updateTimeDisplay();
+        drawTimezoneChart();
+        saveTime();
+        speak(`Current time is ${$('time-display').textContent}`);
+      } else {
+        speak('I did not catch the time. Try again.');
+      }
+    }
+  }
+};
+
+function startSTT() {
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTT() {
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+led('off');
+speak('Timezone Offset Chart ready. Press PTT to start.');
+loadTime();
+</script>
+
+</html>

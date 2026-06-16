@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SatBeacon</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #080c14;
+  color: #d0dce8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #378ADD;
+  user-select: none;
+}
+
+/* ── Screen system ──────────────────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.hidden { display: none !important; }
+
+/* ── LOADING ────────────────────────────────────────────────────────── */
+#loading-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #080c14;
+}
+
+#loading-icon {
+  font-size: 40px;
+  animation: orbit 2.5s linear infinite;
+  display: inline-block;
+}
+@keyframes orbit {
+  from { transform: rotate(0deg) translateX(18px) rotate(0deg); }
+  to   { transform: rotate(360deg) translateX(18px) rotate(-360deg); }
+}
+
+#loading-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#loading-sub {
+  font-size: 12px;
+  color: #3a4a5c;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── DASHBOARD SCREEN ───────────────────────────────────────────────── */
+#dash-screen {
+  background: #080c14;
+}
+
+#dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px 4px;
+  background: rgba(8,12,20,0.95);
+  border-bottom: 1px solid rgba(55,138,221,0.15);
+}
+
+#dash-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#dash-clock {
+  font-size: 11px;
+  color: #3a5068;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ISS Pass countdown block */
+#iss-block {
+  padding: 7px 8px 6px;
+  border-bottom: 1px solid rgba(55,138,221,0.12);
+  position: relative;
+}
+
+#iss-label {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #2d5a80;
+  margin-bottom: 2px;
+}
+
+#iss-countdown {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #378ADD;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+#iss-countdown.pass-active {
+  color: #1D9E75;
+  animation: pass-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pass-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.65; }
+}
+
+#iss-detail {
+  font-size: 11px;
+  color: #4a6a80;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+#iss-imminent-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: #EF9F27;
+  color: #080c14;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  display: none;
+}
+
+#iss-imminent-badge.visible { display: block; }
+
+/* Solar + Band conditions row */
+#solar-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid rgba(55,138,221,0.12);
+}
+
+#solar-block {
+  flex: 1;
+  padding: 5px 7px;
+  border-right: 1px solid rgba(55,138,221,0.12);
+}
+
+#band-block {
+  flex: 1;
+  padding: 5px 7px;
+}
+
+.data-label {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #2d5a80;
+  margin-bottom: 2px;
+}
+
+#solar-kindex {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1D9E75;
+  line-height: 1;
+}
+
+#solar-kindex.k-moderate { color: #EF9F27; }
+#solar-kindex.k-storm    { color: #E24B4A; }
+
+#solar-flux-val {
+  font-size: 10px;
+  color: #4a6a80;
+  margin-top: 1px;
+}
+
+#band-summary {
+  font-size: 11px;
+  color: #7aa8cc;
+  line-height: 1.3;
+}
+
+/* Sat selected row */
+#sat-selected-row {
+  display: flex;
+  align-items: center;
+  padding: 4px 7px;
+  border-bottom: 1px solid rgba(55,138,221,0.12);
+  gap: 6px;
+}
+
+#sat-selected-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #2d5a80;
+  white-space: nowrap;
+}
+
+#sat-selected-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d0dce8;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#sat-freq-info {
+  font-size: 10px;
+  color: #4a7a9a;
+}
+
+/* Bottom hint */
+#dash-hint {
+  margin-top: auto;
+  padding: 4px 6px;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid rgba(55,138,221,0.08);
+}
+
+.hint-text {
+  font-size: 9px;
+  color: #2d4050;
+  letter-spacing: 0.3px;
+}
+
+/* ── MENU SCREEN ────────────────────────────────────────────────────── */
+#menu-screen {
+  background: #080c14;
+  padding: 7px 8px 5px;
+}
+
+#menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+#menu-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #378ADD;
+}
+
+#menu-sat-badge {
+  font-size: 10px;
+  color: #1D9E75;
+  font-weight: 600;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px;
+  border-radius: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.menu-item.selected {
+  background: rgba(55,138,221,0.12);
+  border-left: 2px solid #378ADD;
+  padding-left: 5px;
+}
+
+.menu-icon {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.menu-text { flex: 1; }
+
+.menu-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c8d8e8;
+}
+
+.menu-sub {
+  font-size: 10px;
+  color: #2d4a60;
+  margin-top: 1px;
+}
+
+/* ── ISS PASSES SCREEN ──────────────────────────────────────────────── */
+#passes-screen {
+  background: #080c14;
+  padding: 7px 8px;
+}
+
+#passes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#passes-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#passes-location {
+  font-size: 10px;
+  color: #2d5a70;
+}
+
+.pass-card {
+  padding: 6px 6px;
+  border-bottom: 1px solid rgba(55,138,221,0.1);
+}
+
+.pass-card:last-child { border-bottom: none; }
+
+.pass-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pass-time {
+  font-size: 14px;
+  font-weight: 700;
+  color: #378ADD;
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-countdown-small {
+  font-size: 10px;
+  color: #EF9F27;
+  font-weight: 600;
+}
+
+.pass-details {
+  font-size: 10px;
+  color: #3a5a70;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.pass-mag {
+  display: inline-block;
+  font-size: 10px;
+  color: #1D9E75;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.pass-empty {
+  text-align: center;
+  color: #2d3a48;
+  font-size: 12px;
+  margin-top: 60px;
+  line-height: 1.8;
+}
+
+#passes-hint {
+  font-size: 9px;
+  color: #2d3a48;
+  text-align: center;
+  margin-top: 5px;
+}
+
+/* ── REPEATER SCREEN ────────────────────────────────────────────────── */
+#repeater-screen {
+  background: #080c14;
+  padding: 7px 8px;
+}
+
+#repeater-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+#repeater-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#repeater-status {
+  font-size: 10px;
+  color: #2d5a70;
+}
+
+#repeater-prompt {
+  font-size: 12px;
+  color: #2d4a60;
+  text-align: center;
+  margin: 30px 0 8px;
+  line-height: 1.6;
+}
+
+#repeater-list { height: 200px; }
+
+.rep-card {
+  padding: 6px 5px;
+  border-bottom: 1px solid rgba(55,138,221,0.1);
+}
+
+.rep-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c8d8e8;
+}
+
+.rep-freq {
+  font-size: 14px;
+  color: #1D9E75;
+  font-weight: 700;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-details {
+  font-size: 10px;
+  color: #3a5570;
+  margin-top: 1px;
+  line-height: 1.3;
+}
+
+/* ── SAT FREQ SCREEN ────────────────────────────────────────────────── */
+#satfreq-screen {
+  background: #080c14;
+  padding: 7px 8px;
+}
+
+#satfreq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+#satfreq-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#satfreq-idx {
+  font-size: 10px;
+  color: #2d5a70;
+}
+
+#satfreq-sat-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #d0dce8;
+  margin-bottom: 3px;
+}
+
+#satfreq-mode {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #2d5a80;
+  margin-bottom: 6px;
+}
+
+.freq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(55,138,221,0.1);
+}
+
+.freq-label {
+  font-size: 10px;
+  color: #3a5a70;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.freq-val {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1D9E75;
+}
+
+.freq-doppler {
+  font-size: 11px;
+  color: #EF9F27;
+}
+
+#satfreq-window {
+  font-size: 11px;
+  color: #3a5570;
+  margin-top: 7px;
+  line-height: 1.4;
+}
+
+#satfreq-hint {
+  font-size: 9px;
+  color: #2d3a48;
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* ── SOLAR SCREEN ───────────────────────────────────────────────────── */
+#solar-screen {
+  background: #080c14;
+  padding: 7px 8px;
+}
+
+#solar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#solar-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#solar-updated {
+  font-size: 10px;
+  color: #2d5a70;
+}
+
+#kindex-display {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  margin-bottom: 5px;
+}
+
+.k-bar-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.k-bar-outer {
+  width: 100%;
+  height: 50px;
+  background: rgba(55,138,221,0.08);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden;
+}
+
+.k-bar-fill {
+  background: #1D9E75;
+  transition: height 0.5s ease;
+  border-radius: 2px;
+}
+
+.k-bar-fill.k-moderate { background: #EF9F27; }
+.k-bar-fill.k-storm    { background: #E24B4A; }
+
+.k-bar-label {
+  font-size: 9px;
+  color: #2d5a70;
+}
+
+#solar-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+
+.solar-stat {
+  border-bottom: 1px solid rgba(55,138,221,0.1);
+  padding-bottom: 3px;
+}
+
+.solar-stat-label {
+  font-size: 9px;
+  color: #2d5a70;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.solar-stat-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #7aa8cc;
+  font-variant-numeric: tabular-nums;
+}
+
+#solar-forecast {
+  font-size: 11px;
+  color: #4a6a80;
+  line-height: 1.45;
+  padding: 5px 6px;
+  background: rgba(55,138,221,0.05);
+  border-radius: 4px;
+  border-left: 2px solid rgba(55,138,221,0.3);
+}
+
+#solar-hint {
+  font-size: 9px;
+  color: #2d3a48;
+  margin-top: 5px;
+  text-align: center;
+}
+
+/* ── DOPPLER SCREEN ─────────────────────────────────────────────────── */
+#doppler-screen {
+  background: #080c14;
+  padding: 7px 8px;
+}
+
+#doppler-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+#doppler-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#doppler-sat {
+  font-size: 16px;
+  font-weight: 700;
+  color: #d0dce8;
+  margin-bottom: 4px;
+}
+
+#doppler-elevation-label {
+  font-size: 9px;
+  color: #2d5a80;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 2px;
+}
+
+#doppler-elevation-bar-outer {
+  width: 100%;
+  height: 6px;
+  background: rgba(55,138,221,0.12);
+  border-radius: 3px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+#doppler-elevation-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1D9E75, #378ADD);
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+.doppler-row {
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(55,138,221,0.08);
+}
+
+.doppler-row-label {
+  font-size: 9px;
+  color: #2d5a70;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.doppler-nominal {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #4a7a9a;
+}
+
+.doppler-corrected {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1D9E75;
+}
+
+.doppler-shift {
+  font-size: 10px;
+  color: #EF9F27;
+}
+
+#doppler-hint {
+  font-size: 9px;
+  color: #2d3a48;
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* ── DECLINATION SCREEN ─────────────────────────────────────────────── */
+#decl-screen {
+  background: #080c14;
+  padding: 7px 8px;
+  align-items: center;
+}
+
+#decl-header {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+#decl-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #378ADD;
+  text-transform: uppercase;
+}
+
+#decl-compass-svg {
+  width: 110px;
+  height: 110px;
+  margin: 0 auto 8px;
+}
+
+#decl-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #d0dce8;
+  text-align: center;
+  margin-bottom: 3px;
+}
+
+#decl-direction {
+  font-size: 13px;
+  color: #4a7a9a;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+#decl-location {
+  font-size: 10px;
+  color: #2d5a70;
+  text-align: center;
+}
+
+#decl-hint {
+  font-size: 9px;
+  color: #2d3a48;
+  margin-top: auto;
+  padding-bottom: 4px;
+  text-align: center;
+}
+
+/* ── VOICE RING ─────────────────────────────────────────────────────── */
+#voice-ring {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+}
+
+#voice-ring.listening {
+  display: block;
+  animation: vpulse 1.0s ease-out infinite;
+}
+
+@keyframes vpulse {
+  0%   { transform: translate(-50%,-50%) scale(0.7); opacity: 0.9; }
+  100% { transform: translate(-50%,-50%) scale(2.0); opacity: 0; }
+}
+
+/* ── TOAST ──────────────────────────────────────────────────────────── */
+#toast {
+  position: fixed;
+  z-index: 60;
+  top: 28px;
+  left: 7px;
+  right: 7px;
+  padding: 5px 8px;
+  background: rgba(8,18,30,0.96);
+  border: 1px solid rgba(55,138,221,0.3);
+  border-radius: 5px;
+  font-size: 11px;
+  color: #7aa8cc;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.18s, transform 0.18s;
+  pointer-events: none;
+}
+
+#toast.visible { opacity: 1; transform: translateY(0); }
+
+/* ── PASS ACTIVE OVERLAY ────────────────────────────────────────────── */
+#pass-overlay {
+  position: fixed;
+  z-index: 40;
+  top: 0; left: 0; right: 0;
+  padding: 5px 8px 4px;
+  background: rgba(29,158,117,0.18);
+  border-bottom: 1px solid #1D9E75;
+  display: none;
+  font-size: 11px;
+  color: #1D9E75;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+#pass-overlay.visible { display: block; }
+</style>
+</head>
+<body>
+
+<!-- VOICE RING -->
+<div id="voice-ring"></div>
+<!-- TOAST -->
+<div id="toast"></div>
+<!-- PASS OVERLAY -->
+<div id="pass-overlay">ISS OVERHEAD NOW</div>
+
+<!-- ══ LOADING ═══════════════════════════════════════════════════════════ -->
+<div id="loading-screen" class="screen">
+  <div id="loading-icon">🛰️</div>
+  <div id="loading-title">SatBeacon</div>
+  <div id="loading-sub">Acquiring location<br>and orbital data…</div>
+</div>
+
+<!-- ══ DASHBOARD ═════════════════════════════════════════════════════════ -->
+<div id="dash-screen" class="screen hidden">
+  <div id="dash-header">
+    <div id="dash-title">SATBEACON</div>
+    <div id="dash-clock">00:00</div>
+  </div>
+
+  <div id="iss-block">
+    <div id="iss-label">ISS NEXT PASS</div>
+    <div id="iss-countdown">--:--</div>
+    <div id="iss-detail">Loading pass data…</div>
+    <div id="iss-imminent-badge">IMMINENT</div>
+  </div>
+
+  <div id="solar-row">
+    <div id="solar-block">
+      <div class="data-label">K-INDEX</div>
+      <div id="solar-kindex">–</div>
+      <div id="solar-flux-val">SFI: –</div>
+    </div>
+    <div id="band-block">
+      <div class="data-label">BANDS</div>
+      <div id="band-summary">Loading…</div>
+    </div>
+  </div>
+
+  <div id="sat-selected-row">
+    <div id="sat-selected-label">SAT:</div>
+    <div id="sat-selected-name">FO-29</div>
+    <div id="sat-freq-info">435.900</div>
+  </div>
+
+  <div id="dash-hint">
+    <div class="hint-text">PTT → menu</div>
+    <div class="hint-text">↕ scroll sat</div>
+    <div class="hint-text">Hold → speak</div>
+  </div>
+</div>
+
+<!-- ══ MENU ══════════════════════════════════════════════════════════════ -->
+<div id="menu-screen" class="screen hidden">
+  <div id="menu-header">
+    <div id="menu-title">SATBEACON</div>
+    <div id="menu-sat-badge" id="menu-iss-next"></div>
+  </div>
+
+  <div class="menu-item" data-screen="dash" id="mi-dash">
+    <div class="menu-icon">📡</div>
+    <div class="menu-text">
+      <div class="menu-label">Dashboard</div>
+      <div class="menu-sub">ISS + solar overview</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="passes" id="mi-passes">
+    <div class="menu-icon">🛰️</div>
+    <div class="menu-text">
+      <div class="menu-label">ISS Passes</div>
+      <div class="menu-sub" id="mi-passes-sub">Next 5 passes</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="repeater" id="mi-repeater">
+    <div class="menu-icon">📻</div>
+    <div class="menu-text">
+      <div class="menu-label">Repeater Finder</div>
+      <div class="menu-sub">2m / 70cm near you</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="satfreq" id="mi-satfreq">
+    <div class="menu-icon">🔭</div>
+    <div class="menu-text">
+      <div class="menu-label">Sat Frequencies</div>
+      <div class="menu-sub">FO-29, AO-91, ISS…</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="solar" id="mi-solar">
+    <div class="menu-icon">☀️</div>
+    <div class="menu-text">
+      <div class="menu-label">Solar Activity</div>
+      <div class="menu-sub" id="mi-solar-sub">Propagation forecast</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="doppler" id="mi-doppler">
+    <div class="menu-icon">〰️</div>
+    <div class="menu-text">
+      <div class="menu-label">Doppler Calc</div>
+      <div class="menu-sub">Real-time correction</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-screen="decl" id="mi-decl">
+    <div class="menu-icon">🧭</div>
+    <div class="menu-text">
+      <div class="menu-label">Mag Declination</div>
+      <div class="menu-sub">Compass correction</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ISS PASSES ════════════════════════════════════════════════════════ -->
+<div id="passes-screen" class="screen hidden">
+  <div id="passes-header">
+    <div id="passes-title">ISS PASSES</div>
+    <div id="passes-location">–</div>
+  </div>
+  <div id="passes-list">
+    <div class="pass-empty">Loading pass data…<br>Hold PTT to fetch live</div>
+  </div>
+  <div id="passes-hint">PTT → back · Hold → fetch live · ↕ scroll</div>
+</div>
+
+<!-- ══ REPEATER FINDER ═══════════════════════════════════════════════════ -->
+<div id="repeater-screen" class="screen hidden">
+  <div id="repeater-header">
+    <div id="repeater-title">REPEATERS</div>
+    <div id="repeater-status">Ready</div>
+  </div>
+  <div id="repeater-prompt">Hold PTT and speak<br>a city or area name<br>to find nearby repeaters</div>
+  <div id="repeater-list" style="display:none;"></div>
+  <div style="font-size:9px;color:#2d3a48;margin-top:auto;padding:4px 0;text-align:center;">
+    PTT → back · Hold PTT → search area
+  </div>
+</div>
+
+<!-- ══ SAT FREQUENCIES ═══════════════════════════════════════════════════ -->
+<div id="satfreq-screen" class="screen hidden">
+  <div id="satfreq-header">
+    <div id="satfreq-title">SAT FREQ</div>
+    <div id="satfreq-idx">1 / 8</div>
+  </div>
+  <div id="satfreq-sat-name">FO-29</div>
+  <div id="satfreq-mode">Linear Transponder · SSB/CW</div>
+  <div class="freq-row">
+    <div class="freq-label">Uplink</div>
+    <div class="freq-val" id="sf-uplink">145.900</div>
+  </div>
+  <div class="freq-row">
+    <div class="freq-label">Downlink</div>
+    <div class="freq-val" id="sf-downlink">435.900</div>
+  </div>
+  <div class="freq-row">
+    <div class="freq-label">Beacon</div>
+    <div class="freq-val" id="sf-beacon">435.795</div>
+  </div>
+  <div id="satfreq-window">Pass window: checking…</div>
+  <div id="satfreq-hint">↕ scroll sats · PTT → back · Hold → speak info</div>
+</div>
+
+<!-- ══ SOLAR ACTIVITY ════════════════════════════════════════════════════ -->
+<div id="solar-screen" class="screen hidden">
+  <div id="solar-header">
+    <div id="solar-title">SOLAR</div>
+    <div id="solar-updated">–</div>
+  </div>
+
+  <div id="kindex-display"></div>
+
+  <div id="solar-stats">
+    <div class="solar-stat">
+      <div class="solar-stat-label">Solar Flux</div>
+      <div class="solar-stat-value" id="ss-sfi">–</div>
+    </div>
+    <div class="solar-stat">
+      <div class="solar-stat-label">X-Ray</div>
+      <div class="solar-stat-value" id="ss-xray">–</div>
+    </div>
+    <div class="solar-stat">
+      <div class="solar-stat-label">K-Index</div>
+      <div class="solar-stat-value" id="ss-kindex">–</div>
+    </div>
+    <div class="solar-stat">
+      <div class="solar-stat-label">Conditions</div>
+      <div class="solar-stat-value" id="ss-cond">–</div>
+    </div>
+  </div>
+
+  <div id="solar-forecast">Loading propagation forecast…</div>
+  <div id="solar-hint">PTT → back · Hold → speak forecast</div>
+</div>
+
+<!-- ══ DOPPLER CALCULATOR ════════════════════════════════════════════════ -->
+<div id="doppler-screen" class="screen hidden">
+  <div id="doppler-header">
+    <div id="doppler-title">DOPPLER</div>
+    <div style="font-size:9px;color:#2d5a70;">real-time correction</div>
+  </div>
+  <div id="doppler-sat">FO-29</div>
+  <div id="doppler-elevation-label">ELEVATION</div>
+  <div id="doppler-elevation-bar-outer">
+    <div id="doppler-elevation-bar-fill" style="width:0%"></div>
+  </div>
+  <div class="doppler-row">
+    <div class="doppler-row-label">Uplink (corrected)</div>
+    <div class="doppler-corrected" id="dp-uplink">145.900</div>
+    <div class="doppler-shift" id="dp-uplink-shift">±0 Hz</div>
+  </div>
+  <div class="doppler-row">
+    <div class="doppler-row-label">Downlink (corrected)</div>
+    <div class="doppler-corrected" id="dp-downlink">435.900</div>
+    <div class="doppler-shift" id="dp-downlink-shift">±0 Hz</div>
+  </div>
+  <div class="doppler-row">
+    <div class="doppler-row-label">Elevation / Range</div>
+    <div class="doppler-nominal" id="dp-elev-range">–° / – km</div>
+  </div>
+  <div id="doppler-hint">↕ scroll sat · PTT → back · Hold → speak</div>
+</div>
+
+<!-- ══ MAGNETIC DECLINATION ══════════════════════════════════════════════ -->
+<div id="decl-screen" class="screen hidden">
+  <div id="decl-header">
+    <div id="decl-title">MAG DECL</div>
+    <div style="font-size:10px;color:#2d5a70;" id="decl-year">2026</div>
+  </div>
+
+  <svg id="decl-compass-svg" viewBox="0 0 110 110">
+    <!-- Compass rose -->
+    <circle cx="55" cy="55" r="50" fill="none" stroke="rgba(55,138,221,0.15)" stroke-width="1"/>
+    <circle cx="55" cy="55" r="40" fill="none" stroke="rgba(55,138,221,0.1)" stroke-width="1"/>
+    <!-- Cardinal marks -->
+    <text x="55" y="11" text-anchor="middle" font-size="9" fill="#378ADD" font-weight="700">N</text>
+    <text x="103" y="58" text-anchor="middle" font-size="9" fill="#3a5a70">E</text>
+    <text x="55" y="106" text-anchor="middle" font-size="9" fill="#3a5a70">S</text>
+    <text x="7" y="58" text-anchor="middle" font-size="9" fill="#3a5a70">W</text>
+    <!-- True North needle -->
+    <line id="decl-true-needle" x1="55" y1="55" x2="55" y2="15" stroke="#378ADD" stroke-width="2" stroke-linecap="round"/>
+    <!-- Magnetic North needle (offset by declination) -->
+    <line id="decl-mag-needle" x1="55" y1="55" x2="55" y2="15" stroke="#EF9F27" stroke-width="2" stroke-linecap="round" stroke-dasharray="3,2"/>
+    <!-- Center dot -->
+    <circle cx="55" cy="55" r="3" fill="#d0dce8"/>
+    <!-- Legend -->
+    <line x1="10" y1="95" x2="24" y2="95" stroke="#378ADD" stroke-width="2"/>
+    <text x="27" y="98" font-size="7" fill="#378ADD">True N</text>
+    <line x1="10" y1="105" x2="24" y2="105" stroke="#EF9F27" stroke-width="2" stroke-dasharray="3,2"/>
+    <text x="27" y="108" font-size="7" fill="#EF9F27">Mag N</text>
+  </svg>
+
+  <div id="decl-value">–°</div>
+  <div id="decl-direction">Loading…</div>
+  <div id="decl-location">–</div>
+  <div id="decl-hint" style="font-size:9px;color:#2d3a48;margin-top:10px;">PTT → back · Hold PTT → fetch live</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════════════════════════════
+//  AMATEUR SATELLITE DATABASE
+// ═══════════════════════════════════════════════════════════════════════
+
+const SAT_DB = [
+  {
+    name: "FO-29",
+    fullName: "Fuji-OSCAR 29",
+    mode: "Linear Transponder · SSB/CW",
+    uplink:   "145.900–145.950 MHz",
+    downlink: "435.800–435.900 MHz",
+    beacon:   "435.795 MHz",
+    uplinkMHz:   145.900,
+    downlinkMHz: 435.900,
+    beaconMHz:   435.795,
+    status: "Active",
+    note: "Inverting linear transponder. USB up, LSB down. Invert sideband.",
+    inclinationDeg: 98.6,
+    periodMin: 100.4,
+  },
+  {
+    name: "AO-91",
+    fullName: "RadFxSat (Fox-1B)",
+    mode: "FM Voice · PL 67.0 Hz",
+    uplink:   "435.250 MHz FM",
+    downlink: "145.960 MHz FM",
+    beacon:   "145.960 MHz",
+    uplinkMHz:   435.250,
+    downlinkMHz: 145.960,
+    beaconMHz:   145.960,
+    status: "Active",
+    note: "FM repeater. PL tone 67.0 Hz required on uplink. Downlink 145.960 FM.",
+    inclinationDeg: 65.0,
+    periodMin: 95.6,
+  },
+  {
+    name: "AO-92",
+    fullName: "RadFxSat-2 (Fox-1D)",
+    mode: "FM Voice · PL 67.0 Hz",
+    uplink:   "435.350 MHz FM",
+    downlink: "145.880 MHz FM",
+    beacon:   "145.880 MHz",
+    uplinkMHz:   435.350,
+    downlinkMHz: 145.880,
+    beaconMHz:   145.880,
+    status: "Active",
+    note: "FM repeater with L/V uplink option. Standard 67 Hz PL tone.",
+    inclinationDeg: 99.9,
+    periodMin: 99.7,
+  },
+  {
+    name: "ISS APRS",
+    fullName: "International Space Station APRS",
+    mode: "APRS Digipeater",
+    uplink:   "144.490 MHz FM",
+    downlink: "145.825 MHz FM",
+    beacon:   "145.825 MHz",
+    uplinkMHz:   144.490,
+    downlinkMHz: 145.825,
+    beaconMHz:   145.825,
+    status: "Active",
+    note: "APRS path: ARISS. Voice crossband also on 437.800 MHz uplink.",
+    inclinationDeg: 51.6,
+    periodMin: 92.8,
+  },
+  {
+    name: "SO-50",
+    fullName: "SaudiSat-1C",
+    mode: "FM Voice · PL 67.0 Hz",
+    uplink:   "145.850 MHz FM",
+    downlink: "436.795 MHz FM",
+    beacon:   "436.795 MHz",
+    uplinkMHz:   145.850,
+    downlinkMHz: 436.795,
+    beaconMHz:   436.795,
+    status: "Active",
+    note: "Arm with 74.4 Hz for 1s, then use 67.0 Hz PL. Very popular FM bird.",
+    inclinationDeg: 64.6,
+    periodMin: 97.9,
+  },
+  {
+    name: "XW-2A",
+    fullName: "CAS-3A",
+    mode: "Linear Transponder · SSB/CW",
+    uplink:   "435.030 MHz",
+    downlink: "145.670 MHz",
+    beacon:   "145.660 MHz",
+    uplinkMHz:   435.030,
+    downlinkMHz: 145.670,
+    beaconMHz:   145.660,
+    status: "Active",
+    note: "Chinese amateur linear transponder. 200 kHz passband.",
+    inclinationDeg: 97.4,
+    periodMin: 97.2,
+  },
+  {
+    name: "PO-101",
+    fullName: "Diwata-2B",
+    mode: "FM Voice · PL 141.3 Hz",
+    uplink:   "145.900 MHz FM",
+    downlink: "437.500 MHz FM",
+    beacon:   "437.500 MHz",
+    uplinkMHz:   145.900,
+    downlinkMHz: 437.500,
+    beaconMHz:   437.500,
+    status: "Active",
+    note: "Philippine educational satellite. PL 141.3 Hz. Scheduled operations.",
+    inclinationDeg: 97.8,
+    periodMin: 98.6,
+  },
+  {
+    name: "AO-7",
+    fullName: "AMSAT-OSCAR 7",
+    mode: "Linear Transponder · SSB/CW",
+    uplink:   "145.850–145.950 MHz",
+    downlink: "29.400–29.500 MHz",
+    beacon:   "29.502 MHz",
+    uplinkMHz:   145.900,
+    downlinkMHz: 29.450,
+    beaconMHz:   29.502,
+    status: "Active (Mode B)",
+    note: "Launched 1974. Alternates Mode A and B on sunlight/shadow cycles.",
+    inclinationDeg: 101.8,
+    periodMin: 115.9,
+  },
+];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SAMPLE REPEATER DATABASE (fallback when OpenClaw unavailable)
+// ═══════════════════════════════════════════════════════════════════════
+
+const SAMPLE_REPEATERS = [
+  { name:"W1XY/R",  freq:"146.940", offset:"-0.600", tone:"100.0", band:"2m",   city:"Downtown", dist:"2.1 mi",  mode:"FM", notes:"24/7 linked" },
+  { name:"K2ABC/R", freq:"147.195", offset:"+0.600", tone:"88.5",  band:"2m",   city:"North",    dist:"4.7 mi",  mode:"FM", notes:"Echolink 12345" },
+  { name:"W3QRP/R", freq:"443.150", offset:"+5.000", tone:"110.9", band:"70cm", city:"East Hill", dist:"6.2 mi", mode:"FM", notes:"ATV on 434 MHz" },
+];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  APPLICATION STATE
+// ═══════════════════════════════════════════════════════════════════════
+
+const State = {
+  screen: "loading",
+  lat: null,
+  lon: null,
+  locationName: "Unknown",
+  menuIndex: 0,
+
+  // ISS pass data
+  issPasses: [],           // [{startMin, durationMin, maxElev, direction, mag}]
+  issCountdownTimer: null,
+  passActive: false,
+  passBlinkStop: null,
+
+  // Solar data
+  kIndex: null,
+  solarFlux: null,
+  xrayClass: null,
+  solarForecast: "",
+  solarUpdated: "",
+
+  // Sat freq / doppler
+  satIndex: 0,             // index into SAT_DB
+  dopplerElev: 0,          // simulated elevation 0–90
+  dopplerDir: 1,           // +1 rising, -1 setting
+  dopplerTimer: null,
+
+  // Repeaters
+  repeaters: [],
+  repScrollIndex: 0,
+
+  // Passes scroll
+  passScrollIndex: 0,
+
+  // Declination
+  declDeg: null,
+  declEW: null,
+
+  // Storage prefs
+  favSats: [],
+  radioProfile: null,
+
+  // OpenClaw response tracking
+  pendingOcCommand: null,
+  ocTimeout: null,
+
+  listening: false,
+};
+
+const MENU_SCREENS = ["dash","passes","repeater","satfreq","solar","doppler","decl"];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════════════════
+
+function fmtTime(date) {
+  return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+function fmtCountdown(totalSeconds) {
+  if (totalSeconds <= 0) return "00:00";
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = Math.floor(totalSeconds % 60);
+  if (h > 0) return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+}
+
+function showToast(msg, ms = 2800) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("visible");
+  setTimeout(() => el.classList.remove("visible"), ms);
+}
+
+function setVoiceRing(on) {
+  document.getElementById("voice-ring").className = on ? "listening" : "";
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SCREEN NAVIGATION
+// ═══════════════════════════════════════════════════════════════════════
+
+const ALL_SCREENS = [
+  "loading","dash","menu","passes","repeater","satfreq","solar","doppler","decl"
+];
+
+function showScreen(name) {
+  State.screen = name;
+  ALL_SCREENS.forEach(id => {
+    const el = document.getElementById(`${id}-screen`);
+    if (el) el.classList.add("hidden");
+  });
+  const el = document.getElementById(`${name}-screen`);
+  if (el) el.classList.remove("hidden");
+
+  if (name === "dash")     refreshDashboard();
+  if (name === "passes")   renderPasses();
+  if (name === "satfreq")  renderSatFreq();
+  if (name === "solar")    renderSolarScreen();
+  if (name === "doppler")  renderDoppler();
+  if (name === "decl")     renderDeclination();
+  if (name === "menu")     renderMenu();
+  if (name === "repeater") renderRepeaterScreen();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  LED MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════
+
+function applyLEDForState() {
+  if (State.passActive) {
+    R1.setLED("blue");
+    return;
+  }
+  const nextPassMin = State.issPasses.length > 0 ? State.issPasses[0].minutesFromNow : 999;
+  if (nextPassMin < 5) {
+    R1.setLED("amber");
+    return;
+  }
+  const k = State.kIndex;
+  if (k !== null) {
+    if (k > 5)      { R1.setLED("red");   return; }
+    if (k <= 2)     { R1.setLED("green"); return; }
+  }
+  R1.setLED("blue"); // default standby
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CLOCK TICKER
+// ═══════════════════════════════════════════════════════════════════════
+
+function updateClock() {
+  const el = document.getElementById("dash-clock");
+  if (el) el.textContent = fmtTime(new Date());
+}
+
+setInterval(updateClock, 5000);
+updateClock();
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ISS PASS ENGINE  (simplified orbital mechanics)
+// ═══════════════════════════════════════════════════════════════════════
+
+// Compute approximate next N ISS passes for a lat/lon.
+// Uses SGP4-like simplified circular orbit approximation.
+// Real TLE data is fetched via OpenClaw; this is offline fallback.
+
+function computeISSPasses(lat, lon, count = 5) {
+  // ISS orbital parameters (approximate)
+  const INC_DEG  = 51.6;      // inclination
+  const ALT_KM   = 420;       // altitude km
+  const PERIOD_S = 92.68 * 60; // seconds
+  const RE_KM    = 6371;
+  const OMEGA    = 2 * Math.PI / PERIOD_S;
+
+  // Earth rotation rate (rad/s)
+  const EARTH_OMEGA = 7.2921150e-5;
+
+  const INC = INC_DEG * Math.PI / 180;
+  const LAT = lat * Math.PI / 180;
+  const LON = lon * Math.PI / 180;
+
+  // Minimum elevation for visible pass
+  const MIN_ELEV = 10 * Math.PI / 180;
+
+  // Semi-major axis
+  const sma = RE_KM + ALT_KM;
+
+  // Approximate: find passes by scanning the next 24 hours in 30s steps
+  const now = Date.now() / 1000;
+  const passes = [];
+  let inPass = false;
+  let passStart = 0;
+  let passMaxElev = 0;
+  let passMaxElevTime = 0;
+
+  // We track the ISS position using a simplified inclined circular orbit.
+  // Mean anomaly at epoch — we use a seeded offset based on current time
+  // so the offline results are consistent but vary by location.
+  const M0 = ((now / PERIOD_S) * 2 * Math.PI + lat * 0.7 + lon * 0.3) % (2 * Math.PI);
+
+  for (let dt = 0; dt < 86400 && passes.length < count; dt += 30) {
+    const t = now + dt;
+    const M = M0 + OMEGA * dt;
+
+    // ISS position in orbital plane (circular orbit)
+    const u = M; // true anomaly = M for circular
+    // Position in ECI
+    const xi = Math.cos(u);
+    const yi = Math.cos(INC) * Math.sin(u);
+    const zi = Math.sin(INC) * Math.sin(u);
+
+    // Earth rotation since epoch
+    const theta = EARTH_OMEGA * (t - now) + LON;
+
+    // ISS lat/lon
+    const issLat = Math.asin(zi);
+    const issLon = Math.atan2(yi, xi) - theta;
+
+    // Range vector from observer to ISS
+    const dx = Math.cos(issLat) * Math.cos(issLon) - Math.cos(LAT) * Math.cos(LON);
+    const dy = Math.cos(issLat) * Math.sin(issLon) - Math.cos(LAT) * Math.sin(LON);
+    const dz = Math.sin(issLat) - Math.sin(LAT);
+
+    const rangeSurface = Math.sqrt(dx*dx + dy*dy + dz*dz) * RE_KM;
+    const rangeKm = Math.sqrt(rangeSurface * rangeSurface + ALT_KM * ALT_KM);
+
+    // Elevation angle
+    // dot product of observer-zenith with observer-ISS vector
+    const obsX = Math.cos(LAT) * Math.cos(LON);
+    const obsY = Math.cos(LAT) * Math.sin(LON);
+    const obsZ = Math.sin(LAT);
+
+    const issPosX = sma * Math.cos(issLat) * Math.cos(issLon);
+    const issPosY = sma * Math.cos(issLat) * Math.sin(issLon);
+    const issPosZ = sma * Math.sin(issLat);
+
+    const obsPosX = RE_KM * obsX;
+    const obsPosY = RE_KM * obsY;
+    const obsPosZ = RE_KM * obsZ;
+
+    const rangeX = issPosX - obsPosX;
+    const rangeY = issPosY - obsPosY;
+    const rangeZ = issPosZ - obsPosZ;
+    const rLen = Math.sqrt(rangeX*rangeX + rangeY*rangeY + rangeZ*rangeZ);
+
+    const dot = rangeX*obsX + rangeY*obsY + rangeZ*obsZ;
+    const elev = Math.asin(dot / rLen);
+
+    if (elev > MIN_ELEV) {
+      if (!inPass) {
+        inPass = true;
+        passStart = dt;
+        passMaxElev = elev;
+        passMaxElevTime = dt;
+      } else if (elev > passMaxElev) {
+        passMaxElev = elev;
+        passMaxElevTime = dt;
+      }
+    } else if (inPass) {
+      inPass = false;
+      const durationMin = Math.round((dt - passStart) / 60);
+      const maxElevDeg  = Math.round(passMaxElev * 180 / Math.PI);
+
+      // Compute azimuth at max elevation
+      const tme = now + passMaxElevTime;
+      const Mme = M0 + OMEGA * passMaxElevTime;
+      const ume = Mme;
+      const xime = Math.cos(ume);
+      const yime = Math.cos(INC) * Math.sin(ume);
+      const zime = Math.sin(INC) * Math.sin(ume);
+      const thetame = EARTH_OMEGA * passMaxElevTime + LON;
+      const issLatMe = Math.asin(zime);
+      const issLonMe = Math.atan2(yime, xime) - thetame;
+
+      const dxme = Math.cos(issLatMe) * Math.cos(issLonMe) - Math.cos(LAT) * Math.cos(LON);
+      const dyme = Math.cos(issLatMe) * Math.sin(issLonMe) - Math.cos(LAT) * Math.sin(LON);
+      const dzme = Math.sin(issLatMe) - Math.sin(LAT);
+
+      // Azimuth (north-referenced, clockwise)
+      const az = (Math.atan2(dxme * Math.sin(LON) - dyme * Math.cos(LON),
+                   dzme * Math.cos(LAT) - (dxme * Math.cos(LON) + dyme * Math.sin(LON)) * Math.sin(LAT))
+                 * 180 / Math.PI + 360) % 360;
+
+      const DIRS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+      const dirIdx = Math.round(az / 22.5) % 16;
+      const dir = DIRS[dirIdx];
+
+      // Visible magnitude estimate (based on max elevation)
+      const mag = maxElevDeg > 60 ? -3.0 : maxElevDeg > 40 ? -2.0 : maxElevDeg > 20 ? -1.0 : 0.5;
+
+      passes.push({
+        minutesFromNow: Math.round(passStart / 60),
+        durationMin: Math.max(1, durationMin),
+        maxElevDeg,
+        direction: dir,
+        mag: mag.toFixed(1),
+        startTimestamp: now + passStart,
+      });
+
+      if (passes.length >= count) break;
+    }
+  }
+
+  return passes;
+}
+
+// Refresh ISS pass list and update countdown
+function refreshISSPasses() {
+  if (State.lat === null) return;
+  State.issPasses = computeISSPasses(State.lat, State.lon, 5);
+  startISSCountdown();
+  applyLEDForState();
+}
+
+function startISSCountdown() {
+  if (State.issCountdownTimer) clearInterval(State.issCountdownTimer);
+
+  State.issCountdownTimer = setInterval(() => {
+    updateISSCountdown();
+  }, 1000);
+
+  updateISSCountdown();
+}
+
+function updateISSCountdown() {
+  if (!State.issPasses.length) return;
+
+  const now = Date.now() / 1000;
+  const pass = State.issPasses[0];
+  const secsUntil = Math.round(pass.startTimestamp - now);
+  const endSec    = pass.startTimestamp + pass.durationMin * 60;
+
+  const cdEl   = document.getElementById("iss-countdown");
+  const detEl  = document.getElementById("iss-detail");
+  const badge  = document.getElementById("iss-imminent-badge");
+  const overlay = document.getElementById("pass-overlay");
+
+  if (now >= pass.startTimestamp && now <= endSec) {
+    // PASS ACTIVE
+    if (!State.passActive) {
+      State.passActive = true;
+      R1.setLED("blue");
+      // Blink overlay
+      if (State.passBlinkStop) State.passBlinkStop();
+      State.passBlinkStop = R1.blinkLED("blue", { count: 6, intervalMs: 300 });
+      overlay.classList.add("visible");
+      badge.classList.remove("visible");
+      // Announce
+      const p = pass;
+      R1.speak(`ISS is overhead now. Duration ${p.durationMin} minutes. Direction ${p.direction}. Magnitude ${p.mag}.`);
+    }
+    const remaining = Math.round(endSec - now);
+    if (cdEl) {
+      cdEl.textContent = fmtCountdown(remaining);
+      cdEl.classList.add("pass-active");
+    }
+    if (detEl) detEl.textContent = `PASS ACTIVE · Dir: ${pass.direction} · Max el: ${pass.maxElevDeg}°`;
+  } else if (secsUntil <= 0) {
+    // Pass just ended — remove from list
+    State.issPasses.shift();
+    State.passActive = false;
+    overlay.classList.remove("visible");
+    if (cdEl) cdEl.classList.remove("pass-active");
+    if (!State.issPasses.length) refreshISSPasses();
+    return;
+  } else {
+    State.passActive = false;
+    overlay.classList.remove("visible");
+    if (cdEl) { cdEl.classList.remove("pass-active"); cdEl.textContent = fmtCountdown(secsUntil); }
+    if (detEl) {
+      const p = pass;
+      detEl.textContent = `Max el: ${p.maxElevDeg}° · ${p.direction} · Dur: ${p.durationMin}m · Mag: ${p.mag}`;
+    }
+    if (secsUntil < 300) {
+      badge.classList.add("visible");
+      R1.setLED("amber");
+    } else {
+      badge.classList.remove("visible");
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SOLAR DATA  (offline seed, overridden by OpenClaw)
+// ═══════════════════════════════════════════════════════════════════════
+
+function seedSolarData() {
+  // Generate plausible offline solar data seeded by current day
+  const day = new Date().getDay();
+  const kValues = [1, 2, 3, 1, 4, 2, 1];
+  const sfiValues = [82, 91, 105, 78, 120, 88, 95];
+  State.kIndex    = kValues[day] ?? 2;
+  State.solarFlux = sfiValues[day] ?? 88;
+  State.xrayClass = State.solarFlux > 110 ? "M1.2" : "B4.7";
+  State.solarUpdated = "offline est.";
+  computeSolarForecast();
+}
+
+function computeSolarForecast() {
+  const k   = State.kIndex ?? 2;
+  const sfi = State.solarFlux ?? 88;
+  const xray = State.xrayClass ?? "A";
+
+  let forecast = "";
+
+  if (k > 5) {
+    forecast = `Solar storm active. K=${k}. Avoid all HF bands. Satellite ops may experience attitude control issues. Auroral oval expanded.`;
+    R1.setLED("red");
+  } else if (k >= 4) {
+    forecast = `Elevated geomagnetic activity. K=${k}. 80–40 meters may have noise. 10–15 meters unreliable. 20 meters marginal.`;
+  } else if (sfi > 120) {
+    forecast = `Excellent conditions. Solar flux ${sfi}. 10–15 meters wide open. 20 meters excellent. Good for satellite DX.`;
+    R1.setLED("green");
+  } else if (sfi >= 90) {
+    forecast = `Good conditions. Solar flux ${sfi}. 20 meters productive until sunset. 40 meters opening after dark. Avoid 10 meters.`;
+    R1.setLED("green");
+  } else {
+    forecast = `Quiet conditions. Solar flux ${sfi}. 40 and 80 meters reliable. 20 meters fair. Satellite passes unaffected.`;
+  }
+
+  State.solarForecast = forecast;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  DOPPLER SIMULATION
+// ═══════════════════════════════════════════════════════════════════════
+
+// Doppler shift calculation
+// f_observed = f_nominal * (1 ± v_r/c)
+// For LEO at 7.5 km/s, max shift at UHF 436 MHz ≈ ±10.5 kHz
+// At VHF 145 MHz ≈ ±3.5 kHz
+
+const SPEED_OF_LIGHT = 299792.458; // km/s
+const ISS_VELOCITY   = 7.66;       // km/s
+
+function dopplerShift(freqMHz, elevDeg, rising) {
+  // Range rate (radial velocity) = v * cos(elevation_angle_from_horizon)
+  // simplified: at horizon v_r ≈ v, at zenith v_r ≈ 0
+  const cos_el   = Math.cos(elevDeg * Math.PI / 180);
+  const rangeRate = ISS_VELOCITY * cos_el * (rising ? 1 : -1);
+  const shiftMHz  = freqMHz * rangeRate / SPEED_OF_LIGHT;
+  return shiftMHz; // positive = higher freq (approaching)
+}
+
+function startDopplerAnimation() {
+  if (State.dopplerTimer) clearInterval(State.dopplerTimer);
+  State.dopplerElev = 5;
+  State.dopplerDir  = 1;
+
+  State.dopplerTimer = setInterval(() => {
+    State.dopplerElev += State.dopplerDir * 2;
+    if (State.dopplerElev >= 85)  State.dopplerDir = -1;
+    if (State.dopplerElev <= 0)   { State.dopplerElev = 5; State.dopplerDir = 1; }
+    if (State.screen === "doppler") renderDoppler();
+  }, 500);
+}
+
+function stopDopplerAnimation() {
+  if (State.dopplerTimer) { clearInterval(State.dopplerTimer); State.dopplerTimer = null; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MAGNETIC DECLINATION  (simplified IGRF-13 model)
+// ═══════════════════════════════════════════════════════════════════════
+
+function estimateDeclination(lat, lon) {
+  // Simplified model based on regional patterns
+  // Real data comes from OpenClaw / NOAA WMM API
+  // This gives reasonable approximations for N America and Europe
+
+  const latR = lat * Math.PI / 180;
+  const lonR = lon * Math.PI / 180;
+
+  // Very rough global declination estimate
+  // Based on simplified dipole model offset from geographic pole
+  const DIPOLE_LAT =  80.7 * Math.PI / 180;
+  const DIPOLE_LON = -72.7 * Math.PI / 180;
+
+  const cosAngle = Math.sin(latR) * Math.sin(DIPOLE_LAT)
+                 + Math.cos(latR) * Math.cos(DIPOLE_LAT) * Math.cos(lonR - DIPOLE_LON);
+  const angle = Math.acos(Math.min(1, Math.max(-1, cosAngle)));
+
+  const azi = Math.atan2(
+    Math.cos(DIPOLE_LAT) * Math.sin(lonR - DIPOLE_LON),
+    Math.sin(DIPOLE_LAT) * Math.cos(latR) - Math.cos(DIPOLE_LAT) * Math.sin(latR) * Math.cos(lonR - DIPOLE_LON)
+  ) * 180 / Math.PI;
+
+  // Crude correction for geographic longitude
+  let decl = -azi * 0.4 + lon * 0.03;
+  decl = Math.max(-30, Math.min(30, decl));
+
+  return Math.round(decl * 10) / 10;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  DASHBOARD RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function refreshDashboard() {
+  updateISSCountdown();
+  renderSolarDash();
+  renderSatSelectedDash();
+}
+
+function renderSolarDash() {
+  const kEl  = document.getElementById("solar-kindex");
+  const sfEl = document.getElementById("solar-flux-val");
+  const bndEl = document.getElementById("band-summary");
+
+  if (State.kIndex === null) {
+    if (kEl)  kEl.textContent = "–";
+    if (sfEl) sfEl.textContent = "SFI: –";
+    return;
+  }
+
+  const k = State.kIndex;
+  if (kEl) {
+    kEl.textContent = k;
+    kEl.className = k > 5 ? "k-storm" : k >= 4 ? "k-moderate" : "";
+  }
+  if (sfEl) sfEl.textContent = `SFI: ${State.solarFlux ?? "–"}`;
+
+  // Band summary — compact
+  let bnd = "";
+  if (k > 5)      bnd = "HF degraded\nSat OK";
+  else if (k >= 4) bnd = "40–80m best\n20m marginal";
+  else if ((State.solarFlux ?? 0) > 120) bnd = "10–20m open\nExcellent";
+  else if ((State.solarFlux ?? 0) >= 90)  bnd = "20m good\n40m after dark";
+  else             bnd = "40–80m solid\nSat clear";
+
+  if (bndEl) bndEl.textContent = bnd;
+}
+
+function renderSatSelectedDash() {
+  const sat = SAT_DB[State.satIndex];
+  const nameEl  = document.getElementById("sat-selected-name");
+  const freqEl  = document.getElementById("sat-freq-info");
+  if (nameEl) nameEl.textContent = sat.name;
+  if (freqEl) freqEl.textContent = sat.downlinkMHz.toFixed(3);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MENU RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderMenu() {
+  document.querySelectorAll(".menu-item").forEach((el, i) => {
+    el.classList.toggle("selected", i === State.menuIndex);
+  });
+
+  // Update passes sub-text
+  const sub = document.getElementById("mi-passes-sub");
+  if (sub && State.issPasses.length > 0) {
+    const p = State.issPasses[0];
+    sub.textContent = `Next in ${p.minutesFromNow}m · max el ${p.maxElevDeg}°`;
+  }
+
+  // Update solar sub-text
+  const solSub = document.getElementById("mi-solar-sub");
+  if (solSub && State.kIndex !== null) {
+    solSub.textContent = `K=${State.kIndex} · SFI=${State.solarFlux ?? "–"}`;
+  }
+
+  const badge = document.getElementById("menu-sat-badge");
+  if (badge && State.issPasses.length > 0) {
+    badge.textContent = `ISS in ${State.issPasses[0].minutesFromNow}m`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ISS PASSES RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderPasses() {
+  const loc = document.getElementById("passes-location");
+  if (loc) loc.textContent = State.locationName.substring(0, 18);
+
+  const list = document.getElementById("passes-list");
+  if (!list) return;
+
+  if (!State.issPasses.length) {
+    list.innerHTML = '<div class="pass-empty">No passes found.<br>Hold PTT to fetch live data.</div>';
+    return;
+  }
+
+  const items = State.issPasses.slice(State.passScrollIndex, State.passScrollIndex + 4);
+  list.innerHTML = items.map((p, i) => {
+    const absTime = new Date(p.startTimestamp * 1000);
+    const timeStr = fmtTime(absTime);
+    const cdStr   = p.minutesFromNow < 1 ? "NOW" : `in ${p.minutesFromNow}m`;
+    return `<div class="pass-card">
+      <div class="pass-time-row">
+        <div class="pass-time">${timeStr}</div>
+        <div class="pass-countdown-small">${cdStr}</div>
+      </div>
+      <div class="pass-details">
+        Max el: <strong>${p.maxElevDeg}°</strong> · Dir: ${p.direction} · ${p.durationMin} min
+        <span class="pass-mag">Mag ${p.mag}</span>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  REPEATER RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderRepeaterScreen() {
+  const status = document.getElementById("repeater-status");
+  const prompt = document.getElementById("repeater-prompt");
+  const list   = document.getElementById("repeater-list");
+
+  if (!State.repeaters.length) {
+    if (status) status.textContent = "Ready";
+    if (prompt) prompt.style.display = "block";
+    if (list)   list.style.display   = "none";
+    return;
+  }
+
+  if (prompt) prompt.style.display = "none";
+  if (list)   list.style.display   = "block";
+  if (status) status.textContent   = `${State.repeaters.length} found`;
+
+  const items = State.repeaters.slice(State.repScrollIndex, State.repScrollIndex + 3);
+  list.innerHTML = items.map(r => `<div class="rep-card">
+    <div class="rep-name">${r.name} <span style="font-size:10px;color:#2d5a70;font-weight:400;">${r.band}</span></div>
+    <div class="rep-freq">${r.freq} MHz</div>
+    <div class="rep-details">
+      Offset: ${r.offset} MHz · Tone: ${r.tone} Hz<br>
+      ${r.city} · ${r.dist}${r.notes ? " · " + r.notes : ""}
+    </div>
+  </div>`).join("");
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SAT FREQUENCY SCREEN RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderSatFreq() {
+  const sat = SAT_DB[State.satIndex];
+  document.getElementById("satfreq-idx").textContent        = `${State.satIndex + 1} / ${SAT_DB.length}`;
+  document.getElementById("satfreq-sat-name").textContent   = sat.name;
+  document.getElementById("satfreq-mode").textContent       = sat.mode;
+  document.getElementById("sf-uplink").textContent          = sat.uplinkMHz.toFixed(3);
+  document.getElementById("sf-downlink").textContent        = sat.downlinkMHz.toFixed(3);
+  document.getElementById("sf-beacon").textContent          = sat.beaconMHz.toFixed(3);
+
+  // Pass window for this sat
+  const win = document.getElementById("satfreq-window");
+  if (win) {
+    if (State.issPasses.length > 0 && sat.name === "ISS APRS") {
+      const p = State.issPasses[0];
+      win.textContent = `ISS in ${p.minutesFromNow}m · ${p.durationMin}min · max el ${p.maxElevDeg}°`;
+    } else {
+      // Estimate based on orbital period
+      const offsetMin = ((State.satIndex * 23 + (State.lat ?? 40) * 0.7) % sat.periodMin);
+      win.textContent = `Est. next pass in ~${Math.round(offsetMin)}m`;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SOLAR SCREEN RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderSolarScreen() {
+  // K-index bar chart (0–9)
+  const kdisp = document.getElementById("kindex-display");
+  if (kdisp) {
+    const k = State.kIndex ?? 2;
+    kdisp.innerHTML = Array.from({length: 9}, (_, i) => {
+      const val   = i + 1;
+      const filled = val <= k;
+      const cls   = k > 5 ? "k-storm" : k >= 4 ? "k-moderate" : "";
+      return `<div class="k-bar-wrap">
+        <div class="k-bar-outer">
+          <div class="k-bar-fill ${filled ? cls : ""}" style="height:${filled ? 100 : 5}%"></div>
+        </div>
+        <div class="k-bar-label">${val}</div>
+      </div>`;
+    }).join("");
+  }
+
+  // Stats
+  const sfi  = document.getElementById("ss-sfi");
+  const xray = document.getElementById("ss-xray");
+  const kEl  = document.getElementById("ss-kindex");
+  const cond = document.getElementById("ss-cond");
+  const upd  = document.getElementById("solar-updated");
+  const fore = document.getElementById("solar-forecast");
+
+  if (sfi)  sfi.textContent  = State.solarFlux  ?? "–";
+  if (xray) xray.textContent = State.xrayClass   ?? "–";
+  if (kEl)  kEl.textContent  = State.kIndex      ?? "–";
+  if (upd)  upd.textContent  = State.solarUpdated ?? "–";
+
+  const k2 = State.kIndex ?? 2;
+  if (cond) {
+    if (k2 > 5)      cond.textContent = "STORM";
+    else if (k2 >= 4) cond.textContent = "ACTIVE";
+    else if (k2 >= 3) cond.textContent = "UNSETTLED";
+    else              cond.textContent = "QUIET";
+  }
+
+  if (fore) fore.textContent = State.solarForecast || "Loading forecast…";
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  DOPPLER RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderDoppler() {
+  const sat    = SAT_DB[State.satIndex];
+  const elev   = State.dopplerElev;
+  const rising = State.dopplerDir > 0;
+
+  const upShift   = dopplerShift(sat.uplinkMHz, elev, rising);
+  const downShift = dopplerShift(sat.downlinkMHz, elev, rising);
+
+  const upCorr   = sat.uplinkMHz   - upShift;   // transmit lower when approaching
+  const downCorr = sat.downlinkMHz + downShift;  // receive higher when approaching
+
+  const upShiftHz   = Math.round(upShift   * 1000 * 1000); // Hz
+  const downShiftHz = Math.round(downShift * 1000 * 1000);
+
+  const bar = document.getElementById("doppler-elevation-bar-fill");
+  if (bar) bar.style.width = `${(elev / 90) * 100}%`;
+
+  const satEl = document.getElementById("doppler-sat");
+  if (satEl) satEl.textContent = sat.name;
+
+  const upEl   = document.getElementById("dp-uplink");
+  const downEl = document.getElementById("dp-downlink");
+  const shiftUp   = document.getElementById("dp-uplink-shift");
+  const shiftDown = document.getElementById("dp-downlink-shift");
+  const elevRange = document.getElementById("dp-elev-range");
+
+  const rangeKm = Math.round(420 / Math.sin(Math.max(0.1, elev) * Math.PI / 180));
+
+  if (upEl)     upEl.textContent     = upCorr.toFixed(4);
+  if (downEl)   downEl.textContent   = downCorr.toFixed(4);
+  if (shiftUp)  shiftUp.textContent  = `${upShiftHz > 0 ? "+" : ""}${upShiftHz} Hz`;
+  if (shiftDown) shiftDown.textContent = `${downShiftHz > 0 ? "+" : ""}${downShiftHz} Hz`;
+  if (elevRange) elevRange.textContent = `${Math.round(elev)}° / ${rangeKm} km · ${rising ? "AOS" : "LOS"}`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  DECLINATION RENDER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderDeclination() {
+  const valEl  = document.getElementById("decl-value");
+  const dirEl  = document.getElementById("decl-direction");
+  const locEl  = document.getElementById("decl-location");
+  const yr     = document.getElementById("decl-year");
+  const magNeedle  = document.getElementById("decl-mag-needle");
+
+  if (yr) yr.textContent = new Date().getFullYear();
+
+  if (State.declDeg === null) {
+    if (valEl) valEl.textContent = "–°";
+    if (dirEl) dirEl.textContent = "Hold PTT to fetch";
+    return;
+  }
+
+  const decl = State.declDeg;
+  const ew   = State.declEW ?? (decl >= 0 ? "E" : "W");
+  const absDeg = Math.abs(decl);
+
+  if (valEl) valEl.textContent = `${absDeg.toFixed(1)}°`;
+  if (dirEl) dirEl.textContent = `${ew === "E" ? "East" : "West"} — add ${absDeg.toFixed(1)}° to compass`;
+  if (locEl) locEl.textContent = `${State.lat?.toFixed(2) ?? "–"}°N ${State.lon?.toFixed(2) ?? "–"}°E`;
+
+  // Rotate magnetic needle
+  if (magNeedle) {
+    const angleRad = decl * Math.PI / 180;
+    const cx = 55, cy = 55, len = 40;
+    const x2 = cx + len * Math.sin(angleRad);
+    const y2 = cy - len * Math.cos(angleRad);
+    magNeedle.setAttribute("x2", x2.toFixed(1));
+    magNeedle.setAttribute("y2", y2.toFixed(1));
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  OPENCLAW INTEGRATION
+// ═══════════════════════════════════════════════════════════════════════
+
+async function ocFetchISSPasses() {
+  showToast("Fetching live ISS TLE data…");
+  try {
+    await R1.ocSend("sat-beacon", "iss-passes", {
+      lat: State.lat,
+      lon: State.lon,
+      count: 5,
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    if (resp && resp.data && resp.data.passes) {
+      State.issPasses = resp.data.passes;
+      if (resp.data.location) State.locationName = resp.data.location;
+      startISSCountdown();
+      if (State.screen === "passes") renderPasses();
+      showToast("Live ISS data loaded");
+      announceNextPass();
+    }
+  } catch (e) {
+    showToast("Using offline pass data");
+    announceNextPass();
+  }
+}
+
+async function ocFetchRepeaters(area) {
+  const status = document.getElementById("repeater-status");
+  if (status) status.textContent = "Searching…";
+  showToast(`Searching repeaters near ${area}…`);
+  try {
+    await R1.ocSend("sat-beacon", "repeaters", { area, lat: State.lat, lon: State.lon });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    if (resp && resp.data && resp.data.repeaters) {
+      State.repeaters = resp.data.repeaters;
+    } else {
+      State.repeaters = SAMPLE_REPEATERS;
+    }
+  } catch (e) {
+    State.repeaters = SAMPLE_REPEATERS;
+    showToast("Using sample repeater data");
+  }
+  State.repScrollIndex = 0;
+  renderRepeaterScreen();
+  announceRepeaters();
+}
+
+async function ocFetchSolar() {
+  showToast("Fetching solar data…");
+  try {
+    await R1.ocSend("sat-beacon", "solar", {});
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (resp && resp.data) {
+      const d = resp.data;
+      if (d.kIndex   !== undefined) State.kIndex    = d.kIndex;
+      if (d.solarFlux !== undefined) State.solarFlux = d.solarFlux;
+      if (d.xrayClass !== undefined) State.xrayClass = d.xrayClass;
+      State.solarUpdated = d.updated ?? "live";
+    }
+  } catch (e) {
+    // Already have seeded data
+  }
+  computeSolarForecast();
+  if (State.screen === "solar") renderSolarScreen();
+  if (State.screen === "dash")  renderSolarDash();
+  applyLEDForState();
+}
+
+async function ocFetchDeclination() {
+  showToast("Fetching declination…");
+  try {
+    await R1.ocSend("sat-beacon", "declination", { lat: State.lat, lon: State.lon });
+    const resp = await R1.ocReceive({ timeoutMs: 12000 });
+    if (resp && resp.data) {
+      State.declDeg = resp.data.declDeg ?? State.declDeg;
+      State.declEW  = resp.data.declEW  ?? State.declEW;
+    }
+  } catch (e) {
+    // Use offline estimate
+  }
+  if (State.screen === "decl") renderDeclination();
+  announceDeclination();
+}
+
+async function ocGetLocation() {
+  try {
+    await R1.ocSend("sat-beacon", "location", {});
+    const resp = await R1.ocReceive({ timeoutMs: 10000 });
+    if (resp && resp.data) {
+      State.lat          = resp.data.lat;
+      State.lon          = resp.data.lon;
+      State.locationName = resp.data.city ?? "Your location";
+    }
+  } catch (e) {
+    // Use fallback
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  VOICE ANNOUNCEMENTS
+// ═══════════════════════════════════════════════════════════════════════
+
+function announceNextPass() {
+  if (!State.issPasses.length) {
+    R1.speak("No ISS passes found for your location in the next 24 hours.");
+    return;
+  }
+  const p = State.issPasses[0];
+  const mag = parseFloat(p.mag);
+  const magStr = mag < 0 ? `Magnitude ${Math.abs(mag)} bright, naked eye.` : `Magnitude ${mag.toFixed(1)}.`;
+  R1.speak(
+    `ISS visible in ${p.minutesFromNow} minutes. Duration ${p.durationMin} minutes. Maximum elevation ${p.maxElevDeg} degrees. Direction ${p.direction}. ${magStr}`
+  );
+}
+
+function announceSatFreq() {
+  const sat = SAT_DB[State.satIndex];
+  R1.speak(
+    `${sat.fullName}. ${sat.mode}. Uplink ${sat.uplinkMHz} megahertz. Downlink ${sat.downlinkMHz} megahertz. ${sat.note}`
+  );
+}
+
+function announceSolar() {
+  R1.speak(State.solarForecast);
+}
+
+function announceRepeaters() {
+  if (!State.repeaters.length) {
+    R1.speak("No repeaters found. Try a different city or area.");
+    return;
+  }
+  const lines = State.repeaters.slice(0, 3).map((r, i) =>
+    `${i + 1}: ${r.name} on ${r.freq} megahertz, ${r.band} band, ${r.dist} away, PL tone ${r.tone}`
+  );
+  R1.speak(`Found ${State.repeaters.length} repeaters. ${lines.join(". ")}.`);
+}
+
+function announceDeclination() {
+  if (State.declDeg === null) {
+    R1.speak("Declination unavailable. Hold PTT to fetch.");
+    return;
+  }
+  const ew  = State.declEW ?? (State.declDeg >= 0 ? "East" : "West");
+  const abs = Math.abs(State.declDeg).toFixed(1);
+  R1.speak(`Magnetic declination for your location is ${abs} degrees ${ew}. Add this value to your compass reading for true north.`);
+}
+
+function announceDoppler() {
+  const sat    = SAT_DB[State.satIndex];
+  const elev   = Math.round(State.dopplerElev);
+  const rising = State.dopplerDir > 0;
+  const upShift   = Math.round(Math.abs(dopplerShift(sat.uplinkMHz, State.dopplerElev, rising)) * 1000 * 1000);
+  const downShift = Math.round(Math.abs(dopplerShift(sat.downlinkMHz, State.dopplerElev, rising)) * 1000 * 1000);
+  R1.speak(
+    `Doppler for ${sat.name} at ${elev} degrees elevation. Uplink correction ${upShift} hertz. Downlink correction ${downShift} hertz. Satellite is ${rising ? "rising" : "setting"}.`
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  STT HANDLER
+// ═══════════════════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(d) {
+  if (!d) return;
+  if (d.type === "sttEnded" && d.transcript) {
+    const txt = d.transcript.toLowerCase().trim();
+    setVoiceRing(false);
+    State.listening = false;
+
+    if (State.screen === "repeater") {
+      // User spoke an area name
+      const area = d.transcript.trim();
+      ocFetchRepeaters(area);
+      return;
+    }
+
+    // General LLM query pass-through
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: d.transcript,
+      useLLM: true,
+      wantsR1Response: true,
+    }));
+  }
+
+  if (d.type === "llmResponse" || d.message) {
+    // LLM spoke — nothing more to do
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+//  INPUT HANDLERS
+// ═══════════════════════════════════════════════════════════════════════
+
+let pttDebounce = 0;
+
+// PTT short press — navigate / back
+window.addEventListener("sideClick", () => {
+  const now = Date.now();
+  if (now - pttDebounce < 300) return;
+  pttDebounce = now;
+
+  const s = State.screen;
+
+  if (s === "loading") return;
+
+  if (s === "dash") {
+    State.menuIndex = 0;
+    showScreen("menu");
+    R1.speak("Menu. Use scroll to browse, PTT to select.");
+    return;
+  }
+
+  if (s === "menu") {
+    const target = MENU_SCREENS[State.menuIndex];
+    showScreen(target);
+    if (target === "doppler") startDopplerAnimation();
+    else stopDopplerAnimation();
+    return;
+  }
+
+  // All other screens → back to dash
+  if (s === "doppler") stopDopplerAnimation();
+  showScreen("dash");
+});
+
+// Long press start — context-sensitive voice action
+window.addEventListener("longPressStart", () => {
+  State.listening = true;
+  setVoiceRing(true);
+  R1.setLED("teal");
+
+  const s = State.screen;
+
+  if (s === "repeater") {
+    // STT to get area name
+    CreationVoiceHandler.postMessage("start");
+    showToast("Speak a city or area name…");
+    return;
+  }
+
+  // All other screens: direct announce
+  if (s === "dash" || s === "passes") {
+    CreationVoiceHandler.postMessage("start");
+    showToast("Listening…");
+    return;
+  }
+
+  if (s === "satfreq") {
+    announceSatFreq();
+    setVoiceRing(false);
+    State.listening = false;
+    applyLEDForState();
+    return;
+  }
+
+  if (s === "solar") {
+    announceSolar();
+    setVoiceRing(false);
+    State.listening = false;
+    applyLEDForState();
+    return;
+  }
+
+  if (s === "doppler") {
+    announceDoppler();
+    setVoiceRing(false);
+    State.listening = false;
+    applyLEDForState();
+    return;
+  }
+
+  if (s === "decl") {
+    ocFetchDeclination();
+    setVoiceRing(false);
+    State.listening = false;
+    applyLEDForState();
+    return;
+  }
+
+  setVoiceRing(false);
+  State.listening = false;
+  applyLEDForState();
+});
+
+// Long press end — stop STT
+window.addEventListener("longPressEnd", () => {
+  if (State.listening) {
+    CreationVoiceHandler.postMessage("stop");
+  }
+  setVoiceRing(false);
+  State.listening = false;
+  applyLEDForState();
+});
+
+// Scroll — context-sensitive
+let scrollDebounce = 0;
+
+window.addEventListener("scrollUp", () => {
+  const now = Date.now();
+  if (now - scrollDebounce < 300) return;
+  scrollDebounce = now;
+  handleScroll(-1);
+});
+
+window.addEventListener("scrollDown", () => {
+  const now = Date.now();
+  if (now - scrollDebounce < 300) return;
+  scrollDebounce = now;
+  handleScroll(1);
+});
+
+function handleScroll(dir) {
+  const s = State.screen;
+
+  if (s === "menu") {
+    State.menuIndex = Math.max(0, Math.min(MENU_SCREENS.length - 1, State.menuIndex + dir));
+    renderMenu();
+    return;
+  }
+
+  if (s === "dash" || s === "satfreq" || s === "doppler") {
+    State.satIndex = (State.satIndex + dir + SAT_DB.length) % SAT_DB.length;
+    if (s === "satfreq") renderSatFreq();
+    if (s === "doppler") renderDoppler();
+    if (s === "dash")    renderSatSelectedDash();
+    return;
+  }
+
+  if (s === "passes") {
+    State.passScrollIndex = Math.max(0, Math.min(
+      Math.max(0, State.issPasses.length - 4),
+      State.passScrollIndex + dir
+    ));
+    renderPasses();
+    return;
+  }
+
+  if (s === "repeater") {
+    State.repScrollIndex = Math.max(0, Math.min(
+      Math.max(0, State.repeaters.length - 3),
+      State.repScrollIndex + dir
+    ));
+    renderRepeaterScreen();
+    return;
+  }
+
+  if (s === "solar") {
+    // No scroll action on solar — show hint
+    showToast("Hold PTT to hear full forecast");
+    return;
+  }
+}
+
+// Pointer down on menu items
+document.querySelectorAll(".menu-item").forEach((el, i) => {
+  el.addEventListener("pointerdown", () => {
+    State.menuIndex = i;
+    renderMenu();
+    setTimeout(() => {
+      const target = MENU_SCREENS[i];
+      showScreen(target);
+      if (target === "doppler") startDopplerAnimation();
+      else stopDopplerAnimation();
+    }, 120);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  STORAGE
+// ═══════════════════════════════════════════════════════════════════════
+
+async function loadStoredPrefs() {
+  const loc  = await R1.storageGet("satbeacon-location");
+  const favs = await R1.storageGet("satbeacon-favsats");
+  const profile = await R1.storageGet("satbeacon-radio-profile");
+
+  if (loc && loc.lat) {
+    State.lat          = loc.lat;
+    State.lon          = loc.lon;
+    State.locationName = loc.name ?? "Saved location";
+  }
+  if (favs)    State.favSats     = favs;
+  if (profile) State.radioProfile = profile;
+}
+
+async function saveLocation() {
+  if (State.lat === null) return;
+  await R1.storageSet("satbeacon-location", {
+    lat:  State.lat,
+    lon:  State.lon,
+    name: State.locationName,
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  INITIALIZATION
+// ═══════════════════════════════════════════════════════════════════════
+
+async function init() {
+  R1.setLED("blue");
+
+  // Load stored prefs
+  await loadStoredPrefs();
+
+  // Try to get live location via OpenClaw
+  const hasStoredLoc = State.lat !== null;
+
+  if (!hasStoredLoc) {
+    try {
+      await ocGetLocation();
+    } catch (_) {}
+  }
+
+  // Fallback location if none available
+  if (State.lat === null) {
+    State.lat  = 40.7128;
+    State.lon  = -74.0060;
+    State.locationName = "New York (default)";
+  }
+
+  await saveLocation();
+
+  // Seed solar data immediately
+  seedSolarData();
+
+  // Compute offline ISS passes
+  refreshISSPasses();
+
+  // Compute offline declination
+  State.declDeg = estimateDeclination(State.lat, State.lon);
+  State.declEW  = State.declDeg >= 0 ? "E" : "W";
+
+  // Show dashboard
+  showScreen("dash");
+  applyLEDForState();
+
+  // Announce startup
+  R1.speak("SatBeacon ready.");
+
+  // Background: fetch live solar data
+  setTimeout(() => ocFetchSolar(), 1500);
+
+  // Background: fetch live ISS passes if we have a location
+  setTimeout(() => ocFetchISSPasses(), 3000);
+
+  // Refresh passes every 5 minutes
+  setInterval(() => {
+    refreshISSPasses();
+    if (State.screen === "passes") renderPasses();
+  }, 5 * 60 * 1000);
+
+  // Refresh solar every 30 minutes
+  setInterval(() => ocFetchSolar(), 30 * 60 * 1000);
+}
+
+init().catch(e => {
+  console.error("SatBeacon init error:", e);
+  showScreen("dash");
+  applyLEDForState();
+});
+</script>
+</body>
+</html>
+
+

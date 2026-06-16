@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carrot Defense</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-game {
+  background: #0d0608;
+  position: relative;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#game-info {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: #c8705a;
+  font-size: 9px;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-game" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Carrot Defense</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <canvas id="game-canvas"></canvas>
+  <div id="game-info">Wave: 0 | Lives: 3 | Coins: 0</div>
+  <div class="hint" id="game-hint">PTT = place/upgrade tower · scroll = move cursor</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Carrot Defense', appIcon: '🥕' };
+
+const S = {
+  wave: 0,
+  lives: 3,
+  coins: 0,
+  highScore: 0,
+  cursorPos: 0,
+  towers: [],
+  enemies: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function updateInfo() {
+  $('#game-info').textContent = `Wave: ${S.wave} | Lives: ${S.lives} | Coins: ${S.coins}`;
+}
+
+async function saveState() {
+  try {
+    await R1.storageSet('carrot-defense', { wave: S.wave, lives: S.lives, coins: S.coins, highScore: S.highScore });
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('carrot-defense');
+    if (state) {
+      S.wave = state.wave || 0;
+      S.lives = state.lives || 3;
+      S.coins = state.coins || 0;
+      S.highScore = state.highScore || 0;
+      updateInfo();
+    }
+  } catch (_) {}
+}
+
+function drawPath(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(10, 250);
+  ctx.lineTo(10, 230);
+  ctx.lineTo(40, 230);
+  ctx.lineTo(40, 210);
+  ctx.lineTo(70, 210);
+  ctx.lineTo(70, 190);
+  ctx.lineTo(100, 190);
+  ctx.lineTo(100, 170);
+  ctx.lineTo(130, 170);
+  ctx.lineTo(130, 150);
+  ctx.lineTo(160, 150);
+  ctx.lineTo(160, 130);
+  ctx.lineTo(190, 130);
+  ctx.lineTo(190, 110);
+  ctx.lineTo(220, 110);
+  ctx.lineTo(220, 90);
+  ctx.lineTo(250, 90);
+  ctx.strokeStyle = '#6a7a9a';
+  ctx.stroke();
+}
+
+function drawTowers(ctx) {
+  S.towers.forEach(tower => {
+    ctx.beginPath();
+    ctx.arc(tower.x, tower.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#3a4050';
+    ctx.fill();
+    ctx.font = '12px sans-serif';
+    ctx.fillText('🛡️', tower.x - 6, tower.y + 6);
+  });
+}
+
+function drawEnemies(ctx) {
+  S.enemies.forEach(enemy => {
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#c8705a';
+    ctx.fill();
+    ctx.font = '12px sans-serif';
+    ctx.fillText('🐛', enemy.x - 6, enemy.y + 6);
+  });
+}
+
+function drawCursor(ctx) {
+  const positions = [40, 70, 100, 130, 160, 190, 220];
+  const x = positions[S.cursorPos];
+  ctx.beginPath();
+  ctx.arc(x, 250, 8, 0, Math.PI * 2);
+  ctx.strokeStyle = '#6a7a9a';
+  ctx.stroke();
+}
+
+function drawGame(ctx) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawPath(ctx);
+  drawTowers(ctx);
+  drawEnemies(ctx);
+  drawCursor(ctx);
+}
+
+async function init() {
+  const canvas = $('#game-canvas');
+  const ctx = canvas.getContext('2d');
+  await loadState();
+
+  function spawnEnemy() {
+    S.enemies.push({ x: 10, y: 250 });
+  }
+
+  function moveEnemies() {
+    S.enemies.forEach(enemy => enemy.x += 1);
+    S.enemies = S.enemies.filter(enemy => enemy.x < 240);
+  }
+
+  function checkCollisions() {
+    S.towers.forEach(tower => {
+      const range = 30;
+      const enemiesInRange = S.enemies.filter(enemy => Math.abs(enemy.x - tower.x) < range && Math.abs(enemy.y - tower.y) < range);
+      enemiesInRange.forEach(enemy => {
+        S.coins += 1;
+        S.enemies = S.enemies.filter(e => e !== enemy);
+        speak('Enemy defeated!');
+      });
+    });
+  }
+
+  function checkGameOver() {
+    if (S.lives <= 0) {
+      speak('Game Over!');
+      setTimeout(() => {
+        S.wave = 0;
+        S.lives = 3;
+        S.coins = 0;
+        S.towers = [];
+        S.enemies = [];
+        updateInfo();
+        saveState();
+      }, 2000);
+    }
+  }
+
+  function nextWave() {
+    S.wave += 1;
+    speak(`Wave ${S.wave}`);
+    for (let i = 0; i < S.wave * 3; i++) {
+      setTimeout(spawnEnemy, i * 1000);
+    }
+  }
+
+  async function gameLoop() {
+    moveEnemies();
+    checkCollisions();
+    checkGameOver();
+    drawGame(ctx);
+    requestAnimationFrame(gameLoop);
+  }
+
+  window.addEventListener('sideClick', () => {
+    const positions = [40, 70, 100, 130, 160, 190, 220];
+    const x = positions[S.cursorPos];
+    const towerExists = S.towers.some(tower => tower.x === x);
+    if (towerExists) {
+      speak('Tower upgraded!');
+    } else {
+      S.towers.push({ x: x, y: 250 });
+      speak('Tower placed!');
+    }
+  });
+
+  window.addEventListener('scrollUp', () => {
+    S.cursorPos = Math.max(0, S.cursorPos - 1);
+  });
+
+  window.addEventListener('scrollDown', () => {
+    S.cursorPos = Math.min(6, S.cursorPos + 1);
+  });
+
+  nextWave();
+  gameLoop();
+}
+
+init();
+</script>
+
+</html>

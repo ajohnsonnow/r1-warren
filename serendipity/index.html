@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Serendipity</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0e;
+  color: #f0f0f4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── App shell ─────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── LED rainbow cascade animation ─────────────────── */
+@keyframes rainbow {
+  0%   { border-color: #E24B4A; }
+  16%  { border-color: #EF9F27; }
+  33%  { border-color: #639922; }
+  50%  { border-color: #1D9E75; }
+  66%  { border-color: #378ADD; }
+  83%  { border-color: #9b59b6; }
+  100% { border-color: #E24B4A; }
+}
+
+html.cascading {
+  animation: rainbow 0.35s linear infinite;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-scale {
+  0%   { transform: scale(1); }
+  50%  { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes spin-in {
+  from { transform: rotate(-10deg) scale(0.85); opacity: 0; }
+  to   { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+
+/* ── Header bar ─────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 3px;
+  height: 28px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #1a1a22;
+}
+
+#app-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#cat-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.07);
+  color: #888;
+  transition: background 0.3s, color 0.3s;
+}
+
+/* ── Main content area ──────────────────────────────── */
+#content-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Idle / category select screen ─────────────────── */
+#idle-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 8px;
+}
+
+#shake-icon {
+  font-size: 36px;
+  line-height: 1;
+  animation: pulse-scale 2.4s ease-in-out infinite;
+}
+
+#shake-hint {
+  font-size: 13px;
+  color: #666;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+#cat-selector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+#cat-prev {
+  font-size: 11px;
+  color: #333;
+  text-align: center;
+  height: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+#cat-current {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ddd;
+  text-align: center;
+  padding: 4px 10px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 6px;
+  min-width: 160px;
+  max-width: 210px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid #252530;
+  transition: background 0.2s, color 0.2s;
+}
+
+#cat-next {
+  font-size: 11px;
+  color: #333;
+  text-align: center;
+  height: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+/* ── Loading / generating screen ────────────────────── */
+#loading-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 10px;
+}
+
+#loading-screen.visible { display: flex; }
+
+#loading-icon {
+  font-size: 30px;
+  animation: spin-in 0.5s ease-out;
+}
+
+#loading-text {
+  font-size: 13px;
+  color: #888;
+  text-align: center;
+  max-width: 200px;
+  line-height: 1.35;
+}
+
+#loading-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.ldot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #444;
+  animation: ldot-pulse 1.2s ease-in-out infinite;
+}
+.ldot:nth-child(2) { animation-delay: 0.2s; }
+.ldot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes ldot-pulse {
+  0%, 80%, 100% { background: #333; transform: scale(0.8); }
+  40% { background: #888; transform: scale(1); }
+}
+
+/* ── Result card ────────────────────────────────────── */
+#result-screen {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#result-screen.visible { display: flex; }
+
+#result-content-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+#result-text {
+  font-size: 15px;
+  line-height: 1.45;
+  color: #eee;
+  padding: 4px 2px 0;
+  overflow-y: auto;
+  max-height: 180px;
+  animation: fadeIn 0.4s ease-out;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+#result-text::-webkit-scrollbar { display: none; }
+
+/* Subtle gradient fade at bottom when text overflows */
+#result-fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  background: linear-gradient(transparent, #0a0a0e);
+  pointer-events: none;
+}
+
+/* ── History browse screen ──────────────────────────── */
+#history-screen {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+#history-screen.visible { display: flex; }
+
+#history-header {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+#history-item {
+  flex: 1;
+  overflow: hidden;
+}
+
+#history-cat {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #666;
+  margin-bottom: 3px;
+}
+
+#history-text {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ccc;
+  overflow: hidden;
+  max-height: 140px;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+#history-text::-webkit-scrollbar { display: none; }
+
+#history-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+#history-counter {
+  font-size: 11px;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+#history-fav-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #EF9F27;
+  display: none;
+}
+
+#history-fav-dot.visible { display: block; }
+
+/* ── Bottom action bar ──────────────────────────────── */
+#action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 5px;
+  border-top: 1px solid #1a1a22;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+#mode-hint {
+  font-size: 10px;
+  color: #3a3a44;
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#fav-indicator {
+  font-size: 10px;
+  color: #EF9F27;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#fav-indicator.visible { opacity: 1; }
+
+#status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #639922;
+  flex-shrink: 0;
+}
+
+/* ── Error / recipe STT screen ──────────────────────── */
+#recipe-prompt-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 8px;
+  padding: 8px;
+}
+
+#recipe-prompt-screen.visible { display: flex; }
+
+#recipe-mic-icon {
+  font-size: 32px;
+}
+
+#recipe-prompt-text {
+  font-size: 13px;
+  color: #aaa;
+  text-align: center;
+  line-height: 1.35;
+}
+
+#recipe-transcript {
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+  font-style: italic;
+  min-height: 18px;
+}
+
+/* ── Error state ────────────────────────────────────── */
+#error-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 8px;
+  padding: 12px;
+}
+
+#error-screen.visible { display: flex; }
+
+#error-icon {
+  font-size: 28px;
+}
+
+#error-msg {
+  font-size: 12px;
+  color: #E24B4A;
+  text-align: center;
+  line-height: 1.35;
+}
+
+#error-retry {
+  font-size: 10px;
+  color: #555;
+  text-align: center;
+}
+
+/* ── Favorites toast ────────────────────────────────── */
+#toast {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  background: rgba(239,159,39,0.15);
+  border: 1px solid rgba(239,159,39,0.3);
+  color: #EF9F27;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <div id="app-label">Serendipity</div>
+    <div id="cat-badge">Surprise Me</div>
+  </div>
+
+  <!-- Main content area (screens swap in here) -->
+  <div id="content-area">
+
+    <!-- Idle: category selector + shake prompt -->
+    <div id="idle-screen">
+      <div id="shake-icon">✦</div>
+      <div id="cat-selector">
+        <div id="cat-prev"></div>
+        <div id="cat-current">Surprise Me</div>
+        <div id="cat-next"></div>
+      </div>
+      <div id="shake-hint">shake to discover</div>
+    </div>
+
+    <!-- Loading: generating content -->
+    <div id="loading-screen">
+      <div id="loading-icon">✦</div>
+      <div id="loading-text">Drawing from the universe…</div>
+      <div id="loading-dots">
+        <div class="ldot"></div>
+        <div class="ldot"></div>
+        <div class="ldot"></div>
+      </div>
+    </div>
+
+    <!-- Result: serendipitous item -->
+    <div id="result-screen">
+      <div id="result-content-wrap">
+        <div id="result-text"></div>
+        <div id="result-fade"></div>
+      </div>
+    </div>
+
+    <!-- History browse -->
+    <div id="history-screen">
+      <div id="history-header">History</div>
+      <div id="history-item">
+        <div id="history-cat"></div>
+        <div id="history-text"></div>
+      </div>
+      <div id="history-nav">
+        <div id="history-fav-dot"></div>
+        <div id="history-counter">0/0</div>
+      </div>
+    </div>
+
+    <!-- Recipe STT prompt -->
+    <div id="recipe-prompt-screen">
+      <div id="recipe-mic-icon">🎙</div>
+      <div id="recipe-prompt-text">Tell me what's in your kitchen…</div>
+      <div id="recipe-transcript"></div>
+    </div>
+
+    <!-- Error -->
+    <div id="error-screen">
+      <div id="error-icon">!</div>
+      <div id="error-msg"></div>
+      <div id="error-retry">Shake to try again</div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast"></div>
+  </div>
+
+  <!-- Action bar -->
+  <div id="action-bar">
+    <div id="mode-hint">PTT · tell me more</div>
+    <div id="fav-indicator">★ saved</div>
+    <div id="status-dot"></div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Categories ────────────────────────────────────────────────────────────
+
+  const CATEGORIES = [
+    {
+      id: "surprise",
+      label: "Surprise Me",
+      icon: "✦",
+      led: "teal",
+      color: "#1D9E75",
+      loadingText: "Drawing from the universe…",
+      loadingIcon: "✦",
+    },
+    {
+      id: "creative",
+      label: "Creative Prompt",
+      icon: "✏",
+      led: "blue",
+      color: "#378ADD",
+      loadingText: "Summoning creative sparks…",
+      loadingIcon: "✏",
+    },
+    {
+      id: "weird-fact",
+      label: "Weird Fact",
+      icon: "◉",
+      led: "amber",
+      color: "#EF9F27",
+      loadingText: "Unearthing something strange…",
+      loadingIcon: "◉",
+    },
+    {
+      id: "micro-challenge",
+      label: "Micro Challenge",
+      icon: "▶",
+      led: "green",
+      color: "#639922",
+      loadingText: "Crafting your next 10 minutes…",
+      loadingIcon: "▶",
+    },
+    {
+      id: "philosophy",
+      label: "Philosophical Bone",
+      icon: "?",
+      led: "teal",
+      color: "#1D9E75",
+      loadingText: "Consulting the abyss…",
+      loadingIcon: "?",
+    },
+    {
+      id: "recipe",
+      label: "Random Recipe",
+      icon: "◈",
+      led: "amber",
+      color: "#EF9F27",
+      loadingText: "Opening the pantry of fate…",
+      loadingIcon: "◈",
+    },
+    {
+      id: "song",
+      label: "Song to Listen To",
+      icon: "♫",
+      led: "blue",
+      color: "#378ADD",
+      loadingText: "Flipping through cosmic vinyl…",
+      loadingIcon: "♫",
+    },
+    {
+      id: "inspiration",
+      label: "Inspiration",
+      icon: "★",
+      led: "green",
+      color: "#639922",
+      loadingText: "Finding the right words…",
+      loadingIcon: "★",
+    },
+    {
+      id: "hidden-gem",
+      label: "Hidden Gem",
+      icon: "◆",
+      led: "teal",
+      color: "#1D9E75",
+      loadingText: "Excavating something rare…",
+      loadingIcon: "◆",
+    },
+  ];
+
+  const CAT_IDS = CATEGORIES.map(c => c.id);
+
+  function getCat(id) {
+    return CATEGORIES.find(c => c.id === id) || CATEGORIES[0];
+  }
+
+  // ── Prompt builders ───────────────────────────────────────────────────────
+
+  function buildPrompt(catId, ingredients) {
+    const d = new Date();
+    const timeOfDay = d.getHours() < 12 ? "morning" : d.getHours() < 17 ? "afternoon" : "evening";
+    const dayOfWeek = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getDay()];
+
+    const base = `You are Serendipity, a pocket oracle that delivers one genuinely surprising and delightful item. Be specific, vivid, and unexpected. No generic platitudes. Avoid clichés. The item should feel like a gift, not a homework assignment. It is ${dayOfWeek} ${timeOfDay}.`;
+
+    switch (catId) {
+      case "creative":
+        return `${base} Generate ONE creative prompt — it could be a writing prompt, visual art concept, song idea, or design challenge. Make it specific and surprising. Include a tiny unexpected twist. Keep it to 2-3 sentences maximum. Format: just the prompt itself, no preamble.`;
+
+      case "weird-fact":
+        return `${base} Share ONE genuinely weird, specific, and little-known fact from history, science, culture, or nature. Not something Wikipedia-famous. Something that makes someone say "wait, what?" Include a brief why-it-matters kicker. 2-3 sentences max.`;
+
+      case "micro-challenge":
+        return `${base} Give ONE micro-challenge for the next 10 minutes — a tiny unusual action that is immediately doable, slightly uncomfortable in a good way, and memorable. Examples of tone: "Talk to a stranger about their weirdest habit", "Draw your room from memory without looking". Be specific and actionable. 1-2 sentences.`;
+
+      case "philosophy":
+        return `${base} Ask ONE philosophical question that is genuinely thought-provoking but not pretentious. Avoid "what is the meaning of life" type questions. Go specific and weird. Something that might derail a person's assumptions about an ordinary thing. Just the question itself, no context.`;
+
+      case "recipe":
+        if (ingredients) {
+          return `${base} Create a surprisingly good recipe using ONLY these ingredients or a subset: ${ingredients}. Give it a dramatic name. Include 3-5 steps. Be creative — push the boundaries of what these ingredients can do. Format: Name on first line, then steps numbered 1-5. Keep it under 80 words total.`;
+        }
+        return `${base} Suggest ONE specific dish to cook tonight — something slightly unusual but achievable. Give the dish a compelling name and describe what makes it special in one sentence. Then list 4-5 key ingredients and one unexpected technique. Keep it under 70 words.`;
+
+      case "song":
+        return `${base} Recommend ONE specific song to listen to right now on this ${dayOfWeek} ${timeOfDay}. Give the exact title and artist. Then in 1-2 sentences explain why THIS song for THIS moment — the emotional logic. Be specific and a little poetic. Avoid obvious choices. No "Bohemian Rhapsody" or "Stairway to Heaven".`;
+
+      case "inspiration":
+        return `${base} Share ONE quote from an unexpected or obscure source — not a famous tech CEO or motivational speaker. Could be a scientist, a janitor in a film, a 16th century poet, a video game character, a street artist, an anonymous forum post. Quote it exactly (or note it's paraphrased). Then in one sentence, say why it lands differently today.`;
+
+      case "hidden-gem":
+        return `${base} Reveal ONE digital hidden gem — a deeply obscure film (pre-1980 or non-English preferred), a forgotten video game, an esoteric book, a niche website, or an underrated music album. Be specific: title, year/era, and why it's worth discovering. What does it give the person who finds it? 2-3 sentences.`;
+
+      case "micro-challenge":
+        return `${base} Give ONE micro-challenge for the next 10 minutes. Something achievable but slightly surprising. 1-2 sentences, very specific.`;
+
+      default: // surprise — pick one randomly from all categories
+        const surpriseCats = ["creative","weird-fact","micro-challenge","philosophy","song","inspiration","hidden-gem"];
+        const picked = surpriseCats[Math.floor(Math.random() * surpriseCats.length)];
+        return buildPrompt(picked, ingredients);
+    }
+  }
+
+  function buildExpandPrompt(catId, originalContent) {
+    return `The user received this serendipitous item and wants to know more:\n\n"${originalContent}"\n\nExpand on it in 3-4 sentences. Go deeper: add context, a related surprising connection, or a practical action they can take. Be specific and vivid. No repetition of what's already said.`;
+  }
+
+
+  // ── State ─────────────────────────────────────────────────────────────────
+
+  const state = {
+    phase: "idle",          // idle | shaking | loading | result | history | recipe-stt | error
+    catIndex: 0,            // selected category index
+    currentResult: null,    // { catId, content, ts, isFav }
+    history: [],            // array of { catId, content, ts, isFav }, max 20
+    favorites: [],          // array of same shape
+    historyIndex: 0,        // when browsing history
+    pttClickCount: 0,       // for double-tap detection
+    pttClickTimer: null,
+    isListening: false,
+    recipeIngredients: "",
+    longPressActive: false,
+    shakeCleanup: null,
+    toastTimer: null,
+  };
+
+  // ── Storage keys ──────────────────────────────────────────────────────────
+
+  const KEY_HISTORY   = "serendipity:history";
+  const KEY_FAVORITES = "serendipity:favorites";
+  const KEY_CAT       = "serendipity:cat-index";
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+
+  const $catBadge      = document.getElementById("cat-badge");
+  const $idleScreen    = document.getElementById("idle-screen");
+  const $loadingScreen = document.getElementById("loading-screen");
+  const $resultScreen  = document.getElementById("result-screen");
+  const $historyScreen = document.getElementById("history-screen");
+  const $recipeScreen  = document.getElementById("recipe-prompt-screen");
+  const $errorScreen   = document.getElementById("error-screen");
+
+  const $shakeIcon     = document.getElementById("shake-icon");
+  const $catPrev       = document.getElementById("cat-prev");
+  const $catCurrent    = document.getElementById("cat-current");
+  const $catNext       = document.getElementById("cat-next");
+  const $shakeHint     = document.getElementById("shake-hint");
+
+  const $loadingIcon   = document.getElementById("loading-icon");
+  const $loadingText   = document.getElementById("loading-text");
+
+  const $resultText    = document.getElementById("result-text");
+
+  const $histCat       = document.getElementById("history-cat");
+  const $histText      = document.getElementById("history-text");
+  const $histCounter   = document.getElementById("history-counter");
+  const $histFavDot    = document.getElementById("history-fav-dot");
+
+  const $recipeTxt     = document.getElementById("recipe-prompt-text");
+  const $recipeTrans   = document.getElementById("recipe-transcript");
+
+  const $errorMsg      = document.getElementById("error-msg");
+
+  const $modeHint      = document.getElementById("mode-hint");
+  const $favIndicator  = document.getElementById("fav-indicator");
+  const $statusDot     = document.getElementById("status-dot");
+  const $toast         = document.getElementById("toast");
+
+  // ── Screen switching ──────────────────────────────────────────────────────
+
+  const ALL_SCREENS = [$idleScreen, $loadingScreen, $resultScreen, $historyScreen, $recipeScreen, $errorScreen];
+
+  function showScreen(el) {
+    ALL_SCREENS.forEach(s => {
+      s.classList.remove("visible");
+      s.style.display = "none";
+    });
+    el.style.display = "flex";
+    el.classList.add("visible");
+  }
+
+  // ── LED helpers ───────────────────────────────────────────────────────────
+
+  function startRainbow() {
+    document.documentElement.classList.add("cascading");
+  }
+
+  function stopRainbow() {
+    document.documentElement.classList.remove("cascading");
+  }
+
+  function applyLED(colorName, hex) {
+    stopRainbow();
+    document.body.style.borderColor = hex;
+    document.documentElement.style.borderColor = hex;
+  }
+
+  function setCatLED() {
+    const cat = CATEGORIES[state.catIndex];
+    applyLED(cat.led, cat.color);
+    $statusDot.style.background = cat.color;
+  }
+
+  // ── Category display ──────────────────────────────────────────────────────
+
+  function renderCatSelector() {
+    const total = CATEGORIES.length;
+    const cur   = state.catIndex;
+    const prev  = (cur - 1 + total) % total;
+    const next  = (cur + 1) % total;
+
+    $catPrev.textContent    = CATEGORIES[prev].label;
+    $catCurrent.textContent = CATEGORIES[cur].label;
+    $catNext.textContent    = CATEGORIES[next].label;
+
+    $catBadge.textContent   = CATEGORIES[cur].label;
+    $shakeIcon.textContent  = CATEGORIES[cur].icon;
+
+    const col = CATEGORIES[cur].color;
+    $catCurrent.style.borderColor  = col + "55";
+    $catCurrent.style.color        = col;
+    $catBadge.style.color          = col;
+    $catBadge.style.borderColor    = col + "44";
+    $shakeIcon.style.color         = col;
+
+    setCatLED();
+  }
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
+
+  function showToast(msg, durationMs = 1800) {
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    $toast.textContent = msg;
+    $toast.classList.add("show");
+    state.toastTimer = setTimeout(() => {
+      $toast.classList.remove("show");
+    }, durationMs);
+  }
+
+  // ── History helpers ───────────────────────────────────────────────────────
+
+  function addToHistory(item) {
+    state.history.unshift(item);
+    if (state.history.length > 20) state.history.pop();
+    R1.storageSet(KEY_HISTORY, state.history);
+  }
+
+  async function saveToFavorites(item) {
+    const alreadySaved = state.favorites.some(f => f.ts === item.ts);
+    if (alreadySaved) return false;
+
+    const updated = { ...item, isFav: true };
+    state.favorites.unshift(updated);
+    if (state.favorites.length > 50) state.favorites.pop();
+
+    // Mark in history too
+    const hi = state.history.findIndex(h => h.ts === item.ts);
+    if (hi >= 0) state.history[hi] = updated;
+
+    await R1.storageSet(KEY_FAVORITES, state.favorites);
+    await R1.storageSet(KEY_HISTORY, state.history);
+    return true;
+  }
+
+  // ── Result display ────────────────────────────────────────────────────────
+
+  function renderResult(item) {
+    const cat = getCat(item.catId);
+    $catBadge.textContent       = cat.label;
+    $catBadge.style.color       = cat.color;
+    $catBadge.style.borderColor = cat.color + "44";
+
+    $resultText.textContent = item.content;
+    $resultText.scrollTop   = 0;
+
+    if (item.isFav) {
+      $favIndicator.classList.add("visible");
+    } else {
+      $favIndicator.classList.remove("visible");
+    }
+
+    $modeHint.textContent = "PTT · more  ×2 · save  hold · share";
+
+    applyLED(cat.led, cat.color);
+    $statusDot.style.background = cat.color;
+
+    showScreen($resultScreen);
+  }
+
+  // ── Shake: rainbow cascade then generate ─────────────────────────────────
+
+  async function handleShake() {
+    if (state.phase === "loading" || state.phase === "shaking" || state.phase === "recipe-stt") return;
+
+    const catId = CATEGORIES[state.catIndex].id;
+
+    // Recipe category: start STT instead of direct generation
+    if (catId === "recipe" && state.phase !== "result") {
+      startRecipeSTT();
+      return;
+    }
+
+    await triggerGenerate(catId, null);
+  }
+
+  async function triggerGenerate(catId, ingredients) {
+    state.phase = "shaking";
+
+    // 2-second rainbow cascade
+    startRainbow();
+
+    const cat = getCat(catId);
+    $loadingIcon.textContent = cat.loadingIcon;
+    $loadingText.textContent = cat.loadingText;
+    showScreen($loadingScreen);
+
+    // Rainbow for 2 seconds then settle to category color
+    await new Promise(r => setTimeout(r, 2000));
+    stopRainbow();
+    applyLED(cat.led, cat.color);
+
+    state.phase = "loading";
+
+    try {
+      const prompt  = buildPrompt(catId, ingredients);
+      const content = await generateContent(catId, prompt);
+
+      if (!content || content.trim().length === 0) {
+        throw new Error("Empty response");
+      }
+
+      const item = {
+        catId,
+        content: content.trim(),
+        ts: Date.now(),
+        isFav: false,
+      };
+
+      state.currentResult = item;
+      addToHistory(item);
+
+      // Speak the content
+      state.phase = "result";
+      renderResult(item);
+      await R1.speak(content.trim());
+      // Restore LED after speak
+      applyLED(cat.led, cat.color);
+
+    } catch (err) {
+      state.phase = "error";
+      showScreen($errorScreen);
+      $errorMsg.textContent = "The universe is quiet right now. Shake to try again.";
+      R1.setLED("red");
+      $statusDot.style.background = "#E24B4A";
+      await R1.speak("Something went wrong. Shake again to try.");
+    }
+  }
+
+  // ── AI content generation ─────────────────────────────────────────────────
+
+  async function generateContent(catId, prompt) {
+    return await generateViaLLM(prompt);
+  }
+
+  async function generateViaLLM(prompt) {
+    return new Promise((resolve) => {
+      let result = "";
+
+      const prevOnPluginMessage = window.onPluginMessage;
+      window.onPluginMessage = function (data) {
+        if (data && data.message) {
+          result = data.message;
+          window.onPluginMessage = prevOnPluginMessage;
+          resolve(result);
+        } else if (data && data.type === "sttEnded") {
+          // ignore during LLM call
+        }
+      };
+
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message:         prompt,
+        useLLM:          true,
+        wantsR1Response: false,
+      }));
+
+      // Safety timeout
+      setTimeout(() => {
+        if (!result) {
+          window.onPluginMessage = prevOnPluginMessage;
+          resolve("");
+        }
+      }, 30000);
+    });
+  }
+
+  // ── Recipe STT flow ───────────────────────────────────────────────────────
+
+  function startRecipeSTT() {
+    state.phase = "recipe-stt";
+    state.isListening = true;
+    state.recipeIngredients = "";
+
+    $recipeTxt.textContent   = "What's in your kitchen? Tell me what you have…";
+    $recipeTrans.textContent = "";
+    showScreen($recipeScreen);
+
+    R1.setLED("blue");
+    $statusDot.style.background = "#378ADD";
+    $modeHint.textContent = "Listening… PTT to finish";
+
+    R1.speak("Tell me what ingredients you have and I'll make something wonderful.");
+
+    try {
+      CreationVoiceHandler.postMessage("start");
+    } catch (_) {
+      // Voice not available in dev — use fallback
+      state.phase = "loading";
+      triggerGenerate("recipe", null);
+    }
+  }
+
+  // ── PTT: single vs double tap detection ──────────────────────────────────
+
+  function onSideClick() {
+    if (state.phase === "loading" || state.phase === "shaking") return;
+
+    // Recipe STT: stop recording
+    if (state.phase === "recipe-stt" && state.isListening) {
+      state.isListening = false;
+      try { CreationVoiceHandler.postMessage("stop"); } catch (_) {}
+      $recipeTxt.textContent = "Got it. Conjuring your recipe…";
+      R1.setLED("amber");
+      return;
+    }
+
+    // History mode: PTT reads the item aloud
+    if (state.phase === "history") {
+      const item = state.history[state.historyIndex];
+      if (item) R1.speak(item.content);
+      return;
+    }
+
+    // Double-tap detection on result screen
+    if (state.phase === "result") {
+      state.pttClickCount++;
+      if (state.pttClickCount === 1) {
+        state.pttClickTimer = setTimeout(() => {
+          // Single tap: "tell me more"
+          state.pttClickCount = 0;
+          handleTellMeMore();
+        }, 320);
+      } else if (state.pttClickCount >= 2) {
+        clearTimeout(state.pttClickTimer);
+        state.pttClickCount = 0;
+        handleSaveToFavorites();
+      }
+      return;
+    }
+
+    // Idle or error: single tap announces the selected category
+    if (state.phase === "idle" || state.phase === "error") {
+      const cat = CATEGORIES[state.catIndex];
+      R1.speak(`Category: ${cat.label}. Shake to discover.`);
+    }
+  }
+
+  async function handleTellMeMore() {
+    if (!state.currentResult) return;
+
+    const cat = getCat(state.currentResult.catId);
+    $modeHint.textContent = "Expanding…";
+    R1.setLED("blue");
+    $statusDot.style.background = "#378ADD";
+
+    const expandPrompt = buildExpandPrompt(state.currentResult.catId, state.currentResult.content);
+
+    try {
+      const more = await generateContent(state.currentResult.catId, expandPrompt);
+      if (more && more.trim()) {
+        const expanded = state.currentResult.content + "\n\n" + more.trim();
+        $resultText.textContent = expanded;
+        $resultText.scrollTop   = 0;
+        await R1.speak(more.trim());
+      } else {
+        await R1.speak("I have nothing more to add about this one.");
+      }
+    } catch (_) {
+      await R1.speak("Could not expand right now.");
+    }
+
+    applyLED(cat.led, cat.color);
+    $statusDot.style.background = cat.color;
+    $modeHint.textContent = "PTT · more  ×2 · save  hold · share";
+  }
+
+  async function handleSaveToFavorites() {
+    if (!state.currentResult) return;
+
+    const saved = await saveToFavorites(state.currentResult);
+    if (saved) {
+      state.currentResult.isFav = true;
+      $favIndicator.classList.add("visible");
+      showToast("★ Saved to favorites");
+      await R1.speak("Saved to favorites.");
+    } else {
+      showToast("Already saved");
+      await R1.speak("Already in your favorites.");
+    }
+  }
+
+  // ── Long press: share mode ────────────────────────────────────────────────
+
+  async function onLongPressStart() {
+    if (state.longPressActive) return;
+    state.longPressActive = true;
+
+    if (state.phase === "loading" || state.phase === "shaking") return;
+
+    if (state.phase === "result" && state.currentResult) {
+      // Share mode: speak the item aloud clearly for a group
+      $modeHint.textContent = "Sharing aloud…";
+      R1.setLED("teal");
+      $statusDot.style.background = "#1D9E75";
+
+      const cat = getCat(state.currentResult.catId);
+      const shareText = `${cat.label}: ${state.currentResult.content}`;
+
+      await R1.speak(shareText);
+
+      applyLED(cat.led, cat.color);
+      $statusDot.style.background = cat.color;
+      $modeHint.textContent = "PTT · more  ×2 · save  hold · share";
+      return;
+    }
+
+    // Idle or history: toggle history browse
+    if (state.phase === "idle" || state.phase === "history") {
+      if (state.history.length === 0) {
+        await R1.speak("No history yet. Shake to discover your first item.");
+        return;
+      }
+      enterHistory();
+    }
+  }
+
+  function onLongPressEnd() {
+    state.longPressActive = false;
+  }
+
+  // ── History mode ──────────────────────────────────────────────────────────
+
+  function enterHistory() {
+    state.phase       = "history";
+    state.historyIndex = 0;
+    renderHistoryItem();
+    R1.setLED("teal");
+    $statusDot.style.background = "#1D9E75";
+    $modeHint.textContent = "scroll · browse  PTT · read  hold · back";
+    R1.speak("History. Scroll to browse your last discoveries.");
+  }
+
+  function renderHistoryItem() {
+    const item = state.history[state.historyIndex];
+    if (!item) {
+      $histCat.textContent  = "";
+      $histText.textContent = "No items yet.";
+      $histCounter.textContent = "0/0";
+      $histFavDot.classList.remove("visible");
+    } else {
+      const cat = getCat(item.catId);
+      $histCat.textContent  = cat.label;
+      $histCat.style.color  = cat.color;
+      $histText.textContent = item.content;
+      $histCounter.textContent = `${state.historyIndex + 1}/${state.history.length}`;
+      if (item.isFav) {
+        $histFavDot.classList.add("visible");
+      } else {
+        $histFavDot.classList.remove("visible");
+      }
+    }
+    $catBadge.textContent   = "History";
+    $catBadge.style.color   = "#555";
+    $catBadge.style.borderColor = "#333";
+    showScreen($historyScreen);
+  }
+
+  function exitHistory() {
+    if (state.currentResult) {
+      state.phase = "result";
+      renderResult(state.currentResult);
+    } else {
+      state.phase = "idle";
+      renderCatSelector();
+      showScreen($idleScreen);
+      $modeHint.textContent = "scroll · category  PTT · announce";
+      setCatLED();
+    }
+  }
+
+  // ── Scroll wheel ──────────────────────────────────────────────────────────
+
+  function onScrollUp() {
+    if (state.phase === "loading" || state.phase === "shaking") return;
+
+    if (state.phase === "history") {
+      if (state.historyIndex > 0) {
+        state.historyIndex--;
+        renderHistoryItem();
+        const item = state.history[state.historyIndex];
+        if (item) {
+          const cat = getCat(item.catId);
+          R1.speak(cat.label);
+        }
+      }
+      return;
+    }
+
+    if (state.phase === "result") {
+      // Scroll up on result: show history
+      if (state.history.length > 0) {
+        enterHistory();
+      }
+      return;
+    }
+
+    if (state.phase === "idle" || state.phase === "error") {
+      const prev = (state.catIndex - 1 + CATEGORIES.length) % CATEGORIES.length;
+      state.catIndex = prev;
+      renderCatSelector();
+      R1.speak(CATEGORIES[state.catIndex].label);
+      R1.storageSet(KEY_CAT, state.catIndex);
+      return;
+    }
+  }
+
+  function onScrollDown() {
+    if (state.phase === "loading" || state.phase === "shaking") return;
+
+    if (state.phase === "history") {
+      if (state.historyIndex < state.history.length - 1) {
+        state.historyIndex++;
+        renderHistoryItem();
+        const item = state.history[state.historyIndex];
+        if (item) {
+          const cat = getCat(item.catId);
+          R1.speak(cat.label);
+        }
+      } else {
+        // End of history: exit back
+        exitHistory();
+        R1.speak("Back.");
+      }
+      return;
+    }
+
+    if (state.phase === "result") {
+      // Scroll down on result: return to idle
+      state.phase = "idle";
+      renderCatSelector();
+      showScreen($idleScreen);
+      $modeHint.textContent = "scroll · category  PTT · announce";
+      setCatLED();
+      R1.speak("Ready. Shake to discover a new item.");
+      return;
+    }
+
+    if (state.phase === "idle" || state.phase === "error") {
+      const next = (state.catIndex + 1) % CATEGORIES.length;
+      state.catIndex = next;
+      renderCatSelector();
+      R1.speak(CATEGORIES[state.catIndex].label);
+      R1.storageSet(KEY_CAT, state.catIndex);
+      return;
+    }
+  }
+
+  // ── STT voice response handler ────────────────────────────────────────────
+
+  window.onPluginMessage = function (data) {
+    if (!data) return;
+
+    if (data.type === "sttEnded") {
+      const transcript = data.transcript || "";
+      if (state.phase === "recipe-stt") {
+        state.recipeIngredients = transcript;
+        $recipeTrans.textContent = transcript ? `"${transcript}"` : "";
+        if (transcript.trim()) {
+          // Generate recipe with their ingredients
+          state.phase = "loading";
+          triggerGenerate("recipe", transcript.trim());
+        } else {
+          // No transcript: generate a random recipe
+          state.phase = "loading";
+          triggerGenerate("recipe", null);
+        }
+      }
+      return;
+    }
+
+    // LLM message (from generateViaLLM PluginMessageHandler calls)
+    if (data.message && state.phase === "loading") {
+      // This path is handled inside generateViaLLM via closure
+    }
+  };
+
+  // ── Shake listener ────────────────────────────────────────────────────────
+
+  function initShake() {
+    state.shakeCleanup = R1.onShake(
+      (mag) => { handleShake(); },
+      { threshold: 12, cooldownMs: 2500 }
+    );
+  }
+
+  // ── PTT / Scroll registration ─────────────────────────────────────────────
+
+  R1.onPTT({
+    onPress:   onSideClick,
+    onLong:    onLongPressStart,
+    onRelease: onLongPressEnd,
+  });
+
+  R1.onScroll({
+    onUp:   onScrollUp,
+    onDown: onScrollDown,
+  });
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+
+  async function init() {
+    // Load persisted state
+    const savedCat  = await R1.storageGet(KEY_CAT);
+    const savedHist = await R1.storageGet(KEY_HISTORY);
+    const savedFavs = await R1.storageGet(KEY_FAVORITES);
+
+    if (typeof savedCat === "number" && savedCat >= 0 && savedCat < CATEGORIES.length) {
+      state.catIndex = savedCat;
+    }
+    if (Array.isArray(savedHist)) {
+      state.history = savedHist;
+    }
+    if (Array.isArray(savedFavs)) {
+      state.favorites = savedFavs;
+    }
+
+    // Render idle screen
+    renderCatSelector();
+    showScreen($idleScreen);
+    $modeHint.textContent = "scroll · category  PTT · announce";
+
+    // Start shake detection
+    initShake();
+
+    // Brief startup announcement
+    const cat = CATEGORIES[state.catIndex];
+    const histCount = state.history.length;
+    const greeting  = histCount > 0
+      ? `Serendipity ready. ${histCount} past discovery${histCount !== 1 ? "s" : ""} in history. Shake to discover.`
+      : "Serendipity ready. Shake me.";
+
+    await R1.speak(greeting);
+    setCatLED();
+  }
+
+  init().catch(err => {
+    state.phase = "error";
+    showScreen($errorScreen);
+    $errorMsg.textContent = "Failed to start: " + (err.message || "unknown error");
+    R1.setLED("red");
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CaptionMirror</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── SCREEN SYSTEM ─────────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+/* ── STATUS BAR ─────────────────────────────────────────────── */
+#status-bar {
+  height: 22px;
+  min-height: 22px;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  font-size: 11px;
+  color: #888;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+#status-mode {
+  font-weight: 700;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 10px;
+}
+#status-time {
+  font-size: 11px;
+  color: #666;
+}
+#status-icon {
+  font-size: 12px;
+}
+
+/* ── CAPTION SCREEN ─────────────────────────────────────────── */
+#caption-screen {
+  background: #000;
+}
+#caption-header {
+  height: 28px;
+  min-height: 28px;
+  background: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #1a1a1a;
+}
+#caption-label {
+  font-size: 11px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#caption-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #333;
+  transition: background 0.2s;
+}
+#caption-indicator.live { background: #378ADD; }
+#caption-indicator.idle { background: #333; }
+
+#caption-text-area {
+  flex: 1;
+  padding: 10px 10px 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+#caption-text {
+  font-size: 22px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1.3;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  /* show only last ~3 lines worth */
+  max-height: 180px;
+  overflow: hidden;
+}
+#caption-text.empty {
+  font-size: 15px;
+  color: #444;
+  font-weight: 400;
+}
+#caption-interim {
+  font-size: 18px;
+  color: #8ab4d8;
+  line-height: 1.3;
+  min-height: 24px;
+  font-style: italic;
+  margin-top: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#caption-hint {
+  height: 28px;
+  min-height: 28px;
+  background: #0d0d0d;
+  border-top: 1px solid #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #555;
+  flex-shrink: 0;
+}
+#caption-hint span { color: #888; }
+
+/* ── PHRASE SCREEN ──────────────────────────────────────────── */
+#phrase-screen {
+  background: #0a0a0a;
+}
+
+/* breadcrumb */
+#phrase-breadcrumb {
+  height: 26px;
+  min-height: 26px;
+  background: #111;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11px;
+  color: #666;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+#phrase-breadcrumb .crumb { color: #888; }
+#phrase-breadcrumb .sep { color: #444; }
+#phrase-breadcrumb .crumb.active { color: #ccc; font-weight: 600; }
+
+/* phrase list */
+#phrase-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+.phrase-list {
+  height: 100%;
+  overflow: hidden;
+}
+.phrase-item {
+  height: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 16px;
+  color: #ccc;
+  border-bottom: 1px solid #1a1a1a;
+  cursor: default;
+  transition: background 0.1s, color 0.1s;
+  gap: 8px;
+}
+.phrase-item .item-icon { font-size: 18px; flex-shrink: 0; }
+.phrase-item .item-text {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.phrase-item .item-sub {
+  font-size: 11px;
+  color: #555;
+  flex-shrink: 0;
+}
+.phrase-item.selected {
+  background: #1c2b1c;
+  color: #fff;
+  border-left: 3px solid #639922;
+  padding-left: 7px;
+}
+.phrase-item.selected .item-sub { color: #888; }
+
+/* phrase preview bar */
+#phrase-preview {
+  min-height: 44px;
+  max-height: 66px;
+  background: #141414;
+  border-top: 1px solid #222;
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+#phrase-preview-text {
+  font-size: 14px;
+  color: #aaa;
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#phrase-preview-hint {
+  font-size: 10px;
+  color: #555;
+  margin-top: 3px;
+}
+
+/* ── HISTORY SCREEN ─────────────────────────────────────────── */
+#history-screen {
+  background: #080808;
+}
+#history-header {
+  height: 28px;
+  min-height: 28px;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+}
+#history-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #bbb;
+}
+#history-count {
+  font-size: 11px;
+  color: #555;
+}
+#history-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+.history-list {
+  height: 100%;
+  overflow: hidden;
+}
+.history-item {
+  padding: 7px 10px;
+  border-bottom: 1px solid #141414;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: default;
+  transition: background 0.1s;
+}
+.history-item.selected {
+  background: #1a1a2e;
+  border-left: 3px solid #378ADD;
+  padding-left: 7px;
+}
+.history-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.history-speaker {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.history-speaker.them {
+  background: #1a2d1a;
+  color: #639922;
+}
+.history-speaker.me {
+  background: #1a1a2e;
+  color: #378ADD;
+}
+.history-time {
+  font-size: 10px;
+  color: #555;
+}
+.history-text {
+  font-size: 14px;
+  color: #ccc;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.history-item.selected .history-text { color: #fff; }
+
+#history-hint {
+  height: 28px;
+  min-height: 28px;
+  background: #0d0d0d;
+  border-top: 1px solid #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #555;
+  flex-shrink: 0;
+}
+
+/* ── ADD CUSTOM PHRASE OVERLAY ──────────────────────────────── */
+#add-phrase-overlay {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  display: none;
+  flex-direction: column;
+  z-index: 100;
+}
+#add-phrase-overlay.active { display: flex; }
+
+#add-phrase-header {
+  height: 28px;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+}
+#add-phrase-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  gap: 12px;
+}
+#add-phrase-icon { font-size: 36px; }
+#add-phrase-instruction {
+  font-size: 15px;
+  color: #ccc;
+  text-align: center;
+  line-height: 1.4;
+}
+#add-phrase-transcript {
+  font-size: 16px;
+  color: #fff;
+  text-align: center;
+  background: #111;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 8px 10px;
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: italic;
+  color: #8ab4d8;
+  display: none;
+}
+#add-phrase-transcript.visible { display: flex; }
+
+/* ── LED ALERTS CONFIG SCREEN ───────────────────────────────── */
+#alerts-screen {
+  background: #080808;
+}
+#alerts-header {
+  height: 28px;
+  min-height: 28px;
+  background: #111;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+}
+#alerts-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #bbb;
+}
+#alerts-list-wrap {
+  flex: 1;
+  overflow: hidden;
+}
+.alert-item {
+  height: 56px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 1px solid #141414;
+  gap: 10px;
+  transition: background 0.1s;
+}
+.alert-item.selected {
+  background: #1a1a1a;
+  border-left: 3px solid #EF9F27;
+  padding-left: 7px;
+}
+.alert-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.alert-info { flex: 1; }
+.alert-name {
+  font-size: 15px;
+  color: #ccc;
+  font-weight: 500;
+}
+.alert-desc {
+  font-size: 11px;
+  color: #555;
+  margin-top: 2px;
+}
+.alert-toggle {
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: #333;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.alert-toggle.on { background: #639922; }
+.alert-toggle::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  top: 2px;
+  left: 2px;
+  transition: left 0.2s;
+}
+.alert-toggle.on::after { left: 18px; }
+#alerts-hint {
+  height: 28px;
+  min-height: 28px;
+  background: #0d0d0d;
+  border-top: 1px solid #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #555;
+  flex-shrink: 0;
+}
+
+/* ── SPEAKING OVERLAY ───────────────────────────────────────── */
+#speaking-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.92);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  gap: 12px;
+}
+#speaking-overlay.active { display: flex; }
+#speaking-wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+}
+.wave-bar {
+  width: 6px;
+  border-radius: 3px;
+  background: #378ADD;
+  animation: wave 0.8s ease-in-out infinite;
+}
+.wave-bar:nth-child(1) { height: 12px; animation-delay: 0s; }
+.wave-bar:nth-child(2) { height: 28px; animation-delay: 0.1s; }
+.wave-bar:nth-child(3) { height: 40px; animation-delay: 0.2s; }
+.wave-bar:nth-child(4) { height: 28px; animation-delay: 0.3s; }
+.wave-bar:nth-child(5) { height: 12px; animation-delay: 0.4s; }
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.5); opacity: 0.6; }
+  50%       { transform: scaleY(1);   opacity: 1; }
+}
+#speaking-text {
+  font-size: 14px;
+  color: #8ab4d8;
+  text-align: center;
+  padding: 0 20px;
+  max-height: 80px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+/* ── CONFIRM OVERLAY ────────────────────────────────────────── */
+#confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.95);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+  gap: 14px;
+  padding: 20px;
+}
+#confirm-overlay.active { display: flex; }
+#confirm-icon { font-size: 32px; }
+#confirm-text {
+  font-size: 15px;
+  color: #ccc;
+  text-align: center;
+  line-height: 1.4;
+}
+#confirm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.confirm-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+}
+.confirm-btn.cancel { background: #222; color: #888; }
+.confirm-btn.danger { background: #5c1212; color: #E24B4A; }
+
+/* ── NAV DOTS ───────────────────────────────────────────────── */
+#nav-dots {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  z-index: 10;
+  pointer-events: none;
+}
+.nav-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #333;
+  transition: background 0.2s, transform 0.2s;
+}
+.nav-dot.active {
+  background: #888;
+  transform: scale(1.4);
+}
+
+/* ── FADE ANIMATION ─────────────────────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.screen.active { animation: fadeIn 0.15s ease-out; }
+
+/* ── SCROLLABLE WITHIN FIXED HEIGHT ──────────────────────────── */
+.scroll-window {
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+</style>
+</head>
+<body>
+
+<!-- STATUS BAR (shared across screens) -->
+<div id="status-bar">
+  <span id="status-mode">Caption</span>
+  <span id="status-icon">👂</span>
+  <span id="status-time">--:--</span>
+</div>
+
+<!-- ══ SCREEN 0: LIVE CAPTION ══════════════════════════════════ -->
+<div id="caption-screen" class="screen active">
+  <div id="caption-header">
+    <span id="caption-label">Live Caption</span>
+    <div id="caption-indicator" class="idle"></div>
+  </div>
+  <div id="caption-text-area">
+    <div id="caption-text" class="empty">Hold PTT to caption others' speech</div>
+    <div id="caption-interim"></div>
+  </div>
+  <div id="caption-hint">Hold PTT = caption &bull; Scroll = switch mode</div>
+</div>
+
+<!-- ══ SCREEN 1: PHRASE LIBRARY ════════════════════════════════ -->
+<div id="phrase-screen" class="screen">
+  <div id="phrase-breadcrumb">
+    <span class="crumb" id="crumb-home">Phrases</span>
+    <span class="sep" id="crumb-sep" style="display:none">›</span>
+    <span class="crumb active" id="crumb-cat" style="display:none"></span>
+  </div>
+  <div id="phrase-list-wrap">
+    <div id="phrase-list" class="phrase-list"></div>
+  </div>
+  <div id="phrase-preview">
+    <div id="phrase-preview-text">Select a category</div>
+    <div id="phrase-preview-hint">PTT = speak &bull; Long PTT = add custom</div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 2: CONVERSATION HISTORY ══════════════════════════ -->
+<div id="history-screen" class="screen">
+  <div id="history-header">
+    <span id="history-title">Session Log</span>
+    <span id="history-count">0 entries</span>
+  </div>
+  <div id="history-list-wrap">
+    <div id="history-list" class="history-list"></div>
+  </div>
+  <div id="history-hint">Scroll = browse &bull; Long PTT = re-speak</div>
+</div>
+
+<!-- ══ SCREEN 3: LED ALERTS CONFIG ═════════════════════════════ -->
+<div id="alerts-screen" class="screen">
+  <div id="alerts-header">
+    <span id="alerts-title">LED Alerts</span>
+  </div>
+  <div id="alerts-list-wrap">
+    <div id="alerts-list"></div>
+  </div>
+  <div id="alerts-hint">Scroll = select &bull; PTT = toggle</div>
+</div>
+
+<!-- NAV DOTS -->
+<div id="nav-dots">
+  <div class="nav-dot active" data-screen="0"></div>
+  <div class="nav-dot" data-screen="1"></div>
+  <div class="nav-dot" data-screen="2"></div>
+  <div class="nav-dot" data-screen="3"></div>
+</div>
+
+<!-- ══ OVERLAYS ════════════════════════════════════════════════ -->
+<div id="speaking-overlay">
+  <div id="speaking-wave">
+    <div class="wave-bar"></div>
+    <div class="wave-bar"></div>
+    <div class="wave-bar"></div>
+    <div class="wave-bar"></div>
+    <div class="wave-bar"></div>
+  </div>
+  <div id="speaking-text"></div>
+</div>
+
+<div id="add-phrase-overlay">
+  <div id="add-phrase-header">Add Custom Phrase</div>
+  <div id="add-phrase-body">
+    <div id="add-phrase-icon">🎤</div>
+    <div id="add-phrase-instruction">Speak your phrase clearly, then release</div>
+    <div id="add-phrase-transcript"></div>
+  </div>
+</div>
+
+<div id="confirm-overlay">
+  <div id="confirm-icon">⚠️</div>
+  <div id="confirm-text"></div>
+  <div id="confirm-actions">
+    <div class="confirm-btn cancel" id="confirm-cancel">Cancel</div>
+    <div class="confirm-btn danger" id="confirm-ok">Delete</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+'use strict';
+
+/* ─────────────────────────────────────────────────────────────
+   CONSTANTS & CONFIGURATION
+───────────────────────────────────────────────────────────────*/
+const SCREENS = ['caption', 'phrase', 'history', 'alerts'];
+const STORAGE_KEYS = {
+  CUSTOM_PHRASES: 'cm:custom_phrases',
+  HISTORY:        'cm:history',
+  ALERT_CONFIG:   'cm:alert_config',
+};
+
+const MAX_HISTORY = 200;
+const MAX_CUSTOM  = 100;
+
+// Default phrase library
+const DEFAULT_PHRASES = {
+  Greetings: [
+    { text: 'Hello! Nice to meet you.',     icon: '👋' },
+    { text: 'Good morning!',                icon: '🌅' },
+    { text: 'Good afternoon!',              icon: '🌤️' },
+    { text: 'Good evening!',                icon: '🌙' },
+    { text: 'How are you?',                 icon: '😊' },
+    { text: "I'm doing well, thank you.",   icon: '👍' },
+    { text: 'Nice to see you again.',       icon: '🤝' },
+    { text: 'Goodbye! Take care.',          icon: '👋' },
+    { text: 'See you later!',               icon: '✌️' },
+    { text: 'Have a great day!',            icon: '☀️' },
+  ],
+  Questions: [
+    { text: 'Could you please repeat that?',             icon: '🔄' },
+    { text: 'Could you write that down for me?',         icon: '✍️' },
+    { text: 'Can you speak a bit slower?',               icon: '🐢' },
+    { text: 'What time is it?',                          icon: '🕐' },
+    { text: 'Where is the restroom?',                    icon: '🚻' },
+    { text: "What's your name?",                         icon: '❓' },
+    { text: 'Can you help me?',                          icon: '🙋' },
+    { text: 'How much does this cost?',                  icon: '💵' },
+    { text: 'Where is the exit?',                        icon: '🚪' },
+    { text: 'Do you accept credit cards?',               icon: '💳' },
+  ],
+  Needs: [
+    { text: 'I am deaf / hard of hearing.',              icon: '👂' },
+    { text: 'I communicate using text.',                 icon: '📱' },
+    { text: 'Please face me when you speak.',            icon: '👁️' },
+    { text: 'I need a moment to read the screen.',       icon: '⏳' },
+    { text: 'I need an interpreter.',                    icon: '🤝' },
+    { text: 'Can we communicate by text?',               icon: '💬' },
+    { text: 'I need written instructions.',              icon: '📋' },
+    { text: 'Please turn on captions.',                  icon: '📺' },
+    { text: 'I use this device to communicate.',         icon: '📱' },
+    { text: 'Thank you for your patience.',              icon: '🙏' },
+  ],
+  Emergencies: [
+    { text: 'CALL 911 NOW!',                             icon: '🚨' },
+    { text: 'I need emergency help!',                    icon: '🆘' },
+    { text: 'Please call an ambulance!',                 icon: '🚑' },
+    { text: 'I am having a medical emergency!',          icon: '❤️' },
+    { text: 'FIRE! Everyone evacuate!',                  icon: '🔥' },
+    { text: 'I am lost. Please help me.',                icon: '🗺️' },
+    { text: 'Someone is following me. Call police.',     icon: '🚔' },
+    { text: 'I need my medication NOW.',                 icon: '💊' },
+    { text: 'I am having a panic attack.',               icon: '😰' },
+    { text: 'Please stay with me.',                      icon: '🫂' },
+  ],
+  Medical: [
+    { text: 'I am allergic to:',                         icon: '⚠️' },
+    { text: 'I take medication for:',                    icon: '💊' },
+    { text: 'My blood type is:',                         icon: '🩸' },
+    { text: 'I have diabetes.',                          icon: '🩺' },
+    { text: 'I have a heart condition.',                 icon: '❤️' },
+    { text: 'I am in pain here:',                        icon: '🤕' },
+    { text: 'I feel dizzy and nauseous.',                icon: '😵' },
+    { text: 'I cannot hear on my left side.',            icon: '👂' },
+    { text: 'I wear hearing aids.',                      icon: '👂' },
+    { text: 'My emergency contact is:',                  icon: '📞' },
+  ],
+  Professional: [
+    { text: 'I have a meeting at this time.',            icon: '📅' },
+    { text: "I'm here for my appointment.",              icon: '📋' },
+    { text: 'Could we reschedule?',                      icon: '🔄' },
+    { text: "I'll have that ready by tomorrow.",         icon: '📤' },
+    { text: "Let's discuss this further.",               icon: '💼' },
+    { text: 'I need to follow up on this.',              icon: '✅' },
+    { text: 'Please send me an email.',                  icon: '📧' },
+    { text: 'I agree with that proposal.',               icon: '👍' },
+    { text: "I'd like to reconsider this.",              icon: '🤔' },
+    { text: 'Great work, thank you!',                    icon: '🌟' },
+  ],
+  Custom: [],
+};
+
+// LED alert configurations
+const DEFAULT_ALERTS = [
+  {
+    id: 'alarm',
+    name: 'Alarm / Siren',
+    desc: 'Red rapid blink — emergency sounds',
+    color: '#E24B4A',
+    pattern: { color: 'red', count: 8, intervalMs: 150 },
+    enabled: true,
+  },
+  {
+    id: 'doorbell',
+    name: 'Doorbell',
+    desc: 'Green slow pulse — door chime',
+    color: '#639922',
+    pattern: { color: 'green', count: 4, intervalMs: 500 },
+    enabled: true,
+  },
+  {
+    id: 'name',
+    name: 'Name Called',
+    desc: 'Blue pulse — your name detected',
+    color: '#378ADD',
+    pattern: { color: 'blue', count: 6, intervalMs: 300 },
+    enabled: true,
+  },
+  {
+    id: 'phone',
+    name: 'Phone Ringing',
+    desc: 'Amber flash — phone ring tone',
+    color: '#EF9F27',
+    pattern: { color: 'amber', count: 4, intervalMs: 400 },
+    enabled: true,
+  },
+  {
+    id: 'knock',
+    name: 'Door Knock',
+    desc: 'Teal blink — knocking detected',
+    color: '#1D9E75',
+    pattern: { color: 'teal', count: 3, intervalMs: 300 },
+    enabled: false,
+  },
+];
+
+/* ─────────────────────────────────────────────────────────────
+   STATE
+───────────────────────────────────────────────────────────────*/
+const state = {
+  currentScreen:   0,      // 0=caption, 1=phrase, 2=history, 3=alerts
+  captionActive:   false,  // PTT held for captioning
+  captionText:     '',     // full stable caption text
+  interimText:     '',     // partial transcript
+
+  // Phrase library nav
+  phraseView:      'categories', // 'categories' | 'phrases'
+  currentCategory: null,
+  phrases:         { ...DEFAULT_PHRASES }, // merged with custom
+  categoryList:    Object.keys(DEFAULT_PHRASES),
+  phraseIndex:     0,   // selected index in current list
+  customPhrases:   [],
+
+  // History
+  history:         [],
+  historyIndex:    0,
+
+  // Alerts
+  alerts:          DEFAULT_ALERTS.map(a => ({ ...a })),
+  alertIndex:      0,
+
+  // UI state
+  isSpeaking:      false,
+  isAddingPhrase:  false,
+  addPhrasePhraseText: '',
+  confirmCallback: null,
+  blinkStop:       null,  // cleanup for active blink
+  longPressContext: null,  // 'caption' | 'phrase-add' | 'history-respeak' | 'alerts'
+
+  // Clock
+  sessionStart:    Date.now(),
+};
+
+/* ─────────────────────────────────────────────────────────────
+   DOM REFS
+───────────────────────────────────────────────────────────────*/
+const $ = id => document.getElementById(id);
+
+const dom = {
+  statusMode:         $('status-mode'),
+  statusIcon:         $('status-icon'),
+  statusTime:         $('status-time'),
+
+  // Caption
+  captionText:        $('caption-text'),
+  captionInterim:     $('caption-interim'),
+  captionIndicator:   $('caption-indicator'),
+  captionHint:        $('caption-hint'),
+
+  // Phrase
+  crumbHome:          $('crumb-home'),
+  crumbSep:           $('crumb-sep'),
+  crumbCat:           $('crumb-cat'),
+  phraseList:         $('phrase-list'),
+  phrasePreviewText:  $('phrase-preview-text'),
+  phrasePreviewHint:  $('phrase-preview-hint'),
+
+  // History
+  historyList:        $('history-list'),
+  historyCount:       $('history-count'),
+
+  // Alerts
+  alertsList:         $('alerts-list'),
+
+  // Overlays
+  speakingOverlay:    $('speaking-overlay'),
+  speakingText:       $('speaking-text'),
+  addPhraseOverlay:   $('add-phrase-overlay'),
+  addPhraseTranscript: $('add-phrase-transcript'),
+  confirmOverlay:     $('confirm-overlay'),
+  confirmText:        $('confirm-text'),
+  confirmOk:          $('confirm-ok'),
+  confirmCancel:      $('confirm-cancel'),
+
+  navDots:            document.querySelectorAll('.nav-dot'),
+};
+
+/* ─────────────────────────────────────────────────────────────
+   CLOCK
+───────────────────────────────────────────────────────────────*/
+function updateClock() {
+  const elapsed = Math.floor((Date.now() - state.sessionStart) / 1000);
+  const m = Math.floor(elapsed / 60);
+  const s = elapsed % 60;
+  dom.statusTime.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ─────────────────────────────────────────────────────────────
+   STORAGE
+───────────────────────────────────────────────────────────────*/
+async function loadStorage() {
+  // Custom phrases
+  const saved = await R1.storageGet(STORAGE_KEYS.CUSTOM_PHRASES);
+  if (saved && Array.isArray(saved)) {
+    state.customPhrases = saved;
+    state.phrases.Custom = saved;
+  }
+
+  // History
+  const hist = await R1.storageGet(STORAGE_KEYS.HISTORY);
+  if (hist && Array.isArray(hist)) {
+    state.history = hist;
+  }
+
+  // Alert config
+  const alerts = await R1.storageGet(STORAGE_KEYS.ALERT_CONFIG);
+  if (alerts && Array.isArray(alerts)) {
+    // Merge enabled flags from storage
+    alerts.forEach(saved => {
+      const a = state.alerts.find(x => x.id === saved.id);
+      if (a) a.enabled = saved.enabled;
+    });
+  }
+
+  renderHistoryList();
+  renderAlertsList();
+}
+
+async function saveCustomPhrases() {
+  await R1.storageSet(STORAGE_KEYS.CUSTOM_PHRASES, state.customPhrases);
+  state.phrases.Custom = [...state.customPhrases];
+}
+
+async function saveHistory() {
+  if (state.history.length > MAX_HISTORY) {
+    state.history = state.history.slice(-MAX_HISTORY);
+  }
+  await R1.storageSet(STORAGE_KEYS.HISTORY, state.history);
+}
+
+async function saveAlerts() {
+  await R1.storageSet(STORAGE_KEYS.ALERT_CONFIG, state.alerts.map(a => ({ id: a.id, enabled: a.enabled })));
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SCREEN NAVIGATION
+───────────────────────────────────────────────────────────────*/
+function switchScreen(idx) {
+  const screens = ['caption-screen', 'phrase-screen', 'history-screen', 'alerts-screen'];
+  const names   = ['Caption', 'Phrases', 'History', 'Alerts'];
+  const icons   = ['👂', '💬', '📋', '🔔'];
+  const ledMap  = ['green', 'blue', 'teal', 'amber'];
+
+  // Hide all, show target
+  screens.forEach((id, i) => {
+    const el = $(id);
+    if (i === idx) { el.classList.add('active'); }
+    else           { el.classList.remove('active'); }
+  });
+
+  state.currentScreen = idx;
+  dom.statusMode.textContent = names[idx];
+  dom.statusIcon.textContent = icons[idx];
+  dom.navDots.forEach((d, i) => d.classList.toggle('active', i === idx));
+
+  R1.setLED(ledMap[idx]);
+  R1.speak(names[idx] + ' mode');
+
+  // Refresh dynamic content
+  if (idx === 1) renderPhraseScreen();
+  if (idx === 2) renderHistoryList();
+  if (idx === 3) renderAlertsList();
+}
+
+function nextScreen() {
+  const next = (state.currentScreen + 1) % SCREENS.length;
+  switchScreen(next);
+}
+
+function prevScreen() {
+  const prev = (state.currentScreen - 1 + SCREENS.length) % SCREENS.length;
+  switchScreen(prev);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CAPTION SCREEN
+───────────────────────────────────────────────────────────────*/
+function startCaptioning() {
+  state.captionActive = true;
+  state.interimText   = '';
+  dom.captionIndicator.className = 'live';
+  dom.captionIndicator.classList.add('live');
+  dom.captionHint.innerHTML = '<span style="color:#378ADD">●</span> Listening…';
+
+  // Clear empty state
+  if (dom.captionText.classList.contains('empty')) {
+    dom.captionText.textContent = '';
+    dom.captionText.classList.remove('empty');
+  }
+
+  R1.setLED('blue');
+  CreationVoiceHandler.postMessage('start');
+}
+
+function stopCaptioning() {
+  state.captionActive = false;
+  dom.captionIndicator.className = 'idle';
+  dom.captionHint.innerHTML = 'Hold PTT = caption &bull; Scroll = switch mode';
+  dom.captionInterim.textContent = '';
+
+  CreationVoiceHandler.postMessage('stop');
+  R1.setLED('green');
+
+  // Commit interim as final if present
+  if (state.interimText) {
+    commitCaption(state.interimText);
+    state.interimText = '';
+  }
+}
+
+function commitCaption(text) {
+  if (!text.trim()) return;
+  const trimmed = text.trim();
+
+  // Append to caption display (keep last ~3 lines visible)
+  state.captionText = (state.captionText + ' ' + trimmed).trim();
+  renderCaptionDisplay();
+
+  // Add to history as "THEM"
+  addToHistory('them', trimmed);
+}
+
+function renderCaptionDisplay() {
+  // Trim to show last ~250 chars to keep text on screen
+  let display = state.captionText;
+  if (display.length > 250) {
+    // Try to break at word boundary
+    const cutIdx = display.indexOf(' ', display.length - 250);
+    if (cutIdx > 0) display = display.slice(cutIdx + 1);
+    else display = display.slice(-250);
+  }
+  dom.captionText.textContent = display;
+  dom.captionText.classList.remove('empty');
+}
+
+function clearCaptions() {
+  state.captionText = '';
+  state.interimText = '';
+  dom.captionText.textContent = 'Hold PTT to caption others\' speech';
+  dom.captionText.classList.add('empty');
+  dom.captionInterim.textContent = '';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   PHRASE SCREEN
+───────────────────────────────────────────────────────────────*/
+const CATEGORY_ICONS = {
+  Greetings:    '👋',
+  Questions:    '❓',
+  Needs:        '🙋',
+  Emergencies:  '🚨',
+  Medical:      '🏥',
+  Professional: '💼',
+  Custom:       '⭐',
+};
+
+function renderPhraseScreen() {
+  if (state.phraseView === 'categories') {
+    renderCategoryList();
+  } else {
+    renderPhraseList();
+  }
+}
+
+function renderCategoryList() {
+  state.phraseView = 'categories';
+
+  // Breadcrumb
+  dom.crumbHome.classList.add('active');
+  dom.crumbSep.style.display  = 'none';
+  dom.crumbCat.style.display  = 'none';
+
+  // Build category items
+  const cats = state.categoryList;
+  let html = '';
+  cats.forEach((cat, i) => {
+    const icon  = CATEGORY_ICONS[cat] || '📁';
+    const count = (state.phrases[cat] || []).length;
+    const sel   = i === state.phraseIndex ? 'selected' : '';
+    html += `<div class="phrase-item ${sel}" data-idx="${i}">
+      <span class="item-icon">${icon}</span>
+      <span class="item-text">${cat}</span>
+      <span class="item-sub">${count}</span>
+    </div>`;
+  });
+  dom.phraseList.innerHTML = html;
+  dom.phraseList.style.transform = getListTransform(state.phraseIndex, cats.length);
+
+  // Preview
+  const selCat = cats[state.phraseIndex];
+  const cnt    = (state.phrases[selCat] || []).length;
+  dom.phrasePreviewText.textContent = cnt > 0
+    ? `${cnt} phrase${cnt > 1 ? 's' : ''} in ${selCat}`
+    : `No phrases in ${selCat} yet`;
+  dom.phrasePreviewHint.textContent = 'PTT = open &bull; Long PTT = add custom';
+  dom.phrasePreviewHint.innerHTML   = 'PTT = open &bull; Long PTT = add custom';
+}
+
+function renderPhraseList() {
+  const cat    = state.currentCategory;
+  const items  = state.phrases[cat] || [];
+
+  // Breadcrumb
+  dom.crumbHome.classList.remove('active');
+  dom.crumbSep.style.display = '';
+  dom.crumbCat.style.display = '';
+  dom.crumbCat.textContent   = cat;
+
+  if (items.length === 0) {
+    dom.phraseList.innerHTML = '<div class="phrase-item" style="color:#555;font-size:14px;border:none">No phrases yet. Long PTT to add one.</div>';
+    dom.phrasePreviewText.textContent = 'Empty category';
+    dom.phrasePreviewHint.innerHTML   = 'Long PTT = record phrase';
+    return;
+  }
+
+  let html = '';
+  items.forEach((ph, i) => {
+    const sel = i === state.phraseIndex ? 'selected' : '';
+    html += `<div class="phrase-item ${sel}" data-idx="${i}">
+      <span class="item-icon">${ph.icon || '💬'}</span>
+      <span class="item-text">${escapeHtml(ph.text)}</span>
+    </div>`;
+  });
+  dom.phraseList.innerHTML = html;
+  dom.phraseList.style.transform = getListTransform(state.phraseIndex, items.length);
+
+  // Preview
+  const sel = items[state.phraseIndex];
+  if (sel) {
+    dom.phrasePreviewText.textContent = sel.text;
+    dom.phrasePreviewHint.innerHTML   = 'PTT = speak &bull; Scroll = browse';
+  }
+}
+
+function getListTransform(idx, total) {
+  // Slide list to keep selected item visible (each item ~44px, container ~200px)
+  const itemH    = 44;
+  const visibleH = 200;
+  const maxRows  = Math.floor(visibleH / itemH);
+  const offset   = Math.max(0, idx - Math.floor(maxRows / 2)) * itemH;
+  const maxOffset = Math.max(0, total * itemH - visibleH);
+  const clamped  = Math.min(offset, maxOffset);
+  return `translateY(-${clamped}px)`;
+}
+
+function scrollPhraseUp() {
+  if (state.phraseView === 'categories') {
+    const len = state.categoryList.length;
+    state.phraseIndex = (state.phraseIndex - 1 + len) % len;
+    renderCategoryList();
+    announceCurrentPhrase();
+  } else {
+    const items = state.phrases[state.currentCategory] || [];
+    if (items.length === 0) return;
+    state.phraseIndex = (state.phraseIndex - 1 + items.length) % items.length;
+    renderPhraseList();
+    announceCurrentPhrase();
+  }
+}
+
+function scrollPhraseDown() {
+  if (state.phraseView === 'categories') {
+    const len = state.categoryList.length;
+    state.phraseIndex = (state.phraseIndex + 1) % len;
+    renderCategoryList();
+    announceCurrentPhrase();
+  } else {
+    const items = state.phrases[state.currentCategory] || [];
+    if (items.length === 0) return;
+    state.phraseIndex = (state.phraseIndex + 1) % items.length;
+    renderPhraseList();
+    announceCurrentPhrase();
+  }
+}
+
+function announceCurrentPhrase() {
+  if (state.phraseView === 'categories') {
+    const cat = state.categoryList[state.phraseIndex];
+    R1.speak(cat);
+  } else {
+    const items = state.phrases[state.currentCategory] || [];
+    const ph = items[state.phraseIndex];
+    if (ph) R1.speak(ph.text);
+  }
+}
+
+function activatePhrase() {
+  if (state.phraseView === 'categories') {
+    // Enter the category
+    state.currentCategory = state.categoryList[state.phraseIndex];
+    state.phraseIndex = 0;
+    state.phraseView = 'phrases';
+    renderPhraseList();
+    R1.speak(state.currentCategory + ' category. ' + (state.phrases[state.currentCategory]?.length || 0) + ' phrases.');
+  } else {
+    // Speak the phrase
+    const items = state.phrases[state.currentCategory] || [];
+    const ph = items[state.phraseIndex];
+    if (ph) speakPhrase(ph.text);
+  }
+}
+
+function backToCategories() {
+  if (state.phraseView === 'phrases') {
+    state.phraseView = 'categories';
+    state.phraseIndex = state.categoryList.indexOf(state.currentCategory);
+    if (state.phraseIndex < 0) state.phraseIndex = 0;
+    state.currentCategory = null;
+    renderCategoryList();
+    R1.speak('Categories');
+  }
+}
+
+async function speakPhrase(text) {
+  // Show speaking overlay
+  dom.speakingOverlay.classList.add('active');
+  dom.speakingText.textContent = text;
+  state.isSpeaking = true;
+  R1.setLED('blue');
+
+  // Add to history as "ME"
+  addToHistory('me', text);
+
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: text,
+      useLLM: false,
+      wantsR1Response: true,
+    }));
+    // Overlay clears when TTS done (via onPluginMessage) or after 8s fallback
+    setTimeout(() => hideSpeakingOverlay(), 8000);
+  } catch (err) {
+    // Fallback
+    await R1.speak(text);
+    hideSpeakingOverlay();
+  }
+}
+
+function hideSpeakingOverlay() {
+  dom.speakingOverlay.classList.remove('active');
+  state.isSpeaking = false;
+  // Restore LED for current screen
+  const ledMap = ['green', 'blue', 'teal', 'amber'];
+  R1.setLED(ledMap[state.currentScreen]);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   ADD CUSTOM PHRASE
+───────────────────────────────────────────────────────────────*/
+function startAddCustomPhrase() {
+  state.isAddingPhrase = true;
+  state.addPhrasePhraseText = '';
+  dom.addPhraseOverlay.classList.add('active');
+  dom.addPhraseTranscript.textContent = '';
+  dom.addPhraseTranscript.classList.remove('visible');
+  R1.setLED('blue');
+  R1.speak('Recording. Speak your phrase now.');
+  CreationVoiceHandler.postMessage('start');
+}
+
+function stopAddCustomPhrase() {
+  CreationVoiceHandler.postMessage('stop');
+}
+
+function finishAddCustomPhrase(text) {
+  dom.addPhraseTranscript.textContent = text;
+  dom.addPhraseTranscript.classList.add('visible');
+  state.addPhrasePhraseText = text;
+
+  if (!text.trim()) {
+    cancelAddCustomPhrase();
+    R1.speak('No phrase detected. Cancelled.');
+    return;
+  }
+
+  // Auto-save after short delay
+  setTimeout(() => saveNewCustomPhrase(text), 1200);
+}
+
+async function saveNewCustomPhrase(text) {
+  if (state.customPhrases.length >= MAX_CUSTOM) {
+    dom.addPhraseOverlay.classList.remove('active');
+    state.isAddingPhrase = false;
+    R1.speak('Custom phrase limit reached. Delete some phrases first.');
+    R1.setLED('amber');
+    return;
+  }
+
+  const phrase = { text: text.trim(), icon: '⭐' };
+  state.customPhrases.push(phrase);
+  await saveCustomPhrases();
+
+  dom.addPhraseOverlay.classList.remove('active');
+  state.isAddingPhrase = false;
+
+  R1.setLED('green');
+  R1.speak('Phrase saved: ' + text);
+
+  // Navigate to Custom category to show it
+  if (state.currentScreen === 1) {
+    state.phraseView = 'categories';
+    state.phraseIndex = state.categoryList.indexOf('Custom');
+    renderPhraseScreen();
+  }
+}
+
+function cancelAddCustomPhrase() {
+  dom.addPhraseOverlay.classList.remove('active');
+  state.isAddingPhrase = false;
+  const ledMap = ['green', 'blue', 'teal', 'amber'];
+  R1.setLED(ledMap[state.currentScreen]);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CONVERSATION HISTORY
+───────────────────────────────────────────────────────────────*/
+function addToHistory(speaker, text) {
+  const entry = {
+    id:      Date.now() + Math.random(),
+    speaker,
+    text,
+    time:    new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+  };
+  state.history.push(entry);
+  state.historyIndex = state.history.length - 1;
+  saveHistory();
+
+  if (state.currentScreen === 2) {
+    renderHistoryList();
+  }
+
+  // Update count
+  dom.historyCount.textContent = `${state.history.length} entries`;
+}
+
+function renderHistoryList() {
+  const items = state.history;
+  dom.historyCount.textContent = `${items.length} entries`;
+
+  if (items.length === 0) {
+    dom.historyList.innerHTML = '<div style="padding:16px 10px;font-size:14px;color:#444;line-height:1.5">No conversation entries yet.<br>Captions and spoken phrases appear here.</div>';
+    return;
+  }
+
+  let html = '';
+  // Show last 30 entries (oldest to newest, bottom is latest)
+  const visible = items.slice(-30);
+  const offset  = Math.max(0, items.length - 30);
+
+  visible.forEach((entry, i) => {
+    const realIdx = offset + i;
+    const sel     = realIdx === state.historyIndex ? 'selected' : '';
+    const spkCls  = entry.speaker === 'me' ? 'me' : 'them';
+    const spkLbl  = entry.speaker === 'me' ? 'ME' : 'THEM';
+    html += `<div class="history-item ${sel}" data-idx="${realIdx}">
+      <div class="history-meta">
+        <span class="history-speaker ${spkCls}">${spkLbl}</span>
+        <span class="history-time">${entry.time}</span>
+      </div>
+      <div class="history-text">${escapeHtml(entry.text)}</div>
+    </div>`;
+  });
+  dom.historyList.innerHTML = html;
+
+  // Scroll to selected
+  scrollHistoryToIndex(state.historyIndex - offset, visible.length);
+}
+
+function scrollHistoryToIndex(visibleIdx, total) {
+  const itemH    = 56; // approximate history item height
+  const visibleH = 222;
+  const offset   = Math.max(0, visibleIdx * itemH - visibleH + itemH + 10);
+  const maxOff   = Math.max(0, total * itemH - visibleH);
+  dom.historyList.style.transform = `translateY(-${Math.min(offset, maxOff)}px)`;
+}
+
+function scrollHistory(dir) {
+  if (state.history.length === 0) return;
+  if (dir === 'up') {
+    state.historyIndex = Math.max(0, state.historyIndex - 1);
+  } else {
+    state.historyIndex = Math.min(state.history.length - 1, state.historyIndex + 1);
+  }
+  renderHistoryList();
+
+  const entry = state.history[state.historyIndex];
+  if (entry) {
+    const spk = entry.speaker === 'me' ? 'You said' : 'They said';
+    R1.speak(`${spk}: ${entry.text}`);
+  }
+}
+
+function respeakHistoryEntry() {
+  const entry = state.history[state.historyIndex];
+  if (entry) {
+    speakPhrase(entry.text);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   LED ALERTS
+───────────────────────────────────────────────────────────────*/
+function renderAlertsList() {
+  let html = '';
+  state.alerts.forEach((alert, i) => {
+    const sel = i === state.alertIndex ? 'selected' : '';
+    const tog = alert.enabled ? 'on' : '';
+    html += `<div class="alert-item ${sel}" data-idx="${i}">
+      <div class="alert-dot" style="background:${alert.color}"></div>
+      <div class="alert-info">
+        <div class="alert-name">${alert.name}</div>
+        <div class="alert-desc">${alert.desc}</div>
+      </div>
+      <div class="alert-toggle ${tog}"></div>
+    </div>`;
+  });
+  dom.alertsList.innerHTML = html;
+}
+
+function scrollAlerts(dir) {
+  const len = state.alerts.length;
+  if (dir === 'up') {
+    state.alertIndex = (state.alertIndex - 1 + len) % len;
+  } else {
+    state.alertIndex = (state.alertIndex + 1) % len;
+  }
+  renderAlertsList();
+  const a = state.alerts[state.alertIndex];
+  R1.speak(a.name + '. ' + (a.enabled ? 'On' : 'Off'));
+}
+
+function toggleAlert() {
+  const alert = state.alerts[state.alertIndex];
+  if (!alert) return;
+  alert.enabled = !alert.enabled;
+  saveAlerts();
+  renderAlertsList();
+
+  // Demo the pattern if enabling
+  if (alert.enabled) {
+    R1.speak(alert.name + ' enabled');
+    setTimeout(() => {
+      if (state.blinkStop) state.blinkStop();
+      state.blinkStop = R1.blinkLED(
+        alert.pattern.color,
+        { count: alert.pattern.count, intervalMs: alert.pattern.intervalMs }
+      );
+    }, 600);
+  } else {
+    R1.speak(alert.name + ' disabled');
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   AMBIENT MONITORING VIA OPENCLAW
+───────────────────────────────────────────────────────────────*/
+async function startAmbientMonitoring() {
+  try {
+    await R1.ocSend('caption-mirror', 'monitor_start', {
+      alerts: state.alerts.filter(a => a.enabled).map(a => a.id),
+    });
+    // Poll for alerts periodically
+    scheduleAlertPoll();
+  } catch (err) {
+    // OpenClaw not available — no ambient monitoring, graceful degradation
+  }
+}
+
+let alertPollTimer = null;
+function scheduleAlertPoll() {
+  alertPollTimer = setTimeout(async () => {
+    try {
+      await R1.ocSend('caption-mirror', 'poll_alerts', {});
+      const resp = await R1.ocReceive({ timeoutMs: 2000 });
+      if (resp && resp.data && resp.data.triggered) {
+        handleAmbientAlert(resp.data.triggered);
+      }
+    } catch (_) {
+      // Timeout or not connected — normal
+    }
+    scheduleAlertPoll(); // reschedule
+  }, 3000);
+}
+
+function handleAmbientAlert(alertId) {
+  const alert = state.alerts.find(a => a.id === alertId && a.enabled);
+  if (!alert) return;
+
+  // Stop any current blink
+  if (state.blinkStop) state.blinkStop();
+
+  // Fire the LED pattern
+  state.blinkStop = R1.blinkLED(
+    alert.pattern.color,
+    { count: alert.pattern.count, intervalMs: alert.pattern.intervalMs }
+  );
+
+  // Announce (brief, non-intrusive during caption)
+  if (!state.captionActive) {
+    R1.speak(alert.name + ' detected');
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CONFIRM DIALOG
+───────────────────────────────────────────────────────────────*/
+function showConfirm(text, onOk, okLabel) {
+  dom.confirmText.textContent = text;
+  dom.confirmOk.textContent   = okLabel || 'Confirm';
+  state.confirmCallback = onOk;
+  dom.confirmOverlay.classList.add('active');
+  R1.setLED('red');
+  R1.speak(text + '. Scroll up to cancel, scroll down to confirm.');
+}
+
+function hideConfirm() {
+  dom.confirmOverlay.classList.remove('active');
+  state.confirmCallback = null;
+  const ledMap = ['green', 'blue', 'teal', 'amber'];
+  R1.setLED(ledMap[state.currentScreen]);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   VOICE / STT MESSAGE HANDLER
+───────────────────────────────────────────────────────────────*/
+window.onPluginMessage = function(data) {
+  // TTS done signal
+  if (data.type === 'ttsDone' || (data.message && !data.transcript && !state.captionActive && !state.isAddingPhrase)) {
+    if (state.isSpeaking) {
+      hideSpeakingOverlay();
+    }
+    return;
+  }
+
+  // STT result
+  if (data.type === 'sttEnded' && data.transcript) {
+    const text = data.transcript;
+
+    if (state.isAddingPhrase) {
+      // Adding a custom phrase
+      finishAddCustomPhrase(text);
+      return;
+    }
+
+    if (state.captionActive) {
+      // Live captioning — commit as final
+      state.interimText = '';
+      dom.captionInterim.textContent = '';
+      commitCaption(text);
+      return;
+    }
+  }
+
+  // Interim/partial transcript while speaking
+  if (data.type === 'sttPartial' && data.transcript && state.captionActive) {
+    state.interimText = data.transcript;
+    dom.captionInterim.textContent = data.transcript;
+    return;
+  }
+
+  // LLM response (if used)
+  if (data.message && state.isSpeaking) {
+    hideSpeakingOverlay();
+  }
+};
+
+/* ─────────────────────────────────────────────────────────────
+   INPUT HANDLERS
+───────────────────────────────────────────────────────────────*/
+
+// ── PTT: single press / click ─────────────────────────────────
+window.addEventListener('sideClick', () => {
+  if (dom.confirmOverlay.classList.contains('active')) {
+    // Confirm dialog — single click = cancel
+    hideConfirm();
+    R1.speak('Cancelled');
+    return;
+  }
+
+  if (state.isAddingPhrase) return; // handled by longPress flow
+  if (state.isSpeaking) return;
+
+  switch (state.currentScreen) {
+    case 0: // Caption screen — PTT would normally be hold, sideClick is a single tap
+      // Single tap on caption: clear screen (with confirm)
+      if (state.captionText) {
+        showConfirm('Clear all captions?', () => {
+          clearCaptions();
+          R1.speak('Captions cleared');
+        }, 'Clear');
+      } else {
+        R1.speak('Hold PTT to start captioning');
+      }
+      break;
+
+    case 1: // Phrase screen
+      activatePhrase();
+      break;
+
+    case 2: // History — no sideClick action (used for long press)
+      if (state.history.length === 0) {
+        R1.speak('No history yet');
+      } else {
+        // Single tap: announce current entry
+        const e = state.history[state.historyIndex];
+        if (e) R1.speak(e.text);
+      }
+      break;
+
+    case 3: // Alerts
+      toggleAlert();
+      break;
+  }
+});
+
+// ── Long Press Start ──────────────────────────────────────────
+window.addEventListener('longPressStart', () => {
+  if (dom.confirmOverlay.classList.contains('active')) return;
+  if (state.isSpeaking) return;
+
+  switch (state.currentScreen) {
+    case 0: // Caption mode: hold to listen
+      state.longPressContext = 'caption';
+      startCaptioning();
+      break;
+
+    case 1: // Phrase mode: long press = add custom phrase
+      state.longPressContext = 'phrase-add';
+      startAddCustomPhrase();
+      break;
+
+    case 2: // History: long press = re-speak selected entry
+      state.longPressContext = 'history-respeak';
+      if (state.history.length === 0) {
+        R1.speak('No history to re-speak');
+      } else {
+        respeakHistoryEntry();
+      }
+      break;
+
+    case 3: // Alerts: long press = demo selected pattern
+      state.longPressContext = 'alerts-demo';
+      const alert = state.alerts[state.alertIndex];
+      if (alert) {
+        R1.speak('Demonstrating ' + alert.name);
+        if (state.blinkStop) state.blinkStop();
+        state.blinkStop = R1.blinkLED(
+          alert.pattern.color,
+          { count: alert.pattern.count, intervalMs: alert.pattern.intervalMs }
+        );
+      }
+      break;
+  }
+});
+
+// ── Long Press End ────────────────────────────────────────────
+window.addEventListener('longPressEnd', () => {
+  if (state.longPressContext === 'caption') {
+    state.longPressContext = null;
+    stopCaptioning();
+  } else if (state.longPressContext === 'phrase-add') {
+    state.longPressContext = null;
+    if (state.isAddingPhrase) {
+      stopAddCustomPhrase();
+    }
+  } else {
+    state.longPressContext = null;
+  }
+});
+
+// ── Scroll ────────────────────────────────────────────────────
+window.addEventListener('scrollUp', () => {
+  if (dom.confirmOverlay.classList.contains('active')) {
+    // Scroll up in confirm = cancel
+    hideConfirm();
+    R1.speak('Cancelled');
+    return;
+  }
+
+  if (dom.addPhraseOverlay.classList.contains('active')) return;
+  if (state.isSpeaking) return;
+
+  switch (state.currentScreen) {
+    case 0: // Caption screen: scroll up = switch to previous screen
+      prevScreen();
+      break;
+    case 1:
+      scrollPhraseUp();
+      break;
+    case 2:
+      scrollHistory('up');
+      break;
+    case 3:
+      scrollAlerts('up');
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (dom.confirmOverlay.classList.contains('active')) {
+    // Scroll down in confirm = confirm action
+    state.confirmCallback?.();
+    hideConfirm();
+    return;
+  }
+
+  if (dom.addPhraseOverlay.classList.contains('active')) return;
+  if (state.isSpeaking) return;
+
+  switch (state.currentScreen) {
+    case 0: // Caption screen: scroll down = switch to next screen
+      nextScreen();
+      break;
+    case 1:
+      // In phrase view, scroll down at bottom of phrases = back to categories
+      if (state.phraseView === 'phrases') {
+        const items = state.phrases[state.currentCategory] || [];
+        if (state.phraseIndex === items.length - 1) {
+          backToCategories();
+          return;
+        }
+      }
+      scrollPhraseDown();
+      break;
+    case 2:
+      scrollHistory('down');
+      break;
+    case 3:
+      scrollAlerts('down');
+      break;
+  }
+});
+
+/* ─────────────────────────────────────────────────────────────
+   CONFIRM DIALOG POINTER HANDLERS
+   (Using pointerdown/pointerup — NEVER touchstart/touchend)
+───────────────────────────────────────────────────────────────*/
+dom.confirmCancel.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  hideConfirm();
+  R1.speak('Cancelled');
+});
+
+dom.confirmOk.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  state.confirmCallback?.();
+  hideConfirm();
+});
+
+/* ─────────────────────────────────────────────────────────────
+   UTILITY
+───────────────────────────────────────────────────────────────*/
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/* ─────────────────────────────────────────────────────────────
+   INIT
+───────────────────────────────────────────────────────────────*/
+async function init() {
+  R1.setLED('green');
+
+  // Load persisted data
+  await loadStorage();
+
+  // Render initial phrase screen state
+  renderPhraseScreen();
+  renderAlertsList();
+
+  // Start clock
+  updateClock();
+
+  // Announce ready
+  R1.speak('CaptionMirror ready. Hold PTT to caption speech.');
+
+  // Start ambient monitoring via OpenClaw (graceful if not available)
+  startAmbientMonitoring();
+}
+
+init();
+</script>
+</body>
+</html>
+
+

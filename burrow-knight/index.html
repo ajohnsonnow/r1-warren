@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Burrow Knight</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #c9a961;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #3a2a1a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #050505;
+  border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5a4a3a;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a1a1a;
+  color: #7a6a5a;
+  font-weight: 600;
+}
+.hint {
+  font-size: 9px;
+  color: #4a3a2a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #050505;
+}
+#screen-game {
+  background: #0a0a0a;
+  position: relative;
+}
+#screen-title {
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+}
+#screen-title h1 {
+  font-size: 32px;
+  color: #c9a961;
+  text-align: center;
+}
+#screen-title p {
+  color: #7a6a5a;
+  text-align: center;
+  max-width: 200px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#screen-title button, #restart-btn, #map-back-btn {
+  padding: 8px 20px;
+  background: #3a2a1a;
+  color: #c9a961;
+  border: 1px solid #5a4a3a;
+  cursor: pointer;
+  font-size: 12px;
+  border-radius: 4px;
+}
+#screen-victory {
+  justify-content: center;
+  align-items: center;
+}
+#screen-victory h1 {
+  font-size: 28px;
+  color: #c9a961;
+}
+#screen-victory p {
+  color: #7a6a5a;
+  text-align: center;
+  max-width: 220px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+#screen-map {
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+}
+#screen-map h2 {
+  color: #c9a961;
+  font-size: 16px;
+}
+#screen-map .map-info {
+  color: #7a6a5a;
+  font-size: 10px;
+  max-width: 200px;
+  text-align: center;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+}
+#game-info {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: #d4a856;
+  font-size: 8px;
+  z-index: 10;
+}
+#minimap {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  border: 1px solid #3a2a1a;
+  background: #050505;
+  z-index: 10;
+}
+#map-btn {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  background: #1a1a1a;
+  border: 1px solid #3a2a1a;
+  color: #c9a961;
+  font-size: 18px;
+  cursor: pointer;
+  z-index: 10;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-title" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Burrow Knight</div>
+    <div class="hdr-badge">v3</div>
+  </div>
+  <h1>⚔️ Burrow Knight</h1>
+  <p>Descend through four realms: burrows, caverns, crystals, and magma. Collect seven abilities. Defeat three guardians.</p>
+  <button id="start-btn" type="button">Start Game</button>
+  <div class="hint">scroll = turn · sideClick = attack · longPress = ability · M = map</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Burrow Knight</div>
+    <div class="hdr-badge">v3</div>
+  </div>
+  <canvas id="game-canvas"></canvas>
+  <div id="game-info"></div>
+  <button id="map-btn" type="button">🗺</button>
+  <canvas id="minimap" width="60" height="70"></canvas>
+  <div class="hint" id="game-hint">scroll = turn · click = attack · longPress = ability · M = map</div>
+</div>
+
+<div id="screen-map" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Map Legend</div>
+    <div class="hdr-badge">v3</div>
+  </div>
+  <h2>🗺 Realm Map</h2>
+  <div class="map-info">
+    <div>🟨 = Warren (burrows)</div>
+    <div>🟦 = Caverns (flooded)</div>
+    <div>🟪 = Crystals (deep)</div>
+    <div>🟥 = Magma (core)</div>
+    <div>👑 = Boss / 💎 = Upgrade</div>
+  </div>
+  <button id="map-back-btn" type="button">Back to Game</button>
+</div>
+
+<div id="screen-victory" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Burrow Knight</div>
+    <div class="hdr-badge">v3</div>
+  </div>
+  <h1>Victory!</h1>
+  <p id="victory-stats"></p>
+  <button id="restart-btn" type="button">Play Again</button>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Burrow Knight', appIcon: '🛡️' };
+
+const TILE_SIZE = 30;
+const GRID_W = 8;
+const GRID_H = 9;
+
+const S = {
+  hp: 4,
+  maxHp: 4,
+  currentRoom: 'start',
+  heroX: 120,
+  heroY: 135,
+  heroDir: 0,
+  enemies: [],
+  abilities: [],
+  hpUpgrades: 0,
+  visitedRooms: [],
+  discoveredLore: [],
+  gameOver: false,
+  won: false,
+  dashCooldown: 0,
+  chargeActive: false,
+  swimMode: false,
+  wallClimbMode: false,
+  glideActive: false,
+  groundPoundActive: false,
+  shakeX: 0,
+  shakeY: 0,
+  lastShakeTime: 0,
+  particles: [],
+  currentBiome: 'warren',
+  bossesDefeated: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(freq, duration, type, vol) {
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    osc.type = type || 'sine';
+    const v = vol || 0.1;
+    gain.gain.setValueAtTime(v, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (_) {}
+}
+
+function playAmbient(freq) {
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+    osc.start();
+    setTimeout(() => { osc.stop(); }, 8000);
+  } catch (_) {}
+}
+
+function shake(intensity) {
+  S.shakeX = (Math.random() - 0.5) * intensity;
+  S.shakeY = (Math.random() - 0.5) * intensity;
+  S.lastShakeTime = 8;
+}
+
+function spawnParticle(x, y, dx, dy, color, life) {
+  S.particles.push({ x, y, dx, dy, color, life, maxLife: life });
+}
+
+const rooms = {
+  start: { name: 'WARREN ENTRY', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[3,4,5,6]], enemies: [{x:180,y:120,type:'grub'}], items: [{x:60,y:160,type:'hpUp',label:'❤'}], exits: {right:'east',up:'north'}, gateReq: null },
+  north: { name: 'UPPER WARREN', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,3,6,5]], enemies: [{x:140,y:100,type:'beetle'},{x:200,y:160,type:'grub'}], items: [{x:80,y:70,type:'djump',label:'▲'}], exits: {down:'start',left:'nwest',right:'neast'}, gateReq: null },
+  nwest: { name: 'WESTERN VAULT', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[1,4,3,8]], enemies: [{x:160,y:120,type:'spider'}], items: [{x:200,y:80,type:'dash',label:'◆'}], exits: {right:'north',down:'wdeep'}, gateReq: null },
+  neast: { name: 'EASTERN VAULT', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[5,4,7,8]], enemies: [{x:150,y:110,type:'beetle'}], items: [{x:60,y:180,type:'hpUp',label:'❤'}], exits: {left:'north',down:'edeep'}, gateReq: null },
+  east: { name: 'EASTERN CORRIDOR', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[3,3,5,6]], enemies: [{x:160,y:140,type:'beetle'},{x:100,y:100,type:'grub'}], items: [{x:200,y:80,type:'hpUp',label:'❤'}], exits: {left:'start',down:'esouth'}, gateReq: null },
+  esouth: { name: 'SOUTHERN PASSAGE', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,4,6,7]], enemies: [{x:140,y:130,type:'centipede'}], items: [{x:80,y:180,type:'climb',label:'🧗'}], exits: {up:'east',left:'bottom',right:'boss1'}, gateReq: 'dash' },
+  boss1: { name: 'QUEEN CHAMBER', biome: 'warren', w: 8, h: 9, walls: [[1,1,7,2],[1,8,7,9],[0,2,1,8],[7,2,8,8]], enemies: [{x:120,y:110,hp:4,isBoss:true,type:'queen'}], items: [], exits: {left:'esouth'}, gateReq: 'dash' },
+  wdeep: { name: 'DEEP WEST', biome: 'cavern', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[4,5,8,7]], enemies: [{x:120,y:150,type:'centipede'}], items: [{x:100,y:70,type:'swim',label:'〰'}], exits: {up:'nwest',right:'bottom',down:'flood1'}, gateReq: null },
+  edeep: { name: 'DEEP EAST', biome: 'crystal', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[0,5,2,7]], enemies: [{x:180,y:130,type:'spider'},{x:120,y:180,type:'grub'}], items: [{x:200,y:70,type:'glide',label:'🪁'}], exits: {up:'neast',left:'bottom',down:'cryst1'}, gateReq: null },
+  flood1: { name: 'FLOODED GROTTO', biome: 'cavern', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,3,6,5]], enemies: [{x:150,y:140,type:'leech'},{x:120,y:100,type:'beetle'}], items: [{x:80,y:180,type:'hpUp',label:'❤'}], exits: {up:'wdeep',right:'flood2',down:'floodD'}, gateReq: 'swim' },
+  flood2: { name: 'WET CAVERN', biome: 'cavern', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[1,4,5,6]], enemies: [{x:160,y:120,type:'leech'},{x:200,y:160,type:'grub'}], items: [{x:60,y:80,type:'hpUp',label:'❤'}], exits: {left:'flood1',down:'flood3'}, gateReq: 'swim' },
+  floodD: { name: 'ABYSS DEEP', biome: 'cavern', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[3,3,5,7]], enemies: [{x:140,y:100,type:'centipede'},{x:180,y:180,type:'leech'},{x:100,y:140,type:'spider'}], items: [{x:200,y:70,type:'charge',label:'⚡'}], exits: {up:'flood1',right:'flood3',left:'boss2'}, gateReq: 'swim' },
+  flood3: { name: 'DEEP POOLS', biome: 'cavern', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,2,6,4],[1,5,7,8]], enemies: [{x:120,y:120,type:'leech'},{x:180,y:160,type:'beetle'}], items: [{x:80,y:70,type:'hpUp',label:'❤'}], exits: {left:'floodD',up:'flood2',down:'magma1'}, gateReq: 'swim' },
+  boss2: { name: 'LEVIATHAN LAIR', biome: 'cavern', w: 8, h: 9, walls: [[1,1,7,2],[1,8,7,9],[0,2,1,8],[7,2,8,8]], enemies: [{x:120,y:110,hp:5,isBoss:true,type:'leviathan'}], items: [], exits: {right:'floodD'}, gateReq: 'swim' },
+  cryst1: { name: 'CRYSTAL CAVERN', biome: 'crystal', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,4,6,7]], enemies: [{x:140,y:130,type:'spider'}], items: [{x:100,y:70,type:'hpUp',label:'❤'}], exits: {up:'edeep',down:'cryst2'}, gateReq: 'glide' },
+  cryst2: { name: 'CRYSTAL DEPTHS', biome: 'crystal', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[3,3,5,6]], enemies: [{x:160,y:110,type:'crystal'},{x:120,y:170,type:'grub'}], items: [{x:200,y:80,type:'hpUp',label:'❤'}], exits: {up:'cryst1',down:'cryst3'}, gateReq: 'glide' },
+  cryst3: { name: 'DEEP CRYSTALS', biome: 'crystal', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[1,3,7,5]], enemies: [{x:150,y:140,type:'crystal'},{x:180,y:100,type:'centipede'},{x:100,y:180,type:'spider'}], items: [{x:80,y:70,type:'groundPound',label:'💥'}], exits: {up:'cryst2',down:'magma1',left:'bottom'}, gateReq: 'glide' },
+  bottom: { name: 'LOWER CHAMBER', biome: 'warren', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[1,3,7,5]], enemies: [{x:120,y:150,type:'spider'},{x:200,y:100,type:'beetle'}], items: [{x:160,y:70,type:'hpUp',label:'❤'}], exits: {up:'wdeep',right:'esouth',down:'magma1'}, gateReq: null },
+  magma1: { name: 'MAGMA ENTRY', biome: 'magma', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[2,4,6,7]], enemies: [{x:150,y:120,type:'lava'},{x:110,y:180,type:'grub'}], items: [{x:80,y:70,type:'hpUp',label:'❤'}], exits: {up:'bottom',left:'cryst3',down:'magma2'}, gateReq: null },
+  magma2: { name: 'MAGMA DEPTHS', biome: 'magma', w: 8, h: 9, walls: [[0,0,8,2],[0,8,8,9],[0,2,1,8],[7,2,8,8],[1,2,7,4],[2,5,6,8]], enemies: [{x:140,y:130,type:'lava'},{x:180,y:160,type:'lava'},{x:100,y:100,type:'centipede'}], items: [{x:200,y:70,type:'hpUp',label:'❤'}], exits: {up:'magma1',down:'boss3'}, gateReq: 'groundPound' },
+  boss3: { name: 'CORE SENTINEL', biome: 'magma', w: 8, h: 9, walls: [[1,1,7,2],[1,8,7,9],[0,2,1,8],[7,2,8,8]], enemies: [{x:120,y:110,hp:6,isBoss:true,type:'sentinel'}], items: [], exits: {up:'magma2'}, gateReq: 'groundPound' },
+};
+
+function getCurrentRoom() {
+  return rooms[S.currentRoom] || rooms.start;
+}
+
+function getExitKey(dirX, dirY) {
+  if (dirX < 0) return 'left';
+  if (dirX > 0) return 'right';
+  if (dirY < 0) return 'up';
+  return 'down';
+}
+
+function tryMove(dx, dy) {
+  let newX = S.heroX + dx;
+  let newY = S.heroY + dy;
+  const room = getCurrentRoom();
+  const tx = Math.floor(newX / TILE_SIZE);
+  const ty = Math.floor((newY - 32) / TILE_SIZE);
+
+  if (tx < 0 || tx >= GRID_W || ty < 0 || ty >= GRID_H) {
+    const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
+    const [dirX, dirY] = dirs[S.heroDir];
+    const exitKey = getExitKey(dirX, dirY);
+    if (room.exits[exitKey]) {
+      const nextRoom = room.exits[exitKey];
+      const nextRoomObj = rooms[nextRoom];
+      if (!nextRoomObj.gateReq || S.abilities.includes(nextRoomObj.gateReq)) {
+        moveToRoom(nextRoom);
+      } else {
+        speak(`Need ${nextRoomObj.gateReq}`);
+      }
+    }
+    return;
+  }
+
+  for (const [x1, y1, x2, y2] of room.walls) {
+    if (tx >= x1 && tx < x2 && ty >= y1 && ty < y2) return;
+  }
+
+  S.heroX = newX;
+  S.heroY = newY;
+}
+
+function moveToRoom(newRoomId) {
+  if (rooms[newRoomId]) {
+    S.currentRoom = newRoomId;
+    if (!S.visitedRooms.includes(newRoomId)) {
+      S.visitedRooms.push(newRoomId);
+    }
+    S.heroX = 120;
+    S.heroY = 135;
+    const room = rooms[newRoomId];
+    S.currentBiome = room.biome || 'warren';
+    S.enemies = (room.enemies || []).map(e => ({
+      x: e.x,
+      y: e.y,
+      hp: e.hp || 1,
+      maxHp: e.hp || 1,
+      isBoss: e.isBoss || false,
+      type: e.type || 'grub'
+    }));
+    updateInfo();
+  }
+}
+
+function updateInfo() {
+  const explored = Math.round(S.visitedRooms.length / Object.keys(rooms).length * 100);
+  let abilityStr = S.abilities.length ? S.abilities.join(' ') : '—';
+  $('#game-info').textContent = `HP:${S.hp}/${S.maxHp} ${abilityStr} ${explored}%`;
+}
+
+async function saveState() {
+  try {
+    const state = {
+      hp: S.hp,
+      maxHp: S.maxHp,
+      currentRoom: S.currentRoom,
+      abilities: S.abilities,
+      visitedRooms: S.visitedRooms,
+      hpUpgrades: S.hpUpgrades,
+      bossesDefeated: S.bossesDefeated,
+    };
+    await R1.storageSet('burrow-knight', state);
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('burrow-knight');
+    if (state) {
+      S.hp = state.hp || 4;
+      S.maxHp = state.maxHp || 4;
+      S.currentRoom = state.currentRoom || 'start';
+      S.abilities = state.abilities || [];
+      S.visitedRooms = state.visitedRooms || [];
+      S.hpUpgrades = state.hpUpgrades || 0;
+      S.bossesDefeated = state.bossesDefeated || [];
+      moveToRoom(S.currentRoom);
+    }
+  } catch (_) {}
+}
+
+function drawWalls(ctx, room) {
+  const biomeColors = { warren: '#3a2a1a', cavern: '#2a3a4a', crystal: '#4a3a5a', magma: '#5a2a1a' };
+  ctx.fillStyle = biomeColors[room.biome] || '#3a2a1a';
+  (room.walls || []).forEach(wall => {
+    const [x1, y1, x2, y2] = wall;
+    ctx.fillRect(x1 * TILE_SIZE + 2, y1 * TILE_SIZE + 32, (x2 - x1) * TILE_SIZE - 2, (y2 - y1) * TILE_SIZE - 2);
+  });
+}
+
+function drawHero(ctx) {
+  const x = S.heroX + S.shakeX;
+  const y = S.heroY + S.shakeY;
+  const dirs = ['↑', '→', '↓', '←'];
+  let heroColor = '#c9a961';
+  if (S.chargeActive) heroColor = '#ffaa00';
+  if (S.glideActive) heroColor = '#aa00ff';
+  if (S.groundPoundActive) heroColor = '#ff5555';
+  ctx.fillStyle = heroColor;
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(dirs[S.heroDir], x, y);
+}
+
+function drawEnemies(ctx) {
+  S.enemies.forEach(enemy => {
+    const colors = { grub: '#d85a5a', beetle: '#c04040', spider: '#a03030', centipede: '#902020', leech: '#704080', lava: '#ff6030', crystal: '#4080ff', queen: '#ff4444', leviathan: '#ff3333', sentinel: '#ff1111' };
+    ctx.fillStyle = colors[enemy.type] || '#d85a5a';
+    const r = enemy.isBoss ? 12 : 7;
+    ctx.beginPath();
+    ctx.arc(enemy.x + S.shakeX, enemy.y + S.shakeY, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = enemy.isBoss ? 'bold 16px sans-serif' : '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(enemy.isBoss ? '👑' : '●', enemy.x + S.shakeX, enemy.y + S.shakeY);
+  });
+}
+
+function drawItems(ctx, room) {
+  (room.items || []).forEach(item => {
+    if (!S.abilities.includes(item.type)) {
+      ctx.fillStyle = '#d4a856';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.label, item.x + S.shakeX, item.y + S.shakeY);
+    }
+  });
+}
+
+function drawParticles(ctx) {
+  S.particles = S.particles.filter(p => p.life > 0);
+  S.particles.forEach(p => {
+    const alpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    p.x += p.dx;
+    p.y += p.dy;
+    p.dy += 0.15;
+    p.life -= 1;
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawHP(ctx) {
+  for (let i = 0; i < S.maxHp; i++) {
+    ctx.fillStyle = i < S.hp ? '#ff5555' : '#2a1a1a';
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('❤', 4 + i * 14, 28);
+  }
+}
+
+function drawMinimap(ctx) {
+  ctx.fillStyle = '#050505';
+  ctx.fillRect(0, 0, 60, 70);
+  ctx.strokeStyle = '#3a2a1a';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0, 0, 60, 70);
+
+  const gridMap = {
+    start: [1, 1], north: [1, 0], nwest: [0, 0], neast: [2, 0], east: [2, 1], esouth: [2, 2],
+    wdeep: [0, 1], edeep: [3, 1], bottom: [1, 2], flood1: [0, 2], flood2: [0, 3], floodD: [1, 3],
+    flood3: [1, 4], cryst1: [3, 2], cryst2: [3, 3], cryst3: [3, 4], magma1: [2, 4], magma2: [2, 5],
+    boss1: [3, 2], boss2: [0, 4], boss3: [2, 6]
+  };
+
+  Object.entries(gridMap).forEach(([roomId, [gx, gy]]) => {
+    const px = 5 + gx * 11;
+    const py = 5 + gy * 8;
+    if (S.visitedRooms.includes(roomId)) {
+      ctx.fillStyle = roomId === S.currentRoom ? '#c9a961' : '#3a2a1a';
+      ctx.fillRect(px, py, 3, 3);
+    } else {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(px, py, 3, 3);
+    }
+  });
+}
+
+function drawGame(ctx) {
+  ctx.clearRect(0, 0, 240, 282);
+  const room = getCurrentRoom();
+  const biomeBg = { warren: '#0a0a0a', cavern: '#0a0f15', crystal: '#0f0a15', magma: '#15080a' };
+  ctx.fillStyle = biomeBg[room.biome] || '#0a0a0a';
+  ctx.fillRect(0, 32, 240, 250);
+  drawWalls(ctx, room);
+  drawItems(ctx, room);
+  drawEnemies(ctx);
+  drawParticles(ctx);
+  drawHero(ctx);
+  drawHP(ctx);
+}
+
+function checkCollisionCircle(x1, y1, r1, x2, y2, r2) {
+  const dx = x1 - x2;
+  const dy = y1 - y2;
+  return Math.sqrt(dx * dx + dy * dy) < r1 + r2;
+}
+
+function attack() {
+  playSound(400, 0.1, 'sine');
+  const range = 20;
+  const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
+  const [dx, dy] = dirs[S.heroDir];
+  const atkX = S.heroX + dx * 15;
+  const atkY = S.heroY + dy * 15;
+  attackEnemy(atkX, atkY, range);
+}
+
+function attackEnemy(atkX, atkY, range) {
+  for (let i = 0; i < S.enemies.length; i++) {
+    const enemy = S.enemies[i];
+    if (checkCollisionCircle(atkX, atkY, range, enemy.x, enemy.y, enemy.isBoss ? 12 : 7)) {
+      damageEnemy(enemy, i, atkX, atkY);
+      return;
+    }
+  }
+}
+
+function damageEnemy(enemy, idx, atkX, atkY) {
+  let dmg = S.chargeActive ? 2 : 1;
+  if (S.groundPoundActive) dmg += 1;
+  enemy.hp -= dmg;
+  shake(5);
+  for (let p = 0; p < 3; p++) {
+    spawnParticle(atkX, atkY, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, '#ff8844', 20);
+  }
+  playSound(600, 0.15, 'sine');
+  if (enemy.hp <= 0) {
+    onEnemyDefeated(enemy, idx);
+  } else {
+    speak('Hit!');
+  }
+  S.chargeActive = false;
+  S.groundPoundActive = false;
+}
+
+function onEnemyDefeated(enemy, idx) {
+  S.enemies.splice(idx, 1);
+  for (let p = 0; p < 5; p++) {
+    spawnParticle(enemy.x, enemy.y, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, '#ffaa44', 25);
+  }
+  playSound(800, 0.2, 'sine');
+  if (enemy.isBoss) {
+    S.bossesDefeated.push(enemy.type);
+    const bossMessages = { queen: 'Queen defeated!', leviathan: 'Leviathan defeated!', sentinel: 'Sentinel destroyed!' };
+    speak(bossMessages[enemy.type] || 'Boss defeated!');
+    if (S.bossesDefeated.length === 3) {
+      S.won = true;
+      speak('All guardians fallen. Victory!');
+      saveState();
+    }
+  } else {
+    speak('Enemy defeated!');
+  }
+}
+
+function useAbility() {
+  if (S.abilities.includes('dash')) {
+    useDash();
+  } else if (S.abilities.includes('djump')) {
+    useDjump();
+  } else if (S.abilities.includes('climb')) {
+    useClimb();
+  } else if (S.abilities.includes('swim')) {
+    useSwim();
+  } else if (S.abilities.includes('charge')) {
+    useCharge();
+  } else if (S.abilities.includes('glide')) {
+    useGlide();
+  } else if (S.abilities.includes('groundPound')) {
+    useGroundPound();
+  }
+}
+
+function useDash() {
+  if (S.dashCooldown > 0) return;
+  const dirs = [[0,-5],[5,0],[0,5],[-5,0]];
+  const [dx, dy] = dirs[S.heroDir];
+  tryMove(dx * 2, dy * 2);
+  S.dashCooldown = 8;
+  playSound(500, 0.1, 'sine');
+  shake(3);
+}
+
+function useDjump() {
+  S.heroY -= 40;
+  playSound(700, 0.15, 'sine');
+  shake(2);
+}
+
+function useClimb() {
+  S.wallClimbMode = !S.wallClimbMode;
+  speak(S.wallClimbMode ? 'Climb ON' : 'Climb OFF');
+}
+
+function useSwim() {
+  S.swimMode = !S.swimMode;
+  speak(S.swimMode ? 'Swim ON' : 'Swim OFF');
+}
+
+function useCharge() {
+  S.chargeActive = !S.chargeActive;
+  if (S.chargeActive) {
+    playSound(1000, 0.2, 'sine');
+    speak('Charged!');
+  }
+}
+
+function useGlide() {
+  S.glideActive = !S.glideActive;
+  if (S.glideActive) {
+    playSound(800, 0.15, 'sine');
+    speak('Gliding!');
+  }
+}
+
+function useGroundPound() {
+  S.groundPoundActive = !S.groundPoundActive;
+  if (S.groundPoundActive) {
+    playSound(300, 0.2, 'sine');
+    shake(8);
+    speak('Ready to pound!');
+  }
+}
+
+function checkItems() {
+  const room = getCurrentRoom();
+  (room.items || []).forEach(item => {
+    if (!S.abilities.includes(item.type) && checkCollisionCircle(S.heroX, S.heroY, 10, item.x, item.y, 8)) {
+      if (item.type === 'hpUp') {
+        S.maxHp += 1;
+        S.hp = S.maxHp;
+        S.hpUpgrades += 1;
+        playSound(1200, 0.2, 'sine');
+        shake(3);
+        speak('Max HP up!');
+      } else {
+        S.abilities.push(item.type);
+        const labels = { dash: 'Dash', djump: 'Double Jump', climb: 'Wall Climb', swim: 'Swim', charge: 'Charge', glide: 'Glide', groundPound: 'Ground Pound' };
+        speak(`Got ${labels[item.type]}!`);
+        playSound(900, 0.25, 'sine');
+        shake(4);
+      }
+      updateInfo();
+      saveState();
+    }
+  });
+}
+
+function updateEnemies() {
+  S.enemies.forEach(enemy => {
+    const dx = S.heroX - enemy.x;
+    const dy = S.heroY - enemy.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 2) {
+      let spd = 0.8;
+      if (enemy.type === 'centipede') spd = 1.2;
+      else if (enemy.type === 'spider') spd = 0.9;
+      else if (enemy.type === 'beetle') spd = 0.7;
+      else if (enemy.type === 'leech') spd = 0.85;
+      else if (enemy.type === 'lava') spd = 0.6;
+      else if (enemy.type === 'crystal') spd = 1.1;
+      if (enemy.isBoss) spd *= 0.9;
+      enemy.x += (dx / dist) * spd;
+      enemy.y += (dy / dist) * spd;
+    }
+    if (checkCollisionCircle(S.heroX, S.heroY, 10, enemy.x, enemy.y, enemy.isBoss ? 12 : 7)) {
+      S.hp = Math.max(0, S.hp - 1);
+      S.heroX = 120;
+      S.heroY = 135;
+      shake(6);
+      playSound(200, 0.1, 'sine');
+      speak('Damage!');
+      updateInfo();
+      if (S.hp <= 0) {
+        S.gameOver = true;
+        speak('Game Over!');
+        saveState();
+      }
+    }
+  });
+}
+
+function screenShake() {
+  if (S.lastShakeTime > 0) {
+    S.lastShakeTime -= 1;
+  } else {
+    S.shakeX = 0;
+    S.shakeY = 0;
+  }
+}
+
+async function init() {
+  const canvas = $('#game-canvas');
+  const ctx = canvas.getContext('2d');
+  const minimapCanvas = $('#minimap');
+  const minimapCtx = minimapCanvas.getContext('2d');
+
+  $('#start-btn').addEventListener('click', () => {
+    $('#screen-title').classList.remove('active');
+    $('#screen-game').classList.add('active');
+    playAmbient(100);
+  });
+
+  $('#map-btn').addEventListener('click', () => {
+    $('#screen-game').classList.remove('active');
+    $('#screen-map').classList.add('active');
+  });
+
+  $('#map-back-btn').addEventListener('click', () => {
+    $('#screen-map').classList.remove('active');
+    $('#screen-game').classList.add('active');
+  });
+
+  $('#restart-btn').addEventListener('click', () => {
+    S.hp = 4;
+    S.maxHp = 4;
+    S.currentRoom = 'start';
+    S.abilities = [];
+    S.hpUpgrades = 0;
+    S.visitedRooms = [];
+    S.bossesDefeated = [];
+    S.won = false;
+    S.gameOver = false;
+    S.particles = [];
+    $('#screen-victory').classList.remove('active');
+    $('#screen-game').classList.add('active');
+    moveToRoom('start');
+    gameLoop();
+  });
+
+  await loadState();
+  moveToRoom(S.currentRoom);
+
+  window.addEventListener('sideClick', attack);
+  window.addEventListener('scrollUp', () => {
+    S.heroDir = (S.heroDir - 1 + 4) % 4;
+  });
+  window.addEventListener('scrollDown', () => {
+    S.heroDir = (S.heroDir + 1) % 4;
+  });
+  window.addEventListener('longPressStart', useAbility);
+
+  let moveDir = -1;
+  const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
+
+  function gameLoop() {
+    if (S.gameOver) {
+      setTimeout(() => {
+        S.hp = 4;
+        S.maxHp = 4;
+        S.currentRoom = 'start';
+        S.gameOver = false;
+        S.particles = [];
+        moveToRoom('start');
+        gameLoop();
+      }, 2000);
+      return;
+    }
+
+    if (S.won) {
+      const timePlayed = Math.floor((Date.now() - gameStartTime) / 1000);
+      const stats = `Defeated: Queen, Leviathan, Sentinel\nTime: ${timePlayed}s\nRooms: ${S.visitedRooms.length}/22\nAbilities: ${S.abilities.length}/7`;
+      $('#victory-stats').textContent = stats;
+      $('#screen-game').classList.remove('active');
+      $('#screen-victory').classList.add('active');
+      return;
+    }
+
+    if (moveDir >= 0) {
+      const [dx, dy] = dirs[moveDir];
+      tryMove(dx * 2, dy * 2);
+    }
+
+    if (S.dashCooldown > 0) S.dashCooldown -= 1;
+
+    screenShake();
+    updateEnemies();
+    checkItems();
+    drawGame(ctx);
+    drawMinimap(minimapCtx);
+    requestAnimationFrame(gameLoop);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp') moveDir = 0;
+    else if (e.key === 'ArrowRight') moveDir = 1;
+    else if (e.key === 'ArrowDown') moveDir = 2;
+    else if (e.key === 'ArrowLeft') moveDir = 3;
+    else if (e.key === 'm' || e.key === 'M') {
+      $('#screen-game').classList.remove('active');
+      $('#screen-map').classList.add('active');
+    }
+  });
+
+  document.addEventListener('keyup', () => {
+    moveDir = -1;
+  });
+
+  let gameStartTime = Date.now();
+  gameLoop();
+}
+
+const speak = (text) => {
+  try {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.5;
+    speechSynthesis.speak(utterance);
+  } catch (err) {
+    console.log('Speech unavailable', err);
+  }
+};
+
+init();
+</script>
+
+</body>
+</html>

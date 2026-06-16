@@ -1,0 +1,1919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PetWatch</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0d14;
+  color: #e0e6f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Screens ── */
+.screen {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0; left: 0;
+}
+.screen.active { display: flex; }
+
+/* ── Shared: top header bar ── */
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 4px;
+  background: #080b10;
+  border-bottom: 1px solid #141820;
+  flex-shrink: 0;
+  height: 28px;
+}
+.hdr-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #3a4460;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #141820;
+  color: #3a4a60;
+  font-weight: 600;
+}
+
+/* ── Shared: bottom hint bar ── */
+.hint {
+  font-size: 9px;
+  color: #1e2535;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #0f1218;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080b10;
+}
+
+/* ── HOME SCREEN ── */
+#screen-home {
+  padding: 0;
+}
+
+/* Bowl fill display */
+#bowl-area {
+  flex-shrink: 0;
+  padding: 8px 10px 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#bowl-graphic {
+  flex-shrink: 0;
+  width: 68px;
+  height: 60px;
+  position: relative;
+}
+
+/* SVG bowl drawn in JS onto canvas */
+#bowl-canvas {
+  width: 68px;
+  height: 60px;
+}
+
+#bowl-info {
+  flex: 1;
+  min-width: 0;
+}
+
+#fill-label {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+#fill-sub {
+  font-size: 9px;
+  color: #4a5570;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 5px;
+}
+
+/* Fill level bar */
+#fill-bar-track {
+  height: 6px;
+  background: #141820;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+#fill-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.6s ease, background 0.4s;
+}
+
+#last-check-label {
+  font-size: 9px;
+  color: #2e3a50;
+  letter-spacing: 0.03em;
+}
+
+/* Alert banner */
+#alert-banner {
+  margin: 0 8px 4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(226,75,74,0.12);
+  border: 1px solid rgba(226,75,74,0.3);
+  font-size: 10px;
+  color: #e86060;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  display: none;
+  flex-shrink: 0;
+}
+#alert-banner.visible { display: block; }
+
+/* Pet presence row */
+#presence-row {
+  flex-shrink: 0;
+  margin: 0 8px 4px;
+  padding: 5px 8px;
+  background: #0f1320;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2e3a50;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+#presence-dot.present { background: #1D9E75; }
+#presence-dot.absent  { background: #3a4460; }
+#presence-text {
+  font-size: 10px;
+  color: #4a5570;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Schedule row */
+#schedule-row {
+  flex-shrink: 0;
+  margin: 0 8px 4px;
+  padding: 5px 8px;
+  background: #0f1320;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#schedule-label {
+  font-size: 9px;
+  color: #2e3a50;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+#schedule-value {
+  font-size: 10px;
+  color: #4a6080;
+  font-weight: 600;
+}
+#schedule-next {
+  font-size: 9px;
+  color: #243040;
+}
+
+/* Weight row */
+#weight-row {
+  flex-shrink: 0;
+  margin: 0 8px 0;
+  padding: 4px 8px;
+  background: #0f1320;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#weight-label {
+  font-size: 9px;
+  color: #2e3a50;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+#weight-value {
+  font-size: 10px;
+  color: #4a6080;
+  font-weight: 600;
+}
+#weight-trend {
+  font-size: 10px;
+}
+
+/* ── CAPTURE SCREEN ── */
+#screen-capture {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #060910;
+}
+
+#capture-ring-wrap {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  flex-shrink: 0;
+}
+#capture-svg {
+  width: 70px;
+  height: 70px;
+}
+#capture-mode-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 22px;
+  line-height: 1;
+}
+
+#capture-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #7a90b0;
+  text-align: center;
+}
+
+#capture-desc {
+  font-size: 10px;
+  color: #2e3a50;
+  text-align: center;
+  padding: 0 16px;
+  line-height: 1.5;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── SCHEDULE SCREEN ── */
+#screen-schedule {
+  padding: 0;
+}
+
+#sched-options {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  justify-content: center;
+}
+
+.sched-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: #0f1320;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  min-height: 44px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.sched-item.selected {
+  border-color: #378ADD;
+  background: #111a28;
+}
+.sched-freq {
+  font-size: 15px;
+  font-weight: 800;
+  color: #e0e6f0;
+}
+.sched-desc {
+  font-size: 10px;
+  color: #3a4a60;
+}
+
+/* ── LOG SCREEN ── */
+#screen-log {
+  padding: 0;
+}
+
+#log-list {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  min-height: 0;
+}
+
+.log-item {
+  background: #0f1320;
+  border-radius: 7px;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  border-left: 3px solid transparent;
+}
+.log-item.FULL     { border-left-color: #1D9E75; }
+.log-item.HALF     { border-left-color: #639922; }
+.log-item.QUARTER  { border-left-color: #EF9F27; }
+.log-item.EMPTY    { border-left-color: #E24B4A; }
+.log-item.UNTOUCHED { border-left-color: #E24B4A; }
+.log-item.UNKNOWN  { border-left-color: #3a4460; }
+
+.log-level {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  width: 50px;
+  flex-shrink: 0;
+}
+.log-level.FULL     { color: #1D9E75; }
+.log-level.HALF     { color: #639922; }
+.log-level.QUARTER  { color: #EF9F27; }
+.log-level.EMPTY    { color: #E24B4A; }
+.log-level.UNTOUCHED { color: #E24B4A; }
+.log-level.UNKNOWN  { color: #3a4460; }
+
+.log-detail { flex: 1; min-width: 0; }
+.log-time {
+  font-size: 9px;
+  color: #2e3a50;
+  letter-spacing: 0.04em;
+  margin-bottom: 1px;
+}
+.log-note {
+  font-size: 9px;
+  color: #3a4a60;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.log-empty-icon { font-size: 28px; text-align: center; }
+.log-empty-text {
+  font-size: 11px;
+  color: #1e2535;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── WEIGHT LOG SCREEN ── */
+#screen-weight {
+  padding: 0;
+}
+
+#weight-log-list {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  min-height: 0;
+}
+
+.weight-item {
+  background: #0f1320;
+  border-radius: 7px;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.weight-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: #6aabdd;
+}
+.weight-meta { text-align: right; }
+.weight-date {
+  font-size: 9px;
+  color: #2e3a50;
+}
+.weight-diff {
+  font-size: 9px;
+  font-weight: 600;
+}
+.weight-diff.up   { color: #EF9F27; }
+.weight-diff.down { color: #1D9E75; }
+.weight-diff.same { color: #3a4460; }
+
+/* ── ALERT CONFIRM SCREEN ── */
+#screen-alert-confirm {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+}
+#alert-confirm-icon { font-size: 36px; text-align: center; }
+#alert-confirm-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e86060;
+  text-align: center;
+  line-height: 1.3;
+}
+#alert-confirm-sub {
+  font-size: 10px;
+  color: #3a4460;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 196px;
+}
+
+/* ── TREAT SCREEN ── */
+#screen-treat {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+}
+#treat-icon { font-size: 40px; text-align: center; }
+#treat-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f5b944;
+  text-align: center;
+}
+#treat-sub {
+  font-size: 10px;
+  color: #3a4460;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 196px;
+}
+#treat-result {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  min-height: 20px;
+}
+#treat-result.ok  { color: #1D9E75; }
+#treat-result.err { color: #E24B4A; }
+
+/* ── SPINNER ── */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #141820;
+  border-top-color: #378ADD;
+  border-radius: 50%;
+  animation: spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+/* ── CAPTURE RING ANIMATION ── */
+@keyframes pulse-ring {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+/* ── FADE IN ── */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fade-in { animation: fade-in 0.2s ease both; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══ HOME ══ -->
+  <div id="screen-home" class="screen">
+    <div class="hdr">
+      <span class="hdr-title">PetWatch</span>
+      <span class="hdr-badge" id="home-badge">—</span>
+    </div>
+
+    <div id="alert-banner"></div>
+
+    <div id="bowl-area">
+      <div id="bowl-graphic">
+        <canvas id="bowl-canvas" width="68" height="60"></canvas>
+      </div>
+      <div id="bowl-info">
+        <div id="fill-label">—</div>
+        <div id="fill-sub">bowl status</div>
+        <div id="fill-bar-track"><div id="fill-bar-fill"></div></div>
+        <div id="last-check-label">No checks yet</div>
+      </div>
+    </div>
+
+    <div id="presence-row">
+      <div id="presence-dot"></div>
+      <div id="presence-text">No presence scan yet</div>
+    </div>
+
+    <div id="schedule-row">
+      <div>
+        <div id="schedule-label">Check Schedule</div>
+        <div id="schedule-value">Off</div>
+      </div>
+      <div id="schedule-next"></div>
+    </div>
+
+    <div id="weight-row">
+      <div>
+        <div id="weight-label">Last Weight</div>
+        <div id="weight-value">—</div>
+      </div>
+      <div id="weight-trend"></div>
+    </div>
+
+    <div class="hint">PTT=check bowl · hold=schedule · ↕=log/weight</div>
+  </div>
+
+  <!-- ══ CAPTURE ══ -->
+  <div id="screen-capture" class="screen">
+    <div class="hdr" style="position:absolute;top:0;left:0;right:0;">
+      <span class="hdr-title" id="capture-title-hdr">Analyzing</span>
+      <span class="hdr-badge" id="capture-badge">Camera</span>
+    </div>
+
+    <div id="capture-ring-wrap">
+      <svg id="capture-svg" viewBox="0 0 70 70">
+        <circle cx="35" cy="35" r="28" fill="none" stroke="#141820" stroke-width="4"/>
+        <circle id="capture-ring"
+                cx="35" cy="35" r="28" fill="none"
+                stroke="#378ADD" stroke-width="4"
+                stroke-linecap="round"
+                stroke-dasharray="175.9" stroke-dashoffset="175.9"
+                transform="rotate(-90 35 35)"/>
+      </svg>
+      <div id="capture-mode-icon">🍜</div>
+    </div>
+
+    <div id="capture-title">ANALYZING...</div>
+    <div id="capture-desc">Sending to vision AI</div>
+    <div class="hint">PTT to cancel</div>
+  </div>
+
+  <!-- ══ SCHEDULE PICKER ══ -->
+  <div id="screen-schedule" class="screen">
+    <div class="hdr">
+      <span class="hdr-title">Check Schedule</span>
+      <span class="hdr-badge">↕ scroll</span>
+    </div>
+    <div id="sched-options"></div>
+    <div class="hint">PTT confirm · hold PTT cancel</div>
+  </div>
+
+  <!-- ══ FEEDING LOG ══ -->
+  <div id="screen-log" class="screen">
+    <div class="hdr">
+      <span class="hdr-title">Feeding Log</span>
+      <span class="hdr-badge" id="log-badge">0 checks</span>
+    </div>
+    <div id="log-list"></div>
+    <div class="hint">PTT speak entry · ↕ scroll · hold PTT home</div>
+  </div>
+
+  <!-- ══ WEIGHT LOG ══ -->
+  <div id="screen-weight" class="screen">
+    <div class="hdr">
+      <span class="hdr-title">Weight Log</span>
+      <span class="hdr-badge" id="weight-log-badge">0 entries</span>
+    </div>
+    <div id="weight-log-list"></div>
+    <div class="hint">PTT speak · ↕ scroll · hold PTT home</div>
+  </div>
+
+  <!-- ══ ALERT CONFIRM ══ -->
+  <div id="screen-alert-confirm" class="screen">
+    <div id="alert-confirm-icon">🚨</div>
+    <div id="alert-confirm-title">Bowl Alert</div>
+    <div id="alert-confirm-sub"></div>
+    <div class="hint">PTT dismiss · hold PTT snooze 1h</div>
+  </div>
+
+  <!-- ══ TREAT DISPENSER ══ -->
+  <div id="screen-treat" class="screen">
+    <div id="treat-icon">🦴</div>
+    <div id="treat-title">Dispense Treat?</div>
+    <div id="treat-sub">Hold PTT to confirm.<br>Requires OpenClaw GPIO relay.</div>
+    <div id="treat-result"></div>
+    <div class="hint">Hold PTT confirm · PTT cancel</div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ════════════════════════════════════════════════════════
+// CONSTANTS
+// ════════════════════════════════════════════════════════
+
+const STORAGE_KEY_STATE   = "petwatch:state:v1";
+const STORAGE_KEY_LOG     = "petwatch:log:v1";
+const STORAGE_KEY_WEIGHTS = "petwatch:weights:v1";
+
+const FILL_LEVELS = ["FULL", "HALF", "QUARTER", "EMPTY", "UNTOUCHED", "UNKNOWN"];
+
+const FILL_CONFIG = {
+  FULL:      { pct: 100, color: "#1D9E75", led: "green",  bar: "linear-gradient(90deg,#1D9E75,#22bb88)" },
+  HALF:      { pct: 55,  color: "#639922", led: "green",  bar: "linear-gradient(90deg,#4e7a1a,#639922)" },
+  QUARTER:   { pct: 25,  color: "#EF9F27", led: "amber",  bar: "linear-gradient(90deg,#c07c10,#EF9F27)" },
+  EMPTY:     { pct: 5,   color: "#E24B4A", led: "red",    bar: "linear-gradient(90deg,#b53030,#E24B4A)" },
+  UNTOUCHED: { pct: 95,  color: "#E24B4A", led: "red",    bar: "linear-gradient(90deg,#b53030,#E24B4A)" },
+  UNKNOWN:   { pct: 0,   color: "#3a4460", led: "teal",   bar: "linear-gradient(90deg,#2e3a50,#3a4460)" },
+};
+
+const SCHEDULE_OPTIONS = [
+  { label: "Off",      hours: 0,  desc: "Manual checks only" },
+  { label: "2 hrs",   hours: 2,  desc: "Every 2 hours" },
+  { label: "4 hrs",   hours: 4,  desc: "Every 4 hours" },
+  { label: "6 hrs",   hours: 6,  desc: "Every 6 hours" },
+  { label: "12 hrs",  hours: 12, desc: "Twice daily" },
+];
+
+const ALERT_CONSECUTIVE_THRESHOLD = 2;
+const DEBOUNCE_MS = 230;
+
+// ════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════
+
+const S = {
+  screen:          "home",
+  prevScreen:      "home",
+
+  // Current bowl status
+  lastLevel:       "UNKNOWN",
+  lastCheckTs:     0,
+  lastCheckDesc:   "",
+
+  // Presence
+  lastPresence:    null,   // null | "present" | "absent"
+  lastPresenceDesc: "",
+
+  // Schedule
+  scheduleHours:   0,
+  scheduleNextTs:  0,
+
+  // Alert tracking
+  consecutiveBad:  0,
+  alertSnoozedUntil: 0,
+
+  // Weight
+  lastWeight:      null,
+
+  // UI state
+  schedIdx:        0,
+  logOffset:       0,
+  weightOffset:    0,
+};
+
+// Runtime-only (not persisted)
+let _captureCancelled = false;
+let _captureMode      = "bowl";   // "bowl" | "presence" | "weight"
+let _ringTimer        = null;
+let _scheduleTimer    = null;
+let _lastPTT          = 0;
+
+// ════════════════════════════════════════════════════════
+// STORAGE
+// ════════════════════════════════════════════════════════
+
+async function saveState() {
+  const data = {
+    lastLevel:          S.lastLevel,
+    lastCheckTs:        S.lastCheckTs,
+    lastCheckDesc:      S.lastCheckDesc,
+    lastPresence:       S.lastPresence,
+    lastPresenceDesc:   S.lastPresenceDesc,
+    scheduleHours:      S.scheduleHours,
+    scheduleNextTs:     S.scheduleNextTs,
+    consecutiveBad:     S.consecutiveBad,
+    alertSnoozedUntil:  S.alertSnoozedUntil,
+    lastWeight:         S.lastWeight,
+    savedAt:            Date.now(),
+  };
+  await R1.storageSet(STORAGE_KEY_STATE, data);
+}
+
+async function loadState() {
+  const d = await R1.storageGet(STORAGE_KEY_STATE);
+  if (!d) return;
+  const keys = ["lastLevel","lastCheckTs","lastCheckDesc","lastPresence","lastPresenceDesc",
+                "scheduleHours","scheduleNextTs","consecutiveBad","alertSnoozedUntil","lastWeight"];
+  for (const k of keys) {
+    if (d[k] !== undefined) S[k] = d[k];
+  }
+}
+
+// Feeding log: array of { ts, level, desc, thumbnail }
+let _feedLog = [];
+
+async function loadLog() {
+  const d = await R1.storageGet(STORAGE_KEY_LOG);
+  if (Array.isArray(d)) _feedLog = d;
+}
+
+async function saveLog() {
+  if (_feedLog.length > 200) _feedLog = _feedLog.slice(-200);
+  await R1.storageSet(STORAGE_KEY_LOG, _feedLog);
+}
+
+function pushLog(level, desc, thumbnail) {
+  _feedLog.push({ ts: Date.now(), level, desc: desc || "", thumbnail: thumbnail || "" });
+}
+
+// Weight log: array of { ts, weight, unit }
+let _weightLog = [];
+
+async function loadWeights() {
+  const d = await R1.storageGet(STORAGE_KEY_WEIGHTS);
+  if (Array.isArray(d)) _weightLog = d;
+}
+
+async function saveWeights() {
+  if (_weightLog.length > 500) _weightLog = _weightLog.slice(-500);
+  await R1.storageSet(STORAGE_KEY_WEIGHTS, _weightLog);
+}
+
+// ════════════════════════════════════════════════════════
+// DOM HELPERS
+// ════════════════════════════════════════════════════════
+
+const $ = id => document.getElementById(id);
+
+function showScreen(name) {
+  S.prevScreen = S.screen;
+  S.screen = name;
+  document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
+  const el = $(`screen-${name}`);
+  if (el) el.classList.add("active");
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function fmtTime(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  const h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, "0");
+  const ampm = h >= 12 ? "pm" : "am";
+  return `${h % 12 || 12}:${m}${ampm}`;
+}
+
+function fmtDate(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return `Today ${fmtTime(ts)}`;
+  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday ${fmtTime(ts)}`;
+  return `${d.getMonth()+1}/${d.getDate()} ${fmtTime(ts)}`;
+}
+
+function fmtAge(ts) {
+  if (!ts) return "Never";
+  const diffMs = Date.now() - ts;
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1)  return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24)  return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+// ════════════════════════════════════════════════════════
+// BOWL CANVAS DRAWING
+// ════════════════════════════════════════════════════════
+
+function drawBowl(level) {
+  const canvas = $("bowl-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = 68, H = 60;
+  ctx.clearRect(0, 0, W, H);
+
+  const cfg = FILL_CONFIG[level] || FILL_CONFIG.UNKNOWN;
+  const pct = cfg.pct / 100;
+
+  // Bowl outer ellipse (bottom)
+  ctx.beginPath();
+  ctx.ellipse(34, 48, 28, 9, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#1a1e2e";
+  ctx.fill();
+  ctx.strokeStyle = "#2a3050";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Bowl walls (trapezoid)
+  ctx.beginPath();
+  ctx.moveTo(6, 20);
+  ctx.lineTo(12, 48);
+  ctx.lineTo(56, 48);
+  ctx.lineTo(62, 20);
+  ctx.fillStyle = "#141828";
+  ctx.fill();
+  ctx.strokeStyle = "#2a3050";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Food fill inside bowl
+  if (pct > 0) {
+    const fillH = 22 * pct;
+    const topY = 48 - fillH;
+    // Trapezoid for food
+    const leftX  = 12 + (fillH / 28) * 6;
+    const rightX = 56 - (fillH / 28) * 6;
+    ctx.beginPath();
+    ctx.moveTo(leftX, topY);
+    ctx.lineTo(12, 48);
+    ctx.lineTo(56, 48);
+    ctx.lineTo(rightX, topY);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(0, topY, 0, 48);
+    grad.addColorStop(0, cfg.color + "cc");
+    grad.addColorStop(1, cfg.color + "88");
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Food surface ellipse
+    const ellipseW = (rightX - leftX) / 2;
+    ctx.beginPath();
+    ctx.ellipse(34, topY, ellipseW, 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = cfg.color + "cc";
+    ctx.fill();
+  }
+
+  // Bowl top rim ellipse
+  ctx.beginPath();
+  ctx.ellipse(34, 20, 28, 8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#1a1e2e";
+  ctx.fill();
+  ctx.strokeStyle = "#323858";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Shadow under bowl
+  ctx.beginPath();
+  ctx.ellipse(34, 57, 22, 3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fill();
+}
+
+// ════════════════════════════════════════════════════════
+// HOME SCREEN RENDER
+// ════════════════════════════════════════════════════════
+
+function renderHome() {
+  const level = S.lastLevel;
+  const cfg   = FILL_CONFIG[level] || FILL_CONFIG.UNKNOWN;
+
+  drawBowl(level);
+
+  // Fill labels
+  const levelNames = {
+    FULL:      "Full",
+    HALF:      "Half Full",
+    QUARTER:   "Getting Low",
+    EMPTY:     "Empty!",
+    UNTOUCHED: "Untouched",
+    UNKNOWN:   "Unknown",
+  };
+  $("fill-label").textContent = levelNames[level] || "—";
+  $("fill-sub").textContent = S.lastCheckTs ? "last check" : "no checks yet";
+
+  $("fill-bar-fill").style.width    = cfg.pct + "%";
+  $("fill-bar-fill").style.background = cfg.bar;
+
+  $("last-check-label").textContent = S.lastCheckTs
+    ? fmtAge(S.lastCheckTs)
+    : "Press PTT to check";
+
+  // Presence
+  const dot  = $("presence-dot");
+  const ptxt = $("presence-text");
+  if (S.lastPresence === "present") {
+    dot.className = "present";
+    ptxt.textContent = S.lastPresenceDesc || "Pet detected in frame";
+    ptxt.style.color = "#3a6a4a";
+  } else if (S.lastPresence === "absent") {
+    dot.className = "absent";
+    ptxt.textContent = S.lastPresenceDesc || "No pet visible";
+    ptxt.style.color = "#3a4a60";
+  } else {
+    dot.className = "";
+    ptxt.textContent = "No presence scan yet";
+    ptxt.style.color = "#2e3a50";
+  }
+
+  // Schedule
+  const sched = SCHEDULE_OPTIONS.find(o => o.hours === S.scheduleHours) || SCHEDULE_OPTIONS[0];
+  $("schedule-value").textContent = sched.label;
+  if (S.scheduleHours > 0 && S.scheduleNextTs > 0) {
+    $("schedule-next").textContent = "next " + fmtAge(-(S.scheduleNextTs - Date.now()));
+    $("schedule-next").style.color = "#2e4060";
+  } else {
+    $("schedule-next").textContent = "";
+  }
+
+  // Weight
+  if (S.lastWeight !== null) {
+    $("weight-value").textContent = S.lastWeight;
+    // Compute trend
+    if (_weightLog.length >= 2) {
+      const prev = _weightLog[_weightLog.length - 2];
+      const curr = _weightLog[_weightLog.length - 1];
+      const prevN = parseFloat(prev.weight);
+      const currN = parseFloat(curr.weight);
+      if (!isNaN(prevN) && !isNaN(currN)) {
+        const diff = currN - prevN;
+        const diffStr = (diff > 0 ? "+" : "") + diff.toFixed(1);
+        $("weight-trend").textContent = diff > 0 ? "+" + diff.toFixed(1) : diff < 0 ? diff.toFixed(1) : "=";
+        $("weight-trend").style.color = diff > 0.1 ? "#EF9F27" : diff < -0.1 ? "#1D9E75" : "#3a4460";
+      } else {
+        $("weight-trend").textContent = "";
+      }
+    } else {
+      $("weight-trend").textContent = "";
+    }
+  } else {
+    $("weight-value").textContent = "— lbs";
+    $("weight-trend").textContent = "photo scale";
+    $("weight-trend").style.color = "#2e3a50";
+  }
+
+  // Alert banner
+  const alertEl = $("alert-banner");
+  if (isAlertCondition() && Date.now() > S.alertSnoozedUntil) {
+    alertEl.classList.add("visible");
+    alertEl.textContent = level === "EMPTY"
+      ? "Bowl empty " + S.consecutiveBad + "x — refill needed!"
+      : "Bowl untouched " + S.consecutiveBad + "x — pet may not be eating";
+  } else {
+    alertEl.classList.remove("visible");
+  }
+
+  // Badge
+  $("home-badge").textContent = _feedLog.length > 0 ? `${_feedLog.length} checks` : "Ready";
+
+  // LED
+  R1.setLED(cfg.led);
+}
+
+function isAlertCondition() {
+  return S.consecutiveBad >= ALERT_CONSECUTIVE_THRESHOLD &&
+         (S.lastLevel === "EMPTY" || S.lastLevel === "UNTOUCHED");
+}
+
+// ════════════════════════════════════════════════════════
+// CAPTURE RING ANIMATION
+// ════════════════════════════════════════════════════════
+
+function startCaptureRing(onComplete) {
+  const ring = $("capture-ring");
+  if (!ring) return;
+
+  const circ = 175.9;
+  ring.setAttribute("stroke-dashoffset", String(circ));
+  ring.setAttribute("stroke", "#378ADD");
+
+  let pct = 0;
+  clearInterval(_ringTimer);
+  _ringTimer = setInterval(() => {
+    pct = Math.min(pct + 2.5, 100);
+    const offset = circ - (circ * pct / 100);
+    ring.setAttribute("stroke-dashoffset", offset.toFixed(1));
+
+    if (pct >= 100) {
+      clearInterval(_ringTimer);
+      _ringTimer = null;
+      if (!_captureCancelled) onComplete();
+    }
+  }, 80);
+}
+
+function stopCaptureRing() {
+  if (_ringTimer) { clearInterval(_ringTimer); _ringTimer = null; }
+}
+
+// ════════════════════════════════════════════════════════
+// BOWL ANALYSIS via OpenClaw vision
+// ════════════════════════════════════════════════════════
+
+async function startBowlCapture(isScheduled) {
+  if (S.screen === "capture") return;
+  _captureCancelled = false;
+  _captureMode = "bowl";
+
+  $("capture-title-hdr").textContent = "Bowl Check";
+  $("capture-badge").textContent     = "Vision AI";
+  $("capture-mode-icon").textContent = "🍜";
+  $("capture-title").textContent     = "ANALYZING...";
+  $("capture-desc").textContent      = isScheduled
+    ? "Scheduled check — scanning bowl"
+    : "Point at food bowl and sending to vision AI";
+
+  showScreen("capture");
+  R1.setLED("blue");
+  R1.speak(isScheduled ? "Scheduled bowl check starting." : "Checking your pet's food bowl.");
+
+  startCaptureRing(async () => {
+    if (_captureCancelled) return;
+    await runVisionAnalysis("bowl");
+  });
+}
+
+async function startPresenceCapture() {
+  if (S.screen === "capture") return;
+  _captureCancelled = false;
+  _captureMode = "presence";
+
+  $("capture-title-hdr").textContent = "Pet Scan";
+  $("capture-badge").textContent     = "Vision AI";
+  $("capture-mode-icon").textContent = "🐾";
+  $("capture-title").textContent     = "SCANNING...";
+  $("capture-desc").textContent      = "Scanning for pet presence";
+
+  showScreen("capture");
+  R1.setLED("blue");
+  R1.speak("Scanning for your pet.");
+
+  startCaptureRing(async () => {
+    if (_captureCancelled) return;
+    await runVisionAnalysis("presence");
+  });
+}
+
+async function startWeightCapture() {
+  if (S.screen === "capture") return;
+  _captureCancelled = false;
+  _captureMode = "weight";
+
+  $("capture-title-hdr").textContent = "Weight Scan";
+  $("capture-badge").textContent     = "Vision AI";
+  $("capture-mode-icon").textContent = "⚖️";
+  $("capture-title").textContent     = "READING SCALE...";
+  $("capture-desc").textContent      = "Point at scale with pet on it";
+
+  showScreen("capture");
+  R1.setLED("blue");
+  R1.speak("Reading scale. Point R1 at the scale display.");
+
+  startCaptureRing(async () => {
+    if (_captureCancelled) return;
+    await runVisionAnalysis("weight");
+  });
+}
+
+async function runVisionAnalysis(mode) {
+  $("capture-desc").textContent = "Waiting for AI response...";
+
+  const prompts = {
+    bowl: `Look at this image of a pet food bowl.
+Determine the fill level. Reply with ONLY one of these exact words on the first line: FULL, HALF, QUARTER, EMPTY, UNTOUCHED.
+Then on the second line, write one short natural sentence (max 15 words) describing what you see.
+FULL = bowl is nearly full or completely full of food.
+HALF = bowl is roughly half full.
+QUARTER = bowl is about one quarter full or less but not empty.
+EMPTY = bowl has no food visible or just crumbs.
+UNTOUCHED = bowl appears full and the food has not been touched (still perfectly arranged, no paw prints, no bite marks).`,
+
+    presence: `Look at this image. Is a pet (cat, dog, rabbit, or other animal) visible in the frame?
+Reply with YES if a pet is visible, NO if no pet is visible.
+On the next line, write one natural sentence (max 20 words) describing what you see — include any pet details like location, breed appearance, or what the pet is doing.`,
+
+    weight: `Look at this image of a pet scale with a pet on it.
+Read the numeric weight displayed on the scale readout.
+Reply with ONLY the number and unit on the first line (example: 12.4 lbs or 5.6 kg).
+If you cannot read a number clearly, reply with UNKNOWN.
+On the second line, write one short sentence describing the scene.`,
+  };
+
+  const prompt = prompts[mode];
+
+  try {
+    await R1.ocSend("pet-watch", "vision-analyze", {
+      mode,
+      prompt,
+      ts: Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 45000 });
+
+    if (_captureCancelled) return;
+
+    const rawText = (resp && resp.data && resp.data.text) ? resp.data.text.trim() : "";
+    handleVisionResult(mode, rawText, resp && resp.data && resp.data.thumbnail);
+
+  } catch (err) {
+    if (_captureCancelled) return;
+
+    // Fallback: simulate result for graceful degradation
+    handleVisionError(mode, err);
+  }
+}
+
+function handleVisionResult(mode, rawText, thumbnail) {
+  const lines = rawText.split("\n").map(l => l.trim()).filter(Boolean);
+
+  if (mode === "bowl") {
+    const levelLine = (lines[0] || "").toUpperCase();
+    const level = FILL_LEVELS.includes(levelLine) ? levelLine : "UNKNOWN";
+    const desc  = lines[1] || rawText.slice(0, 80);
+
+    S.lastLevel      = level;
+    S.lastCheckTs    = Date.now();
+    S.lastCheckDesc  = desc;
+
+    if (level === "EMPTY" || level === "UNTOUCHED") {
+      S.consecutiveBad++;
+    } else if (level !== "UNKNOWN") {
+      S.consecutiveBad = 0;
+    }
+
+    pushLog(level, desc, thumbnail || "");
+    saveLog();
+    saveState();
+
+    const phrases = {
+      FULL:      "Your pet's bowl looks full. Plenty of food available!",
+      HALF:      "Your pet's bowl is about half full. Looks like they've been eating — great!",
+      QUARTER:   "Your pet's bowl is getting low. Consider refilling it soon.",
+      EMPTY:     "Your pet's bowl is empty! Time to refill.",
+      UNTOUCHED: "Your pet's bowl looks untouched. They may not have eaten recently.",
+      UNKNOWN:   "Couldn't read the bowl clearly. Try again with better lighting.",
+    };
+
+    const spokenLevel = phrases[level] || "Bowl analysis complete.";
+    const spokenDesc  = desc && desc !== spokenLevel ? " " + desc : "";
+
+    $("capture-title").textContent = level;
+    $("capture-desc").textContent  = desc || spokenLevel;
+    $("capture-ring").setAttribute("stroke", FILL_CONFIG[level]?.color || "#378ADD");
+
+    R1.setLED(FILL_CONFIG[level]?.led || "teal");
+    R1.speak(spokenLevel + spokenDesc);
+
+    // Check if we need to fire an alert
+    if (isAlertCondition() && Date.now() > S.alertSnoozedUntil) {
+      setTimeout(() => showAlertScreen(), 4000);
+    } else {
+      setTimeout(() => {
+        if (S.screen === "capture") {
+          showScreen("home");
+          renderHome();
+        }
+      }, 4500);
+    }
+
+  } else if (mode === "presence") {
+    const firstLine = (lines[0] || "").toUpperCase();
+    const detected  = firstLine.startsWith("YES");
+    const desc      = lines[1] || rawText.slice(0, 80);
+
+    S.lastPresence     = detected ? "present" : "absent";
+    S.lastPresenceDesc = desc;
+    saveState();
+
+    $("capture-title").textContent = detected ? "PET DETECTED" : "NO PET";
+    $("capture-desc").textContent  = desc || (detected ? "Pet visible in frame" : "No pet found");
+
+    const spokenResult = detected
+      ? `Pet detected! ${desc}`
+      : `No pet visible. ${desc}`;
+
+    R1.setLED(detected ? "green" : "teal");
+    R1.speak(spokenResult);
+
+    setTimeout(() => {
+      if (S.screen === "capture") {
+        showScreen("home");
+        renderHome();
+      }
+    }, 4000);
+
+  } else if (mode === "weight") {
+    const weightLine = (lines[0] || "").trim();
+    const desc       = lines[1] || "";
+    const isUnknown  = weightLine.toUpperCase() === "UNKNOWN" || !weightLine;
+
+    if (!isUnknown) {
+      S.lastWeight = weightLine;
+      _weightLog.push({ ts: Date.now(), weight: weightLine, desc });
+      saveWeights();
+      saveState();
+
+      $("capture-title").textContent = weightLine;
+      $("capture-desc").textContent  = desc || "Weight recorded";
+      R1.setLED("green");
+
+      // Compute trend for speech
+      let trendSpeech = "";
+      if (_weightLog.length >= 2) {
+        const prev = parseFloat(_weightLog[_weightLog.length - 2].weight);
+        const curr = parseFloat(weightLine);
+        if (!isNaN(prev) && !isNaN(curr)) {
+          const diff = (curr - prev).toFixed(1);
+          trendSpeech = diff > 0 ? ` That's ${diff} up from last time.`
+                      : diff < 0 ? ` That's ${Math.abs(diff)} down from last time.`
+                      : " No change from last weigh-in.";
+        }
+      }
+      R1.speak(`Weight recorded: ${weightLine}.${trendSpeech}`);
+    } else {
+      $("capture-title").textContent = "UNREADABLE";
+      $("capture-desc").textContent  = "Couldn't read scale display. Try better lighting.";
+      R1.setLED("amber");
+      R1.speak("Couldn't read the scale display. Make sure the readout is visible and well-lit.");
+    }
+
+    setTimeout(() => {
+      if (S.screen === "capture") {
+        showScreen("home");
+        renderHome();
+      }
+    }, 4000);
+  }
+}
+
+function handleVisionError(mode, err) {
+  stopCaptureRing();
+
+  const fallbackMessages = {
+    bowl:     "Couldn't reach the camera service. Is OpenClaw running on your local machine?",
+    presence: "Pet scan failed. Check that OpenClaw is running.",
+    weight:   "Scale reading failed. Check that OpenClaw is running.",
+  };
+
+  $("capture-title").textContent = "ERROR";
+  $("capture-desc").textContent  = fallbackMessages[mode] || "Analysis failed.";
+  $("capture-ring").setAttribute("stroke", "#E24B4A");
+
+  R1.setLED("red");
+  R1.speak(fallbackMessages[mode] || "Analysis failed. Check OpenClaw connection.");
+
+  setTimeout(() => {
+    if (S.screen === "capture") {
+      showScreen("home");
+      renderHome();
+    }
+  }, 4000);
+}
+
+// ════════════════════════════════════════════════════════
+// ALERT SCREEN
+// ════════════════════════════════════════════════════════
+
+function showAlertScreen() {
+  showScreen("alert-confirm");
+  R1.setLED("red");
+  R1.blinkLED("red", { count: 4, intervalMs: 280 });
+
+  const isEmpty    = S.lastLevel === "EMPTY";
+  const isUntouch  = S.lastLevel === "UNTOUCHED";
+
+  $("alert-confirm-icon").textContent = isUntouch ? "😿" : "🚨";
+  $("alert-confirm-title").textContent = isUntouch
+    ? "Bowl Untouched Alert"
+    : "Bowl Empty Alert";
+  $("alert-confirm-sub").textContent = isUntouch
+    ? `Your pet's bowl has appeared untouched for ${S.consecutiveBad} consecutive checks. They may not be eating.`
+    : `Your pet's bowl has been empty for ${S.consecutiveBad} consecutive checks. Please refill it.`;
+
+  const alertMsg = isUntouch
+    ? `Alert! Your pet's bowl has been untouched for ${S.consecutiveBad} checks in a row. Please check on your pet.`
+    : `Alert! Your pet's bowl is empty. It has been empty for ${S.consecutiveBad} checks. Time to refill.`;
+
+  R1.speak(alertMsg);
+}
+
+// ════════════════════════════════════════════════════════
+// SCHEDULE SCREEN
+// ════════════════════════════════════════════════════════
+
+function enterScheduleScreen() {
+  S.schedIdx = SCHEDULE_OPTIONS.findIndex(o => o.hours === S.scheduleHours);
+  if (S.schedIdx < 0) S.schedIdx = 0;
+
+  renderScheduleOptions();
+  showScreen("schedule");
+  R1.setLED("blue");
+  R1.speak("Set check schedule. Scroll to choose frequency, then press PTT to confirm.");
+}
+
+function renderScheduleOptions() {
+  const el = $("sched-options");
+  el.innerHTML = SCHEDULE_OPTIONS.map((opt, i) => `
+    <div class="sched-item${i === S.schedIdx ? " selected" : ""}">
+      <div>
+        <div class="sched-freq">${escHtml(opt.label)}</div>
+        <div class="sched-desc">${escHtml(opt.desc)}</div>
+      </div>
+      ${i === S.schedIdx ? '<div style="color:#378ADD;font-size:16px;">◀</div>' : ""}
+    </div>`).join("");
+}
+
+function confirmSchedule() {
+  const opt = SCHEDULE_OPTIONS[S.schedIdx];
+  S.scheduleHours = opt.hours;
+
+  if (opt.hours === 0) {
+    S.scheduleNextTs = 0;
+    clearScheduleTimer();
+    R1.speak("Scheduled checks turned off. Use PTT for manual checks.");
+  } else {
+    S.scheduleNextTs = Date.now() + opt.hours * 3600000;
+    setupScheduleTimer();
+    R1.speak(`Check schedule set to every ${opt.label}. Next check in ${opt.label}.`);
+  }
+
+  saveState();
+  showScreen("home");
+  renderHome();
+  R1.setLED(FILL_CONFIG[S.lastLevel]?.led || "green");
+}
+
+function setupScheduleTimer() {
+  clearScheduleTimer();
+  if (!S.scheduleHours || !S.scheduleNextTs) return;
+
+  const delay = Math.max(0, S.scheduleNextTs - Date.now());
+  _scheduleTimer = setTimeout(async () => {
+    _scheduleTimer = null;
+    await startBowlCapture(true);
+    // After capture completes, schedule next
+    S.scheduleNextTs = Date.now() + S.scheduleHours * 3600000;
+    saveState();
+    setupScheduleTimer();
+  }, delay);
+}
+
+function clearScheduleTimer() {
+  if (_scheduleTimer) { clearTimeout(_scheduleTimer); _scheduleTimer = null; }
+}
+
+// ════════════════════════════════════════════════════════
+// LOG SCREEN
+// ════════════════════════════════════════════════════════
+
+function enterLogScreen() {
+  S.logOffset = 0;
+  showScreen("log");
+  R1.setLED("teal");
+  renderLog();
+
+  const cnt = _feedLog.length;
+  $("log-badge").textContent = `${cnt} check${cnt !== 1 ? "s" : ""}`;
+  R1.speak(`Feeding log. ${cnt} checks recorded. Scroll to browse.`);
+}
+
+function renderLog() {
+  const el = $("log-list");
+  if (_feedLog.length === 0) {
+    el.innerHTML = `<div class="log-empty fade-in">
+      <div class="log-empty-icon">🍜</div>
+      <div class="log-empty-text">No checks recorded yet.<br>Press PTT on home to start.</div>
+    </div>`;
+    return;
+  }
+
+  const reversed = [..._feedLog].reverse();
+  const slice    = reversed.slice(S.logOffset, S.logOffset + 6);
+
+  el.innerHTML = slice.map(item => {
+    const lvl = item.level || "UNKNOWN";
+    return `<div class="log-item ${escHtml(lvl)}">
+      <div class="log-level ${escHtml(lvl)}">${escHtml(lvl)}</div>
+      <div class="log-detail">
+        <div class="log-time">${fmtDate(item.ts)}</div>
+        <div class="log-note">${escHtml(item.desc || "—")}</div>
+      </div>
+    </div>`;
+  }).join("");
+
+  if (_feedLog.length > 6) {
+    el.innerHTML += `<div style="font-size:9px;color:#1e2535;text-align:center;padding:2px 0">
+      ${S.logOffset + 1}–${Math.min(S.logOffset + 6, _feedLog.length)} of ${_feedLog.length}
+    </div>`;
+  }
+}
+
+function speakLogEntry() {
+  const reversed = [..._feedLog].reverse();
+  const item     = reversed[S.logOffset];
+  if (!item) { R1.speak("No log entries."); return; }
+  R1.speak(`${item.level}. ${fmtDate(item.ts)}. ${item.desc || "No description."}`);
+}
+
+// ════════════════════════════════════════════════════════
+// WEIGHT SCREEN
+// ════════════════════════════════════════════════════════
+
+function enterWeightScreen() {
+  S.weightOffset = 0;
+  showScreen("weight");
+  R1.setLED("teal");
+  renderWeightLog();
+
+  const cnt = _weightLog.length;
+  $("weight-log-badge").textContent = `${cnt} entr${cnt !== 1 ? "ies" : "y"}`;
+  R1.speak(`Weight log. ${cnt} entries. Press PTT to hear entry. Hold PTT to go home.`);
+}
+
+function renderWeightLog() {
+  const el = $("weight-log-list");
+  if (_weightLog.length === 0) {
+    el.innerHTML = `<div class="log-empty fade-in">
+      <div class="log-empty-icon">⚖️</div>
+      <div class="log-empty-text">No weight records yet.<br>Photograph scale with pet on it<br>from the home screen.</div>
+    </div>`;
+    return;
+  }
+
+  const reversed = [..._weightLog].reverse();
+  const slice    = reversed.slice(S.weightOffset, S.weightOffset + 6);
+
+  el.innerHTML = slice.map((item, i) => {
+    const globalIdx = reversed.length - 1 - (S.weightOffset + i);
+    const prev      = globalIdx > 0 ? _weightLog[globalIdx - 1] : null;
+    let diffClass   = "same";
+    let diffText    = "=";
+    if (prev) {
+      const prevN = parseFloat(prev.weight);
+      const currN = parseFloat(item.weight);
+      if (!isNaN(prevN) && !isNaN(currN)) {
+        const d = currN - prevN;
+        diffClass = d > 0.05 ? "up" : d < -0.05 ? "down" : "same";
+        diffText  = d > 0.05 ? `+${d.toFixed(1)}` : d < -0.05 ? d.toFixed(1) : "=";
+      }
+    }
+    return `<div class="weight-item">
+      <div class="weight-val">${escHtml(item.weight || "—")}</div>
+      <div class="weight-meta">
+        <div class="weight-date">${fmtDate(item.ts)}</div>
+        ${prev ? `<div class="weight-diff ${diffClass}">${diffText}</div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  if (_weightLog.length > 6) {
+    el.innerHTML += `<div style="font-size:9px;color:#1e2535;text-align:center;padding:2px 0">
+      ${S.weightOffset + 1}–${Math.min(S.weightOffset + 6, _weightLog.length)} of ${_weightLog.length}
+    </div>`;
+  }
+}
+
+function speakWeightEntry() {
+  const reversed = [..._weightLog].reverse();
+  const item     = reversed[S.weightOffset];
+  if (!item) { R1.speak("No weight entries."); return; }
+  R1.speak(`${item.weight}. ${fmtDate(item.ts)}.`);
+}
+
+// ════════════════════════════════════════════════════════
+// TREAT DISPENSER SCREEN
+// ════════════════════════════════════════════════════════
+
+function enterTreatScreen() {
+  showScreen("treat");
+  R1.setLED("amber");
+  $("treat-title").textContent     = "Dispense Treat?";
+  $("treat-icon").textContent      = "🦴";
+  $("treat-result").textContent    = "";
+  $("treat-result").className      = "";
+  R1.speak("Treat dispenser. Hold PTT to dispense a treat via GPIO relay. Press PTT to cancel.");
+}
+
+async function dispenseTreat() {
+  $("treat-title").textContent     = "Dispensing...";
+  $("treat-result").textContent    = "";
+  R1.setLED("blue");
+  R1.speak("Dispensing treat!");
+
+  try {
+    await R1.ocSend("pet-watch", "dispense-treat", { ts: Date.now() });
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+
+    const ok = resp && resp.data && (resp.data.success === true || resp.data.status === "ok");
+    if (ok) {
+      $("treat-icon").textContent      = "🎉";
+      $("treat-title").textContent     = "Treat Dispensed!";
+      $("treat-result").textContent    = resp.data.message || "GPIO relay triggered successfully";
+      $("treat-result").className      = "ok";
+      R1.setLED("green");
+      R1.speak("Treat dispensed! Your pet is going to love this.");
+    } else {
+      throw new Error("Relay response not OK");
+    }
+  } catch (_) {
+    $("treat-icon").textContent      = "⚠️";
+    $("treat-title").textContent     = "Relay Error";
+    $("treat-result").textContent    = "OpenClaw GPIO not reachable. Check local setup.";
+    $("treat-result").className      = "err";
+    R1.setLED("amber");
+    R1.speak("Treat dispenser not reachable. Make sure OpenClaw is running and a relay is wired to GPIO.");
+  }
+
+  setTimeout(() => {
+    if (S.screen === "treat") {
+      showScreen("home");
+      renderHome();
+    }
+  }, 4500);
+}
+
+// ════════════════════════════════════════════════════════
+// PTT + SCROLL INPUT ROUTING
+// ════════════════════════════════════════════════════════
+
+function debounce(fn) {
+  const now = Date.now();
+  if (now - _lastPTT < DEBOUNCE_MS) return;
+  _lastPTT = now;
+  fn();
+}
+
+// ─── sideClick (PTT tap) ──────────────────────────────
+window.addEventListener("sideClick", () => {
+  debounce(() => {
+    switch (S.screen) {
+      case "home":
+        // PTT on home = bowl check
+        startBowlCapture(false);
+        break;
+
+      case "capture":
+        // Cancel capture
+        _captureCancelled = true;
+        stopCaptureRing();
+        showScreen("home");
+        renderHome();
+        R1.speak("Analysis cancelled.");
+        break;
+
+      case "schedule":
+        confirmSchedule();
+        break;
+
+      case "log":
+        speakLogEntry();
+        break;
+
+      case "weight":
+        speakWeightEntry();
+        break;
+
+      case "alert-confirm":
+        // Dismiss alert
+        S.consecutiveBad = 0;
+        saveState();
+        showScreen("home");
+        renderHome();
+        R1.speak("Alert dismissed. Please check on your pet.");
+        break;
+
+      case "treat":
+        showScreen("home");
+        renderHome();
+        R1.speak("Cancelled.");
+        break;
+    }
+  });
+});
+
+// ─── longPressStart ───────────────────────────────────
+window.addEventListener("longPressStart", () => {
+  debounce(() => {
+    switch (S.screen) {
+      case "home":
+        // Long press = schedule picker
+        enterScheduleScreen();
+        break;
+
+      case "capture":
+        _captureCancelled = true;
+        stopCaptureRing();
+        showScreen("home");
+        renderHome();
+        R1.speak("Cancelled.");
+        break;
+
+      case "schedule":
+        // Cancel out of schedule
+        showScreen("home");
+        renderHome();
+        R1.speak("Schedule unchanged.");
+        break;
+
+      case "log":
+        showScreen("home");
+        renderHome();
+        R1.speak("Home.");
+        break;
+
+      case "weight":
+        showScreen("home");
+        renderHome();
+        R1.speak("Home.");
+        break;
+
+      case "alert-confirm":
+        // Snooze alert 1 hour
+        S.alertSnoozedUntil = Date.now() + 3600000;
+        saveState();
+        showScreen("home");
+        renderHome();
+        R1.speak("Alert snoozed for 1 hour.");
+        break;
+
+      case "treat":
+        dispenseTreat();
+        break;
+    }
+  });
+});
+
+// ─── scrollUp ─────────────────────────────────────────
+window.addEventListener("scrollUp", () => {
+  debounce(() => {
+    switch (S.screen) {
+      case "home":
+        // Scroll up on home = view feeding log
+        enterLogScreen();
+        break;
+
+      case "log":
+        if (S.logOffset > 0) {
+          S.logOffset--;
+          renderLog();
+          speakLogEntry();
+        }
+        break;
+
+      case "weight":
+        if (S.weightOffset > 0) {
+          S.weightOffset--;
+          renderWeightLog();
+          speakWeightEntry();
+        }
+        break;
+
+      case "schedule":
+        S.schedIdx = Math.max(0, S.schedIdx - 1);
+        renderScheduleOptions();
+        R1.speak(SCHEDULE_OPTIONS[S.schedIdx].label);
+        break;
+    }
+  });
+});
+
+// ─── scrollDown ───────────────────────────────────────
+window.addEventListener("scrollDown", () => {
+  debounce(() => {
+    switch (S.screen) {
+      case "home":
+        // Scroll down on home = presence scan OR weight log (double-tap-like with timer)
+        // First scroll down → presence, second → weight log
+        handleHomeScrollDown();
+        break;
+
+      case "log":
+        if (S.logOffset + 6 < _feedLog.length) {
+          S.logOffset++;
+          renderLog();
+          speakLogEntry();
+        }
+        break;
+
+      case "weight":
+        if (S.weightOffset + 6 < _weightLog.length) {
+          S.weightOffset++;
+          renderWeightLog();
+          speakWeightEntry();
+        }
+        break;
+
+      case "schedule":
+        S.schedIdx = Math.min(SCHEDULE_OPTIONS.length - 1, S.schedIdx + 1);
+        renderScheduleOptions();
+        R1.speak(SCHEDULE_OPTIONS[S.schedIdx].label);
+        break;
+    }
+  });
+});
+
+let _homeScrollDownCount = 0;
+let _homeScrollDownTimer = null;
+
+function handleHomeScrollDown() {
+  _homeScrollDownCount++;
+  clearTimeout(_homeScrollDownTimer);
+
+  if (_homeScrollDownCount === 1) {
+    _homeScrollDownTimer = setTimeout(() => {
+      _homeScrollDownCount = 0;
+      startPresenceCapture();
+    }, 500);
+  } else if (_homeScrollDownCount >= 2) {
+    _homeScrollDownCount = 0;
+    clearTimeout(_homeScrollDownTimer);
+    enterWeightScreen();
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// onPluginMessage — STT / LLM fallback / OpenClaw push
+// ════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  // Treat screen: PTT mode shortcut via voice — not used directly
+  // OpenClaw push: direct result without polling
+  if (data.type === "petwatch-vision-result" && data.mode && data.text) {
+    if (S.screen === "capture" && _captureMode === data.mode) {
+      stopCaptureRing();
+      handleVisionResult(data.mode, data.text, data.thumbnail);
+    }
+    return;
+  }
+
+  // OpenClaw push: treat dispense result
+  if (data.type === "petwatch-treat-result") {
+    if (S.screen === "treat") {
+      const ok = data.success === true;
+      $("treat-icon").textContent   = ok ? "🎉" : "⚠️";
+      $("treat-title").textContent  = ok ? "Treat Dispensed!" : "Relay Error";
+      $("treat-result").textContent = data.message || (ok ? "Success" : "Failed");
+      $("treat-result").className   = ok ? "ok" : "err";
+      R1.setLED(ok ? "green" : "amber");
+      R1.speak(ok ? "Treat dispensed!" : "Relay error. Check OpenClaw.");
+    }
+    return;
+  }
+
+  // OpenClaw push: scheduled check result
+  if (data.type === "petwatch-scheduled-check" && data.level) {
+    const level = FILL_LEVELS.includes(data.level) ? data.level : "UNKNOWN";
+    S.lastLevel   = level;
+    S.lastCheckTs = Date.now();
+    S.lastCheckDesc = data.desc || "";
+
+    if (level === "EMPTY" || level === "UNTOUCHED") {
+      S.consecutiveBad++;
+    } else if (level !== "UNKNOWN") {
+      S.consecutiveBad = 0;
+    }
+
+    pushLog(level, data.desc, data.thumbnail || "");
+    saveLog();
+    saveState();
+
+    if (S.screen === "home") renderHome();
+
+    if (isAlertCondition() && Date.now() > S.alertSnoozedUntil) {
+      showAlertScreen();
+    }
+    return;
+  }
+};
+
+// ════════════════════════════════════════════════════════
+// SCHEDULED CHECK TICK (when app is open)
+// ════════════════════════════════════════════════════════
+
+function checkScheduleOnResume() {
+  if (!S.scheduleHours || !S.scheduleNextTs) return;
+  if (Date.now() >= S.scheduleNextTs) {
+    // Missed schedule check — run it now
+    S.scheduleNextTs = Date.now() + S.scheduleHours * 3600000;
+    saveState();
+    R1.speak("Running a missed scheduled bowl check.");
+    setTimeout(() => startBowlCapture(true), 1500);
+  } else {
+    setupScheduleTimer();
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════
+
+async function boot() {
+  R1.setLED("teal");
+  showScreen("home");
+
+  try {
+    await Promise.all([loadState(), loadLog(), loadWeights()]);
+  } catch (_) {
+    // Continue even if storage fails
+  }
+
+  renderHome();
+  checkScheduleOnResume();
+
+  const hasChecks = _feedLog.length > 0;
+  if (!hasChecks) {
+    R1.speak(
+      "PetWatch ready. Press PTT to check your pet's food bowl. " +
+      "Hold PTT to set a check schedule. " +
+      "Scroll down to scan for your pet's presence."
+    );
+  } else {
+    const last    = _feedLog[_feedLog.length - 1];
+    const age     = fmtAge(last.ts);
+    const lvlDesc = {
+      FULL: "bowl was full", HALF: "bowl was half full",
+      QUARTER: "bowl was getting low", EMPTY: "bowl was empty",
+      UNTOUCHED: "bowl was untouched", UNKNOWN: "bowl status unknown"
+    }[last.level] || "";
+    R1.speak(
+      `PetWatch. Last check ${age}: ${lvlDesc}. ` +
+      (S.scheduleHours > 0 ? `Checks scheduled every ${S.scheduleHours} hours.` : "Press PTT to check now.")
+    );
+  }
+
+  // Alert on startup if alert condition persists
+  if (isAlertCondition() && Date.now() > S.alertSnoozedUntil) {
+    setTimeout(() => showAlertScreen(), 2500);
+  }
+}
+
+window.addEventListener("pagehide", () => saveState());
+
+boot().catch(() => {
+  showScreen("home");
+  renderHome();
+  R1.speak("PetWatch ready.");
+});
+</script>
+</body>
+</html>
+
+

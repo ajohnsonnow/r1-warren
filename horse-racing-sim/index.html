@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horse Race</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-race {
+  background: #0d0608;
+  padding: 0;
+  position: relative;
+}
+
+#race-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#race-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Horse Race</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🐎</div>
+    <div id="home-title">Horse Race</div>
+    <div id="home-subtitle">
+      PTT to make your horse run faster.
+      Watch as opponent horses race via AI.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = accelerate your horse</div>
+</div>
+
+<!-- RACE SCREEN -->
+<div id="screen-race" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Race</div>
+    <div class="hdr-badge" id="race-badge">$</div>
+  </div>
+
+  <canvas id="race-canvas"></canvas>
+
+  <div id="race-hint">PTT = accelerate · scroll = bet · hold = reset</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Horse Race', appIcon: '🐎' };
+
+const S = {
+  screen: 'home',
+  bet: 0,
+  horses: [
+    { name: 'Your Horse', speed: 5, position: 0 },
+    { name: 'AI Horse 1', speed: 3, position: 0 },
+    { name: 'AI Horse 2', speed: 4, position: 0 },
+    { name: 'AI Horse 3', speed: 2, position: 0 }
+  ],
+  raceDuration: 0,
+  raceStartTime: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  const canvas = $('race-canvas');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+
+  ctx.clearRect(0, 0, width, height);
+
+  S.horses.forEach((horse, index) => {
+    const horseY = (index + 1) * (height / 5);
+    ctx.fillStyle = '#e8ddd4';
+    ctx.fillRect(horse.position, horseY - 5, 2, 10);
+    ctx.fillText(horse.name, 10, horseY + 3);
+  });
+
+  if (S.raceStartTime && S.raceDuration > 0) {
+    const elapsedTime = Date.now() - S.raceStartTime;
+    if (elapsedTime < S.raceDuration * 1000) {
+      requestAnimationFrame(updateDisplay);
+    } else {
+      endRace();
+    }
+  }
+}
+
+async function saveBet() {
+  try {
+    await R1.storageSet('horse_bet', S.bet);
+  } catch (_) {}
+}
+
+async function loadBet() {
+  try {
+    const bet = await R1.storageGet('horse_bet');
+    if (bet !== null) {
+      S.bet = bet;
+    }
+  } catch (_) {}
+}
+
+function startRace() {
+  S.raceStartTime = Date.now();
+  S.raceDuration = Math.random() * 8 + 2; // Random duration between 2 and 10 seconds
+  updateDisplay();
+}
+
+function endRace() {
+  S.horses.sort((a, b) => b.position - a.position);
+  const winner = S.horses[0];
+  speak(`The race is over! ${winner.name} wins.`);
+  S.raceStartTime = null;
+  S.raceDuration = 0;
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('race');
+    speak('Press PTT to accelerate your horse.');
+  } else if (S.screen === 'race') {
+    startRace();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'race' && S.raceStartTime) {
+    S.bet = Math.min(10, S.bet + 1);
+    speak(`Bet increased to $${S.bet}.`);
+    saveBet();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'race' && S.raceStartTime) {
+    S.bet = Math.max(0, S.bet - 1);
+    speak(`Bet decreased to $${S.bet}.`);
+    saveBet();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'race') {
+    S.horses.forEach(horse => horse.position = 0);
+    S.raceStartTime = null;
+    S.raceDuration = 0;
+    speak('Race reset.');
+  }
+});
+
+setInterval(() => {
+  if (S.screen === 'race' && S.raceStartTime) {
+    const elapsedTime = Date.now() - S.raceStartTime;
+    if (elapsedTime < S.raceDuration * 1000) {
+      S.horses.forEach(horse => {
+        horse.position += horse.speed + (horse.name === 'Your Horse' ? 5 : 0);
+      });
+    }
+  }
+}, 100);
+
+led('off');
+speak('Horse Race ready. Press PTT to start.');
+loadBet();
+</script>
+
+</html>

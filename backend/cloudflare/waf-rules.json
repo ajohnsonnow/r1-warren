@@ -1,0 +1,74 @@
+{
+  "_comment": "Cloudflare WAF custom rules for backend. Apply these in Cloudflare dashboard → Security → WAF → Custom Rules.",
+  "_hostname": "api.yourdomain.com",
+
+  "rules": [
+    {
+      "name": "Block non-R1 User-Agents",
+      "expression": "(http.host eq \"api.yourdomain.com\") and not (http.user_agent contains \"R1Creation/\" or http.user_agent contains \"curl\" or http.user_agent contains \"httpx\")",
+      "action": "block",
+      "priority": 10,
+      "_comment": "R1 apps should set User-Agent: R1Creation/1.0. Remove curl/httpx after testing."
+    },
+    {
+      "name": "Block non-POST to API (except health and register)",
+      "expression": "(http.host eq \"api.yourdomain.com\") and not (http.request.uri.path eq \"/health\") and not (http.request.uri.path eq \"/api/register\") and not (http.request.uri.path matches \"/api/tasks/.*\") and not (http.request.method eq \"POST\") and not (http.request.method eq \"GET\")",
+      "action": "block",
+      "priority": 20
+    },
+    {
+      "name": "Rate limit per IP — 200 req/min hard cap",
+      "expression": "(http.host eq \"api.yourdomain.com\")",
+      "action": "rate_limit",
+      "rateLimit": {
+        "characteristics": ["ip.src"],
+        "period": 60,
+        "requestsPerPeriod": 200,
+        "mitigation_timeout": 300,
+        "action": "block"
+      },
+      "priority": 30,
+      "_comment": "Edge-level cap before requests reach the backend. Per-device limits are enforced by the backend itself."
+    },
+    {
+      "name": "Block known bad bot ASNs",
+      "expression": "(http.host eq \"api.yourdomain.com\") and (ip.geoip.asnum in {14618 16509 15169 8075})",
+      "action": "challenge",
+      "priority": 40,
+      "_comment": "AWS, GCP, Azure, Microsoft hosting ASNs — likely bot traffic. Use 'challenge' not 'block' to avoid false positives."
+    },
+    {
+      "name": "Block oversized bodies",
+      "expression": "(http.host eq \"api.yourdomain.com\") and (http.request.body.size gt 65536)",
+      "action": "block",
+      "priority": 50,
+      "_comment": "65KB max body. Prevents memory exhaustion on the backend host."
+    },
+    {
+      "name": "Image endpoint — tighter rate limit",
+      "expression": "(http.host eq \"api.yourdomain.com\") and (http.request.uri.path eq \"/api/image/generate\")",
+      "action": "rate_limit",
+      "rateLimit": {
+        "characteristics": ["http.request.headers[\"x-device-id\"]"],
+        "period": 86400,
+        "requestsPerPeriod": 10,
+        "mitigation_timeout": 3600,
+        "action": "block"
+      },
+      "priority": 60,
+      "_comment": "10 image requests per device per day at the WAF level — before hitting the backend's queue."
+    }
+  ],
+
+  "setup_steps": [
+    "1. Buy a domain (e.g., yourdomain.com) and point its nameservers to Cloudflare.",
+    "2. Install cloudflared on the backend host: winget install Cloudflare.cloudflared",
+    "3. Authenticate: cloudflared tunnel login",
+    "4. Create tunnel: cloudflared tunnel create backend",
+    "5. Configure tunnel (see cloudflare/config.yml).",
+    "6. Start tunnel service: cloudflared service install && cloudflared service start",
+    "7. Add these WAF rules in Cloudflare dashboard → Security → WAF → Custom Rules.",
+    "8. Enable Cloudflare Bot Fight Mode under Security → Bots.",
+    "9. Enable DDoS protection (automatic on all plans)."
+  ]
+}

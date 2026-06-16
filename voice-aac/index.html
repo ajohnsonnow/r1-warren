@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceAAC</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0d;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── Layout ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Top bar: category strip ── */
+#cat-bar {
+  height: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: #1a1a1a;
+  border-bottom: 1px solid #333;
+  gap: 4px;
+}
+
+#cat-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #aaa;
+  flex: 1;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-arrow {
+  font-size: 14px;
+  color: #555;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.cat-arrow.active {
+  color: #aaa;
+}
+
+/* ── Main phrase display ── */
+#phrase-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  position: relative;
+}
+
+#phrase-text {
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+  color: #ffffff;
+  line-height: 1.3;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  max-height: 120px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+#phrase-text.emergency {
+  color: #ff5c5c;
+}
+
+#phrase-text.partner {
+  color: #5ab4ff;
+  font-size: 18px;
+}
+
+#phrase-text.status {
+  color: #aaa;
+  font-size: 18px;
+  font-style: italic;
+}
+
+/* ── Position indicator ── */
+#pos-indicator {
+  font-size: 12px;
+  color: #666;
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* ── Bottom hint bar ── */
+#hint-bar {
+  height: 34px;
+  min-height: 34px;
+  background: #151515;
+  border-top: 1px solid #2a2a2a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  gap: 10px;
+}
+
+.hint {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hint .key {
+  color: #888;
+  font-weight: 600;
+}
+
+.hint-sep {
+  color: #333;
+}
+
+/* ── Mode overlay (category select, partner, dictation) ── */
+#mode-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: rgba(0,0,0,0.88);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 10;
+}
+
+#mode-overlay.visible {
+  display: flex;
+}
+
+#mode-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #888;
+}
+
+#mode-main {
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  padding: 0 16px;
+}
+
+#mode-sub {
+  font-size: 13px;
+  color: #666;
+  text-align: center;
+}
+
+/* ── Speaking animation ── */
+@keyframes pulse-speaking {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+#phrase-text.speaking {
+  will-change: opacity;
+  animation: pulse-speaking 0.6s ease-in-out infinite;
+}
+
+/* ── Frequency dots (shows usage level) ── */
+#freq-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: 5px;
+  justify-content: center;
+}
+
+.freq-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #333;
+}
+
+.freq-dot.active {
+  background: #639922;
+}
+
+/* ── Add-custom form ── */
+#add-form {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px;
+  height: 272px;
+  background: #0d0d0d;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  z-index: 20;
+  padding: 16px;
+}
+
+#add-form.visible {
+  display: flex;
+}
+
+#add-form-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #888;
+}
+
+#add-preview {
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  min-height: 32px;
+  word-break: break-word;
+}
+
+#add-instructions {
+  font-size: 12px;
+  color: #555;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── Partner transcript area ── */
+#partner-transcript {
+  font-size: 15px;
+  color: #5ab4ff;
+  text-align: center;
+  line-height: 1.5;
+  padding: 0 8px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="cat-bar">
+    <span class="cat-arrow" id="arrow-left">◀</span>
+    <span id="cat-name">GREET</span>
+    <span class="cat-arrow" id="arrow-right">▶</span>
+  </div>
+
+  <div id="phrase-area">
+    <div id="phrase-text">Hello</div>
+    <div id="freq-dots"></div>
+    <div id="pos-indicator">1 / 8</div>
+  </div>
+
+  <div id="hint-bar">
+    <span class="hint"><span class="key">PTT</span> Speak</span>
+    <span class="hint hint-sep">|</span>
+    <span class="hint"><span class="key">↕</span> Phrase</span>
+    <span class="hint hint-sep">|</span>
+    <span class="hint"><span class="key">Hold</span> Dict</span>
+  </div>
+</div>
+
+<!-- Mode overlay for category select & partner mode -->
+<div id="mode-overlay">
+  <div id="mode-title">SELECT CATEGORY</div>
+  <div id="mode-main">GREET</div>
+  <div id="mode-sub">PTT to enter • scroll to browse</div>
+</div>
+
+<!-- Add custom phrase form -->
+<div id="add-form">
+  <div id="add-form-title">ADD PHRASE</div>
+  <div id="add-preview">…</div>
+  <div id="add-instructions">Say phrase after tone<br>or hold PTT for dictation<br>PTT again to save</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Phrase Library ──────────────────────────────────────────────────────
+
+  const BUILT_IN = {
+    GREET:     ["Hello", "Goodbye", "Yes", "No", "Please", "Thank you", "I need help", "Excuse me"],
+    NEEDS:     ["Water", "Food", "Bathroom", "Rest", "Pain", "Medicine", "Phone", "Hot", "Cold"],
+    FEEL:      ["Happy", "Sad", "Confused", "Anxious", "Frustrated", "Okay", "Tired", "Scared"],
+    ASK:       ["What?", "Where?", "When?", "Who?", "How much?", "Can you repeat?", "Wait please"],
+    EMERGENCY: ["Call 911", "I need a doctor", "I am in pain", "Call my contact", "Help me"],
+    CUSTOM:    []
+  };
+
+  const CAT_ORDER = ["GREET", "NEEDS", "FEEL", "ASK", "EMERGENCY", "CUSTOM"];
+
+  // ── App State ────────────────────────────────────────────────────────────
+
+  const S = {
+    // Phrase navigation
+    catIdx:       0,   // index into CAT_ORDER
+    phraseIdx:    0,   // index within current category
+    phrases:      {},  // category → [phrase strings]
+    freq:         {},  // phrase → usage count
+
+    // Interaction mode
+    // 'phrase'   = normal browsing/speak
+    // 'catsel'   = category selection overlay
+    // 'partner'  = partner listening mode
+    // 'dictate'  = long-press dictation in progress
+    // 'add'      = adding custom phrase
+    // 'speaking' = TTS in progress
+    mode: "phrase",
+
+    // Partner mode
+    partnerListening: false,
+    partnerTranscript: "",
+
+    // Add-phrase state
+    addPending: "",    // phrase text being built
+
+    // Double-tap detection
+    lastPttTime: 0,
+    doubleTapWindow: 400, // ms
+
+    // Category select entry: save phrase position per category
+    savedPhraseIdx: {},
+
+    // Dictation
+    sttActive: false,
+
+    // Speaking
+    speakQueue: [],
+    isSpeaking: false,
+
+    // Partner preference (always enabled per spec)
+    partnerModeEnabled: true,
+  };
+
+  // ── DOM Refs ──────────────────────────────────────────────────────────────
+
+  const domCatName    = document.getElementById("cat-name");
+  const domArrowLeft  = document.getElementById("arrow-left");
+  const domArrowRight = document.getElementById("arrow-right");
+  const domPhraseText = document.getElementById("phrase-text");
+  const domFreqDots   = document.getElementById("freq-dots");
+  const domPosInd     = document.getElementById("pos-indicator");
+  const domHintBar    = document.getElementById("hint-bar");
+  const domOverlay    = document.getElementById("mode-overlay");
+  const domOvTitle    = document.getElementById("mode-title");
+  const domOvMain     = document.getElementById("mode-main");
+  const domOvSub      = document.getElementById("mode-sub");
+  const domAddForm    = document.getElementById("add-form");
+  const domAddPreview = document.getElementById("add-preview");
+
+  // ── Storage ────────────────────────────────────────────────────────────────
+
+  async function loadState() {
+    const savedFreq    = await R1.storageGet("vaac:freq");
+    const savedCustom  = await R1.storageGet("vaac:custom");
+    const savedPartner = await R1.storageGet("vaac:partner");
+    const savedCat     = await R1.storageGet("vaac:lastcat");
+
+    // Deep-copy built-ins
+    for (const cat of CAT_ORDER) {
+      S.phrases[cat] = cat === "CUSTOM" ? [] : [...BUILT_IN[cat]];
+    }
+
+    if (savedFreq)    S.freq            = savedFreq;
+    if (savedCustom)  S.phrases.CUSTOM  = savedCustom;
+    if (savedPartner) S.partnerModeEnabled = savedPartner;
+    if (savedCat !== null && savedCat >= 0 && savedCat < CAT_ORDER.length) {
+      S.catIdx = savedCat;
+    }
+
+    // Sort CUSTOM by frequency (most used first, up to 100)
+    sortCustomPhrases();
+  }
+
+  async function saveFreq() {
+    await R1.storageSet("vaac:freq", S.freq);
+  }
+
+  async function saveCustom() {
+    await R1.storageSet("vaac:custom", S.phrases.CUSTOM);
+    await saveFreq();
+  }
+
+  async function saveCat() {
+    await R1.storageSet("vaac:lastcat", S.catIdx);
+  }
+
+  // ── Phrase Helpers ─────────────────────────────────────────────────────────
+
+  function currentCatKey() {
+    return CAT_ORDER[S.catIdx];
+  }
+
+  function currentPhrases() {
+    const cat = currentCatKey();
+    return S.phrases[cat] || [];
+  }
+
+  function currentPhrase() {
+    const phrases = currentPhrases();
+    if (phrases.length === 0) return "";
+    const idx = Math.min(S.phraseIdx, phrases.length - 1);
+    return phrases[idx];
+  }
+
+  function phraseFreqLevel(phrase) {
+    const count = S.freq[phrase] || 0;
+    if (count === 0) return 0;
+    if (count < 3)  return 1;
+    if (count < 10) return 2;
+    if (count < 25) return 3;
+    if (count < 50) return 4;
+    return 5;
+  }
+
+  function sortCustomPhrases() {
+    S.phrases.CUSTOM.sort((a, b) => (S.freq[b] || 0) - (S.freq[a] || 0));
+  }
+
+  function incrementFreq(phrase) {
+    S.freq[phrase] = (S.freq[phrase] || 0) + 1;
+    if (currentCatKey() === "CUSTOM") sortCustomPhrases();
+  }
+
+  function isEmergencyPhrase(phrase) {
+    return S.phrases.EMERGENCY.includes(phrase) || (currentCatKey() === "EMERGENCY");
+  }
+
+  // ── LED & Visual State ─────────────────────────────────────────────────────
+
+  function setLEDForMode() {
+    switch (S.mode) {
+      case "speaking":
+        R1.setLED("amber");
+        break;
+      case "partner":
+        R1.setLED("blue");
+        break;
+      case "catsel":
+        R1.setLED("teal");
+        break;
+      case "dictate":
+        R1.setLED("blue");
+        break;
+      case "add":
+        R1.setLED("teal");
+        break;
+      default:
+        if (currentCatKey() === "EMERGENCY") {
+          R1.setLED("red");
+        } else {
+          R1.setLED("green");
+        }
+        break;
+    }
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  function render() {
+    const cat     = currentCatKey();
+    const phrases = currentPhrases();
+    const phrase  = currentPhrase();
+    const total   = phrases.length;
+    const idx     = Math.min(S.phraseIdx, total - 1);
+
+    // Category bar
+    domCatName.textContent = cat;
+    const hasPrev = S.catIdx > 0;
+    const hasNext = S.catIdx < CAT_ORDER.length - 1;
+    domArrowLeft.classList.toggle("active", hasPrev);
+    domArrowRight.classList.toggle("active", hasNext);
+
+    if (S.mode === "catsel") {
+      // Overlay already rendered via renderOverlay()
+      setLEDForMode();
+      return;
+    }
+
+    if (S.mode === "add") {
+      // Add form overlay is shown separately
+      setLEDForMode();
+      return;
+    }
+
+    if (S.mode === "partner") {
+      renderPartnerMode();
+      setLEDForMode();
+      return;
+    }
+
+    // Normal phrase display
+    domOverlay.classList.remove("visible");
+    domAddForm.classList.remove("visible");
+
+    // Phrase text
+    domPhraseText.className = "";
+    if (cat === "EMERGENCY") domPhraseText.classList.add("emergency");
+    if (S.mode === "speaking") domPhraseText.classList.add("speaking");
+
+    if (total === 0) {
+      domPhraseText.textContent = cat === "CUSTOM" ? "No custom phrases yet" : "—";
+      domPhraseText.classList.add("status");
+      domPosInd.textContent = "0 / 0";
+      domFreqDots.innerHTML = "";
+    } else {
+      domPhraseText.textContent = phrase;
+      domPosInd.textContent = `${idx + 1} / ${total}`;
+
+      // Frequency dots (up to 5)
+      const level = phraseFreqLevel(phrase);
+      let dotsHtml = "";
+      for (let i = 0; i < 5; i++) {
+        dotsHtml += `<div class="freq-dot${i < level ? " active" : ""}"></div>`;
+      }
+      domFreqDots.innerHTML = dotsHtml;
+    }
+
+    // Hint bar: context-sensitive
+    if (cat === "CUSTOM" && total === 0) {
+      domHintBar.innerHTML = `<span class="hint"><span class="key">PTT×2</span> Add phrase</span>`;
+    } else if (S.mode === "speaking") {
+      domHintBar.innerHTML = `<span class="hint">Speaking…</span>`;
+    } else {
+      let partnerHint = "";
+      if (S.partnerModeEnabled && idx === total - 1) {
+        partnerHint = `<span class="hint hint-sep">|</span><span class="hint"><span class="key">↓</span> Partner</span>`;
+      }
+      domHintBar.innerHTML = `
+        <span class="hint"><span class="key">PTT</span> Speak</span>
+        <span class="hint hint-sep">|</span>
+        <span class="hint"><span class="key">↕</span> Phrase</span>
+        <span class="hint hint-sep">|</span>
+        <span class="hint"><span class="key">Hold</span> Dict</span>
+        ${partnerHint}
+      `;
+    }
+
+    setLEDForMode();
+  }
+
+  function renderOverlay(title, main, sub) {
+    domOverlay.classList.add("visible");
+    domAddForm.classList.remove("visible");
+    domOvTitle.textContent = title;
+    domOvMain.textContent  = main;
+    domOvSub.textContent   = sub || "";
+  }
+
+  function renderPartnerMode() {
+    domOverlay.classList.add("visible");
+    domAddForm.classList.remove("visible");
+    domOvTitle.textContent = S.partnerListening ? "LISTENING" : "PARTNER MODE";
+
+    if (S.partnerTranscript) {
+      domOvMain.textContent = S.partnerTranscript;
+      domOvSub.textContent  = "PTT speak • ↓ listen again";
+    } else if (S.partnerListening) {
+      domOvMain.textContent = "…listening…";
+      domOvSub.textContent  = "PTT to stop";
+    } else {
+      domOvMain.textContent = "LISTEN";
+      domOvSub.textContent  = "PTT to start listening";
+    }
+  }
+
+  function renderAddForm(preview) {
+    domOverlay.classList.remove("visible");
+    domAddForm.classList.add("visible");
+    domAddPreview.textContent = preview || "Listening…";
+  }
+
+  // ── TTS ────────────────────────────────────────────────────────────────────
+
+  async function speakPhrase(phrase) {
+    if (S.mode === "speaking") return; // already speaking, queue is not needed for AAC
+
+    const prevMode = S.mode;
+    S.mode = "speaking";
+    R1.setLED("amber");
+    render();
+
+    try {
+      // Use direct TTS (no LLM) for maximum speed
+      if (window.PluginMessageHandler) {
+        PluginMessageHandler.postMessage(JSON.stringify({
+          message: phrase,
+          useLLM: false,
+          wantsR1Response: true
+        }));
+        // onPluginMessage will fire when done — use a timeout fallback
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, Math.max(1200, phrase.length * 80));
+          window._vaacSpeakResolve = resolve;
+          window._vaacSpeakTimer   = t;
+        });
+      } else {
+        // Fallback via R1 helper
+        await R1.speak(phrase);
+      }
+    } catch (e) {
+      // Silent — TTS errors should not crash AAC
+    }
+
+    S.mode = prevMode;
+    setLEDForMode();
+    render();
+  }
+
+  // ── STT ────────────────────────────────────────────────────────────────────
+
+  function startSTT() {
+    S.sttActive = true;
+    if (window.CreationVoiceHandler) {
+      CreationVoiceHandler.postMessage("start");
+    }
+  }
+
+  function stopSTT() {
+    S.sttActive = false;
+    if (window.CreationVoiceHandler) {
+      CreationVoiceHandler.postMessage("stop");
+    }
+  }
+
+  // ── Plugin message handler (STT + TTS callbacks) ───────────────────────────
+
+  window.onPluginMessage = function (data) {
+    // TTS done callback
+    if (data.type === "ttsDone" || data.type === "responseDone") {
+      if (window._vaacSpeakResolve) {
+        clearTimeout(window._vaacSpeakTimer);
+        window._vaacSpeakResolve();
+        window._vaacSpeakResolve = null;
+        window._vaacSpeakTimer   = null;
+      }
+      return;
+    }
+
+    // STT result
+    if (data.type === "sttEnded" && data.transcript) {
+      const text = data.transcript.trim();
+      if (!text) return;
+
+      if (S.mode === "dictate") {
+        handleDictateResult(text);
+      } else if (S.mode === "add") {
+        handleAddResult(text);
+      } else if (S.mode === "partner") {
+        S.partnerListening = false;
+        S.partnerTranscript = text;
+        renderPartnerMode();
+        R1.setLED("blue");
+        return;
+      }
+      return;
+    }
+
+    // LLM response (used for dictation normalization)
+    if (data.message && S.mode === "dictate") {
+      const cleaned = data.message.trim();
+      if (cleaned) {
+        S.mode = "phrase";
+        // Speak the normalized phrase directly
+        speakPhraseDirect(cleaned);
+      }
+    }
+  };
+
+  async function handleDictateResult(rawText) {
+    // Send to LLM to normalize dysarthric/slurred speech
+    S.mode = "speaking";
+    R1.setLED("amber");
+    renderOverlay("PROCESSING", rawText, "Normalizing speech…");
+
+    if (window.PluginMessageHandler) {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: `You are an AAC speech normalizer. The user has dysarthria and said: "${rawText}". Output ONLY the clean, normalized version of what they meant to say. No explanation, no quotes, just the phrase.`,
+        useLLM: true,
+        wantsR1Response: true
+      }));
+      // Response arrives via onPluginMessage data.message
+      // Set a timeout fallback: speak raw text if LLM takes too long
+      setTimeout(() => {
+        if (S.mode === "speaking") {
+          S.mode = "phrase";
+          speakPhrase(rawText);
+        }
+      }, 6000);
+    } else {
+      // No LLM available — speak as-is
+      S.mode = "phrase";
+      await speakPhrase(rawText);
+    }
+  }
+
+  async function speakPhraseDirect(text) {
+    S.mode = "speaking";
+    R1.setLED("amber");
+    render();
+
+    try {
+      if (window.PluginMessageHandler) {
+        PluginMessageHandler.postMessage(JSON.stringify({
+          message: text,
+          useLLM: false,
+          wantsR1Response: true
+        }));
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, Math.max(1200, text.length * 80));
+          window._vaacSpeakResolve = resolve;
+          window._vaacSpeakTimer   = t;
+        });
+      } else {
+        await R1.speak(text);
+      }
+    } catch (_) {}
+
+    S.mode = "phrase";
+    setLEDForMode();
+    render();
+  }
+
+  function handleAddResult(rawText) {
+    S.addPending = rawText.trim();
+    if (S.addPending) {
+      renderAddForm(S.addPending);
+      document.getElementById("add-instructions").textContent =
+        "PTT to save • Hold PTT cancel";
+    }
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+
+  function scrollPhraseUp() {
+    const phrases = currentPhrases();
+    if (phrases.length === 0) return;
+
+    if (S.mode === "catsel") {
+      // Exit category select back to phrase mode
+      S.mode = "phrase";
+      S.phraseIdx = S.savedPhraseIdx[currentCatKey()] || 0;
+      domOverlay.classList.remove("visible");
+      render();
+      R1.speak("Phrase mode");
+      return;
+    }
+
+    if (S.mode === "partner") {
+      // Leave partner mode
+      S.mode = "phrase";
+      S.partnerListening = false;
+      S.partnerTranscript = "";
+      domOverlay.classList.remove("visible");
+      render();
+      return;
+    }
+
+    if (S.phraseIdx > 0) {
+      S.phraseIdx--;
+      render();
+      announcePhrase();
+    }
+  }
+
+  function scrollPhraseDown() {
+    const phrases = currentPhrases();
+
+    if (S.mode === "catsel") {
+      // Move to next category
+      if (S.catIdx < CAT_ORDER.length - 1) {
+        S.catIdx++;
+        S.phraseIdx = S.savedPhraseIdx[currentCatKey()] || 0;
+        renderOverlay("SELECT CATEGORY", currentCatKey(), "PTT to enter • scroll to browse");
+        R1.speak(currentCatKey());
+      }
+      return;
+    }
+
+    if (S.mode === "partner") {
+      // Already in partner mode, scroll does nothing special
+      return;
+    }
+
+    if (phrases.length > 0 && S.phraseIdx < phrases.length - 1) {
+      S.phraseIdx++;
+      render();
+      announcePhrase();
+    } else if (phrases.length === 0 || S.phraseIdx >= phrases.length - 1) {
+      // At last phrase — enter partner mode or category select
+      if (S.partnerModeEnabled) {
+        enterPartnerMode();
+      } else {
+        // Wrap: enter category select
+        enterCategorySelect();
+      }
+    }
+  }
+
+  function enterCategorySelect() {
+    S.savedPhraseIdx[currentCatKey()] = S.phraseIdx;
+    S.mode = "catsel";
+    renderOverlay("SELECT CATEGORY", currentCatKey(), "PTT to enter • ↓ next cat • ↑ exit");
+    R1.setLED("teal");
+    R1.speak("Select category: " + currentCatKey());
+  }
+
+  function enterPartnerMode() {
+    S.mode = "partner";
+    S.partnerTranscript = "";
+    S.partnerListening  = false;
+    renderPartnerMode();
+    R1.setLED("blue");
+    R1.speak("Partner mode. Press PTT to start listening.");
+  }
+
+  function changeCategoryLeft() {
+    if (S.catIdx > 0) {
+      S.savedPhraseIdx[currentCatKey()] = S.phraseIdx;
+      S.catIdx--;
+      S.phraseIdx = S.savedPhraseIdx[currentCatKey()] || 0;
+      saveCat();
+      render();
+      if (S.mode === "catsel") {
+        renderOverlay("SELECT CATEGORY", currentCatKey(), "PTT to enter • scroll to browse");
+      }
+      announceCategory();
+    }
+  }
+
+  function changeCategoryRight() {
+    if (S.catIdx < CAT_ORDER.length - 1) {
+      S.savedPhraseIdx[currentCatKey()] = S.phraseIdx;
+      S.catIdx++;
+      S.phraseIdx = S.savedPhraseIdx[currentCatKey()] || 0;
+      saveCat();
+      render();
+      if (S.mode === "catsel") {
+        renderOverlay("SELECT CATEGORY", currentCatKey(), "PTT to enter • scroll to browse");
+      }
+      announceCategory();
+    }
+  }
+
+  function announcePhrase() {
+    const phrase = currentPhrase();
+    if (phrase) {
+      // Announce at very low priority — just read phrase name, don't speak it aloud
+      // (the actual speak happens on PTT press)
+      // We use TTS briefly so the user knows what's highlighted
+      if (window.PluginMessageHandler) {
+        PluginMessageHandler.postMessage(JSON.stringify({
+          message: phrase,
+          useLLM: false,
+          wantsR1Response: true
+        }));
+      }
+    }
+  }
+
+  function announceCategory() {
+    R1.speak(currentCatKey());
+  }
+
+  // ── PTT Handlers ───────────────────────────────────────────────────────────
+
+  function handlePTTPress() {
+    const now = Date.now();
+
+    // Detect double-tap (within window)
+    const timeSinceLast = now - S.lastPttTime;
+    S.lastPttTime = now;
+
+    // In speaking mode, suppress new actions
+    if (S.mode === "speaking") return;
+
+    if (S.mode === "catsel") {
+      // PTT in category select → enter that category
+      S.mode = "phrase";
+      S.phraseIdx = S.savedPhraseIdx[currentCatKey()] || 0;
+      domOverlay.classList.remove("visible");
+      saveCat();
+      render();
+      R1.speak("Category: " + currentCatKey());
+      return;
+    }
+
+    if (S.mode === "partner") {
+      if (S.partnerListening) {
+        // Stop listening
+        stopSTT();
+        S.partnerListening = false;
+        R1.setLED("blue");
+        renderPartnerMode();
+      } else {
+        // Start listening for partner
+        S.partnerTranscript = "";
+        S.partnerListening  = true;
+        R1.setLED("blue");
+        renderPartnerMode();
+        startSTT();
+      }
+      return;
+    }
+
+    if (S.mode === "add") {
+      if (S.addPending) {
+        // Save the pending phrase
+        saveCustomPhrase(S.addPending);
+      } else {
+        // Start STT for add
+        startSTT();
+        renderAddForm(null);
+      }
+      return;
+    }
+
+    // Double-tap check: enter add-custom mode
+    if (timeSinceLast <= S.doubleTapWindow && timeSinceLast > 50) {
+      enterAddMode();
+      return;
+    }
+
+    // Normal mode: speak current phrase immediately
+    const phrase = currentPhrase();
+    if (!phrase) {
+      if (currentCatKey() === "CUSTOM") {
+        enterAddMode();
+      }
+      return;
+    }
+
+    incrementFreq(phrase);
+    saveFreq();
+    speakPhrase(phrase);
+  }
+
+  function handleLongPressStart() {
+    if (S.mode === "speaking") return;
+
+    if (S.mode === "add") {
+      // Long press in add mode = cancel
+      cancelAddMode();
+      return;
+    }
+
+    if (S.mode === "partner") return;
+
+    if (S.mode === "catsel") return;
+
+    // Dictation mode
+    enterDictationMode();
+  }
+
+  function handleLongPressEnd() {
+    if (S.mode === "dictate") {
+      // Stop recording — result comes via onPluginMessage
+      stopSTT();
+    }
+  }
+
+  // ── Dictation ──────────────────────────────────────────────────────────────
+
+  function enterDictationMode() {
+    S.mode = "dictate";
+    S.sttActive = true;
+    R1.setLED("blue");
+    renderOverlay("DICTATION", "…listening…", "Release PTT to process");
+    startSTT();
+  }
+
+  // ── Add Custom Phrase ──────────────────────────────────────────────────────
+
+  function enterAddMode() {
+    S.mode = "add";
+    S.addPending = "";
+    R1.setLED("teal");
+    renderAddForm(null);
+    document.getElementById("add-instructions").textContent =
+      "Say phrase after tone\nPTT to start speaking\nHold PTT to cancel";
+  }
+
+  function cancelAddMode() {
+    S.mode = "phrase";
+    S.addPending = "";
+    domAddForm.classList.remove("visible");
+    render();
+    R1.speak("Cancelled");
+  }
+
+  function saveCustomPhrase(phrase) {
+    if (!phrase || !phrase.trim()) {
+      cancelAddMode();
+      return;
+    }
+
+    phrase = phrase.trim();
+
+    // Limit to 100 custom phrases
+    if (S.phrases.CUSTOM.length >= 100) {
+      // Remove least-used phrase to make room
+      const sorted = [...S.phrases.CUSTOM].sort((a, b) => (S.freq[a] || 0) - (S.freq[b] || 0));
+      const removed = sorted[0];
+      S.phrases.CUSTOM = S.phrases.CUSTOM.filter(p => p !== removed);
+    }
+
+    // Don't add duplicates
+    if (!S.phrases.CUSTOM.includes(phrase)) {
+      S.phrases.CUSTOM.unshift(phrase);
+      S.freq[phrase] = 1; // start with 1 use
+    }
+
+    saveCustom();
+
+    // Switch to CUSTOM category, select the new phrase
+    S.catIdx    = CAT_ORDER.indexOf("CUSTOM");
+    S.phraseIdx = 0;
+    S.mode      = "phrase";
+    S.addPending = "";
+
+    domAddForm.classList.remove("visible");
+    sortCustomPhrases();
+    saveCat();
+    render();
+    speakPhrase(phrase);
+  }
+
+  // ── Scroll: detect if in catsel the scrolling browses categories ───────────
+  // In normal mode, scroll up/down = phrase navigation
+  // Additional: pointer events on arrow buttons for touch category switching
+
+  function handleScrollUp() {
+    if (S.mode === "speaking") return;
+    if (S.mode === "catsel") {
+      // scroll up = previous category in overlay
+      if (S.catIdx > 0) {
+        S.catIdx--;
+        renderOverlay("SELECT CATEGORY", currentCatKey(), "PTT to enter • scroll to browse");
+        R1.speak(currentCatKey());
+      }
+      return;
+    }
+    scrollPhraseUp();
+  }
+
+  function handleScrollDown() {
+    if (S.mode === "speaking") return;
+    scrollPhraseDown();
+  }
+
+  // ── Touch targets for category arrows (pointer events, no preventDefault) ──
+
+  domArrowLeft.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    changeCategoryLeft();
+  });
+
+  domArrowRight.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    changeCategoryRight();
+  });
+
+  // Tap phrase area to speak (pointer, not touch)
+  document.getElementById("phrase-area").addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (S.mode === "phrase") {
+      const phrase = currentPhrase();
+      if (phrase) {
+        incrementFreq(phrase);
+        saveFreq();
+        speakPhrase(phrase);
+      }
+    }
+  });
+
+  // Partner overlay tap: PTT equivalent
+  domOverlay.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (S.mode === "partner") {
+      handlePTTPress();
+    }
+  });
+
+  // Add form: tap preview to start STT
+  domAddPreview.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (S.mode === "add" && !S.sttActive && !S.addPending) {
+      startSTT();
+      renderAddForm(null);
+      document.getElementById("add-instructions").textContent =
+        "Listening… say your phrase";
+    } else if (S.mode === "add" && S.addPending) {
+      saveCustomPhrase(S.addPending);
+    }
+  });
+
+  // ── R1 Event Binding ───────────────────────────────────────────────────────
+
+  R1.onPTT({
+    onPress:   handlePTTPress,
+    onLong:    handleLongPressStart,
+    onRelease: handleLongPressEnd,
+  });
+
+  R1.onScroll({
+    onUp:   handleScrollUp,
+    onDown: handleScrollDown,
+  });
+
+  // ── Init ────────────────────────────────────────────────────────────────────
+
+  async function init() {
+    await loadState();
+
+    // Clamp indices in case stored data changed
+    S.catIdx    = Math.max(0, Math.min(S.catIdx, CAT_ORDER.length - 1));
+    S.phraseIdx = 0;
+
+    render();
+
+    // Brief startup announcement
+    await R1.speak("VoiceAAC ready");
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>
+
+

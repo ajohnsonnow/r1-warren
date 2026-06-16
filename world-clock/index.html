@@ -1,0 +1,1837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WorldClock</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0c0d12;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── App shell ─────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 3px;
+  background: #111318;
+  border-bottom: 1px solid #1e2030;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+#app-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #4a4a6a;
+}
+
+#mode-indicator {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: transparent;
+  color: #505068;
+  transition: background 0.2s, color 0.2s;
+}
+
+#mode-indicator.active {
+  background: #1a2a40;
+  color: #6aa8e8;
+}
+
+/* ── Home clock display ────────────────────────────────── */
+#home-clock-area {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 8px 4px;
+  background: #0f1016;
+  border-bottom: 1px solid #1a1c28;
+}
+
+#home-time {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: #f4f4fc;
+  line-height: 1;
+}
+
+#home-time-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+#home-date {
+  font-size: 11px;
+  color: #6060a0;
+}
+
+#home-tz-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #3a3a60;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── City list ─────────────────────────────────────────── */
+#city-list-area {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+#city-list {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.city-row {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  height: 36px;
+  border-bottom: 1px solid #141620;
+  transition: background 0.12s;
+}
+
+.city-row.selected {
+  background: #181a28;
+}
+
+.city-row.dst-soon {
+  border-left: 2px solid #EF9F27;
+  padding-left: 6px;
+}
+
+.city-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #b0b0d8;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 108px;
+}
+
+.city-row.selected .city-name {
+  color: #d8d8f8;
+}
+
+.city-time-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.city-time {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #9090c8;
+  line-height: 1;
+}
+
+.city-row.selected .city-time {
+  color: #c8c8f8;
+}
+
+.city-meta {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+.city-utc {
+  font-size: 9px;
+  color: #404065;
+}
+
+.city-day-badge {
+  font-size: 9px;
+  font-weight: 600;
+  border-radius: 3px;
+  padding: 0 3px;
+  line-height: 1.4;
+}
+
+.city-day-badge.next { background: #121e30; color: #6a9ad0; }
+.city-day-badge.prev { background: #201416; color: #b07070; }
+
+/* ── Empty state ───────────────────────────────────────── */
+#city-empty {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  text-align: center;
+}
+
+#city-empty.visible {
+  display: flex;
+}
+
+#city-empty-icon {
+  font-size: 28px;
+  opacity: 0.4;
+}
+
+#city-empty-text {
+  font-size: 12px;
+  color: #38385a;
+  line-height: 1.5;
+}
+
+/* ── Selected city detail strip ────────────────────────── */
+#city-detail {
+  flex-shrink: 0;
+  height: 44px;
+  background: #0f1016;
+  border-top: 1px solid #1a1c28;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 6px;
+}
+
+#city-detail-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6868a8;
+  flex-shrink: 0;
+  max-width: 66px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#city-detail-sep {
+  color: #242438;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+#city-detail-info {
+  font-size: 11px;
+  color: #484880;
+  flex: 1;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── Hint bar ──────────────────────────────────────────── */
+#hint-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px;
+  border-top: 1px solid #14151e;
+  height: 20px;
+}
+
+.hint-item {
+  font-size: 9px;
+  color: #2e2e48;
+}
+
+/* ── Overlays (absolute, fill app shell) ───────────────── */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Listening overlay ─────────────────────────────────── */
+#listen-overlay {
+  background: #090a10;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+}
+
+#listen-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  animation: pulse-ring 1.3s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes pulse-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55,138,221,0.5); }
+  50%       { box-shadow: 0 0 0 12px rgba(55,138,221,0); }
+}
+
+#listen-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5090d8;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+#listen-subtitle {
+  font-size: 11px;
+  color: #364868;
+  text-align: center;
+  line-height: 1.4;
+  padding: 0 8px;
+}
+
+#listen-preview {
+  font-size: 11px;
+  color: #405070;
+  text-align: center;
+  font-style: italic;
+  min-height: 28px;
+  max-height: 42px;
+  overflow: hidden;
+  padding: 0 8px;
+}
+
+/* ── Processing overlay ────────────────────────────────── */
+#processing-overlay {
+  background: #090a10;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid #1a1c2a;
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#processing-msg {
+  font-size: 13px;
+  font-weight: 600;
+  color: #808098;
+  text-align: center;
+}
+
+/* ── Meeting overlay ───────────────────────────────────── */
+#meeting-overlay {
+  background: #080a10;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#meeting-header {
+  flex-shrink: 0;
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid #1a1c2a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#meeting-title-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4848a0;
+}
+
+#meeting-step-label {
+  font-size: 10px;
+  color: #303060;
+}
+
+#meeting-body {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 8px;
+  gap: 4px;
+}
+
+.meeting-city-item {
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 5px;
+  min-height: 34px;
+  border: 1px solid #18192a;
+  gap: 6px;
+  transition: background 0.12s, border-color 0.12s;
+  flex-shrink: 0;
+}
+
+.meeting-city-item.selected {
+  background: #13142a;
+  border-color: #2c2c68;
+}
+
+.meeting-city-item.checked {
+  border-color: #1e3a1e;
+  background: #0c180c;
+}
+
+.meeting-check {
+  font-size: 13px;
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  color: #60a060;
+}
+
+.meeting-check.unchecked {
+  color: #303050;
+}
+
+.meeting-city-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #8080c0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meeting-city-item.checked .meeting-city-name {
+  color: #70b070;
+}
+
+.meeting-city-localtime {
+  font-size: 11px;
+  color: #404060;
+  flex-shrink: 0;
+}
+
+#meeting-confirm-note {
+  font-size: 10px;
+  color: #38386a;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+.meeting-result-line {
+  font-size: 12px;
+  color: #7878a8;
+  line-height: 1.45;
+  padding: 1px 0;
+}
+
+.meeting-result-line.lead {
+  color: #90c070;
+  font-weight: 600;
+}
+
+#meeting-hint-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  border-top: 1px solid #14151e;
+  height: 22px;
+}
+
+.meeting-hint {
+  font-size: 9px;
+  color: #28284a;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="app-name">WorldClock</div>
+    <span id="mode-indicator">READY</span>
+  </div>
+
+  <!-- Home clock (large) -->
+  <div id="home-clock-area">
+    <div id="home-time">--:--</div>
+    <div id="home-time-sub">
+      <span id="home-date">Loading…</span>
+      <span id="home-tz-label"></span>
+    </div>
+  </div>
+
+  <!-- Saved city list -->
+  <div id="city-list-area">
+    <div id="city-list"></div>
+    <div id="city-empty">
+      <div id="city-empty-icon">&#127758;</div>
+      <div id="city-empty-text">No saved cities.<br>Hold PTT to add a city.</div>
+    </div>
+  </div>
+
+  <!-- Selected city detail -->
+  <div id="city-detail">
+    <div id="city-detail-name">---</div>
+    <div id="city-detail-sep">|</div>
+    <div id="city-detail-info">Scroll to select</div>
+  </div>
+
+  <!-- Hint bar -->
+  <div id="hint-bar">
+    <span class="hint-item">PTT: speak city</span>
+    <span class="hint-item">Hold: add city</span>
+    <span class="hint-item">x2: meeting</span>
+  </div>
+
+  <!-- ── OVERLAYS ──────────────────────────────────────── -->
+
+  <!-- Listening -->
+  <div class="overlay" id="listen-overlay">
+    <div id="listen-ring">&#x1F399;</div>
+    <div id="listen-title">Listening…</div>
+    <div id="listen-subtitle">Say a city name or time question</div>
+    <div id="listen-preview"></div>
+  </div>
+
+  <!-- Processing / LLM -->
+  <div class="overlay" id="processing-overlay">
+    <div class="spinner"></div>
+    <div id="processing-msg">Looking up…</div>
+  </div>
+
+  <!-- Meeting finder -->
+  <div class="overlay" id="meeting-overlay">
+    <div id="meeting-header">
+      <div id="meeting-title-label">Meeting Finder</div>
+      <div id="meeting-step-label">Step 1</div>
+    </div>
+    <div id="meeting-body"></div>
+    <div id="meeting-hint-bar">
+      <span class="meeting-hint">Scroll: move</span>
+      <span class="meeting-hint">PTT: toggle</span>
+      <span class="meeting-hint">Hold: cancel</span>
+    </div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script type="module">
+"use strict";
+
+// ─────────────────────────────────────────────────────────────
+// TIMEZONE DATABASE
+// 80+ major cities — [display name, IANA id, region abbrev]
+// ─────────────────────────────────────────────────────────────
+
+const RAW_CITIES = [
+  // Americas
+  ["New York",         "America/New_York",             "ET"],
+  ["Los Angeles",      "America/Los_Angeles",          "PT"],
+  ["Chicago",          "America/Chicago",              "CT"],
+  ["Toronto",          "America/Toronto",              "ET"],
+  ["Vancouver",        "America/Vancouver",            "PT"],
+  ["Mexico City",      "America/Mexico_City",          "CT"],
+  ["São Paulo",        "America/Sao_Paulo",            "BRT"],
+  ["Buenos Aires",     "America/Argentina/Buenos_Aires","ART"],
+  ["Bogotá",           "America/Bogota",               "COT"],
+  ["Lima",             "America/Lima",                 "PET"],
+  ["Santiago",         "America/Santiago",             "CLT"],
+  ["Denver",           "America/Denver",               "MT"],
+  ["Phoenix",          "America/Phoenix",              "MST"],
+  ["Honolulu",         "Pacific/Honolulu",             "HST"],
+  ["Anchorage",        "America/Anchorage",            "AKT"],
+  ["Halifax",          "America/Halifax",              "AT"],
+  ["Montevideo",       "America/Montevideo",           "UYT"],
+  ["Caracas",          "America/Caracas",              "VET"],
+  // Europe
+  ["London",           "Europe/London",                "GMT/BST"],
+  ["Paris",            "Europe/Paris",                 "CET"],
+  ["Berlin",           "Europe/Berlin",                "CET"],
+  ["Madrid",           "Europe/Madrid",                "CET"],
+  ["Rome",             "Europe/Rome",                  "CET"],
+  ["Amsterdam",        "Europe/Amsterdam",             "CET"],
+  ["Brussels",         "Europe/Brussels",              "CET"],
+  ["Zurich",           "Europe/Zurich",                "CET"],
+  ["Vienna",           "Europe/Vienna",                "CET"],
+  ["Warsaw",           "Europe/Warsaw",                "CET"],
+  ["Prague",           "Europe/Prague",                "CET"],
+  ["Stockholm",        "Europe/Stockholm",             "CET"],
+  ["Oslo",             "Europe/Oslo",                  "CET"],
+  ["Copenhagen",       "Europe/Copenhagen",            "CET"],
+  ["Helsinki",         "Europe/Helsinki",              "EET"],
+  ["Athens",           "Europe/Athens",                "EET"],
+  ["Bucharest",        "Europe/Bucharest",             "EET"],
+  ["Kyiv",             "Europe/Kyiv",                  "EET"],
+  ["Moscow",           "Europe/Moscow",                "MSK"],
+  ["Istanbul",         "Europe/Istanbul",              "TRT"],
+  ["Lisbon",           "Europe/Lisbon",                "WET"],
+  ["Dublin",           "Europe/Dublin",                "IST"],
+  // Middle East & Africa
+  ["Dubai",            "Asia/Dubai",                   "GST"],
+  ["Abu Dhabi",        "Asia/Dubai",                   "GST"],
+  ["Riyadh",           "Asia/Riyadh",                  "AST"],
+  ["Tel Aviv",         "Asia/Jerusalem",               "IST"],
+  ["Cairo",            "Africa/Cairo",                 "EET"],
+  ["Nairobi",          "Africa/Nairobi",               "EAT"],
+  ["Lagos",            "Africa/Lagos",                 "WAT"],
+  ["Johannesburg",     "Africa/Johannesburg",          "SAST"],
+  ["Casablanca",       "Africa/Casablanca",            "WET"],
+  ["Accra",            "Africa/Accra",                 "GMT"],
+  // South & Central Asia
+  ["Mumbai",           "Asia/Kolkata",                 "IST"],
+  ["Delhi",            "Asia/Kolkata",                 "IST"],
+  ["Karachi",          "Asia/Karachi",                 "PKT"],
+  ["Dhaka",            "Asia/Dhaka",                   "BST"],
+  ["Colombo",          "Asia/Colombo",                 "SLST"],
+  ["Kathmandu",        "Asia/Kathmandu",               "NPT"],
+  ["Kabul",            "Asia/Kabul",                   "AFT"],
+  ["Tehran",           "Asia/Tehran",                  "IRST"],
+  ["Baku",             "Asia/Baku",                    "AZT"],
+  ["Tashkent",         "Asia/Tashkent",                "UZT"],
+  ["Almaty",           "Asia/Almaty",                  "ALMT"],
+  // East & Southeast Asia
+  ["Bangkok",          "Asia/Bangkok",                 "ICT"],
+  ["Jakarta",          "Asia/Jakarta",                 "WIB"],
+  ["Singapore",        "Asia/Singapore",               "SGT"],
+  ["Kuala Lumpur",     "Asia/Kuala_Lumpur",            "MYT"],
+  ["Ho Chi Minh",      "Asia/Ho_Chi_Minh",             "ICT"],
+  ["Yangon",           "Asia/Rangoon",                 "MMT"],
+  ["Hong Kong",        "Asia/Hong_Kong",               "HKT"],
+  ["Shanghai",         "Asia/Shanghai",                "CST"],
+  ["Beijing",          "Asia/Shanghai",                "CST"],
+  ["Taipei",           "Asia/Taipei",                  "CST"],
+  ["Seoul",            "Asia/Seoul",                   "KST"],
+  ["Tokyo",            "Asia/Tokyo",                   "JST"],
+  ["Osaka",            "Asia/Tokyo",                   "JST"],
+  ["Manila",           "Asia/Manila",                  "PHT"],
+  ["Vladivostok",      "Asia/Vladivostok",             "VLAT"],
+  ["Novosibirsk",      "Asia/Novosibirsk",             "NOVT"],
+  // Pacific & Australia
+  ["Sydney",           "Australia/Sydney",             "AEDT"],
+  ["Melbourne",        "Australia/Melbourne",          "AEDT"],
+  ["Brisbane",         "Australia/Brisbane",           "AEST"],
+  ["Perth",            "Australia/Perth",              "AWST"],
+  ["Auckland",         "Pacific/Auckland",             "NZDT"],
+  ["Fiji",             "Pacific/Fiji",                 "FJT"],
+  ["Guam",             "Pacific/Guam",                 "ChST"],
+];
+
+// Deduplicate by display name, preserving first occurrence
+const CITIES = [];
+const _cityNames = new Set();
+for (const c of RAW_CITIES) {
+  if (!_cityNames.has(c[0])) {
+    _cityNames.add(c[0]);
+    CITIES.push(c);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// CITY FUZZY LOOKUP
+// ─────────────────────────────────────────────────────────────
+
+function findCity(query) {
+  if (!query) return null;
+  const q = query.toLowerCase().replace(/['"?,!]/g, "").trim();
+  if (!q) return null;
+
+  // Exact name match
+  for (const c of CITIES) {
+    if (c[0].toLowerCase() === q) return c;
+  }
+  // Starts with
+  for (const c of CITIES) {
+    if (c[0].toLowerCase().startsWith(q)) return c;
+  }
+  // Contains full query
+  for (const c of CITIES) {
+    if (c[0].toLowerCase().includes(q)) return c;
+  }
+  // Each word of city name starts with query
+  for (const c of CITIES) {
+    const words = c[0].toLowerCase().split(/[\s-]+/);
+    if (words.some(w => w.startsWith(q))) return c;
+  }
+  // Query contains a city word of length >= 4
+  const qWords = q.split(/[\s,]+/).filter(w => w.length >= 4);
+  for (const qw of qWords) {
+    for (const c of CITIES) {
+      if (c[0].toLowerCase().includes(qw)) return c;
+      const cWords = c[0].toLowerCase().split(/[\s-]+/);
+      if (cWords.some(cw => cw.startsWith(qw) || qw.startsWith(cw))) return c;
+    }
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// TIME HELPERS
+// ─────────────────────────────────────────────────────────────
+
+function nowInTz(iana) {
+  try {
+    return new Date(new Date().toLocaleString("en-US", { timeZone: iana }));
+  } catch (e) {
+    console.warn("nowInTz: unknown timezone", iana, e);
+    return new Date();
+  }
+}
+
+function fmt12(date) {
+  const h    = date.getHours();
+  const m    = date.getMinutes();
+  const ampm = h >= 12 ? "PM" : "AM";
+  const h12  = (h % 12) || 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+
+function fmtDateShort(date) {
+  return date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month:   "short",
+    day:     "numeric",
+  });
+}
+
+function fmtDayName(date) {
+  return date.toLocaleDateString("en-US", { weekday: "long" });
+}
+
+// Returns compact UTC offset string e.g. "UTC+5:30" or "UTC-4"
+function utcOffsetStr(iana) {
+  try {
+    const now     = new Date();
+    const utcNow  = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }));
+    const tzNow   = new Date(now.toLocaleString("en-US", { timeZone: iana }));
+    const diffMin = Math.round((tzNow - utcNow) / 60000);
+    const sign    = diffMin >= 0 ? "+" : "-";
+    const abs     = Math.abs(diffMin);
+    const h       = Math.floor(abs / 60);
+    const m       = abs % 60;
+    return `UTC${sign}${h}${m > 0 ? ":" + String(m).padStart(2, "0") : ""}`;
+  } catch (e) {
+    console.warn("utcOffsetStr: unknown timezone", iana, e);
+    return "UTC?";
+  }
+}
+
+// Hours difference: positive = target is ahead, negative = behind
+function hoursDiff(targetIana, homeIana) {
+  try {
+    const now       = new Date();
+    const targetNow = new Date(now.toLocaleString("en-US", { timeZone: targetIana }));
+    const homeNow   = new Date(now.toLocaleString("en-US", { timeZone: homeIana }));
+    return (targetNow - homeNow) / 3600000;
+  } catch (e) {
+    console.warn("hoursDiff: timezone error", targetIana, homeIana, e);
+    return 0;
+  }
+}
+
+// Day offset: 0 = same day as home, +1 = tomorrow, -1 = yesterday
+function dayOffset(targetIana, homeIana) {
+  try {
+    const now    = new Date();
+    const tLocal = new Date(now.toLocaleString("en-US", { timeZone: targetIana }));
+    const hLocal = new Date(now.toLocaleString("en-US", { timeZone: homeIana }));
+    const tDays  = tLocal.getFullYear() * 366 + tLocal.getMonth() * 31 + tLocal.getDate();
+    const hDays  = hLocal.getFullYear() * 366 + hLocal.getMonth() * 31 + hLocal.getDate();
+    return tDays - hDays;
+  } catch (e) {
+    console.warn("dayOffset: timezone error", targetIana, homeIana, e);
+    return 0;
+  }
+}
+
+// Returns true if the timezone abbreviation changes within the next 8 days (DST transition)
+function isDSTSoon(iana) {
+  try {
+    const now = new Date();
+    const tz0 = now.toLocaleTimeString("en-US", { timeZone: iana, timeZoneName: "short" }).split(" ").pop();
+    const tz8 = new Date(now.getTime() + 8 * 86400000)
+                  .toLocaleTimeString("en-US", { timeZone: iana, timeZoneName: "short" }).split(" ").pop();
+    return tz0 !== tz8;
+  } catch (e) {
+    console.warn("isDSTSoon: timezone error", iana, e);
+    return false;
+  }
+}
+
+// Human-readable spoken offset
+function spokenDiff(diffHours) {
+  if (Math.abs(diffHours) < 0.1) return "the same time as you";
+  const dir = diffHours > 0 ? "ahead of" : "behind";
+  const abs = Math.abs(diffHours);
+  const h   = Math.floor(abs);
+  const m   = Math.round((abs - h) * 60);
+  const plural = (n) => (n === 1 ? "" : "s");
+  if (m === 0) return `${h} hour${plural(h)} ${dir} you`;
+  if (h === 0) return `${m} minutes ${dir} you`;
+  return `${h} hour${plural(h)} and ${m} minutes ${dir} you`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// VIEWS / MODES
+// ─────────────────────────────────────────────────────────────
+
+const V = { MAIN: "main", LISTEN: "listen", PROC: "proc", MEETING: "meeting" };
+const LM = { ASK: "ask", ADD: "add", MEETING_IN: "meetingIn" };
+const MS = { CITIES: "cities", RESULT: "result" };
+
+// ─────────────────────────────────────────────────────────────
+// APPLICATION STATE
+// ─────────────────────────────────────────────────────────────
+
+const state = {
+  view:       V.MAIN,
+  listenMode: LM.ASK,
+
+  homeTz:      "",   // IANA id
+  homeTzLabel: "",   // short abbrev e.g. "EST"
+
+  savedCities:  [],  // [{name, iana, region}] — max 10
+  selectedIdx:  0,
+
+  meetingStep:      MS.CITIES,
+  meetingInput:     "",    // spoken "9 AM, one hour"
+  meetingAttendees: [],    // subset of savedCities picked by user
+  meetingSelIdx:    0,     // cursor in meeting city list
+
+  clockInterval: null,
+  sttActive:     false,
+  lastPTTTime:   0,
+};
+
+// ─────────────────────────────────────────────────────────────
+// DOM REFS
+// ─────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+
+const D = {
+  homeTime:         $("home-time"),
+  homeDate:         $("home-date"),
+  homeTzLabel:      $("home-tz-label"),
+  cityList:         $("city-list"),
+  cityEmpty:        $("city-empty"),
+  cityDetail:       $("city-detail"),
+  cityDetailName:   $("city-detail-name"),
+  cityDetailInfo:   $("city-detail-info"),
+  modeIndicator:    $("mode-indicator"),
+  listenOverlay:    $("listen-overlay"),
+  listenTitle:      $("listen-title"),
+  listenSubtitle:   $("listen-subtitle"),
+  listenPreview:    $("listen-preview"),
+  processingOv:     $("processing-overlay"),
+  processingMsg:    $("processing-msg"),
+  meetingOv:        $("meeting-overlay"),
+  meetingStepLbl:   $("meeting-step-label"),
+  meetingBody:      $("meeting-body"),
+};
+
+// ─────────────────────────────────────────────────────────────
+// LED
+// ─────────────────────────────────────────────────────────────
+
+function setLED(hex) {
+  document.documentElement.style.border = `5px solid ${hex}`;
+}
+
+const LED = {
+  ready:     () => setLED("#639922"),
+  listen:    () => setLED("#378ADD"),
+  thinking:  () => setLED("#EF9F27"),
+  error:     () => setLED("#E24B4A"),
+};
+
+function setMode(text, active) {
+  D.modeIndicator.textContent = text;
+  D.modeIndicator.classList.toggle("active", !!active);
+}
+
+// ─────────────────────────────────────────────────────────────
+// OVERLAY MANAGEMENT
+// ─────────────────────────────────────────────────────────────
+
+function showOverlay(name) {
+  D.listenOverlay.classList.remove("visible");
+  D.processingOv.classList.remove("visible");
+  D.meetingOv.classList.remove("visible");
+  if (name === "listen")   D.listenOverlay.classList.add("visible");
+  if (name === "proc")     D.processingOv.classList.add("visible");
+  if (name === "meeting")  D.meetingOv.classList.add("visible");
+}
+
+function closeOverlays() {
+  showOverlay(null);
+  state.view = V.MAIN;
+  LED.ready();
+  setMode("READY", false);
+}
+
+// ─────────────────────────────────────────────────────────────
+// TTS / LLM
+// ─────────────────────────────────────────────────────────────
+
+function speak(text) {
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message:        text,
+      useLLM:         false,
+      wantsR1Response: true,
+    }));
+  } catch (e) {
+    console.warn("speak: PluginMessageHandler unavailable", e);
+  }
+}
+
+function askLLM(prompt) {
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message:        prompt,
+      useLLM:         true,
+      wantsR1Response: true,
+    }));
+  } catch (e) {
+    console.warn("askLLM: PluginMessageHandler unavailable", e);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// STT
+// ─────────────────────────────────────────────────────────────
+
+function startSTT() {
+  if (state.sttActive) return;
+  state.sttActive = true;
+  try {
+    CreationVoiceHandler.postMessage("start");
+  } catch (_) {
+    state.sttActive = false;
+    LED.error();
+    speak("Voice input unavailable.");
+    setTimeout(closeOverlays, 2000);
+  }
+}
+
+function stopSTT() {
+  if (!state.sttActive) return;
+  state.sttActive = false;
+  try {
+    CreationVoiceHandler.postMessage("stop");
+  } catch (e) {
+    console.warn("stopSTT: CreationVoiceHandler unavailable", e);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// PLUGIN MESSAGE HANDLER
+// ─────────────────────────────────────────────────────────────
+
+globalThis.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === "sttEnded") {
+    state.sttActive = false;
+    const t = (data.transcript || "").trim();
+    if (t) D.listenPreview.textContent = `"${t}"`;
+
+    if (!t) {
+      speak("I didn't catch that.");
+      setTimeout(closeOverlays, 1600);
+      return;
+    }
+    routeTranscript(t);
+    return;
+  }
+
+  if (data.message && (state.view === V.PROC || state.view === V.MEETING)) {
+    handleLLMResponse(data.message.trim());
+  }
+};
+
+// ─────────────────────────────────────────────────────────────
+// TRANSCRIPT ROUTING
+// ─────────────────────────────────────────────────────────────
+
+function routeTranscript(text) {
+  if (state.listenMode === LM.ADD) {
+    addCityFromTranscript(text);
+    return;
+  }
+  if (state.listenMode === LM.MEETING_IN) {
+    receiveMeetingInput(text);
+    return;
+  }
+  // ASK mode
+  if (isRelTimeQuery(text)) {
+    sendRelTimeQuery(text);
+  } else {
+    sendCityTimeQuery(text);
+  }
+}
+
+function isRelTimeQuery(text) {
+  const t = text.toLowerCase();
+  return t.includes("how long ago")
+      || t.includes("how long until")
+      || t.includes("how long before")
+      || t.includes("when is")
+      || t.includes("in my timezone")
+      || t.includes("in my time")
+      || t.includes("convert")
+      || (t.includes("midnight") && t.includes("utc"));
+}
+
+// ─────────────────────────────────────────────────────────────
+// CITY TIME QUERY
+// ─────────────────────────────────────────────────────────────
+
+function sendCityTimeQuery(text) {
+  const city = extractCityName(text);
+
+  if (city) {
+    closeOverlays();
+    speakCityTime(city[0], city[1]);
+    return;
+  }
+
+  // Fall through to LLM
+  state.view = V.PROC;
+  showOverlay("proc");
+  LED.thinking();
+  D.processingMsg.textContent = "Looking up time…";
+  setMode("PROC", true);
+
+  const homeNow  = fmt12(nowInTz(state.homeTz || "UTC"));
+  const homeName = state.homeTzLabel || state.homeTz || "your timezone";
+  const prompt   = [
+    `You are a world clock assistant.`,
+    `The user's local time is ${homeNow} in ${homeName}.`,
+    `The user asked: "${text}"`,
+    `Identify the city or region they are asking about.`,
+    `State the current local time there, the day of the week, and how many hours ahead or behind it is from ${homeName}.`,
+    `If daylight saving time is changing soon there, mention it briefly.`,
+    `Reply in 1–2 short spoken sentences. No markdown, no bullet points.`,
+  ].join(" ");
+
+  askLLM(prompt);
+}
+
+function extractCityName(text) {
+  const cleaned = text
+    .replace(/what('s| is| time is it| time in| is the time in)/gi, "")
+    .replace(/tell me (the )?time in/gi, "")
+    .replace(/(current |local |the )?time (in|for|at)/gi, "")
+    .replace(/(is it|right now|\?)/gi, "")
+    .trim();
+  return findCity(cleaned) || findCity(text);
+}
+
+function speakCityTime(name, iana) {
+  const cityNow = nowInTz(iana);
+  const timeStr = fmt12(cityNow);
+  const day     = fmtDayName(cityNow);
+  const diff    = hoursDiff(iana, state.homeTz || "UTC");
+  const diffStr = spokenDiff(diff);
+  const dOff    = dayOffset(iana, state.homeTz || "UTC");
+  const hasDST  = isDSTSoon(iana);
+
+  let speech = `${name} is ${diffStr}. It's ${day} ${timeStr} there.`;
+  if (dOff > 0) speech += " That's tomorrow relative to you.";
+  if (dOff < 0) speech += " That's yesterday relative to you.";
+  if (hasDST)   speech += " Daylight saving time is changing soon.";
+
+  LED.listen();
+  speak(speech);
+
+  // Highlight city in list if it is saved
+  const idx = state.savedCities.findIndex(
+    c => c.name.toLowerCase() === name.toLowerCase() || c.iana === iana
+  );
+  if (idx >= 0) {
+    state.selectedIdx = idx;
+    renderCityList();
+  }
+
+  setTimeout(() => LED.ready(), 5000);
+}
+
+// ─────────────────────────────────────────────────────────────
+// RELATIVE TIME QUERY
+// ─────────────────────────────────────────────────────────────
+
+function sendRelTimeQuery(text) {
+  state.view = V.PROC;
+  showOverlay("proc");
+  LED.thinking();
+  D.processingMsg.textContent = "Computing…";
+  setMode("PROC", true);
+
+  const homeNow  = fmt12(nowInTz(state.homeTz || "UTC"));
+  const homeName = state.homeTzLabel || state.homeTz || "your timezone";
+
+  const prompt = [
+    `You are a world clock assistant.`,
+    `The user's local time is ${homeNow} in ${homeName}.`,
+    `The user asked: "${text}"`,
+    `Answer precisely.`,
+    `For "how long ago / until" questions, give the exact duration in hours and minutes.`,
+    `For "when is X in my timezone" questions, convert the time and state it clearly.`,
+    `Reply in 1–2 short spoken sentences. No markdown.`,
+  ].join(" ");
+
+  askLLM(prompt);
+}
+
+// ─────────────────────────────────────────────────────────────
+// ADD CITY
+// ─────────────────────────────────────────────────────────────
+
+function openAddCity() {
+  state.view       = V.LISTEN;
+  state.listenMode = LM.ADD;
+
+  showOverlay("listen");
+  LED.listen();
+  setMode("ADD", true);
+
+  D.listenTitle.textContent    = "Add City";
+  D.listenSubtitle.textContent = "Say a city name to add to your list";
+  D.listenPreview.textContent  = "";
+
+  speak("Say a city name to add.");
+  startSTT();
+}
+
+function addCityFromTranscript(text) {
+  const city = findCity(text);
+
+  if (city) {
+    commitAddCity(city[0], city[1], city[2]);
+    return;
+  }
+
+  // Ask LLM to identify the city and return JSON
+  state.view = V.PROC;
+  showOverlay("proc");
+  LED.thinking();
+  D.processingMsg.textContent = "Finding city…";
+  setMode("PROC", true);
+
+  const prompt = [
+    `The user wants to add a city to a world clock.`,
+    `They said: "${text}"`,
+    `Identify the most likely city and its IANA timezone.`,
+    `Respond ONLY with a JSON object on one line, no other text:`,
+    `{"city":"CityName","iana":"Region/City"}`,
+  ].join(" ");
+
+  askLLM(prompt);
+}
+
+async function commitAddCity(name, iana, region) {
+  closeOverlays();
+
+  if (state.savedCities.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+    speak(`${name} is already in your list.`);
+    return;
+  }
+  if (state.savedCities.length >= 10) {
+    speak("List is full — up to ten cities. Scroll to a city and hold PTT to remove it.");
+    return;
+  }
+
+  state.savedCities.push({ name, iana, region: region || "" });
+  state.selectedIdx = state.savedCities.length - 1;
+  await saveCities();
+  renderCityList();
+
+  const cityNow = nowInTz(iana);
+  speak(`Added ${name}. It's ${fmt12(cityNow)} there.`);
+}
+
+// Remove currently selected city
+async function removeSelectedCity() {
+  if (state.savedCities.length === 0) return;
+  const city = state.savedCities[state.selectedIdx];
+  state.savedCities.splice(state.selectedIdx, 1);
+  if (state.selectedIdx >= state.savedCities.length) {
+    state.selectedIdx = Math.max(0, state.savedCities.length - 1);
+  }
+  await saveCities();
+  renderCityList();
+  speak(`Removed ${city.name}.`);
+}
+
+// ─────────────────────────────────────────────────────────────
+// MEETING FINDER
+// ─────────────────────────────────────────────────────────────
+
+function openMeetingFinder() {
+  if (state.savedCities.length === 0) {
+    speak("Add at least one city to your list first, then use the meeting finder.");
+    return;
+  }
+
+  // Step 1: listen for preferred time + duration
+  state.view       = V.LISTEN;
+  state.listenMode = LM.MEETING_IN;
+
+  showOverlay("listen");
+  LED.listen();
+  setMode("MEET", true);
+
+  D.listenTitle.textContent    = "Meeting Finder";
+  D.listenSubtitle.textContent = "Say your preferred time and duration.\nE.g. \"9 AM, one hour\"";
+  D.listenPreview.textContent  = "";
+
+  speak("Meeting finder. Say your preferred start time and duration.");
+  startSTT();
+}
+
+function receiveMeetingInput(text) {
+  state.meetingInput     = text;
+  state.meetingAttendees = [];
+  state.meetingSelIdx    = 0;
+  state.meetingStep      = MS.CITIES;
+  state.view             = V.MEETING;
+
+  showOverlay("meeting");
+  LED.thinking();
+  D.meetingStepLbl.textContent = "Pick attendee cities";
+  renderMeetingCities();
+
+  speak("Scroll to select attendee cities. Press PTT to toggle each. Press PTT twice quickly when done.");
+}
+
+function renderMeetingCities() {
+  D.meetingBody.innerHTML = "";
+
+  if (state.meetingStep === MS.CITIES) {
+    state.savedCities.forEach((city, i) => {
+      const sel     = i === state.meetingSelIdx;
+      const checked = state.meetingAttendees.some(c => c.name === city.name);
+      const cTime   = fmt12(nowInTz(city.iana));
+
+      const item = document.createElement("div");
+      item.className = "meeting-city-item" +
+        (sel     ? " selected" : "") +
+        (checked ? " checked"  : "");
+
+      const check = document.createElement("span");
+      check.className = checked ? "meeting-check" : "meeting-check unchecked";
+      check.textContent = checked ? "✓" : "○";
+
+      const namEl = document.createElement("span");
+      namEl.className = "meeting-city-name";
+      namEl.textContent = city.name;
+
+      const tmEl = document.createElement("span");
+      tmEl.className = "meeting-city-localtime";
+      tmEl.textContent = cTime;
+
+      item.appendChild(check);
+      item.appendChild(namEl);
+      item.appendChild(tmEl);
+      item.addEventListener("pointerdown", () => {
+        state.meetingSelIdx = i;
+        toggleAttendee(city);
+      });
+      D.meetingBody.appendChild(item);
+    });
+
+    if (state.meetingAttendees.length > 0) {
+      const note = document.createElement("div");
+      note.id = "meeting-confirm-note";
+      note.textContent = `${state.meetingAttendees.length} selected — PTT twice to confirm`;
+      D.meetingBody.appendChild(note);
+    }
+    return;
+  }
+
+  if (state.meetingStep === MS.RESULT) {
+    // Spinner while waiting for LLM
+    const spinner = document.createElement("div");
+    spinner.style.cssText = "display:flex;justify-content:center;align-items:center;padding:20px";
+    spinner.innerHTML = '<div class="spinner"></div>';
+    D.meetingBody.appendChild(spinner);
+  }
+}
+
+function toggleAttendee(city) {
+  const idx = state.meetingAttendees.findIndex(c => c.name === city.name);
+  if (idx >= 0) {
+    state.meetingAttendees.splice(idx, 1);
+  } else {
+    state.meetingAttendees.push(city);
+  }
+  renderMeetingCities();
+
+  const added = state.meetingAttendees.some(c => c.name === city.name);
+  speak(added ? `Added ${city.name}` : `Removed ${city.name}`);
+}
+
+function confirmMeetingCities() {
+  if (state.meetingAttendees.length === 0) {
+    speak("Select at least one attendee city first.");
+    return;
+  }
+
+  state.meetingStep = MS.RESULT;
+  D.meetingStepLbl.textContent = "Finding time…";
+  renderMeetingCities();
+  LED.thinking();
+
+  const homeNow   = fmt12(nowInTz(state.homeTz || "UTC"));
+  const homeName  = state.homeTzLabel || state.homeTz || "your timezone";
+  const cityInfos = state.meetingAttendees.map(city => {
+    const t = fmt12(nowInTz(city.iana));
+    const o = utcOffsetStr(city.iana);
+    return `${city.name} (now ${t}, ${o})`;
+  }).join("; ");
+
+  const prompt = [
+    `You are a world timezone assistant helping schedule a meeting.`,
+    `Organizer's current local time: ${homeNow} (${homeName}).`,
+    `Requested time and duration: "${state.meetingInput}".`,
+    `Attendee cities: ${cityInfos}.`,
+    `Business hours are 9 AM to 6 PM local time.`,
+    `Check whether the requested time falls within business hours for each city.`,
+    `If it works for everyone, confirm it and state each attendee's local time.`,
+    `If not, suggest the best alternative time that overlaps business hours for all parties.`,
+    `State each city's local time for your proposed meeting time.`,
+    `Note any city that would be outside business hours.`,
+    `Reply in 3–5 short spoken sentences. No markdown. End with a clear recommendation.`,
+  ].join(" ");
+
+  askLLM(prompt);
+}
+
+// ─────────────────────────────────────────────────────────────
+// LLM RESPONSE HANDLER
+// ─────────────────────────────────────────────────────────────
+
+function handleLLMResponse(text) {
+  // Meeting result
+  if (state.view === V.MEETING && state.meetingStep === MS.RESULT) {
+    D.meetingBody.innerHTML = "";
+    D.meetingStepLbl.textContent = "Result";
+
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+    sentences.slice(0, 6).forEach((s, i) => {
+      const line = document.createElement("div");
+      line.className = "meeting-result-line" + (i === 0 ? " lead" : "");
+      line.textContent = s.trim();
+      D.meetingBody.appendChild(line);
+    });
+
+    LED.listen();
+    speak(text);
+    setTimeout(() => LED.ready(), 7000);
+    return;
+  }
+
+  // Add city via LLM JSON
+  if (state.listenMode === LM.ADD) {
+    const jsonMatch = text.match(/\{[^}]+\}/);
+    if (jsonMatch) {
+      try {
+        const obj = JSON.parse(jsonMatch[0]);
+        if (obj.city && obj.iana) {
+          commitAddCity(obj.city, obj.iana, "");
+          return;
+        }
+      } catch (_) {}
+    }
+    // Try fuzzy match on LLM text itself
+    const city = findCity(text);
+    if (city) {
+      commitAddCity(city[0], city[1], city[2]);
+      return;
+    }
+    closeOverlays();
+    LED.error();
+    speak("Couldn't identify that city. Please try again.");
+    setTimeout(() => LED.ready(), 2500);
+    return;
+  }
+
+  // General LLM answer (city time or rel-time)
+  if (state.view === V.PROC) {
+    closeOverlays();
+    LED.listen();
+    speak(text);
+    setTimeout(() => LED.ready(), 6000);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME CLOCK TICK
+// ─────────────────────────────────────────────────────────────
+
+function tickClock() {
+  if (!state.homeTz) return;
+  const now = nowInTz(state.homeTz);
+  D.homeTime.textContent   = fmt12(now);
+  D.homeDate.textContent   = fmtDateShort(now);
+  D.homeTzLabel.textContent = state.homeTzLabel || "";
+  // Refresh city times in the list (cheap — no DOM add/remove when unchanged)
+  if (state.view === V.MAIN) {
+    refreshCityTimes();
+  }
+}
+
+function startClock() {
+  if (state.clockInterval) clearInterval(state.clockInterval);
+  tickClock();
+  state.clockInterval = setInterval(tickClock, 10000);
+}
+
+// ─────────────────────────────────────────────────────────────
+// CITY LIST RENDERING
+// ─────────────────────────────────────────────────────────────
+
+function renderCityList() {
+  const cities = state.savedCities;
+
+  if (cities.length === 0) {
+    D.cityList.innerHTML = "";
+    D.cityEmpty.classList.add("visible");
+    D.cityDetail.style.visibility = "hidden";
+    return;
+  }
+
+  D.cityEmpty.classList.remove("visible");
+  D.cityDetail.style.visibility = "visible";
+
+  // Clamp selected index
+  state.selectedIdx = Math.max(0, Math.min(state.selectedIdx, cities.length - 1));
+
+  D.cityList.innerHTML = "";
+  cities.forEach((city, i) => {
+    const cityNow = nowInTz(city.iana);
+    const timeStr = fmt12(cityNow);
+    const offset  = utcOffsetStr(city.iana);
+    const dOff    = dayOffset(city.iana, state.homeTz || "UTC");
+    const hasDST  = isDSTSoon(city.iana);
+    const isSel   = i === state.selectedIdx;
+
+    const row = document.createElement("div");
+    row.className = "city-row" +
+      (isSel  ? " selected" : "") +
+      (hasDST ? " dst-soon" : "");
+
+    let dayBadge = "";
+    if (dOff > 0) dayBadge = `<span class="city-day-badge next">+${dOff}d</span>`;
+    if (dOff < 0) dayBadge = `<span class="city-day-badge prev">${dOff}d</span>`;
+
+    row.innerHTML = `
+      <div class="city-name">${city.name}</div>
+      <div class="city-time-col">
+        <div style="display:flex;align-items:center;gap:3px">
+          <span class="city-time">${timeStr}</span>
+          ${dayBadge}
+        </div>
+        <div class="city-meta">
+          <span class="city-utc">${offset}</span>
+        </div>
+      </div>
+    `;
+    D.cityList.appendChild(row);
+  });
+
+  updateDetailBar();
+}
+
+// In-place time refresh without rebuilding rows (called on clock tick)
+function refreshCityTimes() {
+  const rows = D.cityList.querySelectorAll(".city-row");
+  rows.forEach((row, i) => {
+    const city = state.savedCities[i];
+    if (!city) return;
+    const cityNow = nowInTz(city.iana);
+    const timeEl  = row.querySelector(".city-time");
+    if (timeEl) timeEl.textContent = fmt12(cityNow);
+  });
+}
+
+function updateDetailBar() {
+  const cities = state.savedCities;
+  if (cities.length === 0) return;
+  const city    = cities[state.selectedIdx];
+  const diff    = hoursDiff(city.iana, state.homeTz || "UTC");
+  const diffStr = spokenDiff(diff);
+  const dOff    = dayOffset(city.iana, state.homeTz || "UTC");
+  const hasDST  = isDSTSoon(city.iana);
+
+  D.cityDetailName.textContent = city.name;
+
+  let info = diffStr;
+  if (dOff > 0) info += " (tomorrow)";
+  if (dOff < 0) info += " (yesterday)";
+  if (hasDST)   info += " · DST soon";
+  D.cityDetailInfo.textContent = info;
+}
+
+// ─────────────────────────────────────────────────────────────
+// STORAGE
+// ─────────────────────────────────────────────────────────────
+
+async function saveCities() {
+  await globalThis.creationStorage.plain.setItem("wc_cities", btoa(JSON.stringify(state.savedCities)));
+}
+
+async function loadCities() {
+  try {
+    const raw = await globalThis.creationStorage.plain.getItem("wc_cities");
+    if (raw) {
+      const arr = JSON.parse(atob(raw));
+      if (Array.isArray(arr)) state.savedCities = arr;
+    }
+  } catch (e) {
+    console.warn("loadCities: storage read failed", e);
+  }
+}
+
+async function saveHomeTz() {
+  await globalThis.creationStorage.plain.setItem("wc_home_tz", btoa(JSON.stringify({
+    iana:  state.homeTz,
+    label: state.homeTzLabel,
+  })));
+}
+
+async function loadHomeTz() {
+  try {
+    const raw = await globalThis.creationStorage.plain.getItem("wc_home_tz");
+    if (raw) {
+      const obj = JSON.parse(atob(raw));
+      if (obj.iana) {
+        state.homeTz      = obj.iana;
+        state.homeTzLabel = obj.label || "";
+      }
+    }
+  } catch (e) {
+    console.warn("loadHomeTz: storage read failed", e);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME TZ DETECTION
+// ─────────────────────────────────────────────────────────────
+
+async function detectHomeTz() {
+  // Browser Intl API (available in R1 WebView)
+  try {
+    const iana = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (iana) {
+      state.homeTz = iana;
+      const abbr = new Date().toLocaleTimeString("en-US", {
+        timeZone:     iana,
+        timeZoneName: "short",
+      }).split(" ").pop();
+      state.homeTzLabel = abbr || "";
+      await saveHomeTz();
+      return;
+    }
+  } catch (e) {
+    console.warn("detectHomeTz: Intl API failed", e);
+  }
+
+  // Fall back to stored value
+  await loadHomeTz();
+  if (!state.homeTz) {
+    state.homeTz      = "UTC";
+    state.homeTzLabel = "UTC";
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// SCROLL HANDLERS
+// ─────────────────────────────────────────────────────────────
+
+function onScrollDown() {
+  if (state.view === V.MEETING && state.meetingStep === MS.CITIES) {
+    state.meetingSelIdx = Math.min(state.meetingSelIdx + 1, state.savedCities.length - 1);
+    renderMeetingCities();
+    const city = state.savedCities[state.meetingSelIdx];
+    if (city) speak(city.name);
+    return;
+  }
+
+  if (state.view === V.MEETING && state.meetingStep === MS.RESULT) {
+    D.meetingBody.scrollTop += 40;
+    return;
+  }
+
+  if (state.view !== V.MAIN) return;
+  if (state.savedCities.length === 0) return;
+
+  state.selectedIdx = Math.min(state.selectedIdx + 1, state.savedCities.length - 1);
+  renderCityList();
+  announceSelectedCity();
+}
+
+function onScrollUp() {
+  if (state.view === V.MEETING && state.meetingStep === MS.CITIES) {
+    state.meetingSelIdx = Math.max(state.meetingSelIdx - 1, 0);
+    renderMeetingCities();
+    const city = state.savedCities[state.meetingSelIdx];
+    if (city) speak(city.name);
+    return;
+  }
+
+  if (state.view !== V.MAIN) return;
+  if (state.savedCities.length === 0) return;
+
+  state.selectedIdx = Math.max(state.selectedIdx - 1, 0);
+  renderCityList();
+  announceSelectedCity();
+}
+
+function announceSelectedCity() {
+  if (state.savedCities.length === 0) return;
+  const city    = state.savedCities[state.selectedIdx];
+  const cityNow = nowInTz(city.iana);
+  const timeStr = fmt12(cityNow);
+  const diff    = hoursDiff(city.iana, state.homeTz || "UTC");
+  const diffStr = spokenDiff(diff);
+  speak(`${city.name}, ${timeStr}, ${diffStr}`);
+}
+
+// ─────────────────────────────────────────────────────────────
+// PTT — SIDE BUTTON
+// ─────────────────────────────────────────────────────────────
+
+const DOUBLE_TAP_MS = 480;
+
+function onPTTPress() {
+  const now = Date.now();
+  const gap = now - state.lastPTTTime;
+  state.lastPTTTime = now;
+
+  // ── In overlays ──────────────────────────────────────────
+
+  if (state.view === V.LISTEN) {
+    stopSTT();
+    return;
+  }
+
+  if (state.view === V.PROC) {
+    return; // wait for LLM
+  }
+
+  if (state.view === V.MEETING) {
+    if (state.meetingStep === MS.CITIES) {
+      if (gap < DOUBLE_TAP_MS && state.meetingAttendees.length > 0) {
+        // Double-tap: confirm city selection and request meeting time
+        confirmMeetingCities();
+        return;
+      }
+      // Single tap: toggle highlighted city
+      const city = state.savedCities[state.meetingSelIdx];
+      if (city) toggleAttendee(city);
+    } else if (state.meetingStep === MS.RESULT) {
+      // Re-read the result
+      const lines = D.meetingBody.querySelectorAll(".meeting-result-line");
+      const all   = Array.from(lines).map(l => l.textContent).join(". ");
+      if (all) speak(all);
+    }
+    return;
+  }
+
+  // ── Main view ─────────────────────────────────────────────
+
+  if (state.view !== V.MAIN) return;
+
+  if (gap < DOUBLE_TAP_MS) {
+    // Double-tap in main → meeting finder
+    openMeetingFinder();
+    return;
+  }
+
+  if (state.savedCities.length > 0) {
+    // Single tap → speak selected city detail
+    const city    = state.savedCities[state.selectedIdx];
+    const cityNow = nowInTz(city.iana);
+    const timeStr = fmt12(cityNow);
+    const day     = fmtDayName(cityNow);
+    const diff    = hoursDiff(city.iana, state.homeTz || "UTC");
+    const diffStr = spokenDiff(diff);
+    const dOff    = dayOffset(city.iana, state.homeTz || "UTC");
+    const hasDST  = isDSTSoon(city.iana);
+
+    let speech = `${city.name} is ${diffStr}. It's ${day} ${timeStr} there.`;
+    if (dOff > 0) speech += " That's tomorrow relative to you.";
+    if (dOff < 0) speech += " That's yesterday relative to you.";
+    if (hasDST)   speech += " Daylight saving time is changing soon there.";
+
+    LED.listen();
+    speak(speech);
+    setTimeout(() => LED.ready(), 5000);
+    return;
+  }
+
+  // No cities — open voice query
+  openAskVoice();
+}
+
+function openAskVoice() {
+  state.view       = V.LISTEN;
+  state.listenMode = LM.ASK;
+
+  showOverlay("listen");
+  LED.listen();
+  setMode("LISTEN", true);
+
+  D.listenTitle.textContent    = "Listening…";
+  D.listenSubtitle.textContent = "Say a city name or time question";
+  D.listenPreview.textContent  = "";
+
+  speak("Say a city name or time question.");
+  startSTT();
+}
+
+// ─────────────────────────────────────────────────────────────
+// LONG-PRESS
+// ─────────────────────────────────────────────────────────────
+
+function onLongPress() {
+  // Cancel any active overlay
+  if (state.view === V.LISTEN || state.view === V.PROC) {
+    stopSTT();
+    closeOverlays();
+    return;
+  }
+
+  if (state.view === V.MEETING) {
+    closeOverlays();
+    speak("Meeting finder cancelled.");
+    return;
+  }
+
+  // Main view: long-press = add city
+  openAddCity();
+}
+
+function onLongPressEnd() {
+  // No action needed on release
+}
+
+// ─────────────────────────────────────────────────────────────
+// EVENT WIRING
+// ─────────────────────────────────────────────────────────────
+
+globalThis.addEventListener("sideClick",      onPTTPress);
+globalThis.addEventListener("longPressStart", onLongPress);
+globalThis.addEventListener("longPressEnd",   onLongPressEnd);
+globalThis.addEventListener("scrollDown",     onScrollDown);
+globalThis.addEventListener("scrollUp",       onScrollUp);
+
+window.addEventListener('backHome', function() {
+  // Flush state when user navigates away
+  try { saveCities(); } catch(_) {}
+});
+
+// ─────────────────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────────────────
+
+LED.thinking();
+setMode("INIT", false);
+
+await detectHomeTz();
+await loadCities();
+
+// Seed default cities on first run
+if (state.savedCities.length === 0) {
+  state.savedCities = [
+    { name: "London",   iana: "Europe/London",    region: "GMT/BST" },
+    { name: "Dubai",    iana: "Asia/Dubai",        region: "GST"     },
+    { name: "Tokyo",    iana: "Asia/Tokyo",        region: "JST"     },
+    { name: "New York", iana: "America/New_York",  region: "ET"      },
+    { name: "Sydney",   iana: "Australia/Sydney",  region: "AEDT"    },
+  ];
+  await saveCities();
+}
+
+startClock();
+renderCityList();
+
+LED.ready();
+setMode("READY", false);
+
+const homeNow = fmt12(nowInTz(state.homeTz));
+const count   = state.savedCities.length;
+speak(`World Clock ready. Your time is ${homeNow}. ${count} cities saved. Double-tap PTT for the meeting finder.`);
+</script>
+</body>
+</html>
+
+

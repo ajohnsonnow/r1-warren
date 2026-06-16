@@ -1,0 +1,2523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SonicBomb</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0008;
+  color: #f0e8ff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout ──────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ──────────────────────────────────────── */
+#header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 4px;
+  background: #12000f;
+  border-bottom: 1px solid #2a0025;
+  min-height: 30px;
+}
+
+#header-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #ff4466;
+  text-shadow: 0 0 8px #ff2255;
+}
+
+#header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#quiet-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #1a0020;
+  color: #888;
+  border: 1px solid #300040;
+  display: none;
+}
+
+#quiet-badge.active {
+  display: block;
+  color: #aa66ff;
+  border-color: #6600aa;
+  background: #1a0030;
+}
+
+#header-clock {
+  font-size: 11px;
+  color: #554466;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Screen container ────────────────────────────── */
+#screen {
+  flex: 1 1 auto;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── IDLE screen ─────────────────────────────────── */
+#screen-idle {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 12px 8px;
+  gap: 7px;
+}
+
+#bomb-icon {
+  font-size: 36px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px #ff2244);
+}
+
+#bomb-type-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 10px;
+  letter-spacing: 0.08em;
+  background: #200010;
+  color: #ff4466;
+  border: 1px solid #660022;
+}
+
+#trigger-label {
+  font-size: 11px;
+  color: #665577;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#trigger-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #cc88ff;
+  text-align: center;
+}
+
+#group-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: #554466;
+}
+
+#group-name {
+  color: #aa66ff;
+  font-weight: 600;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#members-row {
+  font-size: 10px;
+  color: #443355;
+  text-align: center;
+}
+
+#members-list {
+  color: #8866aa;
+  font-weight: 600;
+}
+
+#idle-hint {
+  font-size: 10px;
+  color: #332244;
+  text-align: center;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+
+/* ── RECORDING screen ────────────────────────────── */
+#screen-record {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  gap: 10px;
+  background: #08000c;
+}
+
+#rec-icon {
+  font-size: 32px;
+  animation: recPulse 0.8s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 4px #cc0033); }
+  50%       { transform: scale(1.15); filter: drop-shadow(0 0 12px #ff0044); }
+}
+
+#rec-label {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ff2244;
+  letter-spacing: 0.1em;
+}
+
+#rec-timer {
+  font-size: 28px;
+  font-weight: 700;
+  color: #ff6688;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px #ff2244;
+}
+
+#rec-max-label {
+  font-size: 10px;
+  color: #441122;
+}
+
+#rec-waveform {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+}
+
+.wave-bar {
+  width: 4px;
+  background: #cc2244;
+  border-radius: 2px;
+  animation: waveAnim 0.4s ease-in-out infinite;
+}
+
+.wave-bar:nth-child(1) { animation-delay: 0.0s; }
+.wave-bar:nth-child(2) { animation-delay: 0.1s; }
+.wave-bar:nth-child(3) { animation-delay: 0.2s; }
+.wave-bar:nth-child(4) { animation-delay: 0.3s; }
+.wave-bar:nth-child(5) { animation-delay: 0.4s; }
+.wave-bar:nth-child(6) { animation-delay: 0.2s; }
+.wave-bar:nth-child(7) { animation-delay: 0.1s; }
+
+@keyframes waveAnim {
+  0%, 100% { height: 4px; }
+  50%       { height: 20px; }
+}
+
+#rec-hint {
+  font-size: 10px;
+  color: #441122;
+  text-align: center;
+}
+
+/* ── TYPE SELECT screen ──────────────────────────── */
+#screen-type {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+#type-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cc88ff;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#type-sub {
+  font-size: 9px;
+  color: #443355;
+}
+
+#type-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.type-item {
+  padding: 7px 9px;
+  background: #120010;
+  border: 1px solid #280020;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.type-item.selected {
+  border-color: #cc44ff;
+  background: #200030;
+}
+
+.type-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #cc88ff;
+}
+
+.type-item.selected .type-name {
+  color: #ee99ff;
+}
+
+.type-desc {
+  font-size: 9px;
+  color: #443355;
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.type-item.selected .type-desc {
+  color: #664477;
+}
+
+#type-hint {
+  font-size: 9px;
+  color: #332244;
+  text-align: center;
+}
+
+/* ── TRIGGER SELECT screen ───────────────────────── */
+#screen-trigger {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 5px;
+}
+
+#trigger-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff6688;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#trigger-sub {
+  font-size: 9px;
+  color: #443355;
+}
+
+#trigger-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.trigger-item {
+  padding: 6px 9px;
+  background: #120008;
+  border: 1px solid #28001a;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trigger-item.selected {
+  border-color: #ff4466;
+  background: #200015;
+}
+
+.trigger-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.trigger-info { flex: 1 1 auto; }
+
+.trigger-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #cc6688;
+}
+
+.trigger-item.selected .trigger-name {
+  color: #ff6688;
+}
+
+.trigger-desc {
+  font-size: 9px;
+  color: #443344;
+  margin-top: 1px;
+}
+
+#trigger-hint {
+  font-size: 9px;
+  color: #332244;
+  text-align: center;
+}
+
+/* ── DELAY SELECT screen ─────────────────────────── */
+#screen-delay {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 5px;
+}
+
+#delay-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffaa44;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#delay-sub {
+  font-size: 9px;
+  color: #443322;
+}
+
+#delay-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+  justify-content: center;
+}
+
+.delay-item {
+  padding: 8px 12px;
+  background: #100a00;
+  border: 1px solid #281800;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.delay-item.selected {
+  border-color: #ff8844;
+  background: #201000;
+}
+
+.delay-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #aa6633;
+}
+
+.delay-item.selected .delay-label {
+  color: #ff8844;
+}
+
+.delay-sub-label {
+  font-size: 9px;
+  color: #442211;
+}
+
+.delay-item.selected .delay-sub-label {
+  color: #664422;
+}
+
+#delay-hint {
+  font-size: 9px;
+  color: #332211;
+  text-align: center;
+}
+
+/* ── THEME screen (Midnight Creep) ───────────────── */
+#screen-theme {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 5px;
+}
+
+#theme-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7744ff;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#theme-sub {
+  font-size: 9px;
+  color: #33224a;
+}
+
+#theme-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.theme-item {
+  padding: 6px 9px;
+  background: #0a0818;
+  border: 1px solid #1a1030;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.theme-item.selected {
+  border-color: #8855ff;
+  background: #120a28;
+}
+
+.theme-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6644aa;
+}
+
+.theme-item.selected .theme-name {
+  color: #aa77ff;
+}
+
+.theme-preview {
+  font-size: 9px;
+  color: #332255;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+.theme-item.selected .theme-preview {
+  color: #554477;
+}
+
+#theme-hint {
+  font-size: 9px;
+  color: #221a33;
+  text-align: center;
+}
+
+/* ── ARMED screen ────────────────────────────────── */
+#screen-armed {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  gap: 8px;
+  background: #0c0008;
+}
+
+#armed-bomb {
+  font-size: 40px;
+  line-height: 1;
+  animation: armedFloat 2s ease-in-out infinite;
+}
+
+@keyframes armedFloat {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-4px); }
+}
+
+#armed-status {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #ff2244;
+  text-shadow: 0 0 12px #ff0033;
+}
+
+#armed-trigger-display {
+  font-size: 11px;
+  color: #883355;
+  text-align: center;
+}
+
+#armed-trigger-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: #cc4466;
+}
+
+#armed-countdown {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ff6688;
+  font-variant-numeric: tabular-nums;
+  display: none;
+}
+
+#armed-target {
+  font-size: 10px;
+  color: #554455;
+  text-align: center;
+}
+
+#armed-target span {
+  color: #aa6699;
+  font-weight: 600;
+}
+
+#armed-hint {
+  font-size: 9px;
+  color: #332233;
+  text-align: center;
+}
+
+/* ── SENDING screen ──────────────────────────────── */
+#screen-sending {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+#send-icon {
+  font-size: 32px;
+  animation: sendFly 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes sendFly {
+  0%   { transform: translateX(-8px); }
+  100% { transform: translateX(8px); }
+}
+
+#send-label {
+  font-size: 16px;
+  font-weight: 700;
+  color: #EF9F27;
+  letter-spacing: 0.08em;
+}
+
+#send-sub {
+  font-size: 11px;
+  color: #665533;
+  text-align: center;
+}
+
+#send-progress-track {
+  width: 180px;
+  height: 6px;
+  background: #1a1000;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#send-progress-bar {
+  height: 100%;
+  background: #EF9F27;
+  border-radius: 3px;
+  width: 0%;
+  transition: width 0.3s ease;
+}
+
+/* ── GENERATING screen (Midnight Creep) ──────────── */
+#screen-generating {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+#gen-icon {
+  font-size: 32px;
+  animation: genSpin 2s linear infinite;
+}
+
+@keyframes genSpin {
+  0%   { transform: rotate(0deg) scale(1); }
+  50%  { transform: rotate(180deg) scale(1.1); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+#gen-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #7744ff;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+#gen-theme-display {
+  font-size: 11px;
+  color: #443366;
+  text-align: center;
+  font-style: italic;
+}
+
+#gen-dots {
+  font-size: 20px;
+  color: #5533aa;
+  letter-spacing: 0.3em;
+  animation: dotCycle 1.2s steps(4) infinite;
+}
+
+@keyframes dotCycle {
+  0%   { opacity: 0.2; }
+  25%  { opacity: 0.5; }
+  50%  { opacity: 0.8; }
+  75%  { opacity: 1.0; }
+  100% { opacity: 0.2; }
+}
+
+/* ── SUCCESS screen ───────────────────────────────── */
+#screen-success {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+#success-icon {
+  font-size: 36px;
+  animation: successPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes successPop {
+  0%   { transform: scale(0.3); opacity: 0; }
+  100% { transform: scale(1);   opacity: 1; }
+}
+
+#success-label {
+  font-size: 18px;
+  font-weight: 900;
+  color: #639922;
+  letter-spacing: 0.1em;
+}
+
+#success-sub {
+  font-size: 11px;
+  color: #446633;
+  text-align: center;
+}
+
+#success-dud-notice {
+  font-size: 10px;
+  color: #ff4466;
+  text-align: center;
+  display: none;
+  padding: 4px 8px;
+  background: #200010;
+  border: 1px solid #660022;
+  border-radius: 4px;
+}
+
+#success-hint {
+  font-size: 9px;
+  color: #223322;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* ── INCOMING screen (bomb firing on THIS device) ── */
+#screen-incoming {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  gap: 8px;
+  background: #100000;
+}
+
+#incoming-icon {
+  font-size: 44px;
+  line-height: 1;
+  animation: incomingShake 0.15s ease-in-out infinite;
+}
+
+@keyframes incomingShake {
+  0%, 100% { transform: rotate(-3deg) translateX(-2px); }
+  50%       { transform: rotate(3deg)  translateX(2px); }
+}
+
+#incoming-label {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ff1133;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 15px #ff0022;
+  animation: incomingPulse 0.5s ease-in-out infinite;
+}
+
+@keyframes incomingPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+#incoming-from {
+  font-size: 12px;
+  color: #883344;
+  text-align: center;
+}
+
+#incoming-from span {
+  color: #ff6688;
+  font-weight: 700;
+}
+
+#incoming-type {
+  font-size: 10px;
+  color: #554444;
+  text-align: center;
+  font-style: italic;
+}
+
+/* ── SETTINGS screen ─────────────────────────────── */
+#screen-settings {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 5px;
+}
+
+#settings-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8888aa;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#settings-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.setting-row {
+  padding: 6px 9px;
+  background: #0e0e14;
+  border: 1px solid #1a1a28;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-row.selected {
+  border-color: #4444aa;
+  background: #10101e;
+}
+
+.setting-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7777aa;
+}
+
+.setting-row.selected .setting-name {
+  color: #aaaaff;
+}
+
+.setting-value {
+  font-size: 12px;
+  color: #5555aa;
+  font-weight: 600;
+}
+
+.setting-row.selected .setting-value {
+  color: #8888ff;
+}
+
+.setting-desc {
+  font-size: 9px;
+  color: #333344;
+}
+
+#settings-hint {
+  font-size: 9px;
+  color: #222233;
+  text-align: center;
+}
+
+/* ── QUIET QUEUE screen ──────────────────────────── */
+#screen-queue {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+#queue-icon { font-size: 30px; }
+
+#queue-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #aa66ff;
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+#queue-sub {
+  font-size: 11px;
+  color: #554477;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#queue-unlock {
+  font-size: 10px;
+  color: #443366;
+  text-align: center;
+}
+
+#queue-unlock span {
+  color: #8855cc;
+  font-weight: 600;
+}
+
+/* ── Utility ──────────────────────────────────────── */
+.hidden { display: none !important; }
+
+.text-pulse {
+  animation: textPulse 1s ease-in-out infinite;
+}
+
+@keyframes textPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
+/* ── Dud probability indicator ───────────────────── */
+.dud-on {
+  color: #ff4466 !important;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <span id="header-title">SONICBOMB</span>
+    <div id="header-right">
+      <span id="quiet-badge">QUIET</span>
+      <span id="header-clock">--:--</span>
+    </div>
+  </div>
+
+  <!-- Screen container -->
+  <div id="screen">
+
+    <!-- IDLE: main hub -->
+    <div id="screen-idle">
+      <div id="bomb-icon">&#128163;</div>
+      <div id="bomb-type-badge">STANDARD</div>
+      <div id="trigger-label">TRIGGER</div>
+      <div id="trigger-value">SHAKE</div>
+      <div id="group-row">
+        <span style="color:#332244;">GROUP:</span>
+        <span id="group-name">not set</span>
+      </div>
+      <div id="members-row">ONLINE: <span id="members-list">—</span></div>
+      <div id="idle-hint">PTT = record bomb<br>SCROLL = change trigger<br>HOLD PTT = arm &amp; deploy</div>
+    </div>
+
+    <!-- RECORDING -->
+    <div id="screen-record" class="hidden">
+      <div id="rec-icon">&#127908;</div>
+      <div id="rec-label">RECORDING</div>
+      <div id="rec-timer">0:00</div>
+      <div id="rec-waveform">
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+      <div id="rec-max-label">MAX 30 SEC · PTT TO STOP</div>
+      <div id="rec-hint">release PTT early to stop</div>
+    </div>
+
+    <!-- TYPE SELECT (scroll through bomb types) -->
+    <div id="screen-type" class="hidden">
+      <div id="type-header">BOMB TYPE</div>
+      <div id="type-sub">scroll to choose · PTT to confirm</div>
+      <div id="type-list"></div>
+      <div id="type-hint">HOLD PTT to cancel</div>
+    </div>
+
+    <!-- TRIGGER SELECT -->
+    <div id="screen-trigger" class="hidden">
+      <div id="trigger-header">SET TRIGGER</div>
+      <div id="trigger-sub">scroll to choose · PTT to confirm</div>
+      <div id="trigger-list"></div>
+      <div id="trigger-hint">HOLD PTT to cancel</div>
+    </div>
+
+    <!-- DELAY SELECT (time mode only) -->
+    <div id="screen-delay" class="hidden">
+      <div id="delay-header">SET DELAY</div>
+      <div id="delay-sub">when does the bomb go off?</div>
+      <div id="delay-list"></div>
+      <div id="delay-hint">HOLD PTT to cancel</div>
+    </div>
+
+    <!-- THEME SELECT (Midnight Creep mode) -->
+    <div id="screen-theme" class="hidden">
+      <div id="theme-header">MIDNIGHT THEME</div>
+      <div id="theme-sub">AI generates the message</div>
+      <div id="theme-list"></div>
+      <div id="theme-hint">HOLD PTT to cancel</div>
+    </div>
+
+    <!-- ARMED: bomb deployed, watching for trigger -->
+    <div id="screen-armed" class="hidden">
+      <div id="armed-bomb">&#128163;</div>
+      <div id="armed-status">ARMED</div>
+      <div id="armed-trigger-display">waiting for</div>
+      <div id="armed-trigger-val">SHAKE</div>
+      <div id="armed-countdown"></div>
+      <div id="armed-target">TARGET: <span id="armed-target-name">?</span></div>
+      <div id="armed-hint">HOLD PTT to disarm<br>scroll for group members</div>
+    </div>
+
+    <!-- SENDING: deploying to friend via OpenClaw -->
+    <div id="screen-sending" class="hidden">
+      <div id="send-icon">&#128163;</div>
+      <div id="send-label">DEPLOYING</div>
+      <div id="send-sub">sending to relay group…</div>
+      <div id="send-progress-track">
+        <div id="send-progress-bar"></div>
+      </div>
+    </div>
+
+    <!-- GENERATING: AI content generation -->
+    <div id="screen-generating" class="hidden">
+      <div id="gen-icon">&#9654;&#65039;</div>
+      <div id="gen-label">AI CREEP<br>GENERATING…</div>
+      <div id="gen-theme-display">theme: —</div>
+      <div id="gen-dots">•••</div>
+    </div>
+
+    <!-- SUCCESS: bomb deployed successfully -->
+    <div id="screen-success" class="hidden">
+      <div id="success-icon">&#9989;</div>
+      <div id="success-label">DEPLOYED</div>
+      <div id="success-sub">bomb is live on their device</div>
+      <div id="success-dud-notice">WAIT — DUD! plays on YOU</div>
+      <div id="success-hint">PTT to set another bomb<br>bombs expire in 24h</div>
+    </div>
+
+    <!-- INCOMING: bomb fires on this device -->
+    <div id="screen-incoming" class="hidden">
+      <div id="incoming-icon">&#128163;</div>
+      <div id="incoming-label">BOOM!</div>
+      <div id="incoming-from">from <span id="incoming-sender">unknown</span></div>
+      <div id="incoming-type"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="screen-settings" class="hidden">
+      <div id="settings-header">SETTINGS</div>
+      <div id="settings-list"></div>
+      <div id="settings-hint">SCROLL to select · PTT to toggle<br>HOLD PTT to close</div>
+    </div>
+
+    <!-- QUIET QUEUE (bomb queued until quiet hours end) -->
+    <div id="screen-queue" class="hidden">
+      <div id="queue-icon">&#128274;</div>
+      <div id="queue-label">QUIET HOURS</div>
+      <div id="queue-sub">bomb queued<br>will fire when quiet hours end</div>
+      <div id="queue-unlock">unlocks at <span id="queue-unlock-time">8:00 AM</span></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const MAX_REC_SEC       = 30;
+const DUD_CHANCE        = 0.10;     // 10% dud probability when enabled
+const BOMB_TTL_MS       = 24 * 3600 * 1000;
+const OC_TIMEOUT_MS     = 45_000;
+const POLL_INTERVAL_MS  = 8_000;    // check relay for incoming bombs
+
+// Trigger definitions (what makes the bomb go off on the target device)
+const TRIGGERS = [
+  { id: 'shake', icon: '&#128262;',  label: 'SHAKE',    desc: 'target shakes their R1' },
+  { id: 'time',  icon: '&#9201;',   label: 'TIMER',    desc: 'goes off after a delay' },
+  { id: 'ptt',   icon: '&#127908;', label: 'PTT',      desc: 'next time they press PTT' },
+  { id: 'flat',  icon: '&#128203;', label: 'DESK',     desc: 'when placed on a flat surface' },
+];
+
+// Time delay options
+const DELAYS = [
+  { id: '1m',        label: '1 MIN',    subLabel: 'quick prank',      ms: 60_000 },
+  { id: '5m',        label: '5 MINS',   subLabel: 'short wait',       ms: 300_000 },
+  { id: '15m',       label: '15 MINS',  subLabel: 'medium burn',      ms: 900_000 },
+  { id: '1h',        label: '1 HOUR',   subLabel: 'slow creep',       ms: 3_600_000 },
+  { id: 'tomorrow',  label: 'TOMORROW', subLabel: 'morning surprise',  ms: null },  // computed at arm time
+];
+
+// Bomb types
+const BOMB_TYPES = [
+  { id: 'standard',    icon: '&#128163;', label: 'STANDARD',    desc: 'your recorded voice, raw' },
+  { id: 'echo',        icon: '&#128264;', label: 'ECHO',        desc: 'your voice + reverb effect' },
+  { id: 'midnight',    icon: '&#127769;', label: 'MIDNIGHT CREEP', desc: 'AI generates spooky/funny/weird' },
+  { id: 'compliment',  icon: '&#127775;', label: 'COMPLIMENT',  desc: 'forced positivity bomb' },
+];
+
+// Midnight Creep themes
+const MIDNIGHT_THEMES = [
+  { id: 'spooky',    label: 'Spooky',    preview: '"your shadow has been watching..."' },
+  { id: 'funny',     label: 'Absurdist', preview: '"the penguin approves of your choices"' },
+  { id: 'cryptic',   label: 'Cryptic',   preview: '"three of seven, the pattern repeats"' },
+  { id: 'fortune',   label: 'Fortune',   preview: '"today is the day everything changes"' },
+  { id: 'roast',     label: 'Roast',     preview: '"we need to talk about your posture"' },
+];
+
+// Settings rows
+const SETTING_DEFS = [
+  { id: 'dud',         label: 'DUD MODE',      desc: '10% chance fires on YOU',        valueKey: 'dudEnabled',      type: 'bool', defaultVal: true },
+  { id: 'quietStart',  label: 'QUIET START',   desc: 'quiet hours begin',               valueKey: 'quietStart',      type: 'hour', defaultVal: 22 },
+  { id: 'quietEnd',    label: 'QUIET END',     desc: 'quiet hours end',                 valueKey: 'quietEnd',        type: 'hour', defaultVal: 8 },
+  { id: 'group',       label: 'RELAY GROUP',   desc: 'shared name with friends',        valueKey: 'relayGroup',      type: 'group', defaultVal: '' },
+  { id: 'myName',      label: 'MY NAME',       desc: 'how you appear to friends',       valueKey: 'deviceName',      type: 'name', defaultVal: 'R1-User' },
+];
+
+// ─── App state ────────────────────────────────────────────────────────────────
+
+const state = {
+  screen: 'idle',
+  prevScreen: 'idle',
+
+  // Configuration
+  cfg: {
+    dudEnabled: true,
+    quietStart: 22,
+    quietEnd: 8,
+    relayGroup: '',
+    deviceName: 'R1-User',
+  },
+
+  // Current bomb configuration
+  bomb: {
+    type: 'standard',
+    trigger: 'shake',
+    delayId: '5m',
+    theme: 'spooky',
+    audioKey: null,     // storage key for recorded audio blob URL
+    recorded: false,
+  },
+
+  // Armed state
+  armed: {
+    active: false,
+    target: null,       // friend name bomb is deployed to (null = local triggers)
+    timerMs: null,      // timestamp when bomb fires (for TIME trigger)
+    countdownTimer: null,
+  },
+
+  // Incoming bomb queue (received via relay)
+  incomingQueue: [],
+  pollTimer: null,
+
+  // Group info
+  groupMembers: [],
+
+  // UI navigation
+  triggerIdx: 0,
+  typeIdx: 0,
+  delayIdx: 1,         // default 5m
+  themeIdx: 0,
+  settingIdx: 0,
+
+  // Recording
+  recTimer: null,
+  recSeconds: 0,
+  longPressActive: false,
+
+  // Accelerometer cleanup refs
+  shakeCleanup: null,
+  flatCleanup: null,
+
+  // Blinking LED cleanup
+  blinkStop: null,
+};
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+const dom = {
+  clock:          $('header-clock'),
+  quietBadge:     $('quiet-badge'),
+
+  // Idle
+  bombIcon:       $('bomb-icon'),
+  bombTypeBadge:  $('bomb-type-badge'),
+  triggerLabel:   $('trigger-label'),
+  triggerValue:   $('trigger-value'),
+  groupName:      $('group-name'),
+  membersList:    $('members-list'),
+
+  // Record
+  recTimer:       $('rec-timer'),
+
+  // Type
+  typeList:       $('type-list'),
+
+  // Trigger
+  triggerList:    $('trigger-list'),
+
+  // Delay
+  delayList:      $('delay-list'),
+
+  // Theme
+  themeList:      $('theme-list'),
+
+  // Armed
+  armedTriggerVal:    $('armed-trigger-val'),
+  armedCountdown:     $('armed-countdown'),
+  armedTargetName:    $('armed-target-name'),
+
+  // Send
+  sendProgressBar:    $('send-progress-bar'),
+  sendSub:            $('send-sub'),
+
+  // Generate
+  genThemeDisplay:    $('gen-theme-display'),
+
+  // Success
+  successDudNotice:   $('success-dud-notice'),
+
+  // Incoming
+  incomingSender:     $('incoming-sender'),
+  incomingType:       $('incoming-type'),
+
+  // Settings
+  settingsList:       $('settings-list'),
+
+  // Queue
+  queueUnlockTime:    $('queue-unlock-time'),
+
+  // Screens
+  screens: {
+    idle:       $('screen-idle'),
+    record:     $('screen-record'),
+    type:       $('screen-type'),
+    trigger:    $('screen-trigger'),
+    delay:      $('screen-delay'),
+    theme:      $('screen-theme'),
+    armed:      $('screen-armed'),
+    sending:    $('screen-sending'),
+    generating: $('screen-generating'),
+    success:    $('screen-success'),
+    incoming:   $('screen-incoming'),
+    settings:   $('screen-settings'),
+    queue:      $('screen-queue'),
+  },
+};
+
+// ─── Screen management ────────────────────────────────────────────────────────
+
+function showScreen(name) {
+  state.prevScreen = state.screen;
+  state.screen = name;
+  for (const [k, el] of Object.entries(dom.screens)) {
+    el.classList.toggle('hidden', k !== name);
+  }
+}
+
+// ─── Clock ────────────────────────────────────────────────────────────────────
+
+function updateClock() {
+  const now = new Date();
+  const hh  = String(now.getHours()).padStart(2, '0');
+  const mm  = String(now.getMinutes()).padStart(2, '0');
+  dom.clock.textContent = `${hh}:${mm}`;
+  updateQuietIndicator();
+}
+
+// ─── Quiet hours logic ────────────────────────────────────────────────────────
+
+function isQuietHours() {
+  const now  = new Date().getHours();
+  const qsH  = state.cfg.quietStart;
+  const qeH  = state.cfg.quietEnd;
+  // Handle overnight span (e.g. 22 → 8)
+  if (qsH > qeH) return now >= qsH || now < qeH;
+  return now >= qsH && now < qeH;
+}
+
+function updateQuietIndicator() {
+  dom.quietBadge.classList.toggle('active', isQuietHours());
+}
+
+function quietHoursUnlockTime() {
+  const qeH = state.cfg.quietEnd;
+  const suffix = qeH >= 12 ? 'PM' : 'AM';
+  const h12 = qeH % 12 || 12;
+  return `${h12}:00 ${suffix}`;
+}
+
+// ─── LED helpers ──────────────────────────────────────────────────────────────
+
+function stopBlink() {
+  if (state.blinkStop) { state.blinkStop(); state.blinkStop = null; }
+}
+
+function setLED(color) {
+  stopBlink();
+  R1.setLED(color);
+}
+
+function blinkLED(color, opts) {
+  stopBlink();
+  state.blinkStop = R1.blinkLED(color, opts);
+}
+
+// ─── Idle screen render ───────────────────────────────────────────────────────
+
+function renderIdle() {
+  const bt = BOMB_TYPES.find(t => t.id === state.bomb.type) || BOMB_TYPES[0];
+  const tr = TRIGGERS.find(t => t.id === state.bomb.trigger) || TRIGGERS[0];
+
+  dom.bombTypeBadge.textContent = bt.label;
+  dom.triggerValue.textContent = tr.label;
+
+  // Show delay if TIME trigger
+  if (state.bomb.trigger === 'time') {
+    const d = DELAYS.find(d => d.id === state.bomb.delayId) || DELAYS[1];
+    dom.triggerValue.textContent = `${tr.label}: ${d.label}`;
+  }
+
+  dom.bombIcon.innerHTML = bt.icon;
+
+  const group = state.cfg.relayGroup || 'not set';
+  dom.groupName.textContent = group;
+
+  const members = state.groupMembers.filter(m => m !== state.cfg.deviceName);
+  dom.membersList.textContent = members.length ? members.join(', ') : '—';
+
+  // Show recording indicator if already recorded
+  const hintEl = $('idle-hint');
+  if (state.bomb.recorded) {
+    hintEl.innerHTML = 'bomb LOADED &#128163;<br>HOLD PTT = arm &amp; deploy<br>scroll = change trigger';
+  } else {
+    hintEl.innerHTML = 'PTT = record bomb<br>SCROLL = change trigger<br>HOLD PTT = arm &amp; deploy';
+  }
+}
+
+// ─── Type select screen ───────────────────────────────────────────────────────
+
+function renderTypeList() {
+  dom.typeList.innerHTML = '';
+  BOMB_TYPES.forEach((bt, idx) => {
+    const el = document.createElement('div');
+    el.className = 'type-item' + (idx === state.typeIdx ? ' selected' : '');
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'type-name';
+    nameEl.innerHTML = `${bt.icon} ${bt.label}`;
+
+    const descEl = document.createElement('div');
+    descEl.className = 'type-desc';
+    descEl.textContent = bt.desc;
+
+    el.appendChild(nameEl);
+    el.appendChild(descEl);
+    dom.typeList.appendChild(el);
+  });
+}
+
+// ─── Trigger select screen ────────────────────────────────────────────────────
+
+function renderTriggerList() {
+  dom.triggerList.innerHTML = '';
+  TRIGGERS.forEach((tr, idx) => {
+    const el = document.createElement('div');
+    el.className = 'trigger-item' + (idx === state.triggerIdx ? ' selected' : '');
+
+    const iconEl = document.createElement('div');
+    iconEl.className = 'trigger-icon';
+    iconEl.innerHTML = tr.icon;
+
+    const info = document.createElement('div');
+    info.className = 'trigger-info';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'trigger-name';
+    nameEl.textContent = tr.label;
+
+    const descEl = document.createElement('div');
+    descEl.className = 'trigger-desc';
+    descEl.textContent = tr.desc;
+
+    info.appendChild(nameEl);
+    info.appendChild(descEl);
+    el.appendChild(iconEl);
+    el.appendChild(info);
+    dom.triggerList.appendChild(el);
+  });
+}
+
+// ─── Delay select screen ──────────────────────────────────────────────────────
+
+function renderDelayList() {
+  dom.delayList.innerHTML = '';
+  DELAYS.forEach((d, idx) => {
+    const el = document.createElement('div');
+    el.className = 'delay-item' + (idx === state.delayIdx ? ' selected' : '');
+
+    const labelEl = document.createElement('div');
+    labelEl.className = 'delay-label';
+    labelEl.textContent = d.label;
+
+    const subEl = document.createElement('div');
+    subEl.className = 'delay-sub-label';
+    subEl.textContent = d.subLabel;
+
+    el.appendChild(labelEl);
+    el.appendChild(subEl);
+    dom.delayList.appendChild(el);
+  });
+}
+
+// ─── Theme select screen ──────────────────────────────────────────────────────
+
+function renderThemeList() {
+  dom.themeList.innerHTML = '';
+  MIDNIGHT_THEMES.forEach((th, idx) => {
+    const el = document.createElement('div');
+    el.className = 'theme-item' + (idx === state.themeIdx ? ' selected' : '');
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'theme-name';
+    nameEl.textContent = th.label;
+
+    const previewEl = document.createElement('div');
+    previewEl.className = 'theme-preview';
+    previewEl.textContent = th.preview;
+
+    el.appendChild(nameEl);
+    el.appendChild(previewEl);
+    dom.themeList.appendChild(el);
+  });
+}
+
+// ─── Settings screen ──────────────────────────────────────────────────────────
+
+function renderSettings() {
+  dom.settingsList.innerHTML = '';
+  SETTING_DEFS.forEach((def, idx) => {
+    const el = document.createElement('div');
+    el.className = 'setting-row' + (idx === state.settingIdx ? ' selected' : '');
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'setting-name';
+    nameEl.textContent = def.label;
+
+    const valEl = document.createElement('div');
+    valEl.className = 'setting-value';
+    valEl.textContent = formatSettingValue(def);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'setting-desc';
+    descEl.textContent = def.desc;
+
+    el.appendChild(nameEl);
+    el.appendChild(valEl);
+    el.appendChild(descEl);
+    dom.settingsList.appendChild(el);
+  });
+}
+
+function formatSettingValue(def) {
+  const val = state.cfg[def.valueKey] ?? def.defaultVal;
+  if (def.type === 'bool') return val ? 'ON' : 'OFF';
+  if (def.type === 'hour') {
+    const suffix = val >= 12 ? 'PM' : 'AM';
+    const h12 = val % 12 || 12;
+    return `${h12}:00 ${suffix}`;
+  }
+  return val || '(not set)';
+}
+
+// ─── Recording flow ───────────────────────────────────────────────────────────
+
+function startRecording() {
+  if (state.screen === 'record') return;
+  state.recSeconds = 0;
+  showScreen('record');
+  setLED('red');
+  dom.recTimer.textContent = '0:00';
+
+  // Tell STT to start capturing (we use it for voice input)
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+
+  state.recTimer = setInterval(() => {
+    state.recSeconds++;
+    const m = Math.floor(state.recSeconds / 60);
+    const s = state.recSeconds % 60;
+    dom.recTimer.textContent = `${m}:${String(s).padStart(2, '0')}`;
+
+    if (state.recSeconds >= MAX_REC_SEC) {
+      stopRecording();
+    }
+  }, 1000);
+}
+
+function stopRecording() {
+  if (state.recTimer) {
+    clearInterval(state.recTimer);
+    state.recTimer = null;
+  }
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+
+  state.bomb.recorded = true;
+  state.bomb.audioKey = 'sb:audio:' + Date.now();
+
+  // Store recording metadata (actual audio blob handling done via OpenClaw relay)
+  R1.storageSet(state.bomb.audioKey, {
+    ts: Date.now(),
+    durationSec: state.recSeconds,
+    type: state.bomb.type,
+  }).catch(() => {});
+
+  const duration = state.recSeconds;
+  setLED('red');
+  showScreen('idle');
+  renderIdle();
+  R1.speak(`Recorded ${duration} second${duration !== 1 ? 's' : ''}. Bomb loaded. Long-press PTT to deploy.`);
+}
+
+// ─── STT / voice message handler ─────────────────────────────────────────────
+// Called by R1 SDK when voice or LLM message arrives
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === 'sttEnded' && data.transcript) {
+    // Store transcript as the bomb's voice payload
+    R1.storageSet(state.bomb.audioKey + ':transcript', data.transcript).catch(() => {});
+  }
+
+  if (data.message && state.screen === 'generating') {
+    // AI generated message arrived
+    handleGeneratedMessage(data.message);
+  }
+
+  // Incoming bomb via plugin message relay
+  if (data.type === 'sonicbomb:incoming') {
+    handleIncomingBomb(data);
+  }
+};
+
+// ─── Bomb type flow ───────────────────────────────────────────────────────────
+
+function openTypeSelect() {
+  state.typeIdx = BOMB_TYPES.findIndex(t => t.id === state.bomb.type);
+  if (state.typeIdx < 0) state.typeIdx = 0;
+  renderTypeList();
+  showScreen('type');
+  R1.speak(`Bomb type: ${BOMB_TYPES[state.typeIdx].label}. Scroll to change.`);
+}
+
+function confirmType() {
+  const bt = BOMB_TYPES[state.typeIdx];
+  state.bomb.type = bt.id;
+  state.bomb.recorded = false;  // reset recording when type changes
+
+  // Midnight Creep → pick theme next
+  if (bt.id === 'midnight') {
+    openThemeSelect();
+    return;
+  }
+
+  // Compliment → no recording needed
+  if (bt.id === 'compliment') {
+    state.bomb.recorded = true;
+    showScreen('idle');
+    renderIdle();
+    R1.speak('Compliment bomb selected. Bomb loaded automatically. Long-press PTT to deploy.');
+    return;
+  }
+
+  showScreen('idle');
+  renderIdle();
+  R1.speak(`${bt.label} selected. Press PTT to record your message.`);
+}
+
+// ─── Trigger flow ─────────────────────────────────────────────────────────────
+
+function openTriggerSelect() {
+  state.triggerIdx = TRIGGERS.findIndex(t => t.id === state.bomb.trigger);
+  if (state.triggerIdx < 0) state.triggerIdx = 0;
+  renderTriggerList();
+  showScreen('trigger');
+  R1.speak(`Trigger: ${TRIGGERS[state.triggerIdx].label}. Scroll to change.`);
+}
+
+function confirmTrigger() {
+  const tr = TRIGGERS[state.triggerIdx];
+  state.bomb.trigger = tr.id;
+
+  if (tr.id === 'time') {
+    openDelaySelect();
+    return;
+  }
+
+  showScreen('idle');
+  renderIdle();
+  R1.speak(`Trigger set to ${tr.label}.`);
+}
+
+// ─── Delay flow ───────────────────────────────────────────────────────────────
+
+function openDelaySelect() {
+  state.delayIdx = DELAYS.findIndex(d => d.id === state.bomb.delayId);
+  if (state.delayIdx < 0) state.delayIdx = 1;
+  renderDelayList();
+  showScreen('delay');
+  R1.speak(`Delay: ${DELAYS[state.delayIdx].label}. Scroll to change.`);
+}
+
+function confirmDelay() {
+  const d = DELAYS[state.delayIdx];
+  state.bomb.delayId = d.id;
+  showScreen('idle');
+  renderIdle();
+  R1.speak(`Delay set to ${d.label}.`);
+}
+
+// ─── Theme flow ───────────────────────────────────────────────────────────────
+
+function openThemeSelect() {
+  renderThemeList();
+  showScreen('theme');
+  R1.speak(`Choose a theme for Midnight Creep. Scroll to browse.`);
+}
+
+function confirmTheme() {
+  const th = MIDNIGHT_THEMES[state.themeIdx];
+  state.bomb.theme = th.id;
+  state.bomb.recorded = false;
+  showScreen('idle');
+  renderIdle();
+  R1.speak(`Theme set to ${th.label}. Long-press PTT to generate and deploy.`);
+}
+
+// ─── Deploy flow ──────────────────────────────────────────────────────────────
+
+async function deployBomb() {
+  if (!state.cfg.relayGroup) {
+    R1.speak('Set a relay group in settings first. Hold PTT to open settings.');
+    setLED('red');
+    R1.blinkLED('red', { count: 3, intervalMs: 200 });
+    return;
+  }
+
+  // Dud check — might fire on THIS device instead
+  const isDud = state.cfg.dudEnabled && Math.random() < DUD_CHANCE;
+
+  if (state.bomb.type === 'midnight') {
+    await deployMidnightCreep(isDud);
+    return;
+  }
+
+  if (!state.bomb.recorded && state.bomb.type !== 'compliment') {
+    R1.speak('Record a message first. Press PTT to record.');
+    blinkLED('amber', { count: 4, intervalMs: 300 });
+    return;
+  }
+
+  await sendBombToRelay(isDud);
+}
+
+async function deployMidnightCreep(isDud) {
+  const theme = MIDNIGHT_THEMES.find(t => t.id === state.bomb.theme) || MIDNIGHT_THEMES[0];
+
+  showScreen('generating');
+  dom.genThemeDisplay.textContent = `theme: ${theme.label}`;
+  setLED('blue');
+  R1.speak('Generating Midnight Creep message. Stand by.');
+
+  const themePrompts = {
+    spooky:   'Generate a short, eerie, unsettling message (2-3 sentences) that sounds like it comes from a mysterious presence. Creepy but not harmful.',
+    funny:    'Generate a short absurdist, surreal, hilarious message (2-3 sentences) about something completely unexpected and nonsensical.',
+    cryptic:  'Generate a short cryptic message (2-3 sentences) full of mysterious numbers, symbols or patterns that seem meaningful but are delightfully vague.',
+    fortune:  'Generate a short fortune-cookie-style message (2-3 sentences) that sounds profound and life-changing but is actually mundane.',
+    roast:    'Generate a short playful, friendly roast (2-3 sentences) about bad habits or relatable flaws. Funny, not mean.',
+  };
+
+  const prompt = themePrompts[theme.id] || themePrompts.spooky;
+
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: prompt,
+      useLLM: true,
+      wantsR1Response: false,
+    }));
+
+    // Wait for LLM response via onPluginMessage, handled in handleGeneratedMessage
+    state.bomb.audioKey = 'sb:gen:' + Date.now();
+    state._pendingIsDud = isDud;
+
+    // Safety timeout
+    state._genTimeout = setTimeout(() => {
+      if (state.screen === 'generating') {
+        handleGeneratedMessage('Something wicked this way comes. Or maybe it already did. Check under your chair.');
+      }
+    }, 25_000);
+
+  } catch (err) {
+    showScreen('idle');
+    renderIdle();
+    setLED('amber');
+    R1.speak('Failed to generate message. Try again.');
+  }
+}
+
+async function handleGeneratedMessage(message) {
+  if (state._genTimeout) {
+    clearTimeout(state._genTimeout);
+    state._genTimeout = null;
+  }
+
+  // Store generated message
+  await R1.storageSet(state.bomb.audioKey + ':generated', message).catch(() => {});
+  state.bomb.recorded = true;
+
+  await sendBombToRelay(state._pendingIsDud || false);
+}
+
+async function sendBombToRelay(isDud) {
+  showScreen('sending');
+  setLED('amber');
+  dom.sendSub.textContent = isDud ? 'routing to YOU (dud!)…' : 'routing to relay group…';
+
+  // Animate progress bar
+  let pct = 0;
+  const progressInterval = setInterval(() => {
+    pct = Math.min(pct + 12, 85);
+    dom.sendProgressBar.style.width = pct + '%';
+  }, 300);
+
+  // Calculate fire-at timestamp for TIME trigger
+  let fireAt = null;
+  if (state.bomb.trigger === 'time') {
+    const delay = DELAYS.find(d => d.id === state.bomb.delayId);
+    if (delay) {
+      if (delay.id === 'tomorrow') {
+        const tom = new Date();
+        tom.setDate(tom.getDate() + 1);
+        tom.setHours(8, 0, 0, 0);
+        fireAt = tom.getTime();
+      } else {
+        fireAt = Date.now() + delay.ms;
+      }
+    }
+  }
+
+  const bombPayload = {
+    id:         'sb:' + Date.now() + ':' + Math.random().toString(36).slice(2, 7),
+    from:       state.cfg.deviceName,
+    group:      state.cfg.relayGroup,
+    type:       state.bomb.type,
+    trigger:    state.bomb.trigger,
+    fireAt,
+    theme:      state.bomb.theme,
+    audioKey:   state.bomb.audioKey,
+    isDud,
+    expiresAt:  Date.now() + BOMB_TTL_MS,
+    createdAt:  Date.now(),
+  };
+
+  try {
+    await R1.ocSend('sonic-bomb', 'deploy', bombPayload);
+    const resp = await R1.ocReceive({ timeoutMs: OC_TIMEOUT_MS });
+
+    clearInterval(progressInterval);
+    dom.sendProgressBar.style.width = '100%';
+
+    if (resp && resp.data && resp.data.ok) {
+      // Update group members from response
+      if (resp.data.members) {
+        state.groupMembers = resp.data.members;
+      }
+
+      setTimeout(() => {
+        showSuccess(isDud);
+      }, 400);
+
+    } else {
+      throw new Error(resp?.data?.error || 'relay rejected bomb');
+    }
+
+  } catch (err) {
+    clearInterval(progressInterval);
+    dom.sendProgressBar.style.width = '0%';
+    setLED('red');
+    showScreen('idle');
+    renderIdle();
+    R1.speak('Deploy failed. Check OpenClaw connection and relay group name.');
+  }
+}
+
+function showSuccess(isDud) {
+  showScreen('success');
+  setLED('green');
+
+  if (isDud) {
+    dom.successDudNotice.style.display = 'block';
+    blinkLED('red', { count: 6, intervalMs: 200 });
+    setTimeout(() => {
+      R1.speak('Dud! The bomb just went off on your own device. That is what you get for setting dud mode to on.');
+      // Fire the bomb locally
+      setTimeout(() => triggerBombLocally({
+        from: 'yourself',
+        type: state.bomb.type,
+        theme: state.bomb.theme,
+      }), 2000);
+    }, 600);
+  } else {
+    dom.successDudNotice.style.display = 'none';
+    blinkLED('green', { count: 4, intervalMs: 250 });
+    setTimeout(() => {
+      R1.speak('Bomb deployed. It is live on their device. Stand by for detonation. Expiry: 24 hours.');
+    }, 400);
+  }
+
+  // Reset bomb state after success
+  state.bomb.recorded = false;
+  state.bomb.audioKey = null;
+
+  // Return to idle after 5 seconds
+  setTimeout(() => {
+    if (state.screen === 'success') {
+      showScreen('idle');
+      renderIdle();
+      setLED('red');  // armed/deployed indicator
+    }
+  }, 5000);
+}
+
+// ─── Armed state (bomb deployed, watching for local trigger) ──────────────────
+
+function armLocalBomb() {
+  const tr = TRIGGERS.find(t => t.id === state.bomb.trigger) || TRIGGERS[0];
+
+  state.armed.active = true;
+  showScreen('armed');
+  setLED('red');
+
+  dom.armedTriggerVal.textContent = tr.label;
+  dom.armedTargetName.textContent = state.cfg.deviceName + ' (you)';
+
+  R1.speak(`Bomb armed locally. Trigger: ${tr.label}. Hold PTT to disarm.`);
+
+  // Set up trigger watchers
+  if (state.bomb.trigger === 'shake') {
+    state.armed.shakeCleanup = R1.onShake((mag) => {
+      if (state.armed.active) detonateLocalBomb('shake');
+    }, { threshold: 12, cooldownMs: 2000 });
+
+  } else if (state.bomb.trigger === 'flat') {
+    state.armed.flatCleanup = R1.onFlatChange(
+      () => { if (state.armed.active) detonateLocalBomb('flat'); },
+      () => {}
+    );
+
+  } else if (state.bomb.trigger === 'time') {
+    const delay = DELAYS.find(d => d.id === state.bomb.delayId) || DELAYS[1];
+    const ms = delay.id === 'tomorrow' ? (() => {
+      const tom = new Date();
+      tom.setDate(tom.getDate() + 1);
+      tom.setHours(8, 0, 0, 0);
+      return tom.getTime() - Date.now();
+    })() : delay.ms;
+
+    state.armed.timerMs = Date.now() + ms;
+    dom.armedCountdown.style.display = 'block';
+
+    // Countdown display
+    state.armed.countdownTimer = setInterval(() => {
+      const rem = Math.max(0, state.armed.timerMs - Date.now());
+      const remSec = Math.ceil(rem / 1000);
+      const m = Math.floor(remSec / 60);
+      const s = remSec % 60;
+      dom.armedCountdown.textContent = `${m}:${String(s).padStart(2, '0')}`;
+
+      if (rem <= 0) {
+        clearInterval(state.armed.countdownTimer);
+        detonateLocalBomb('time');
+      }
+    }, 1000);
+
+  } else if (state.bomb.trigger === 'ptt') {
+    // PTT trigger is handled in handleSideClick
+    state.armed.waitingPtt = true;
+  }
+}
+
+function disarmLocalBomb() {
+  state.armed.active = false;
+  state.armed.waitingPtt = false;
+
+  if (state.armed.shakeCleanup) { state.armed.shakeCleanup(); state.armed.shakeCleanup = null; }
+  if (state.armed.flatCleanup)  { state.armed.flatCleanup();  state.armed.flatCleanup = null; }
+  if (state.armed.countdownTimer) {
+    clearInterval(state.armed.countdownTimer);
+    state.armed.countdownTimer = null;
+  }
+
+  setLED('green');
+  showScreen('idle');
+  renderIdle();
+  R1.speak('Bomb disarmed. Crisis averted.');
+}
+
+function detonateLocalBomb(trigger) {
+  // Clean up watchers
+  state.armed.active = false;
+  if (state.armed.shakeCleanup) { state.armed.shakeCleanup(); state.armed.shakeCleanup = null; }
+  if (state.armed.flatCleanup)  { state.armed.flatCleanup();  state.armed.flatCleanup = null; }
+  if (state.armed.countdownTimer) {
+    clearInterval(state.armed.countdownTimer);
+    state.armed.countdownTimer = null;
+  }
+
+  triggerBombLocally({
+    from: state.cfg.deviceName,
+    type: state.bomb.type,
+    theme: state.bomb.theme,
+    trigger,
+  });
+}
+
+// ─── Incoming bomb handling ───────────────────────────────────────────────────
+
+function handleIncomingBomb(bombData) {
+  // Queue bomb and process it
+  state.incomingQueue.push(bombData);
+  processIncomingQueue();
+}
+
+function processIncomingQueue() {
+  if (state.incomingQueue.length === 0) return;
+
+  const bomb = state.incomingQueue[0];
+
+  // Quiet hours: queue until later
+  if (isQuietHours()) {
+    dom.queueUnlockTime.textContent = quietHoursUnlockTime();
+    showScreen('queue');
+    setLED('teal');
+    R1.speak('Quiet hours. Bomb queued until ' + quietHoursUnlockTime());
+    return;
+  }
+
+  // Check trigger condition
+  const trigger = bomb.trigger || 'ptt';
+  if (trigger === 'ptt') {
+    // Store in state.bomb for PTT trigger
+    state.armed.active = true;
+    state.armed.waitingPtt = true;
+    state.armed.pendingBomb = bomb;
+    return;
+  }
+
+  if (trigger === 'shake') {
+    state.armed.active = true;
+    state.armed.pendingBomb = bomb;
+    state.armed.shakeCleanup = R1.onShake(() => {
+      if (state.armed.active) {
+        state.armed.active = false;
+        state.incomingQueue.shift();
+        triggerBombLocally(bomb);
+      }
+    }, { threshold: 12, cooldownMs: 2000 });
+    return;
+  }
+
+  if (trigger === 'flat') {
+    state.armed.active = true;
+    state.armed.pendingBomb = bomb;
+    state.armed.flatCleanup = R1.onFlatChange(() => {
+      if (state.armed.active) {
+        state.armed.active = false;
+        state.incomingQueue.shift();
+        if (state.armed.flatCleanup) { state.armed.flatCleanup(); state.armed.flatCleanup = null; }
+        triggerBombLocally(bomb);
+      }
+    }, () => {});
+    return;
+  }
+
+  if (trigger === 'time' && bomb.fireAt) {
+    const delay = Math.max(0, bomb.fireAt - Date.now());
+    setTimeout(() => {
+      state.incomingQueue.shift();
+      triggerBombLocally(bomb);
+    }, delay);
+    return;
+  }
+
+  // Immediate fire fallback
+  state.incomingQueue.shift();
+  triggerBombLocally(bomb);
+}
+
+function triggerBombLocally(bomb) {
+  const sender  = bomb.from || 'someone';
+  const bomType = bomb.type || 'standard';
+
+  dom.incomingSender.textContent = sender;
+  dom.incomingType.textContent = BOMB_TYPES.find(t => t.id === bomType)?.label || 'BOMB';
+
+  showScreen('incoming');
+
+  // Dramatic red flash sequence
+  let flashCount = 0;
+  const flashInterval = setInterval(() => {
+    R1.setLED(flashCount % 2 === 0 ? 'red' : 'off');
+    flashCount++;
+    if (flashCount >= 16) {
+      clearInterval(flashInterval);
+      R1.setLED('red');
+    }
+  }, 150);
+
+  // Play the bomb content
+  setTimeout(() => {
+    playBombContent(bomb);
+  }, 800);
+
+  // Return to idle after playback window
+  setTimeout(() => {
+    if (state.screen === 'incoming') {
+      setLED('green');
+      showScreen('idle');
+      renderIdle();
+    }
+  }, 8000);
+}
+
+async function playBombContent(bomb) {
+  const bomType = bomb.type || 'standard';
+
+  if (bomType === 'compliment') {
+    const compliments = [
+      'You are absolutely crushing it today. Seriously. Whatever you are doing, keep doing it.',
+      'Reminder: you are genuinely one of the best people in this relay group. Stats do not lie.',
+      'This is your official notification that you are doing great. A little weird, but great.',
+      'Science fact: people near you have measurably better days. You are statistically a good influence.',
+      'Your brain is incredible. Not just saying that. Well, partly just saying that, but also truly believing it.',
+    ];
+    const msg = compliments[Math.floor(Math.random() * compliments.length)];
+    PluginMessageHandler.postMessage(JSON.stringify({ message: msg, useLLM: false, wantsR1Response: true }));
+    return;
+  }
+
+  if (bomType === 'midnight') {
+    // Try to retrieve the generated message
+    const genData = bomb.audioKey
+      ? await R1.storageGet(bomb.audioKey + ':generated').catch(() => null)
+      : null;
+    const msg = genData || 'The void whispers. You whispered back. The void was not expecting that.';
+    PluginMessageHandler.postMessage(JSON.stringify({ message: msg, useLLM: false, wantsR1Response: true }));
+    return;
+  }
+
+  if (bomType === 'echo') {
+    // Get transcript and speak with reverb-style repetition
+    const recData = bomb.audioKey
+      ? await R1.storageGet(bomb.audioKey + ':transcript').catch(() => null)
+      : null;
+    const msg = recData || 'echo echo echo...';
+    // Repeat twice for echo effect
+    PluginMessageHandler.postMessage(JSON.stringify({ message: msg + '... ' + msg + '...', useLLM: false, wantsR1Response: true }));
+    return;
+  }
+
+  // Standard: play the recorded transcript
+  const recData = bomb.audioKey
+    ? await R1.storageGet(bomb.audioKey + ':transcript').catch(() => null)
+    : null;
+  const msg = recData || 'BOOM. You got hit by a Sonic Bomb.';
+  PluginMessageHandler.postMessage(JSON.stringify({ message: msg, useLLM: false, wantsR1Response: true }));
+}
+
+// ─── Relay polling (check for incoming bombs) ─────────────────────────────────
+
+async function pollRelay() {
+  if (!state.cfg.relayGroup) return;
+
+  try {
+    await R1.ocSend('sonic-bomb', 'poll', {
+      group: state.cfg.relayGroup,
+      device: state.cfg.deviceName,
+      since: await R1.storageGet('sb:last-poll-ts') || 0,
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 10_000 });
+
+    if (resp && resp.data) {
+      // Store poll timestamp
+      await R1.storageSet('sb:last-poll-ts', Date.now()).catch(() => {});
+
+      // Process incoming bombs
+      const incoming = resp.data.bombs || [];
+      incoming.forEach(bomb => {
+        // Validate: not expired, not from self (unless dud)
+        const notExpired = !bomb.expiresAt || bomb.expiresAt > Date.now();
+        const notSelf    = bomb.from !== state.cfg.deviceName;
+        if (notExpired && (notSelf || bomb.isDud)) {
+          handleIncomingBomb(bomb);
+        }
+      });
+
+      // Update group member list
+      if (resp.data.members) {
+        state.groupMembers = resp.data.members;
+        if (state.screen === 'idle') renderIdle();
+      }
+    }
+  } catch (_) {
+    // Silent fail — relay may be unreachable
+  }
+}
+
+// ─── Settings toggle ──────────────────────────────────────────────────────────
+
+function toggleCurrentSetting() {
+  const def = SETTING_DEFS[state.settingIdx];
+  if (!def) return;
+
+  if (def.type === 'bool') {
+    state.cfg[def.valueKey] = !state.cfg[def.valueKey];
+    saveCfg();
+    renderSettings();
+    const onOff = state.cfg[def.valueKey] ? 'on' : 'off';
+    R1.speak(`${def.label}: ${onOff}.`);
+    return;
+  }
+
+  if (def.type === 'hour') {
+    // Cycle through hours
+    const current = state.cfg[def.valueKey] ?? def.defaultVal;
+    state.cfg[def.valueKey] = (current + 1) % 24;
+    saveCfg();
+    renderSettings();
+    R1.speak(`${def.label}: ${formatSettingValue(def)}.`);
+    return;
+  }
+
+  // group / name: speak current value, user would need full keyboard
+  R1.speak(`${def.label}: ${state.cfg[def.valueKey] || 'not set'}. Edit via OpenClaw config.`);
+}
+
+function cycleSettingDown() {
+  const def = SETTING_DEFS[state.settingIdx];
+  if (!def) return;
+
+  if (def.type === 'hour') {
+    const current = state.cfg[def.valueKey] ?? def.defaultVal;
+    state.cfg[def.valueKey] = ((current - 1) + 24) % 24;
+    saveCfg();
+    renderSettings();
+    R1.speak(`${def.label}: ${formatSettingValue(def)}.`);
+  }
+}
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+
+async function loadCfg() {
+  const saved = await R1.storageGet('sb:cfg').catch(() => null);
+  if (saved) {
+    Object.assign(state.cfg, saved);
+  }
+}
+
+async function saveCfg() {
+  await R1.storageSet('sb:cfg', state.cfg).catch(() => {});
+}
+
+// ─── PTT handler ─────────────────────────────────────────────────────────────
+
+function handleSideClick() {
+  switch (state.screen) {
+
+    case 'idle':
+      // If armed and waiting for PTT trigger — check incoming
+      if (state.armed.active && state.armed.waitingPtt && state.armed.pendingBomb) {
+        state.armed.active = false;
+        state.armed.waitingPtt = false;
+        const bomb = state.armed.pendingBomb;
+        state.armed.pendingBomb = null;
+        state.incomingQueue.shift();
+        triggerBombLocally(bomb);
+        return;
+      }
+      // If armed locally and PTT trigger
+      if (state.armed.active && state.armed.waitingPtt && !state.armed.pendingBomb) {
+        detonateLocalBomb('ptt');
+        return;
+      }
+      // Otherwise: start recording if bomb type needs it
+      if (state.bomb.type !== 'compliment' && state.bomb.type !== 'midnight') {
+        startRecording();
+      } else if (!state.bomb.recorded) {
+        // Compliment auto-loads; Midnight needs theme select first
+        R1.speak('Bomb ready. Long-press PTT to deploy.');
+      } else {
+        R1.speak('Bomb loaded. Long-press PTT to deploy, or scroll to change trigger.');
+      }
+      break;
+
+    case 'record':
+      stopRecording();
+      break;
+
+    case 'type':
+      confirmType();
+      break;
+
+    case 'trigger':
+      confirmTrigger();
+      break;
+
+    case 'delay':
+      confirmDelay();
+      break;
+
+    case 'theme':
+      confirmTheme();
+      break;
+
+    case 'armed':
+      // PTT on armed screen: speak status
+      {
+        const tr = TRIGGERS.find(t => t.id === state.bomb.trigger);
+        R1.speak(`Armed. Waiting for ${tr ? tr.label : 'trigger'}. Hold PTT to disarm.`);
+      }
+      break;
+
+    case 'settings':
+      toggleCurrentSetting();
+      break;
+
+    case 'incoming':
+      // Dismiss incoming screen early
+      setLED('green');
+      showScreen('idle');
+      renderIdle();
+      break;
+
+    case 'success':
+      showScreen('idle');
+      renderIdle();
+      setLED('red');
+      break;
+
+    case 'queue':
+      // Check if quiet hours ended
+      if (!isQuietHours()) {
+        processIncomingQueue();
+      } else {
+        R1.speak('Still quiet hours. Bomb stays queued until ' + quietHoursUnlockTime());
+      }
+      break;
+  }
+}
+
+// ─── Long press handler ───────────────────────────────────────────────────────
+
+function handleLongPress() {
+  state.longPressActive = true;
+
+  switch (state.screen) {
+
+    case 'idle':
+      deployBomb();
+      break;
+
+    case 'record':
+      // Long-press during recording: cancel
+      if (state.recTimer) { clearInterval(state.recTimer); state.recTimer = null; }
+      try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+      state.bomb.recorded = false;
+      showScreen('idle');
+      renderIdle();
+      setLED('red');
+      R1.speak('Recording cancelled.');
+      break;
+
+    case 'armed':
+      disarmLocalBomb();
+      break;
+
+    case 'type':
+    case 'trigger':
+    case 'delay':
+    case 'theme':
+      showScreen('idle');
+      renderIdle();
+      R1.speak('Cancelled.');
+      break;
+
+    case 'settings':
+      showScreen('idle');
+      renderIdle();
+      setLED('red');
+      R1.speak('Settings closed.');
+      break;
+
+    default:
+      // Long-press anywhere else: open settings
+      state.settingIdx = 0;
+      renderSettings();
+      showScreen('settings');
+      R1.speak('Settings. Scroll to navigate, PTT to toggle, hold PTT to close.');
+      break;
+  }
+}
+
+function handleLongPressEnd() {
+  state.longPressActive = false;
+}
+
+// ─── Scroll handler ───────────────────────────────────────────────────────────
+
+function handleScrollUp() {
+  switch (state.screen) {
+
+    case 'idle':
+      // Scroll changes trigger on idle screen
+      state.triggerIdx = TRIGGERS.findIndex(t => t.id === state.bomb.trigger);
+      state.triggerIdx = Math.max(0, state.triggerIdx - 1);
+      state.bomb.trigger = TRIGGERS[state.triggerIdx].id;
+      renderIdle();
+      R1.speak(`Trigger: ${TRIGGERS[state.triggerIdx].label}.`);
+      break;
+
+    case 'type':
+      if (state.typeIdx > 0) {
+        state.typeIdx--;
+        renderTypeList();
+        R1.speak(BOMB_TYPES[state.typeIdx].label);
+      }
+      break;
+
+    case 'trigger':
+      if (state.triggerIdx > 0) {
+        state.triggerIdx--;
+        renderTriggerList();
+        R1.speak(TRIGGERS[state.triggerIdx].label);
+      }
+      break;
+
+    case 'delay':
+      if (state.delayIdx > 0) {
+        state.delayIdx--;
+        renderDelayList();
+        R1.speak(DELAYS[state.delayIdx].label);
+      }
+      break;
+
+    case 'theme':
+      if (state.themeIdx > 0) {
+        state.themeIdx--;
+        renderThemeList();
+        R1.speak(MIDNIGHT_THEMES[state.themeIdx].label);
+      }
+      break;
+
+    case 'settings':
+      if (state.settingIdx > 0) {
+        state.settingIdx--;
+        renderSettings();
+        const def = SETTING_DEFS[state.settingIdx];
+        R1.speak(`${def.label}: ${formatSettingValue(def)}.`);
+      }
+      break;
+
+    case 'armed':
+      // Scroll on armed: speak group members
+      {
+        const members = state.groupMembers.filter(m => m !== state.cfg.deviceName);
+        R1.speak(members.length ? `Group members: ${members.join(', ')}.` : 'No other group members online.');
+      }
+      break;
+  }
+}
+
+function handleScrollDown() {
+  switch (state.screen) {
+
+    case 'idle':
+      // Scroll changes trigger
+      state.triggerIdx = TRIGGERS.findIndex(t => t.id === state.bomb.trigger);
+      state.triggerIdx = Math.min(TRIGGERS.length - 1, state.triggerIdx + 1);
+      state.bomb.trigger = TRIGGERS[state.triggerIdx].id;
+
+      // If switching to TIME, pick delay next
+      if (state.bomb.trigger === 'time') {
+        openDelaySelect();
+        return;
+      }
+
+      renderIdle();
+      R1.speak(`Trigger: ${TRIGGERS[state.triggerIdx].label}.`);
+      break;
+
+    case 'type':
+      if (state.typeIdx < BOMB_TYPES.length - 1) {
+        state.typeIdx++;
+        renderTypeList();
+        R1.speak(BOMB_TYPES[state.typeIdx].label);
+      }
+      break;
+
+    case 'trigger':
+      if (state.triggerIdx < TRIGGERS.length - 1) {
+        state.triggerIdx++;
+        renderTriggerList();
+        R1.speak(TRIGGERS[state.triggerIdx].label);
+      }
+      break;
+
+    case 'delay':
+      if (state.delayIdx < DELAYS.length - 1) {
+        state.delayIdx++;
+        renderDelayList();
+        R1.speak(DELAYS[state.delayIdx].label);
+      }
+      break;
+
+    case 'theme':
+      if (state.themeIdx < MIDNIGHT_THEMES.length - 1) {
+        state.themeIdx++;
+        renderThemeList();
+        R1.speak(MIDNIGHT_THEMES[state.themeIdx].label);
+      }
+      break;
+
+    case 'settings':
+      if (state.settingIdx < SETTING_DEFS.length - 1) {
+        state.settingIdx++;
+        renderSettings();
+        const def = SETTING_DEFS[state.settingIdx];
+        R1.speak(`${def.label}: ${formatSettingValue(def)}.`);
+      }
+      break;
+
+    case 'armed':
+      // Scroll on armed: open type select to change bomb type before detonation
+      openTypeSelect();
+      break;
+  }
+}
+
+// ─── Event listeners ──────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick',      handleSideClick);
+window.addEventListener('longPressStart', handleLongPress);
+window.addEventListener('longPressEnd',   handleLongPressEnd);
+window.addEventListener('scrollUp',       handleScrollUp);
+window.addEventListener('scrollDown',     handleScrollDown);
+
+// ─── Clock tick ───────────────────────────────────────────────────────────────
+
+setInterval(updateClock, 30_000);
+updateClock();
+
+// ─── Quiet hours watcher: release queued bombs when quiet ends ─────────────────
+
+setInterval(() => {
+  if (state.screen === 'queue' && !isQuietHours()) {
+    processIncomingQueue();
+  }
+}, 60_000);
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+(async function boot() {
+  await loadCfg();
+
+  // Restore bomb type index from config
+  state.triggerIdx = TRIGGERS.findIndex(t => t.id === state.bomb.trigger);
+  if (state.triggerIdx < 0) state.triggerIdx = 0;
+
+  renderIdle();
+  setLED('red');  // red = armed/ready state
+
+  // Announce
+  const group = state.cfg.relayGroup;
+  if (group) {
+    R1.speak(`Sonic Bomb ready. Group: ${group}. Press PTT to record, long-press to deploy.`);
+  } else {
+    R1.speak('Sonic Bomb. No relay group set. Hold PTT anywhere to open settings and configure.');
+  }
+
+  // Start relay polling
+  state.pollTimer = setInterval(() => {
+    pollRelay().catch(() => {});
+  }, POLL_INTERVAL_MS);
+
+  // First poll
+  pollRelay().catch(() => {});
+})();
+</script>
+</body>
+</html>
+
+

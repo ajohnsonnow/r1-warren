@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shape Sort</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-gap: 5px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.shape {
+  width: 100%;
+  height: 60px;
+  background-color: #1a0d12;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  color: #c0d0f0;
+}
+
+#game-score {
+  padding: 10px;
+  text-align: center;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Shape Sort</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🟰</div>
+    <div id="home-title">Shape Sort</div>
+    <div id="home-subtitle">
+      Tilt your device to rotate and align shapes into matching slots.
+      Collect points as you sort them correctly.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start game</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="game-score">0</div>
+  </div>
+
+  <div id="game-board"></div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Shape Sort', appIcon: '🟰' };
+
+const S = {
+  screen: 'home',
+  score: 0,
+  shapes: ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪'],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateScore() {
+  $('game-score').textContent = S.score;
+}
+
+async function saveGame() {
+  try {
+    await R1.storageSet('shape_sort_game', { score: S.score });
+  } catch (_) {}
+}
+
+async function loadGame() {
+  try {
+    const game = await R1.storageGet('shape_sort_game');
+    if (game) {
+      S.score = game.score || 0;
+      updateScore();
+    }
+  } catch (_) {}
+}
+
+function createShape() {
+  const shape = document.createElement('div');
+  shape.className = 'shape';
+  shape.textContent = S.shapes[Math.floor(Math.random() * S.shapes.length)];
+  return shape;
+}
+
+function startGame() {
+  const board = $('game-board');
+  board.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    board.appendChild(createShape());
+  }
+  speak('Game started. Tilt to rotate shapes.');
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    startGame();
+  } else if (S.screen === 'game') {
+    startGame();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    S.score = 0;
+    updateScore();
+    speak('Score cleared');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'accelerometerData') {
+    const { x, y, z } = data.accelerationIncludingGravity;
+    // Simple rotation logic based on accelerometer data
+    const board = $('game-board');
+    const angle = Math.atan2(y, x) * (180 / Math.PI);
+    board.style.transform = `rotate(${angle}deg)`;
+  }
+};
+
+led('off');
+speak('Shape Sort ready. Press PTT to start.');
+loadGame();
+</script>
+
+</html>

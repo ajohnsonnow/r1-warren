@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MemoryPal</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0e14;
+  color: #e4e5ef;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Root layout ────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Header ─────────────────────────────────────── */
+#header {
+  flex-shrink: 0;
+  height: 36px;
+  background: #13141d;
+  border-bottom: 1px solid #1e2030;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#app-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #a8b4ff;
+  letter-spacing: -0.01em;
+}
+
+#memory-count-badge {
+  background: #1a1c2e;
+  border: 1px solid #2e3148;
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: #6b7299;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Tag filter bar ─────────────────────────────── */
+#tag-bar {
+  flex-shrink: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  overflow-x: hidden;
+  background: #10111a;
+  border-bottom: 1px solid #1a1c2c;
+}
+
+.tag-pill {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  cursor: default;
+  transition: opacity 0.15s;
+}
+
+.tag-pill[data-tag="all"]      { background: #1e2238; color: #a8b4ff; }
+.tag-pill[data-tag="location"] { background: #1a2614; color: #6fcf5e; }
+.tag-pill[data-tag="task"]     { background: #231a0e; color: #f0a844; }
+.tag-pill[data-tag="fact"]     { background: #0f1d2a; color: #60b4f0; }
+.tag-pill[data-tag="date"]     { background: #1e1228; color: #c98af8; }
+.tag-pill[data-tag="person"]   { background: #1d1218; color: #f57fa0; }
+
+.tag-pill.active {
+  outline: 1px solid currentColor;
+  opacity: 1;
+}
+.tag-pill:not(.active) {
+  opacity: 0.5;
+}
+
+/* ── Memory list area ───────────────────────────── */
+#memory-area {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Memory cards ───────────────────────────────── */
+#memory-list {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+
+.memory-card {
+  flex-shrink: 0;
+  padding: 8px 9px 7px;
+  border-bottom: 1px solid #1a1c2c;
+  position: relative;
+  transition: background 0.1s;
+}
+
+.memory-card.focused {
+  background: #13162a;
+}
+
+.memory-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.memory-type-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+}
+
+.dot-location { background: #6fcf5e; }
+.dot-task     { background: #f0a844; }
+.dot-fact     { background: #60b4f0; }
+.dot-date     { background: #c98af8; }
+.dot-person   { background: #f57fa0; }
+
+.memory-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d5d8ef;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.memory-card.focused .memory-text {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.memory-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-left: 14px;
+}
+
+.memory-time {
+  font-size: 10px;
+  color: #474a68;
+}
+
+.memory-expiry-badge {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  height: 14px;
+  line-height: 14px;
+}
+
+.expiry-today   { background: #2a1a0e; color: #f0a844; }
+.expiry-week    { background: #0e1a2a; color: #60b4f0; }
+.expiry-month   { background: #13102a; color: #a88af8; }
+.expiry-never   { background: #111820; color: #474a68; }
+
+/* ── Empty state ─────────────────────────────────── */
+#empty-state {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+  padding: 16px;
+}
+
+#empty-state.visible { display: flex; }
+
+#empty-icon {
+  font-size: 36px;
+  opacity: 0.4;
+}
+
+#empty-label {
+  font-size: 13px;
+  color: #474a68;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ── Scroll indicator ───────────────────────────── */
+#scroll-hint {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(transparent, #0d0e14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+#scroll-hint.visible { opacity: 1; }
+
+#scroll-hint-text {
+  font-size: 10px;
+  color: #474a68;
+}
+
+/* ── Status bar ─────────────────────────────────── */
+#status-bar {
+  flex-shrink: 0;
+  height: 22px;
+  background: #0b0c12;
+  border-top: 1px solid #1a1c2c;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 6px;
+}
+
+#status-icon {
+  font-size: 11px;
+}
+
+#status-text {
+  flex: 1;
+  font-size: 11px;
+  color: #555875;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Listening overlay ──────────────────────────── */
+#listen-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 14, 20, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 10;
+}
+
+#listen-overlay.active { display: flex; }
+
+#mic-ring {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #0a0f1e;
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55, 138, 221, 0.4); }
+  50%       { box-shadow: 0 0 0 14px rgba(55, 138, 221, 0); }
+}
+
+#listen-mode {
+  font-size: 14px;
+  font-weight: 700;
+  color: #378ADD;
+  text-align: center;
+}
+
+#listen-sub {
+  font-size: 11px;
+  color: #474a68;
+  text-align: center;
+  line-height: 1.4;
+  padding: 0 18px;
+}
+
+/* ── Processing overlay ─────────────────────────── */
+#process-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 14, 20, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 11;
+}
+
+#process-overlay.active { display: flex; }
+
+#spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #1e2030;
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#process-label {
+  font-size: 13px;
+  color: #EF9F27;
+  text-align: center;
+  padding: 0 18px;
+  line-height: 1.4;
+}
+
+/* ── Result overlay ─────────────────────────────── */
+#result-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 14, 20, 0.98);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  z-index: 12;
+}
+
+#result-overlay.active { display: flex; }
+
+#result-icon {
+  font-size: 32px;
+}
+
+#result-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4e5ef;
+  text-align: center;
+}
+
+#result-body {
+  font-size: 12px;
+  color: #7c7e99;
+  text-align: center;
+  line-height: 1.4;
+  max-height: 90px;
+  overflow: hidden;
+}
+
+#result-dismiss {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #3a3d56;
+  text-align: center;
+}
+
+/* ── Export overlay ─────────────────────────────── */
+#export-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 14, 20, 0.98);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  z-index: 15;
+}
+
+#export-overlay.active { display: flex; }
+
+#export-icon { font-size: 34px; }
+
+#export-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4e5ef;
+  text-align: center;
+  line-height: 1.4;
+}
+
+#export-sub {
+  font-size: 11px;
+  color: #474a68;
+  text-align: center;
+  line-height: 1.4;
+}
+
+#export-progress {
+  font-size: 12px;
+  color: #EF9F27;
+  text-align: center;
+  display: none;
+}
+
+#export-progress.active { display: block; }
+
+/* ── Error toast ─────────────────────────────────── */
+#error-toast {
+  position: absolute;
+  bottom: 26px;
+  left: 4px;
+  right: 4px;
+  background: #1e0d0d;
+  border: 1px solid #E24B4A;
+  border-radius: 5px;
+  color: #E24B4A;
+  font-size: 11px;
+  padding: 5px 8px;
+  display: none;
+  z-index: 20;
+  text-align: center;
+}
+
+#error-toast.active { display: block; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <span id="app-title">MemoryPal</span>
+    <span id="memory-count-badge">0 memories</span>
+  </div>
+
+  <!-- Tag filter bar -->
+  <div id="tag-bar">
+    <span class="tag-pill active" data-tag="all">All</span>
+    <span class="tag-pill" data-tag="location">Loc</span>
+    <span class="tag-pill" data-tag="task">Task</span>
+    <span class="tag-pill" data-tag="fact">Fact</span>
+    <span class="tag-pill" data-tag="date">Date</span>
+    <span class="tag-pill" data-tag="person">Person</span>
+  </div>
+
+  <!-- Memory list -->
+  <div id="memory-area">
+    <div id="memory-list">
+      <div id="empty-state">
+        <div id="empty-icon">🧠</div>
+        <div id="empty-label">No memories yet.<br>Press PTT to remember something.</div>
+      </div>
+    </div>
+    <div id="scroll-hint"><span id="scroll-hint-text">scroll for more</span></div>
+
+    <!-- Overlays -->
+    <div id="listen-overlay">
+      <div id="mic-ring">🎙</div>
+      <div id="listen-mode">Listening…</div>
+      <div id="listen-sub">Say what to remember, or ask a question</div>
+    </div>
+
+    <div id="process-overlay">
+      <div id="spinner"></div>
+      <div id="process-label">Processing…</div>
+    </div>
+
+    <div id="result-overlay">
+      <div id="result-icon"></div>
+      <div id="result-label"></div>
+      <div id="result-body"></div>
+      <div id="result-dismiss">Press PTT to continue</div>
+    </div>
+
+    <div id="export-overlay">
+      <div id="export-icon">📤</div>
+      <div id="export-label">Export memories?</div>
+      <div id="export-sub">Long-press PTT to confirm.<br>Short-press to cancel.</div>
+      <div id="export-progress"></div>
+    </div>
+
+    <div id="error-toast"></div>
+  </div>
+
+  <!-- Status bar -->
+  <div id="status-bar">
+    <span id="status-icon">●</span>
+    <span id="status-text">Ready — PTT to add or ask</span>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+/* ─────────────────────────────────────────────────────────────────
+   MemoryPal — Voice-based personal memory assistant
+   R1 Creation, 240×282px
+   ──────────────────────────────────────────────────────────────── */
+
+'use strict';
+
+// ── Constants ──────────────────────────────────────────────────
+const STORAGE_KEY   = 'memorypal:memories';
+const MAX_MEMORIES  = 200;
+const RESULT_AUTO_DISMISS_MS = 4500;
+
+const TAG_TYPES = ['all', 'location', 'task', 'fact', 'date', 'person'];
+
+const TAG_COLORS = {
+  location: '#6fcf5e',
+  task:     '#f0a844',
+  fact:     '#60b4f0',
+  date:     '#c98af8',
+  person:   '#f57fa0',
+};
+
+const EXPIRY_LABELS = {
+  today: 'today',
+  week:  'week',
+  month: 'month',
+  never: '',
+};
+
+// ── App state ──────────────────────────────────────────────────
+const state = {
+  memories: [],        // [{id, text, type, tags, expiry, ts, summary}]
+  activeTag: 'all',
+  scrollIndex: 0,      // which memory is at the top of visible list
+  mode: 'idle',        // idle | listening | processing | result | export | confirmExport
+  pendingTranscript: null,
+  resultDismissTimer: null,
+  visibleMemories: [],  // filtered, sorted
+  CARDS_VISIBLE: 4,     // how many cards fit without overflow
+};
+
+// ── DOM refs ───────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const dom = {
+  countBadge:      $('memory-count-badge'),
+  tagPills:        document.querySelectorAll('.tag-pill'),
+  memList:         $('memory-list'),
+  emptyState:      $('empty-state'),
+  scrollHint:      $('scroll-hint'),
+  listenOverlay:   $('listen-overlay'),
+  listenMode:      $('listen-mode'),
+  listenSub:       $('listen-sub'),
+  processOverlay:  $('process-overlay'),
+  processLabel:    $('process-label'),
+  resultOverlay:   $('result-overlay'),
+  resultIcon:      $('result-icon'),
+  resultLabel:     $('result-label'),
+  resultBody:      $('result-body'),
+  exportOverlay:   $('export-overlay'),
+  exportProgress:  $('export-progress'),
+  errorToast:      $('error-toast'),
+  statusIcon:      $('status-icon'),
+  statusText:      $('status-text'),
+};
+
+// ── Utilities ──────────────────────────────────────────────────
+
+function nowMs()  { return Date.now(); }
+function nowISO() { return new Date().toISOString(); }
+
+function relativeTime(ts) {
+  const diff = Date.now() - ts;
+  if (diff < 60000)        return 'just now';
+  if (diff < 3600000)      return Math.floor(diff / 60000) + 'm ago';
+  if (diff < 86400000)     return Math.floor(diff / 3600000) + 'h ago';
+  if (diff < 604800000)    return Math.floor(diff / 86400000) + 'd ago';
+  const d = new Date(ts);
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+
+function expiryClass(expiry) {
+  return expiry ? 'expiry-' + expiry : 'expiry-never';
+}
+
+function generateId() {
+  return `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function isExpired(memory) {
+  if (!memory.expiry || memory.expiry === 'never') return false;
+  const ts   = memory.ts;
+  const now  = Date.now();
+  const age  = now - ts;
+  if (memory.expiry === 'today')  return age > 86400000;
+  if (memory.expiry === 'week')   return age > 604800000;
+  if (memory.expiry === 'month')  return age > 2592000000;
+  return false;
+}
+
+function setStatus(text, icon = '●') {
+  dom.statusIcon.textContent = icon;
+  dom.statusText.textContent = text;
+}
+
+// ── LED helpers ────────────────────────────────────────────────
+
+function ledIdle()      { R1.setLED('green'); }
+function ledListening() { R1.setLED('blue'); }
+function ledProcessing(){ R1.setLED('amber'); }
+function ledFound()     { R1.setLED('teal'); }
+function ledSaved()     { R1.blinkLED('green', {count: 2, intervalMs: 200}); }
+function ledNoMatch()   { R1.setLED('amber'); }
+function ledError()     { R1.blinkLED('red', {count: 3, intervalMs: 250}); }
+function ledExport()    { R1.setLED('teal'); }
+
+// ── Overlay management ─────────────────────────────────────────
+
+function hideAllOverlays() {
+  dom.listenOverlay.classList.remove('active');
+  dom.processOverlay.classList.remove('active');
+  dom.resultOverlay.classList.remove('active');
+  dom.exportOverlay.classList.remove('active');
+}
+
+function showListenOverlay(mode, sub) {
+  hideAllOverlays();
+  dom.listenMode.textContent = mode;
+  dom.listenSub.textContent  = sub;
+  dom.listenOverlay.classList.add('active');
+}
+
+function showProcessOverlay(label) {
+  hideAllOverlays();
+  dom.processLabel.textContent = label;
+  dom.processOverlay.classList.add('active');
+}
+
+function showResultOverlay(icon, label, body) {
+  hideAllOverlays();
+  dom.resultIcon.textContent  = icon;
+  dom.resultLabel.textContent = label;
+  dom.resultBody.textContent  = body;
+  dom.resultOverlay.classList.add('active');
+
+  if (state.resultDismissTimer) clearTimeout(state.resultDismissTimer);
+  state.resultDismissTimer = setTimeout(() => dismissResult(), RESULT_AUTO_DISMISS_MS);
+}
+
+function dismissResult() {
+  if (state.resultDismissTimer) {
+    clearTimeout(state.resultDismissTimer);
+    state.resultDismissTimer = null;
+  }
+  hideAllOverlays();
+  state.mode = 'idle';
+  ledIdle();
+  setStatus('Ready — PTT to add or ask');
+}
+
+function showError(msg) {
+  dom.errorToast.textContent = msg;
+  dom.errorToast.classList.add('active');
+  ledError();
+  setTimeout(() => dom.errorToast.classList.remove('active'), 3000);
+}
+
+// ── Storage ────────────────────────────────────────────────────
+
+async function loadMemories() {
+  const data = await R1.storageGet(STORAGE_KEY);
+  if (Array.isArray(data)) {
+    // Filter expired memories on load
+    state.memories = data.filter(m => !isExpired(m));
+  } else {
+    state.memories = [];
+  }
+}
+
+async function saveMemories() {
+  await R1.storageSet(STORAGE_KEY, state.memories);
+}
+
+// ── Memory filtering & rendering ──────────────────────────────
+
+function getFilteredMemories() {
+  let mems = state.memories.filter(m => !isExpired(m));
+  if (state.activeTag !== 'all') {
+    mems = mems.filter(m => m.type === state.activeTag);
+  }
+  // Most recent first
+  mems.sort((a, b) => b.ts - a.ts);
+  return mems;
+}
+
+function renderMemoryCard(memory, focused) {
+  const card = document.createElement('div');
+  card.className = 'memory-card' + (focused ? ' focused' : '');
+  card.dataset.id = memory.id;
+
+  const dotClass = 'memory-type-dot dot-' + (memory.type || 'fact');
+  const expiryLabel = EXPIRY_LABELS[memory.expiry] || '';
+  const expiryHtml = expiryLabel
+    ? `<span class="memory-expiry-badge ${expiryClass(memory.expiry)}">${expiryLabel}</span>`
+    : '';
+
+  card.innerHTML = `
+    <div class="memory-card-top">
+      <div class="${dotClass}"></div>
+      <div class="memory-text">${escapeHtml(memory.text)}</div>
+    </div>
+    <div class="memory-meta">
+      <span class="memory-time">${relativeTime(memory.ts)}</span>
+      ${expiryHtml}
+    </div>
+  `;
+  return card;
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderMemoryList() {
+  state.visibleMemories = getFilteredMemories();
+  const total = state.visibleMemories.length;
+
+  // Update badge
+  dom.countBadge.textContent = state.memories.length === 1
+    ? '1 memory'
+    : `${state.memories.length} memories`;
+
+  // Clamp scroll index
+  if (state.scrollIndex >= total) state.scrollIndex = Math.max(0, total - 1);
+
+  // Remove old cards (keep empty-state and other fixed children)
+  const cards = dom.memList.querySelectorAll('.memory-card');
+  cards.forEach(c => c.remove());
+
+  if (total === 0) {
+    dom.emptyState.classList.add('visible');
+    dom.scrollHint.classList.remove('visible');
+    return;
+  }
+
+  dom.emptyState.classList.remove('visible');
+
+  // Render up to CARDS_VISIBLE cards from scrollIndex
+  const end = Math.min(state.scrollIndex + state.CARDS_VISIBLE, total);
+  for (let i = state.scrollIndex; i < end; i++) {
+    const card = renderMemoryCard(state.visibleMemories[i], i === state.scrollIndex);
+    dom.memList.appendChild(card);
+  }
+
+  // Show scroll hint if there are more below
+  if (end < total) {
+    dom.scrollHint.classList.add('visible');
+    dom.scrollHint.querySelector('#scroll-hint-text').textContent =
+      `↓ ${total - end} more`;
+  } else {
+    dom.scrollHint.classList.remove('visible');
+  }
+}
+
+function updateTagPills() {
+  dom.tagPills.forEach(pill => {
+    const tag = pill.dataset.tag;
+    if (tag === state.activeTag) {
+      pill.classList.add('active');
+    } else {
+      pill.classList.remove('active');
+    }
+  });
+}
+
+// ── LLM prompt templates ───────────────────────────────────────
+
+function buildSavePrompt(transcript) {
+  return `You are MemoryPal, a personal memory assistant. The user said: "${transcript}"
+
+Extract and structure this as a memory. Respond with ONLY valid JSON in this exact format:
+{
+  "text": "concise, clear version of what to remember (max 100 chars)",
+  "type": "location|task|fact|date|person",
+  "expiry": "today|week|month|never",
+  "summary": "one sentence spoken confirmation (max 20 words)"
+}
+
+Rules:
+- type "location": parking spots, places, directions, addresses
+- type "task": things to do, reminders, appointments, questions to ask
+- type "fact": passwords, codes, information, how-tos
+- type "date": birthdays, anniversaries, deadlines with specific dates
+- type "person": notes about specific people (preferences, details)
+- expiry "today": time-sensitive today (parking, temporary info)
+- expiry "week": relevant this week (tasks, short-term reminders)
+- expiry "month": relevant this month (dates, ongoing tasks)
+- expiry "never": permanent info (passwords, birthdays, facts about people)
+- Keep text concise but complete. Remove "remember" from the start if present.`;
+}
+
+function buildSearchPrompt(question, memoriesJson) {
+  return `You are MemoryPal. The user asked: "${question}"
+
+Here are stored memories (JSON array):
+${memoriesJson}
+
+Find the most relevant memory or memories that answer the question.
+Respond with ONLY valid JSON in this exact format:
+{
+  "found": true,
+  "answer": "spoken answer referencing the memory content (max 30 words)",
+  "memoryId": "id of best matching memory, or null if none"
+}
+
+If no memory matches, set found to false and answer to "I don't have that stored."
+Be specific in your answer — include the actual stored detail.`;
+}
+
+// ── Memory detection: is this a "remember" command or a question? ──
+
+function isRememberCommand(transcript) {
+  const lower = transcript.toLowerCase().trim();
+  const rememberWords = [
+    'remember', 'remind me', 'save', 'store', 'note',
+    'don\'t forget', 'make a note', 'log', 'keep in mind',
+    'write down', 'memorize'
+  ];
+  return rememberWords.some(w => lower.startsWith(w) || lower.includes(' ' + w + ' '));
+}
+
+// ── Voice input flow ───────────────────────────────────────────
+
+function startListening(mode) {
+  if (state.mode !== 'idle' && state.mode !== 'result') return;
+
+  state.mode = 'listening';
+  ledListening();
+
+  if (mode === 'save') {
+    showListenOverlay('Listening…', 'Say what you want to remember');
+    setStatus('Listening to remember…', '🎙');
+  } else {
+    showListenOverlay('Asking…', 'Say your question');
+    setStatus('Listening for question…', '🎙');
+  }
+
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (e) {
+    showError('Voice not available');
+    state.mode = 'idle';
+    ledIdle();
+    hideAllOverlays();
+    setStatus('Ready — PTT to add or ask');
+  }
+}
+
+function stopListening() {
+  if (state.mode !== 'listening') return;
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (e) {
+    // Voice handler may throw if already stopped
+  }
+  state.mode = 'processing';
+  showProcessOverlay('Thinking…');
+  ledProcessing();
+  setStatus('Processing…', '⏳');
+}
+
+// ── onPluginMessage handler ────────────────────────────────────
+
+window.onPluginMessage = async function(data) {
+  // Voice transcript arrived
+  if (data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim();
+    if (!transcript) {
+      state.mode = 'idle';
+      hideAllOverlays();
+      ledIdle();
+      setStatus('Nothing heard — try again');
+      showError("Didn't catch that. Try again.");
+      return;
+    }
+
+    state.pendingTranscript = transcript;
+
+    if (isRememberCommand(transcript)) {
+      await handleSaveMemory(transcript);
+    } else {
+      await handleSearchMemory(transcript);
+    }
+    return;
+  }
+
+  // LLM text response (structured JSON)
+  if (data.message) {
+    await handleLLMResponse(data.message);
+  }
+};
+
+// ── Save memory flow ───────────────────────────────────────────
+
+async function handleSaveMemory(transcript) {
+  state.mode = 'processing';
+  showProcessOverlay('Structuring memory…');
+  ledProcessing();
+  setStatus('Saving memory…', '⏳');
+
+  const prompt = buildSavePrompt(transcript);
+
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: prompt,
+      useLLM: true,
+      wantsR1Response: false,
+    }));
+    // Response arrives via onPluginMessage data.message
+    // Store what we're doing so handleLLMResponse knows
+    state._pendingAction = 'save';
+  } catch (e) {
+    // Fallback: save raw without structuring
+    await saveRawMemory(transcript);
+  }
+}
+
+async function handleLLMResponse(raw) {
+  if (state._pendingAction === 'save') {
+    state._pendingAction = null;
+    await processSaveLLMResponse(raw);
+  } else if (state._pendingAction === 'search') {
+    state._pendingAction = null;
+    await processSearchLLMResponse(raw);
+  }
+}
+
+async function processSaveLLMResponse(raw) {
+  let parsed = null;
+
+  // Extract JSON from response (LLM may wrap it in markdown)
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      parsed = JSON.parse(jsonMatch[0]);
+    } catch (e) {
+      parsed = null;
+    }
+  }
+
+  if (!parsed || !parsed.text) {
+    // Fallback: save raw transcript as a fact with no expiry
+    await saveRawMemory(state.pendingTranscript || raw);
+    return;
+  }
+
+  const memory = {
+    id:      generateId(),
+    text:    parsed.text.slice(0, 120),
+    type:    TAG_TYPES.includes(parsed.type) ? parsed.type : 'fact',
+    expiry:  ['today','week','month','never'].includes(parsed.expiry) ? parsed.expiry : 'never',
+    ts:      Date.now(),
+    summary: parsed.summary || 'Memory saved.',
+  };
+
+  state.memories.unshift(memory);
+  if (state.memories.length > MAX_MEMORIES) {
+    state.memories = state.memories.slice(0, MAX_MEMORIES);
+  }
+  await saveMemories();
+
+  // Reset scroll to top to show new memory
+  state.scrollIndex = 0;
+  if (state.activeTag !== 'all' && state.activeTag !== memory.type) {
+    state.activeTag = 'all';
+    updateTagPills();
+  }
+  renderMemoryList();
+
+  const confirmText = memory.summary || `Saved: ${memory.text}`;
+  ledSaved();
+  showResultOverlay('✓', 'Memory Saved', confirmText);
+  setStatus('Saved — PTT to add or ask');
+  state.mode = 'result';
+
+  // Speak confirmation
+  await R1.speak(confirmText);
+}
+
+async function saveRawMemory(text) {
+  const clean = text.replace(/^(remember|remind me|save|note|store)\s+/i, '').trim();
+  const memory = {
+    id:     generateId(),
+    text:   clean.slice(0, 120),
+    type:   'fact',
+    expiry: 'never',
+    ts:     Date.now(),
+    summary: 'Memory saved.',
+  };
+
+  state.memories.unshift(memory);
+  if (state.memories.length > MAX_MEMORIES) {
+    state.memories = state.memories.slice(0, MAX_MEMORIES);
+  }
+  await saveMemories();
+
+  state.scrollIndex = 0;
+  if (state.activeTag !== 'all') {
+    state.activeTag = 'all';
+    updateTagPills();
+  }
+  renderMemoryList();
+
+  ledSaved();
+  showResultOverlay('✓', 'Memory Saved', clean.slice(0, 80));
+  setStatus('Saved — PTT to add or ask');
+  state.mode = 'result';
+  await R1.speak('Memory saved.');
+}
+
+// ── Search/recall flow ─────────────────────────────────────────
+
+async function handleSearchMemory(question) {
+  state.mode = 'processing';
+  showProcessOverlay('Searching memories…');
+  ledProcessing();
+  setStatus('Searching…', '🔍');
+
+  const liveMems = state.memories.filter(m => !isExpired(m));
+
+  if (liveMems.length === 0) {
+    state.mode = 'idle';
+    hideAllOverlays();
+    ledNoMatch();
+    setStatus('No memories stored yet');
+    showResultOverlay('💭', 'No Memories', "You haven't stored any memories yet.");
+    state.mode = 'result';
+    await R1.speak("You haven't stored any memories yet. Press PTT to add one.");
+    return;
+  }
+
+  // Send compact memory list to LLM for search
+  const memJson = JSON.stringify(liveMems.map(m => ({
+    id: m.id,
+    text: m.text,
+    type: m.type,
+    ts: m.ts,
+    age: relativeTime(m.ts),
+  })));
+
+  const prompt = buildSearchPrompt(question, memJson);
+
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: prompt,
+      useLLM: true,
+      wantsR1Response: false,
+    }));
+    state._pendingAction = 'search';
+  } catch (e) {
+    state.mode = 'idle';
+    hideAllOverlays();
+    ledError();
+    showError('Search failed. Try again.');
+    setStatus('Search error — PTT to retry');
+  }
+}
+
+async function processSearchLLMResponse(raw) {
+  let parsed = null;
+
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      parsed = JSON.parse(jsonMatch[0]);
+    } catch (e) {
+      parsed = null;
+    }
+  }
+
+  if (!parsed) {
+    // Fallback: speak raw response
+    state.mode = 'result';
+    ledFound();
+    showResultOverlay('💬', 'Result', raw.slice(0, 120));
+    await R1.speak(raw.slice(0, 200));
+    return;
+  }
+
+  if (!parsed.found) {
+    state.mode = 'result';
+    ledNoMatch();
+    showResultOverlay('🔍', 'Not Found', "I don't have that stored.");
+    setStatus('Not found — PTT to add it');
+    await R1.speak("I don't have that stored. Press PTT to add a memory.");
+    return;
+  }
+
+  // Found: highlight that memory in the list
+  const matchId = parsed.memoryId;
+  if (matchId) {
+    const idx = state.visibleMemories.findIndex(m => m.id === matchId);
+    if (idx >= 0) {
+      // Switch to all-tags view to show the match
+      state.activeTag = 'all';
+      updateTagPills();
+      state.visibleMemories = getFilteredMemories();
+      const newIdx = state.visibleMemories.findIndex(m => m.id === matchId);
+      if (newIdx >= 0) state.scrollIndex = newIdx;
+      renderMemoryList();
+    }
+  }
+
+  state.mode = 'result';
+  ledFound();
+  const answerText = parsed.answer || 'Memory found.';
+  showResultOverlay('💡', 'Found', answerText);
+  setStatus('Found — PTT to continue');
+  await R1.speak(answerText);
+}
+
+// ── Export flow ────────────────────────────────────────────────
+
+function startExportFlow() {
+  if (state.mode === 'listening') {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  }
+  if (state.resultDismissTimer) {
+    clearTimeout(state.resultDismissTimer);
+    state.resultDismissTimer = null;
+  }
+  hideAllOverlays();
+  state.mode = 'confirmExport';
+  dom.exportOverlay.classList.add('active');
+  dom.exportProgress.classList.remove('active');
+  dom.exportOverlay.querySelector('#export-label').textContent = 'Export memories?';
+  dom.exportOverlay.querySelector('#export-sub').textContent =
+    `${state.memories.length} memories — Long-press PTT to confirm, short-press to cancel.`;
+  ledExport();
+  setStatus('Long-press PTT to export', '📤');
+  R1.speak(`Export ${state.memories.length} memories? Long-press to confirm.`);
+}
+
+async function executeExport() {
+  state.mode = 'export';
+  dom.exportOverlay.querySelector('#export-label').textContent = 'Exporting…';
+  dom.exportOverlay.querySelector('#export-sub').textContent = 'Sending to your machine…';
+  dom.exportProgress.classList.add('active');
+  dom.exportProgress.textContent = 'Connecting…';
+  ledProcessing();
+  setStatus('Exporting…', '⏳');
+
+  const exportData = {
+    exported: nowISO(),
+    count: state.memories.length,
+    memories: state.memories,
+  };
+
+  try {
+    dom.exportProgress.textContent = 'Sending…';
+    await R1.ocSend('memory-pal', 'export', { memories: exportData });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+
+    const savedPath = resp?.data?.path || 'memory-pal-export.json';
+    dom.exportProgress.textContent = 'Done!';
+
+    hideAllOverlays();
+    state.mode = 'result';
+    ledFound();
+    showResultOverlay('✓', 'Export Complete', `Saved to ${savedPath}`);
+    setStatus('Exported — PTT to continue');
+    await R1.speak(`Export complete. ${state.memories.length} memories saved.`);
+  } catch (e) {
+    hideAllOverlays();
+    state.mode = 'idle';
+    ledIdle();
+    showError('Export failed — is OpenClaw running?');
+    setStatus('Export failed — PTT to try again');
+    await R1.speak('Export failed. Make sure OpenClaw is running on your computer.');
+  }
+}
+
+function cancelExport() {
+  hideAllOverlays();
+  state.mode = 'idle';
+  ledIdle();
+  setStatus('Ready — PTT to add or ask');
+  R1.speak('Export cancelled.');
+}
+
+// ── Tag filter cycling (scroll in idle) ───────────────────────
+
+function cycleTagUp() {
+  const idx = TAG_TYPES.indexOf(state.activeTag);
+  state.activeTag = TAG_TYPES[(idx - 1 + TAG_TYPES.length) % TAG_TYPES.length];
+  updateTagPills();
+  state.scrollIndex = 0;
+  renderMemoryList();
+  const count = getFilteredMemories().length;
+  const label = state.activeTag === 'all' ? 'all memories' : state.activeTag + ' memories';
+  setStatus(`${count} ${label}`);
+}
+
+function cycleTagDown() {
+  const idx = TAG_TYPES.indexOf(state.activeTag);
+  state.activeTag = TAG_TYPES[(idx + 1) % TAG_TYPES.length];
+  updateTagPills();
+  state.scrollIndex = 0;
+  renderMemoryList();
+  const count = getFilteredMemories().length;
+  const label = state.activeTag === 'all' ? 'all memories' : state.activeTag + ' memories';
+  setStatus(`${count} ${label}`);
+}
+
+// ── PTT event handlers ─────────────────────────────────────────
+
+function onSideClick() {
+  switch (state.mode) {
+    case 'idle':
+      startListening('auto');
+      break;
+    case 'listening':
+      stopListening();
+      break;
+    case 'result':
+      dismissResult();
+      break;
+    case 'confirmExport':
+      cancelExport();
+      break;
+    case 'processing':
+    case 'export':
+      // ignore — busy
+      break;
+  }
+}
+
+function onLongPressStart() {
+  if (state.mode === 'idle' || state.mode === 'result') {
+    startExportFlow();
+  } else if (state.mode === 'confirmExport') {
+    executeExport();
+  }
+}
+
+function onLongPressEnd() {
+  // Nothing to do on release for export confirmation
+}
+
+// ── Scroll event handlers ──────────────────────────────────────
+
+function onScrollUp() {
+  if (state.mode === 'idle' || state.mode === 'result') {
+    const filtered = getFilteredMemories();
+    if (state.scrollIndex > 0) {
+      state.scrollIndex--;
+      renderMemoryList();
+    } else {
+      // At top: cycle tag filter up
+      cycleTagUp();
+    }
+  }
+}
+
+function onScrollDown() {
+  if (state.mode === 'idle' || state.mode === 'result') {
+    const filtered = getFilteredMemories();
+    if (state.scrollIndex < filtered.length - 1) {
+      state.scrollIndex++;
+      renderMemoryList();
+    } else {
+      // At bottom: cycle tag filter down
+      cycleTagDown();
+    }
+  }
+}
+
+// ── Wire up R1 SDK events ──────────────────────────────────────
+
+window.addEventListener('sideClick',      onSideClick);
+window.addEventListener('longPressStart', onLongPressStart);
+window.addEventListener('longPressEnd',   onLongPressEnd);
+window.addEventListener('scrollUp',       onScrollUp);
+window.addEventListener('scrollDown',     onScrollDown);
+
+// ── Periodic expiry cleanup ────────────────────────────────────
+
+function pruneExpiredMemories() {
+  const before = state.memories.length;
+  state.memories = state.memories.filter(m => !isExpired(m));
+  if (state.memories.length < before) {
+    saveMemories();
+    renderMemoryList();
+  }
+}
+
+// Run expiry check every 5 minutes
+setInterval(pruneExpiredMemories, 300000);
+
+// ── Boot ───────────────────────────────────────────────────────
+
+async function init() {
+  ledProcessing();
+  setStatus('Loading memories…', '⏳');
+
+  await loadMemories();
+  pruneExpiredMemories();
+  renderMemoryList();
+  updateTagPills();
+
+  ledIdle();
+  setStatus('Ready — PTT to add or ask');
+
+  const count = state.memories.length;
+  if (count === 0) {
+    await R1.speak('MemoryPal ready. Press PTT to save something.');
+  } else {
+    await R1.speak(`MemoryPal ready. You have ${count} ${count === 1 ? 'memory' : 'memories'}.`);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
+
+

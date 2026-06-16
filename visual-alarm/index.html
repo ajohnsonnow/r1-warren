@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visual Alarm R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-alarm {
+  background: #0d0608;
+  padding: 0;
+}
+
+#alarm-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#time-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#time-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#rate-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#rate-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#divider {
+  font-size: 14px;
+  color: #3a4050;
+  margin: 6px 0;
+}
+
+#alarm-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Visual Alarm R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">⚡</div>
+    <div id="home-title">Visual Alarm R1</div>
+    <div id="home-subtitle">
+      Set alarm time and strobe rate.
+      Scroll to adjust rate, PTT to start alarm.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start alarm · scroll = rate</div>
+</div>
+
+<!-- ALARM SCREEN -->
+<div id="screen-alarm" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Alarm</div>
+    <div class="hdr-badge" id="alarm-badge">⚡</div>
+  </div>
+
+  <div id="alarm-content">
+    <canvas id="alarm-canvas" width="240" height="282"></canvas>
+    <div>
+      <div id="time-label">Time (s)</div>
+      <div id="time-display">10</div>
+    </div>
+
+    <div>
+      <div id="rate-label">Rate (Hz)</div>
+      <div id="rate-display">2.0</div>
+    </div>
+  </div>
+
+  <div id="alarm-hint">PTT = start alarm · scroll = rate · hold = clear</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Visual Alarm R1', appIcon: '⚡' };
+
+const S = {
+  screen: 'home',
+  time: 10,
+  rate: 2.0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+const canvas = $('alarm-canvas');
+const ctx = canvas.getContext('2d');
+
+let alarmInterval;
+let strobeInterval;
+
+async function saveSettings() {
+  try {
+    await R1.storageSet('visual_alarm_settings', { time: S.time, rate: S.rate });
+  } catch (_) {}
+}
+
+async function loadSettings() {
+  try {
+    const settings = await R1.storageGet('visual_alarm_settings');
+    if (settings) {
+      S.time = settings.time || 10;
+      S.rate = settings.rate || 2.0;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+function updateDisplay() {
+  $('time-display').textContent = S.time;
+  $('rate-display').textContent = S.rate.toFixed(1);
+}
+
+function startAlarm() {
+  if (alarmInterval) clearInterval(alarmInterval);
+  if (strobeInterval) clearInterval(strobeInterval);
+
+  let startTime = Date.now();
+  const duration = S.time * 1000;
+
+  strobeInterval = setInterval(() => {
+    ctx.fillStyle = ctx.fillStyle === 'white' ? 'black' : 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }, 1000 / S.rate);
+
+  alarmInterval = setInterval(() => {
+    const elapsedTime = Date.now() - startTime;
+    if (elapsedTime >= duration) {
+      clearInterval(alarmInterval);
+      clearInterval(strobeInterval);
+      led('flash');
+      speak('Alarm finished.');
+    }
+  }, 100);
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('alarm');
+    updateDisplay();
+  } else if (S.screen === 'alarm') {
+    startAlarm();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'alarm') {
+    S.rate = Math.max(0.5, S.rate - 0.1);
+    updateDisplay();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'alarm') {
+    S.rate = Math.min(10, S.rate + 0.1);
+    updateDisplay();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'alarm') {
+    clearInterval(alarmInterval);
+    clearInterval(strobeInterval);
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    speak('Alarm cleared.');
+  }
+});
+
+led('off');
+speak('Visual Alarm R1 ready. Set time and rate with scroll, start alarm with PTT.');
+loadSettings();
+</script>
+
+</html>

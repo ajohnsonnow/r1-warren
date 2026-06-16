@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Desk Cow</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#canvas {
+  flex: 1;
+  background: #0d0608;
+}
+
+.status {
+  display: flex;
+  justify-content: space-around;
+  padding: 4px 0;
+  background: #080305;
+  color: #c8705a;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+</style>
+</head>
+<body>
+
+<div id="screen" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Desk Cow</div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <div class="status" id="status">
+    <span id="happiness">Happiness: 0</span>
+    <span id="grass-eaten">Grass Eaten: 0</span>
+  </div>
+
+  <div class="hint">PTT = moo · scroll = feed grass</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Desk Cow', appIcon: '🐄' };
+
+const S = {
+  happiness: 0,
+  grassEaten: 0,
+  lastSeen: new Date().toISOString(),
+};
+
+const $ = (id) => document.getElementById(id);
+
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+function drawCow(x, y) {
+  ctx.fillStyle = '#f0e68c';
+  ctx.beginPath();
+  ctx.arc(x, y - 10, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'black';
+  ctx.beginPath();
+  ctx.arc(x - 5, y + 5, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + 5, y + 5, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'brown';
+  ctx.fillRect(x - 10, y + 5, 20, 10);
+}
+
+function drawGrass() {
+  ctx.fillStyle = '#228b22';
+  for (let i = 0; i < 10; i++) {
+    const x = Math.random() * canvas.width;
+    const y = Math.random() * canvas.height;
+    ctx.fillRect(x, y, 2, 10);
+  }
+}
+
+function updateStatus() {
+  $('happiness').textContent = `Happiness: ${S.happiness}`;
+  $('grass-eaten').textContent = `Grass Eaten: ${S.grassEaten}`;
+}
+
+async function saveState() {
+  try {
+    await R1.storageSet('deskCow_state', S);
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('deskCow_state');
+    if (state) {
+      Object.assign(S, state);
+      updateStatus();
+    }
+  } catch (_) {}
+}
+
+let cowX = canvas.width / 2;
+let cowY = canvas.height / 2;
+let direction = Math.random() * Math.PI * 2;
+
+function animate() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawGrass();
+  drawCow(cowX, cowY);
+
+  cowX += Math.cos(direction) * 2;
+  cowY += Math.sin(direction) * 2;
+
+  if (cowX < 0 || cowX > canvas.width || cowY < 0 || cowY > canvas.height) {
+    direction = Math.random() * Math.PI * 2;
+  }
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('sideClick', () => {
+  speak('moooo');
+});
+
+window.addEventListener('scrollUp', () => {
+  S.happiness = Math.min(10, S.happiness + 1);
+  S.grassEaten++;
+  updateStatus();
+  saveState();
+});
+
+window.addEventListener('longPressStart', () => {
+  S.happiness = 0;
+  S.grassEaten = 0;
+  updateStatus();
+  saveState();
+});
+
+animate();
+loadState();
+</script>
+
+</html>

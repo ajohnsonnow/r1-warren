@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Heartbeat Counter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-counting {
+  background: #0d0608;
+  padding: 0;
+}
+
+#counting-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#tap-count {
+  font-size: 32px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#bpm-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #6ea8fe;
+  font-variant-numeric: tabular-nums;
+}
+
+#counting-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+
+#screen-notes {
+  background: #0d0608;
+  padding: 0;
+}
+
+#notes-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.note-entry {
+  font-size: 9px;
+  color: #e8ddd4;
+  margin-bottom: 6px;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Heartbeat Counter</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">❤️</div>
+    <div id="home-title">Heartbeat Counter</div>
+    <div id="home-subtitle">
+      Tap PTT to start counting your heartbeat.
+      Scroll to record notes.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start counting · scroll = note</div>
+</div>
+
+<!-- COUNTING SCREEN -->
+<div id="screen-counting" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Counting</div>
+    <div class="hdr-badge" id="counting-badge">BPM</div>
+  </div>
+
+  <div id="counting-content">
+    <div id="tap-count">0</div>
+    <div id="bpm-display">0 BPM</div>
+  </div>
+
+  <div id="counting-hint">PTT = tap · hold = stop · scroll = note</div>
+</div>
+
+<!-- NOTES SCREEN -->
+<div id="screen-notes" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Notes</div>
+    <div class="hdr-badge">📝</div>
+  </div>
+
+  <div id="notes-content"></div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Heartbeat Counter', appIcon: '❤️' };
+
+const S = {
+  screen: 'home',
+  tapCount: 0,
+  startTime: null,
+  notes: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  $('tap-count').textContent = S.tapCount;
+  if (S.startTime) {
+    const elapsedTime = (Date.now() - S.startTime) / 1000;
+    const bpm = (S.tapCount * 60) / elapsedTime;
+    $('bpm-display').textContent = `${Math.round(bpm)} BPM`;
+  } else {
+    $('bpm-display').textContent = '0 BPM';
+  }
+}
+
+function renderNotes() {
+  const notesContent = $('#notes-content');
+  notesContent.innerHTML = '';
+  S.notes.forEach(note => {
+    const noteDiv = document.createElement('div');
+    noteDiv.className = 'note-entry';
+    noteDiv.textContent = note;
+    notesContent.appendChild(noteDiv);
+  });
+}
+
+async function saveState() {
+  try {
+    await R1.storageSet('heartbeat_state', { tapCount: S.tapCount, startTime: S.startTime, notes: S.notes });
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('heartbeat_state');
+    if (state) {
+      S.tapCount = state.tapCount || 0;
+      S.startTime = state.startTime || null;
+      S.notes = state.notes || [];
+      updateDisplay();
+      renderNotes();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('counting');
+    speak('Start counting your heartbeat.');
+    startCounting();
+  } else if (S.screen === 'counting') {
+    stopCounting();
+    showScreen('notes');
+    speak('Recording notes.');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'home' || S.screen === 'notes') {
+    const note = prompt('Enter a note:');
+    if (note) {
+      S.notes.push(note);
+      renderNotes();
+      saveState();
+    }
+  } else if (S.screen === 'counting') {
+    speak('Cannot record notes during counting.');
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'home' || S.screen === 'notes') {
+    const note = prompt('Enter a note:');
+    if (note) {
+      S.notes.push(note);
+      renderNotes();
+      saveState();
+    }
+  } else if (S.screen === 'counting') {
+    speak('Cannot record notes during counting.');
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'counting') {
+    stopCounting();
+    showScreen('notes');
+    speak('Recording notes.');
+  }
+});
+
+function startCounting() {
+  S.tapCount = 0;
+  S.startTime = Date.now();
+  updateDisplay();
+}
+
+function stopCounting() {
+  S.startTime = null;
+  saveState();
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('counting');
+    speak('Start counting your heartbeat.');
+    startCounting();
+  } else if (S.screen === 'counting') {
+    stopCounting();
+    showScreen('notes');
+    speak('Recording notes.');
+  }
+});
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home' || S.screen === 'notes') {
+    const note = prompt('Enter a note:');
+    if (note) {
+      S.notes.push(note);
+      renderNotes();
+      saveState();
+    }
+  } else if (S.screen === 'counting') {
+    speak('Cannot record notes during counting.');
+  }
+});
+
+function startCounting() {
+  S.tapCount = 0;
+  S.startTime = Date.now();
+  updateDisplay();
+}
+
+function stopCounting() {
+  S.startTime = null;
+  saveState();
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('counting');
+    speak('Start counting your heartbeat.');
+    startCounting();
+  } else if (S.screen === 'counting') {
+    stopCounting();
+    showScreen('notes');
+    speak('Recording notes.');
+  }
+});
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home' || S.screen === 'notes') {
+    const note = prompt('Enter a note:');
+    if (note) {
+      S.notes.push(note);
+      renderNotes();
+      saveState();
+    }
+  } else if (S.screen === 'counting') {
+    speak('Cannot record notes during counting.');
+  }
+});
+
+function startCounting() {
+  S.tapCount = 0;
+  S.startTime = Date.now();
+  updateDisplay();
+}
+
+function stopCounting() {
+  S.startTime = null;
+  saveState();
+}
+
+led('off');
+speak('Heartbeat Counter ready. Press PTT to start counting.');
+loadState();
+</script>
+
+</html>

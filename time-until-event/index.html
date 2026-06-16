@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Countdown Timer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-countdown {
+  background: #0d0608;
+  padding: 0;
+}
+
+#countdown-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#event-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#event-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#time-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#time-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#countdown-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+
+#canvas {
+  width: 100%;
+  height: 40px;
+  background: #080305;
+  border-radius: 8px;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Countdown Timer</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">⏳</div>
+    <div id="home-title">Countdown Timer</div>
+    <div id="home-subtitle">
+      Set the event date, then scroll to adjust.
+      See days/hours/minutes remaining.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = set event · scroll = adjust</div>
+</div>
+
+<!-- COUNTDOWN SCREEN -->
+<div id="screen-countdown" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Countdown</div>
+    <div class="hdr-badge" id="countdown-badge"></div>
+  </div>
+
+  <div id="countdown-content">
+    <div>
+      <div id="event-label">Event</div>
+      <div id="event-display">YYYY-MM-DD</div>
+    </div>
+
+    <div>
+      <div id="time-label">Time Remaining</div>
+      <div id="time-display">0d 0h 0m</div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="countdown-hint">PTT = set event · scroll = adjust · hold = clear</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Countdown Timer', appIcon: '⏳' };
+
+const S = {
+  screen: 'home',
+  eventDate: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  if (!S.eventDate) return;
+
+  const now = new Date();
+  const diff = S.eventDate - now;
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+
+  $('time-display').textContent = `${days}d ${hours}h ${minutes}m`;
+  updateProgressBar(diff);
+}
+
+function updateProgressBar(diff) {
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+
+  ctx.clearRect(0, 0, width, height);
+
+  if (diff <= 0) return;
+
+  const totalSeconds = diff / 1000;
+  const secondsPerDay = 60 * 60 * 24;
+  const daysRemaining = Math.floor(totalSeconds / secondsPerDay);
+  const progress = Math.min(1, daysRemaining / 365);
+
+  ctx.fillStyle = '#6ea8fe';
+  ctx.fillRect(0, 0, width * progress, height);
+}
+
+async function saveEvent() {
+  try {
+    await R1.storageSet('countdown_event', S.eventDate.toISOString());
+  } catch (_) {}
+}
+
+async function loadEvent() {
+  try {
+    const saved = await R1.storageGet('countdown_event');
+    if (saved) {
+      S.eventDate = new Date(saved);
+      updateDisplay();
+      $('event-display').textContent = S.eventDate.toISOString().split('T')[0];
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('countdown');
+    speak('Say the event date.');
+    startSTT();
+  } else if (S.screen === 'countdown') {
+    speak('Say the event date.');
+    startSTT();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'countdown' && S.eventDate) {
+    S.eventDate.setDate(S.eventDate.getDate() - 1);
+    updateDisplay();
+    $('event-display').textContent = S.eventDate.toISOString().split('T')[0];
+    speak(`Event is now ${S.eventDate.toISOString().split('T')[0]}`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'countdown' && S.eventDate) {
+    S.eventDate.setDate(S.eventDate.getDate() + 1);
+    updateDisplay();
+    $('event-display').textContent = S.eventDate.toISOString().split('T')[0];
+    speak(`Event is now ${S.eventDate.toISOString().split('T')[0]}`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'countdown') {
+    S.eventDate = null;
+    updateDisplay();
+    $('event-display').textContent = 'YYYY-MM-DD';
+    speak('Event cleared');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim().toLowerCase();
+    if (S.screen === 'countdown' && transcript) {
+      const dateMatch = transcript.match(/\d{4}-\d{2}-\d{2}/);
+      if (dateMatch) {
+        S.eventDate = new Date(dateMatch[0]);
+        updateDisplay();
+        saveEvent();
+        $('event-display').textContent = S.eventDate.toISOString().split('T')[0];
+        speak(`Event set to ${S.eventDate.toISOString().split('T')[0]}`);
+      } else {
+        speak('I did not catch the date. Try again.');
+      }
+    }
+  }
+};
+
+function startSTT() {
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTT() {
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+led('off');
+speak('Countdown Timer ready. Press PTT to set the event.');
+loadEvent();
+</script>
+
+</html>

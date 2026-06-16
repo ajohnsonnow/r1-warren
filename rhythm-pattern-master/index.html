@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pattern Beat</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#pattern-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#pattern-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#mistakes-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#mistakes-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#game-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Pattern Beat</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">⏯️</div>
+    <div id="home-title">Pattern Beat</div>
+    <div id="home-subtitle">
+      Tap the PTT button to replicate the rhythm pattern.
+      The pattern grows each round. Five wrong taps end the game.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start/replicate</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Pattern Beat</div>
+    <div class="hdr-badge" id="game-badge">0</div>
+  </div>
+
+  <div id="game-content">
+    <div>
+      <div id="pattern-label">Pattern Length</div>
+      <div id="pattern-display">0</div>
+    </div>
+
+    <div>
+      <div id="mistakes-label">Mistakes</div>
+      <div id="mistakes-display">0</div>
+    </div>
+  </div>
+
+  <div id="game-hint">PTT = tap to replicate · hold = new game</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Pattern Beat', appIcon: '⏯️' };
+
+const S = {
+  screen: 'home',
+  patternLength: 0,
+  mistakes: 0,
+  currentPattern: [],
+  userPattern: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  $('pattern-display').textContent = S.patternLength;
+  $('mistakes-display').textContent = S.mistakes;
+  $('game-badge').textContent = S.patternLength;
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('pattern_high_score', S.patternLength);
+  } catch (_) {}
+}
+
+async function loadHighScore() {
+  try {
+    const highScore = await R1.storageGet('pattern_high_score');
+    if (highScore) {
+      $('game-badge').textContent = highScore;
+    }
+  } catch (_) {}
+}
+
+function generatePattern(length) {
+  return Array.from({ length }, () => Math.floor(Math.random() * 2));
+}
+
+async function startGame() {
+  S.patternLength = 1;
+  S.mistakes = 0;
+  S.currentPattern = generatePattern(S.patternLength);
+  S.userPattern = [];
+  updateDisplay();
+  showScreen('game');
+  speak(`Start pattern. Tap ${S.patternLength} times.`);
+}
+
+async function checkPattern() {
+  if (JSON.stringify(S.currentPattern) === JSON.stringify(S.userPattern)) {
+    S.patternLength++;
+    S.userPattern = [];
+    S.currentPattern = generatePattern(S.patternLength);
+    updateDisplay();
+    speak(`Correct! Next pattern. Tap ${S.patternLength} times.`);
+  } else {
+    S.mistakes++;
+    if (S.mistakes >= 5) {
+      speak('Game over. You made 5 mistakes.');
+      showScreen('home');
+    } else {
+      speak(`Wrong! Try again. Mistakes: ${S.mistakes}`);
+      S.userPattern = [];
+    }
+  }
+}
+
+window.addEventListener('sideClick', async () => {
+  if (S.screen === 'home') {
+    await startGame();
+  } else if (S.screen === 'game') {
+    S.userPattern.push(1);
+    speak('Tap');
+    if (S.userPattern.length === S.currentPattern.length) {
+      await checkPattern();
+    }
+  }
+});
+
+window.addEventListener('longPressStart', async () => {
+  if (S.screen === 'game') {
+    showScreen('home');
+    speak('Game over. Press PTT to start a new game.');
+  }
+});
+
+led('off');
+speak('Pattern Beat ready. Press PTT to start.');
+loadHighScore();
+</script>
+
+</html>

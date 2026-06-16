@@ -1,0 +1,1840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FractalDJ</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #080810;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── LAYOUT ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── FRACTAL CANVAS AREA ── */
+#fractal-wrap {
+  position: relative;
+  width: 100%;
+  height: 152px;
+  flex-shrink: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+#fractal-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 152px;
+  display: block;
+}
+
+/* scanline texture overlay */
+#scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(0,0,0,0.09) 3px,
+    rgba(0,0,0,0.09) 4px
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Beat flash overlay */
+#beat-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0);
+  pointer-events: none;
+  z-index: 3;
+  transition: background 0.04s;
+}
+
+/* Status pill in top-left of canvas */
+#sync-pill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.6);
+  color: #639922;
+  border: 1px solid rgba(99,153,34,0.4);
+  transition: color 0.3s, border-color 0.3s;
+}
+
+#sync-pill.paused {
+  color: #888;
+  border-color: rgba(136,136,136,0.3);
+}
+
+#sync-pill.syncing {
+  color: #EF9F27;
+  border-color: rgba(239,159,39,0.4);
+}
+
+/* BPM badge top-right */
+#bpm-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  font-size: 9px;
+  font-family: monospace;
+  font-weight: 700;
+  color: rgba(255,255,255,0.5);
+  background: rgba(0,0,0,0.5);
+  padding: 2px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+/* Sensitivity mode badge bottom-right */
+#mode-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  z-index: 4;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0,0,0,0.55);
+  color: rgba(255,255,255,0.4);
+}
+
+/* local-renderer indicator */
+#gateway-dot {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  z-index: 4;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  transition: background 0.3s;
+}
+
+#gateway-dot.active {
+  background: #a855f7;
+  border-color: #a855f7;
+  box-shadow: 0 0 6px rgba(168,85,247,0.7);
+}
+
+/* ── SONG INFO BAR ── */
+#song-bar {
+  background: #0d0d1a;
+  border-top: 1px solid #1a1a2e;
+  border-bottom: 1px solid #1a1a2e;
+  padding: 5px 8px;
+  flex-shrink: 0;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#song-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e8e8ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+}
+
+#song-artist {
+  font-size: 11px;
+  color: #7070a0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.no-track #song-title { color: #444; }
+.no-track #song-artist { color: #333; }
+
+/* ── PARAMS ROW ── */
+#params-row {
+  display: flex;
+  align-items: stretch;
+  padding: 4px 8px 3px;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 38px;
+}
+
+.param-block {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.param-label {
+  font-size: 8px;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.param-bar-wrap {
+  width: 100%;
+  height: 5px;
+  background: #1a1a2a;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.param-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  width: 0%;
+  transition: width 0.4s ease-out;
+}
+
+#bar-energy-fill   { background: linear-gradient(90deg, #EF9F27, #ff6b35); }
+#bar-valence-fill  { background: linear-gradient(90deg, #378ADD, #a855f7); }
+#bar-loud-fill     { background: linear-gradient(90deg, #E24B4A, #ff8c9e); }
+
+.param-val {
+  font-size: 9px;
+  color: #888;
+  font-family: monospace;
+}
+
+/* ── KEY / COLOR ROW ── */
+#key-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 8px 3px;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+#key-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  width: 22px;
+  flex-shrink: 0;
+}
+
+#key-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: #a0c8ff;
+  width: 36px;
+  flex-shrink: 0;
+  font-family: monospace;
+}
+
+#color-swatches {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  flex: 1;
+  overflow: hidden;
+}
+
+.color-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,0.08);
+  transition: background 0.5s;
+}
+
+/* ── HINT BAR ── */
+#hint-bar {
+  background: #0a0a12;
+  border-top: 1px solid #111120;
+  padding: 3px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  height: 11px;
+}
+
+.hint { font-size: 8px; color: #333; letter-spacing: 0.02em; }
+
+/* ── LOADING SCREEN ── */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  background: #080810;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 200;
+}
+
+#loading-logo {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #378ADD, #a855f7, #EF9F27);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-weight: 900;
+}
+
+#loading-subtitle {
+  font-size: 10px;
+  color: #444;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+#loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #1a1a2a;
+  border-top-color: #378ADD;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+#loading-status {
+  font-size: 10px;
+  color: #444;
+  letter-spacing: 0.04em;
+}
+
+/* ── CAPTURE OVERLAY ── */
+#capture-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8,8,16,0.92);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 100;
+}
+
+#capture-overlay.show { display: flex; }
+
+#capture-icon {
+  font-size: 36px;
+  line-height: 1;
+}
+
+#capture-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e0e0ff;
+  text-align: center;
+}
+
+#capture-sub {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 180px;
+}
+
+#capture-progress {
+  width: 140px;
+  height: 4px;
+  background: #1a1a2a;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#capture-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #378ADD, #a855f7);
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.5s ease-out;
+}
+
+/* ── FAVORITES OVERLAY ── */
+#favs-overlay {
+  position: fixed;
+  inset: 0;
+  background: #080810;
+  display: none;
+  flex-direction: column;
+  z-index: 100;
+}
+
+#favs-overlay.show { display: flex; }
+
+#favs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid #1a1a2a;
+  flex-shrink: 0;
+}
+
+#favs-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #c8b8ff;
+  letter-spacing: 0.06em;
+}
+
+#favs-count {
+  font-size: 10px;
+  color: #555;
+}
+
+#favs-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.fav-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  margin-bottom: 3px;
+  background: #0d0d1a;
+  border: 1px solid #1a1a2e;
+  min-height: 44px;
+}
+
+.fav-canvas-wrap {
+  width: 52px;
+  height: 32px;
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.fav-thumbnail {
+  width: 52px;
+  height: 32px;
+  display: block;
+}
+
+.fav-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.fav-song {
+  font-size: 10px;
+  color: #c0c0e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fav-params {
+  font-size: 9px;
+  color: #555;
+  margin-top: 1px;
+}
+
+#favs-hint {
+  padding: 4px 10px;
+  font-size: 9px;
+  color: #333;
+  border-top: 1px solid #1a1a2a;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+/* ── KEYFRAME ANIMATIONS ── */
+@keyframes beatPulse {
+  0%   { transform: scale(1); }
+  25%  { transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.85; }
+  50%       { opacity: 1; }
+}
+
+.is-beating {
+  animation: beatPulse 0.12s ease-out forwards;
+}
+
+#song-bar.breathing {
+  animation: breathe 2s ease-in-out infinite;
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen">
+  <div id="loading-logo">FractalDJ</div>
+  <div id="loading-subtitle">MUSIC → FRACTAL</div>
+  <div id="loading-spinner"></div>
+  <div id="loading-status">Connecting to Spotify...</div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+
+  <!-- FRACTAL CANVAS AREA -->
+  <div id="fractal-wrap">
+    <canvas id="fractal-canvas" width="230" height="152"></canvas>
+    <div id="scanlines"></div>
+    <div id="beat-flash"></div>
+    <div id="sync-pill">SYNC</div>
+    <div id="bpm-badge">— BPM</div>
+    <div id="mode-badge">SUBTLE</div>
+    <div id="gateway-dot" title="local renderer"></div>
+  </div>
+
+  <!-- SONG INFO -->
+  <div id="song-bar" class="no-track">
+    <div id="song-title">No track playing</div>
+    <div id="song-artist">Waiting for Spotify...</div>
+  </div>
+
+  <!-- PARAMETER BARS -->
+  <div id="params-row">
+    <div class="param-block">
+      <div class="param-label">Energy</div>
+      <div class="param-bar-wrap">
+        <div class="param-bar-fill" id="bar-energy-fill"></div>
+      </div>
+      <div class="param-val" id="val-energy">—</div>
+    </div>
+    <div class="param-block">
+      <div class="param-label">Valence</div>
+      <div class="param-bar-wrap">
+        <div class="param-bar-fill" id="bar-valence-fill"></div>
+      </div>
+      <div class="param-val" id="val-valence">—</div>
+    </div>
+    <div class="param-block">
+      <div class="param-label">Loudness</div>
+      <div class="param-bar-wrap">
+        <div class="param-bar-fill" id="bar-loud-fill"></div>
+      </div>
+      <div class="param-val" id="val-loud">—</div>
+    </div>
+  </div>
+
+  <!-- KEY + DOMINANT COLORS -->
+  <div id="key-row">
+    <div id="key-label">KEY</div>
+    <div id="key-value">—</div>
+    <div id="color-swatches">
+      <div class="color-swatch" style="background:#1a1a2a;"></div>
+      <div class="color-swatch" style="background:#1a1a2a;"></div>
+      <div class="color-swatch" style="background:#1a1a2a;"></div>
+      <div class="color-swatch" style="background:#1a1a2a;"></div>
+      <div class="color-swatch" style="background:#1a1a2a;"></div>
+    </div>
+  </div>
+
+  <!-- HINT BAR -->
+  <div id="hint-bar">
+    <span class="hint">TAP=sync  HOLD=capture</span>
+    <span class="hint">SCROLL=sensitivity</span>
+  </div>
+
+</div><!-- /app -->
+
+<!-- CAPTURE FRAME OVERLAY -->
+<div id="capture-overlay">
+  <div id="capture-icon">📸</div>
+  <div id="capture-title">Capturing Frame</div>
+  <div id="capture-sub">Saving high-res fractal image...</div>
+  <div id="capture-progress">
+    <div id="capture-progress-fill"></div>
+  </div>
+</div>
+
+<!-- FAVORITES OVERLAY -->
+<div id="favs-overlay">
+  <div id="favs-header">
+    <span id="favs-title">SAVED FRAMES</span>
+    <span id="favs-count">0 frames</span>
+  </div>
+  <div id="favs-list"></div>
+  <div id="favs-hint">TAP=load  SCROLL=browse  PTT=close</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── STORAGE KEYS ──────────────────────────────────────────────────────────
+const SK_SETTINGS    = "fractaldj:settings";
+const SK_HISTORY     = "fractaldj:sync_history";
+const SK_FAVORITES   = "fractaldj:favorites";
+const MAX_HISTORY    = 30;
+const MAX_FAVORITES  = 20;
+
+// ── MUSICAL KEY TABLES ────────────────────────────────────────────────────
+// Spotify Pitch Class → name (Camelot notation neighbor)
+const KEY_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+// Hue ranges per pitch class (major=warm, minor=cool blends follow in color logic)
+const KEY_HUE_BASE = [0,30,60,90,120,150,180,210,240,270,300,330]; // evenly mapped
+
+// ── SENSITIVITY MODES ─────────────────────────────────────────────────────
+const SENS_MODES = [
+  { name: "SUBTLE",   bpmMult: 0.6, densityMult: 0.5, scaleMult: 0.7, symMult: 0.7 },
+  { name: "BALANCED", bpmMult: 1.0, densityMult: 1.0, scaleMult: 1.0, symMult: 1.0 },
+  { name: "REACTIVE", bpmMult: 1.6, densityMult: 1.6, scaleMult: 1.4, symMult: 1.3 },
+];
+
+// ── STATE ─────────────────────────────────────────────────────────────────
+const state = {
+  // Lifecycle
+  mode: "loading",   // loading | idle | syncing | synced | paused | capturing | favs
+
+  // Sync
+  syncEnabled: true,
+  sensitivityIdx: 0,
+
+  // Current track
+  track: null,       // { title, artist, bpm, key, mode, energy, valence, loudnessDb }
+  // Derived fractal params (updated every 4 beats / on track change)
+  fractal: {
+    speed: 1.0,      // animation ticks per frame (BPM-driven)
+    hueBase: 0,      // degrees, from key+mode
+    hueSweep: 60,    // degrees of hue range in fractal gradient
+    density: 0.7,    // transform iteration density (energy)
+    symmetry: 4,     // rotational symmetry order (valence)
+    scale: 1.0,      // zoom factor (loudness)
+    palette: [],     // [{hex,r,g,b}] dominant colors for swatches
+  },
+
+  // Beat tracking
+  beatInterval: 500, // ms between beats at current BPM
+  lastBeatTime: 0,
+  beatCount: 0,
+  beatTimer: null,
+
+  // Fractal animation
+  animFrame: null,
+  t: 0.0,           // animation time accumulator
+
+  // local-renderer parallel track
+  gatewayActive: false,
+  gatewayPending: false,
+
+  // Persistence
+  settings: { sensitivityIdx: 0, autoGateway: false },
+  syncHistory: [],   // [{ts, title, artist, params}]
+  favorites: [],     // [{id, ts, title, artist, thumbnail, params}]
+};
+
+// ── SDK WRAPPERS ──────────────────────────────────────────────────────────
+
+function speak(text) {
+  if (window.R1 && typeof window.R1.speak === "function") {
+    window.R1.speak(text).catch(() => {});
+    return;
+  }
+  if (window.PluginMessageHandler) {
+    try {
+      window.PluginMessageHandler.postMessage(
+        JSON.stringify({ message: text, useLLM: false, wantsR1Response: true })
+      );
+    } catch (_) {}
+  }
+}
+
+function setLED(color) {
+  if (window.R1 && typeof window.R1.setLED === "function") {
+    window.R1.setLED(color);
+    return;
+  }
+  const map = {
+    green: "#639922", amber: "#EF9F27", red: "#E24B4A",
+    blue: "#378ADD", teal: "#1D9E75", off: "transparent"
+  };
+  document.documentElement.style.borderColor = map[color] || "transparent";
+}
+
+function blinkLED(color, opts) {
+  if (window.R1 && typeof window.R1.blinkLED === "function") {
+    window.R1.blinkLED(color, opts).catch(() => {});
+    return;
+  }
+  // Fallback: flash border
+  let count = opts?.count || 3;
+  const ms = opts?.intervalMs || 300;
+  const map = {
+    green: "#639922", amber: "#EF9F27", red: "#E24B4A",
+    blue: "#378ADD", teal: "#1D9E75", off: "transparent"
+  };
+  const color2 = map[color] || "#EF9F27";
+  const orig = document.documentElement.style.borderColor;
+  let on = false;
+  const iv = setInterval(() => {
+    document.documentElement.style.borderColor = on ? orig : color2;
+    on = !on;
+    if (--count <= 0) { clearInterval(iv); document.documentElement.style.borderColor = orig; }
+  }, ms);
+}
+
+async function ocSend(skill, cmd, params) {
+  if (window.R1 && typeof window.R1.ocSend === "function") {
+    return window.R1.ocSend(skill, cmd, params);
+  }
+}
+
+async function ocReceive(opts) {
+  if (window.R1 && typeof window.R1.ocReceive === "function") {
+    return window.R1.ocReceive(opts);
+  }
+  throw new Error("OpenClaw not available");
+}
+
+async function storageSave(key, value) {
+  try {
+    if (window.creationStorage) {
+      await window.creationStorage.plain.setItem(key, btoa(JSON.stringify(value)));
+    } else {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch (_) {}
+}
+
+async function storageLoad(key, fallback = null) {
+  try {
+    let raw;
+    if (window.creationStorage) {
+      raw = await window.creationStorage.plain.getItem(key);
+    } else {
+      raw = localStorage.getItem(key);
+    }
+    return raw ? JSON.parse(atob(raw)) : fallback;
+  } catch (_) { return fallback; }
+}
+
+// ── DOM REFS ──────────────────────────────────────────────────────────────
+const dom = {
+  loadingScreen:   document.getElementById("loading-screen"),
+  loadingStatus:   document.getElementById("loading-status"),
+  app:             document.getElementById("app"),
+  fractalCanvas:   document.getElementById("fractal-canvas"),
+  beatFlash:       document.getElementById("beat-flash"),
+  syncPill:        document.getElementById("sync-pill"),
+  bpmBadge:        document.getElementById("bpm-badge"),
+  modeBadge:       document.getElementById("mode-badge"),
+  gatewayDot:     document.getElementById("gateway-dot"),
+  songBar:         document.getElementById("song-bar"),
+  songTitle:       document.getElementById("song-title"),
+  songArtist:      document.getElementById("song-artist"),
+  barEnergy:       document.getElementById("bar-energy-fill"),
+  barValence:      document.getElementById("bar-valence-fill"),
+  barLoud:         document.getElementById("bar-loud-fill"),
+  valEnergy:       document.getElementById("val-energy"),
+  valValence:      document.getElementById("val-valence"),
+  valLoud:         document.getElementById("val-loud"),
+  keyValue:        document.getElementById("key-value"),
+  colorSwatches:   document.getElementById("color-swatches"),
+  hintLeft:        document.querySelector(".hint"),
+  captureOverlay:  document.getElementById("capture-overlay"),
+  captureFill:     document.getElementById("capture-progress-fill"),
+  captureSub:      document.getElementById("capture-sub"),
+  favsOverlay:     document.getElementById("favs-overlay"),
+  favsList:        document.getElementById("favs-list"),
+  favsCount:       document.getElementById("favs-count"),
+};
+
+// Canvas context
+const ctx = dom.fractalCanvas.getContext("2d");
+const CW = 230, CH = 152;
+
+// ── FRACTAL ENGINE ────────────────────────────────────────────────────────
+
+/**
+ * Build IFS transforms from current fractal params.
+ * symmetry controls rotational fold count.
+ * density controls iteration count and transform weights.
+ */
+function buildFractalTransforms(fp) {
+  const sym   = Math.max(2, Math.min(8, Math.round(fp.symmetry)));
+  const count = sym;
+  const transforms = [];
+
+  for (let i = 0; i < count; i++) {
+    const angle     = (2 * Math.PI / count) * i + fp.t * fp.speed * 0.0008;
+    const subAngle  = angle * 0.618 + fp.t * fp.speed * 0.00015;
+    const sc        = 0.38 + fp.density * 0.18;
+    const a =  sc * Math.cos(angle);
+    const b = -sc * Math.sin(angle);
+    const c =  sc * Math.sin(angle);
+    const d =  sc * Math.cos(angle);
+    const e =  Math.cos(subAngle) * 0.55 * fp.scale;
+    const f =  Math.sin(subAngle) * 0.55 * fp.scale;
+
+    // Variation type cycles with symmetry index and time
+    const varPhase  = (i + Math.floor(fp.t * fp.speed * 0.0001)) % 4;
+
+    // Color index within palette
+    const ci = i % Math.max(1, fp.palette.length);
+
+    transforms.push({ a, b, c, d, e, f, variation: varPhase, colorIdx: ci });
+  }
+
+  // Extra chaotic transform for low-valence / high-energy
+  if (fp.density > 0.7 || fp.symmetry < 3) {
+    const chaoticAngle = fp.t * fp.speed * 0.0005;
+    transforms.push({
+      a: 0.3 * Math.cos(chaoticAngle + 1.3),
+      b: -0.3 * Math.sin(chaoticAngle),
+      c: 0.3 * Math.sin(chaoticAngle),
+      d: 0.3 * Math.cos(chaoticAngle + 0.7),
+      e: 0.2 * Math.sin(fp.t * 0.0002),
+      f: 0.2 * Math.cos(fp.t * 0.00015),
+      variation: 2,
+      colorIdx: 0,
+    });
+  }
+
+  return transforms;
+}
+
+/**
+ * Run chaos-game IFS and accumulate density into Float32 buffer.
+ * Returns { density: Float32Array, colorR/G/B: Uint8ClampedArray }
+ */
+function runChaosGame(transforms, fp, iterations) {
+  const density = new Float32Array(CW * CH);
+  const colorR  = new Uint8ClampedArray(CW * CH);
+  const colorG  = new Uint8ClampedArray(CW * CH);
+  const colorB  = new Uint8ClampedArray(CW * CH);
+
+  const cx = CW / 2, cy = CH / 2;
+  const scale = Math.min(CW, CH) * (0.30 + fp.scale * 0.12);
+
+  let px = 0.1, py = 0.1;
+
+  for (let i = 0; i < iterations; i++) {
+    const t = transforms[Math.floor(Math.random() * transforms.length)];
+    const nx = t.a * px + t.b * py + t.e;
+    const ny = t.c * px + t.d * py + t.f;
+
+    let vx = nx, vy = ny;
+    const r2 = nx * nx + ny * ny;
+
+    switch (t.variation) {
+      case 0: // sinusoidal — smooth, wave-like
+        vx = Math.sin(nx);
+        vy = Math.sin(ny);
+        break;
+      case 1: // spherical — inversion through unit sphere
+        if (r2 > 0.0001) { const inv = 1 / r2; vx = nx * inv; vy = ny * inv; }
+        break;
+      case 2: // swirl — rotating based on radius
+        { const sr = Math.sin(r2), cr = Math.cos(r2);
+          vx = nx * sr - ny * cr; vy = nx * cr + ny * sr; }
+        break;
+      case 3: // horseshoe — fold-and-stretch
+        if (r2 > 0.0001) {
+          const inv = 1 / Math.sqrt(r2);
+          vx = inv * ((nx - ny) * (nx + ny));
+          vy = inv * (2 * nx * ny);
+        }
+        break;
+    }
+
+    px = vx; py = vy;
+    if (i < 20) continue; // skip transient
+
+    const sx = Math.round(cx + px * scale);
+    const sy = Math.round(cy + py * scale);
+    if (sx < 0 || sx >= CW || sy < 0 || sy >= CH) continue;
+
+    const idx = sy * CW + sx;
+    density[idx] += 1;
+
+    if (fp.palette.length > 0) {
+      const col = fp.palette[t.colorIdx] || fp.palette[0];
+      if (density[idx] === 1) {
+        colorR[idx] = col.r; colorG[idx] = col.g; colorB[idx] = col.b;
+      } else {
+        colorR[idx] = (colorR[idx] + col.r) >> 1;
+        colorG[idx] = (colorG[idx] + col.g) >> 1;
+        colorB[idx] = (colorB[idx] + col.b) >> 1;
+      }
+    } else {
+      // Fallback: derive color from hue base + angle
+      const hue = (fp.hueBase + (Math.atan2(py, px) / (2 * Math.PI)) * fp.hueSweep + 360) % 360;
+      const rgb = hslToRgb(hue, 0.75, 0.5);
+      if (density[idx] === 1) {
+        colorR[idx] = rgb.r; colorG[idx] = rgb.g; colorB[idx] = rgb.b;
+      } else {
+        colorR[idx] = (colorR[idx] + rgb.r) >> 1;
+        colorG[idx] = (colorG[idx] + rgb.g) >> 1;
+        colorB[idx] = (colorB[idx] + rgb.b) >> 1;
+      }
+    }
+  }
+
+  return { density, colorR, colorG, colorB };
+}
+
+/**
+ * Render one fractal frame. Called from animation loop.
+ * Uses log-density tone mapping.
+ */
+function renderFrame(fp) {
+  const sens    = SENS_MODES[state.sensitivityIdx];
+  const iters   = Math.round((2000 + fp.density * 4000) * sens.densityMult);
+  const fpa     = { ...fp, speed: fp.speed * sens.bpmMult, scale: fp.scale * sens.scaleMult,
+                    symmetry: fp.symmetry * sens.symMult };
+
+  const transforms = buildFractalTransforms(fpa);
+  const { density, colorR, colorG, colorB } = runChaosGame(transforms, fpa, iters);
+
+  // Log-density mapping
+  let maxLog = 0;
+  const logMap = new Float32Array(CW * CH);
+  for (let i = 0; i < density.length; i++) {
+    if (density[i] > 0) {
+      logMap[i] = Math.log(density[i] + 1);
+      if (logMap[i] > maxLog) maxLog = logMap[i];
+    }
+  }
+
+  const imgData = ctx.createImageData(CW, CH);
+  const out = imgData.data;
+  const gamma = 0.42;
+
+  if (maxLog > 0) {
+    for (let i = 0; i < CW * CH; i++) {
+      if (logMap[i] === 0) continue;
+      const t  = logMap[i] / maxLog;
+      const br = Math.pow(t, gamma);
+      const a  = Math.pow(t, 0.55) * 255;
+      const p4 = i * 4;
+      out[p4]     = Math.min(255, Math.round(colorR[i] * br * 1.5));
+      out[p4 + 1] = Math.min(255, Math.round(colorG[i] * br * 1.5));
+      out[p4 + 2] = Math.min(255, Math.round(colorB[i] * br * 1.5));
+      out[p4 + 3] = Math.min(255, Math.round(a));
+    }
+  }
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, CW, CH);
+  ctx.putImageData(imgData, 0, 0);
+}
+
+// Animation loop
+function animationLoop(timestamp) {
+  if (state.mode === "loading" || state.mode === "capturing") {
+    state.animFrame = requestAnimationFrame(animationLoop);
+    return;
+  }
+
+  const fp = state.fractal;
+  fp.t += 1;
+
+  renderFrame(fp);
+
+  state.animFrame = requestAnimationFrame(animationLoop);
+}
+
+// ── COLOR MATH ────────────────────────────────────────────────────────────
+
+function hslToRgb(h, s, l) {
+  s = Math.max(0, Math.min(1, s));
+  l = Math.max(0, Math.min(1, l));
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return { r: f(0), g: f(8), b: f(4) };
+}
+
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+/**
+ * Derive a 5-color fractal palette from key, mode (major/minor), energy, valence.
+ * Major keys → warm palette; minor keys → cool palette.
+ * Valence pushes warmer (high) or cooler (low).
+ */
+function buildPalette(keyPitch, modeMajor, energy, valence) {
+  const baseHue   = KEY_HUE_BASE[keyPitch] || 0;
+  // Major = warm offset (+0), minor = cool offset (+160)
+  const modeShift = modeMajor ? 0 : 160;
+  // Valence shifts hue toward warm (+) or cool (−)
+  const valShift  = (valence - 0.5) * 80;
+
+  const centerHue = (baseHue + modeShift + valShift + 360) % 360;
+  const spread    = 30 + energy * 60; // more energetic = wider hue spread
+
+  const colors = [];
+  const lightness = 0.38 + energy * 0.20;
+  const saturation = 0.60 + valence * 0.25;
+
+  for (let i = 0; i < 5; i++) {
+    const hue   = (centerHue + (i - 2) * (spread / 4) + 360) % 360;
+    const lAdj  = lightness + (i % 2 === 0 ? 0.06 : -0.04);
+    const rgb   = hslToRgb(hue, saturation, Math.max(0.15, Math.min(0.85, lAdj)));
+    colors.push({ r: rgb.r, g: rgb.g, b: rgb.b, hex: rgbToHex(rgb.r, rgb.g, rgb.b) });
+  }
+
+  return colors;
+}
+
+/**
+ * Map track audio features → fractal parameters.
+ */
+function audioToFractal(track, fp) {
+  if (!track) return;
+
+  const bpm      = Math.max(60, Math.min(200, track.bpm || 120));
+  const energy   = Math.max(0, Math.min(1, track.energy ?? 0.5));
+  const valence  = Math.max(0, Math.min(1, track.valence ?? 0.5));
+  const loudnDb  = Math.max(-60, Math.min(0, track.loudnessDb ?? -10));
+  const keyPitch = Math.max(0, Math.min(11, track.key ?? 0));
+  const major    = (track.mode ?? 1) === 1;
+
+  // BPM → animation speed (normalized: 120 BPM = 1.0)
+  fp.speed = bpm / 120;
+
+  // Key + mode → hue base and sweep
+  fp.hueBase  = (KEY_HUE_BASE[keyPitch] + (major ? 0 : 160)) % 360;
+  fp.hueSweep = major ? 80 : 120; // minor keys = wider, more varied
+
+  // Energy → fractal complexity / density
+  fp.density = 0.3 + energy * 0.7;
+
+  // Valence → symmetry order (high valence = more symmetric = higher fold)
+  // Range: 2 (chaotic) to 7 (very symmetric)
+  fp.symmetry = 2 + valence * 5;
+
+  // Loudness → scale (normalize -60dB=0.6, 0dB=1.4)
+  fp.scale = 0.6 + ((loudnDb + 60) / 60) * 0.8;
+
+  // Build palette from musical parameters
+  fp.palette = buildPalette(keyPitch, major, energy, valence);
+
+  // Update beat interval
+  state.beatInterval = Math.round(60000 / bpm);
+}
+
+// ── BEAT TICKER ───────────────────────────────────────────────────────────
+
+/**
+ * Schedule beat pulses at current BPM.
+ * Updates LED dominant color and triggers flash every beat.
+ * Full fractal param update every 4 beats.
+ */
+function startBeatTicker() {
+  stopBeatTicker();
+
+  function tick() {
+    if (!state.syncEnabled) {
+      state.beatTimer = setTimeout(tick, state.beatInterval);
+      return;
+    }
+
+    state.beatCount++;
+    state.lastBeatTime = Date.now();
+
+    // Flash the beat-flash overlay
+    onBeat();
+
+    // Every 4 beats: re-derive fractal params from current track
+    if (state.beatCount % 4 === 0 && state.track) {
+      audioToFractal(state.track, state.fractal);
+    }
+
+    state.beatTimer = setTimeout(tick, state.beatInterval);
+  }
+
+  state.beatTimer = setTimeout(tick, state.beatInterval);
+}
+
+function stopBeatTicker() {
+  if (state.beatTimer !== null) {
+    clearTimeout(state.beatTimer);
+    state.beatTimer = null;
+  }
+}
+
+/**
+ * Called on each beat pulse.
+ * Flashes LED with dominant hue, flashes screen, pulses song bar.
+ */
+function onBeat() {
+  // Screen flash (brief white)
+  dom.beatFlash.style.background = "rgba(255,255,255,0.04)";
+  setTimeout(() => { dom.beatFlash.style.background = "rgba(255,255,255,0)"; }, 60);
+
+  // LED pulse with current dominant color (derived from hue base)
+  const hue = state.fractal.hueBase;
+  const ledColor = hueToLedColor(hue);
+  blinkLED(ledColor, { count: 1, intervalMs: 80 });
+
+  // Subtle canvas scale pulse via class
+  dom.fractalCanvas.classList.add("is-beating");
+  setTimeout(() => dom.fractalCanvas.classList.remove("is-beating"), 130);
+}
+
+/**
+ * Map a hue angle to nearest R1 LED color name.
+ */
+function hueToLedColor(hue) {
+  const h = ((hue % 360) + 360) % 360;
+  if (h < 30 || h >= 330)  return "red";
+  if (h < 70)               return "amber";
+  if (h < 160)              return "green";
+  if (h < 200)              return "teal";
+  if (h < 270)              return "blue";
+  return "teal";
+}
+
+// ── UI UPDATES ────────────────────────────────────────────────────────────
+
+function updateSongUI(track) {
+  if (!track) {
+    dom.songBar.classList.add("no-track");
+    dom.songTitle.textContent = "No track playing";
+    dom.songArtist.textContent = "Waiting for Spotify...";
+    dom.bpmBadge.textContent = "— BPM";
+    dom.keyValue.textContent = "—";
+    updateParamBars(0, 0, 0);
+    resetSwatches();
+    return;
+  }
+
+  dom.songBar.classList.remove("no-track");
+  dom.songBar.classList.add("breathing");
+  setTimeout(() => dom.songBar.classList.remove("breathing"), 6000);
+
+  dom.songTitle.textContent  = track.title  || "Unknown";
+  dom.songArtist.textContent = track.artist || "Unknown Artist";
+  dom.bpmBadge.textContent   = Math.round(track.bpm || 120) + " BPM";
+
+  const keyName = KEY_NAMES[track.key ?? 0] || "C";
+  const modeName = (track.mode ?? 1) === 1 ? "maj" : "min";
+  dom.keyValue.textContent   = keyName + " " + modeName;
+
+  const energy  = track.energy  ?? 0.5;
+  const valence = track.valence ?? 0.5;
+  const loudPct = Math.max(0, ((track.loudnessDb ?? -10) + 60) / 60);
+  updateParamBars(energy, valence, loudPct);
+}
+
+function updateParamBars(energy, valence, loudPct) {
+  dom.barEnergy.style.width  = Math.round(energy  * 100) + "%";
+  dom.barValence.style.width = Math.round(valence * 100) + "%";
+  dom.barLoud.style.width    = Math.round(loudPct * 100) + "%";
+  dom.valEnergy.textContent  = energy  < 0.01 ? "—" : energy.toFixed(2);
+  dom.valValence.textContent = valence < 0.01 ? "—" : valence.toFixed(2);
+  dom.valLoud.textContent    = loudPct < 0.01 ? "—" : loudPct.toFixed(2);
+}
+
+function updateSwatches(palette) {
+  if (!palette || palette.length === 0) { resetSwatches(); return; }
+  const swatches = dom.colorSwatches.children;
+  for (let i = 0; i < swatches.length; i++) {
+    const col = palette[i % palette.length];
+    swatches[i].style.background = col ? col.hex : "#1a1a2a";
+  }
+}
+
+function resetSwatches() {
+  const swatches = dom.colorSwatches.children;
+  for (let i = 0; i < swatches.length; i++) {
+    swatches[i].style.background = "#1a1a2a";
+  }
+}
+
+function updateSyncPill() {
+  if (!state.syncEnabled) {
+    dom.syncPill.textContent = "PAUSED";
+    dom.syncPill.classList.add("paused");
+    dom.syncPill.classList.remove("syncing");
+  } else if (state.mode === "syncing") {
+    dom.syncPill.textContent = "SYNCING";
+    dom.syncPill.classList.add("syncing");
+    dom.syncPill.classList.remove("paused");
+  } else {
+    dom.syncPill.textContent = "SYNC";
+    dom.syncPill.classList.remove("paused", "syncing");
+  }
+}
+
+function updateModeBadge() {
+  dom.modeBadge.textContent = SENS_MODES[state.sensitivityIdx].name;
+}
+
+function setGatewayDot(active) {
+  state.gatewayActive = active;
+  dom.gatewayDot.classList.toggle("active", active);
+}
+
+// ── SPOTIFY POLLING (via OpenClaw) ────────────────────────────────────────
+
+let pollTimer = null;
+let pollInterval = 4000; // 4-beat equivalent at 60 BPM
+
+/**
+ * Request current Spotify track data from the local OpenClaw skill.
+ * Skill returns: { title, artist, bpm, key, mode, energy, valence, loudnessDb, isPlaying }
+ */
+async function pollSpotify() {
+  if (state.mode === "loading" || state.mode === "capturing" || state.mode === "favs") return;
+
+  try {
+    await ocSend("fractal-dj", "now_playing", {});
+    const resp = await ocReceive({ timeoutMs: 5000 });
+
+    if (resp && resp.data) {
+      const d = resp.data;
+
+      if (!d.isPlaying) {
+        // Track stopped — clear song, enter idle
+        if (state.track) {
+          state.track = null;
+          updateSongUI(null);
+          stopBeatTicker();
+          setLED("teal");
+          speak("Playback paused.");
+        }
+        return;
+      }
+
+      const prevTitle = state.track?.title;
+      state.track = {
+        title:      d.title      || "Unknown",
+        artist:     d.artist     || "Unknown Artist",
+        bpm:        d.bpm        || 120,
+        key:        d.key        ?? 0,
+        mode:       d.mode       ?? 1,
+        energy:     d.energy     ?? 0.5,
+        valence:    d.valence    ?? 0.5,
+        loudnessDb: d.loudnessDb ?? -10,
+      };
+
+      audioToFractal(state.track, state.fractal);
+      updateSongUI(state.track);
+      updateSwatches(state.fractal.palette);
+
+      // Restart beat ticker if BPM changed substantially
+      const newInterval = Math.round(60000 / state.track.bpm);
+      if (Math.abs(newInterval - state.beatInterval) > 30) {
+        state.beatInterval = newInterval;
+        startBeatTicker();
+      }
+
+      // Adjust poll interval to ~4 beats
+      pollInterval = Math.max(1500, Math.min(6000, newInterval * 4));
+
+      if (state.mode !== "synced") {
+        state.mode = "synced";
+        setLED("teal");
+        updateSyncPill();
+      }
+
+      // Announce new track
+      if (d.title !== prevTitle) {
+        speak(`Now playing: ${d.title} by ${d.artist}. ${Math.round(d.bpm)} BPM, ${KEY_NAMES[d.key]} ${d.mode === 1 ? "major" : "minor"}.`);
+
+        // Save to sync history
+        await saveSyncHistory(state.track, state.fractal);
+
+        // Optional local-renderer parallel generation on new track
+        if (state.settings.autoGateway && !state.gatewayPending) {
+          triggerGatewayAgentic(state.track).catch(() => {});
+        }
+      }
+
+    }
+  } catch (err) {
+    // OpenClaw not reachable — stay on existing params, show degraded state
+    if (state.mode === "synced" || state.mode === "syncing") {
+      dom.syncPill.textContent = "OFFLINE";
+      dom.syncPill.classList.add("paused");
+    }
+  } finally {
+    if (state.mode !== "favs" && state.mode !== "capturing" && state.mode !== "loading") {
+      pollTimer = setTimeout(pollSpotify, pollInterval);
+    }
+  }
+}
+
+function stopPolling() {
+  if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
+}
+
+// ── LOCAL-RENDERER PARALLEL FRACTAL ───────────────────────────────────────
+
+/**
+ * Trigger local-renderer to generate a fractal from song title/mood alone.
+ * Runs in parallel — the canvas continues live-updating from music params.
+ * When complete, local-renderer result is captured as a favorite frame.
+ */
+async function triggerGatewayAgentic(track) {
+  if (state.gatewayPending) return;
+  state.gatewayPending = true;
+  setGatewayDot(true);
+
+  try {
+    await R1.ocSend("local-renderer", "generate", {
+      type: "fractal",
+      prompt: `Create a fractal flame inspired by: "${track.title}" by ${track.artist}. ` +
+              `Mood: ${track.valence > 0.6 ? "uplifting" : track.valence < 0.4 ? "melancholic" : "neutral"}. ` +
+              `Energy: ${track.energy > 0.7 ? "intense" : track.energy < 0.3 ? "calm" : "moderate"}. ` +
+              `Musical key: ${KEY_NAMES[track.key]} ${track.mode === 1 ? "major" : "minor"}.`,
+      width: 230,
+      height: 152,
+      style: "flame",
+    });
+
+    const resp = await ocReceive({ timeoutMs: 60000 });
+
+    if (resp?.data?.imageDataUrl) {
+      // Briefly show the local-renderer frame on canvas
+      const img = new Image();
+      img.onload = () => {
+        const snapshot = { ...state.fractal };
+        // Overlay gateway frame for 3s
+        ctx.globalAlpha = 0;
+        let fade = 0;
+        const fadeIn = setInterval(() => {
+          fade += 0.08;
+          if (fade >= 1) { fade = 1; clearInterval(fadeIn); }
+          ctx.globalAlpha = fade;
+          ctx.drawImage(img, 0, 0, CW, CH);
+        }, 30);
+
+        setTimeout(() => {
+          const fadeOut = setInterval(() => {
+            fade -= 0.06;
+            if (fade <= 0) { fade = 0; ctx.globalAlpha = 1; clearInterval(fadeOut); }
+            ctx.globalAlpha = 1 - fade;
+            ctx.drawImage(img, 0, 0, CW, CH);
+          }, 30);
+        }, 3000);
+      };
+      img.src = resp.data.imageDataUrl;
+      speak("Local renderer fractal ready.");
+    }
+
+  } catch (_) {
+    // local-renderer unavailable — no-op
+  } finally {
+    state.gatewayPending = false;
+    setGatewayDot(false);
+  }
+}
+
+// ── FRAME CAPTURE ─────────────────────────────────────────────────────────
+
+/**
+ * Capture current fractal frame, send to OpenClaw for high-res rendering.
+ * Saves thumbnail to favorites.
+ */
+async function captureFrame() {
+  if (state.mode === "capturing") return;
+
+  const prevMode = state.mode;
+  state.mode = "capturing";
+  setLED("amber");
+
+  // Show capture overlay
+  dom.captureOverlay.classList.add("show");
+  dom.captureFill.style.width = "0%";
+  dom.captureSub.textContent  = "Saving high-res fractal image...";
+  speak("Capturing frame.");
+
+  // Snapshot current canvas as thumbnail
+  const thumbnail = dom.fractalCanvas.toDataURL("image/jpeg", 0.7);
+  const snapTrack = state.track ? { ...state.track } : null;
+  const snapFp    = { ...state.fractal, palette: [...state.fractal.palette] };
+
+  // Animate progress bar while waiting
+  let prog = 0;
+  const progTimer = setInterval(() => {
+    prog = Math.min(88, prog + 4 + Math.random() * 3);
+    dom.captureFill.style.width = Math.round(prog) + "%";
+  }, 200);
+
+  try {
+    // Send to OpenClaw for high-res fractal-dj rendering
+    await ocSend("fractal-dj", "capture_frame", {
+      fractalParams: {
+        speed:    snapFp.speed,
+        hueBase:  snapFp.hueBase,
+        hueSweep: snapFp.hueSweep,
+        density:  snapFp.density,
+        symmetry: snapFp.symmetry,
+        scale:    snapFp.scale,
+        palette:  snapFp.palette.map(c => c.hex),
+        t:        snapFp.t,
+      },
+      track: snapTrack,
+      sensitivityMode: SENS_MODES[state.sensitivityIdx].name,
+      outputPath: `~/fractals/fractaldj_${Date.now().toString(36)}.png`,
+    });
+
+    const resp = await ocReceive({ timeoutMs: 60000 });
+    clearInterval(progTimer);
+    dom.captureFill.style.width = "100%";
+
+    const outPath = resp?.data?.outputPath || "fractaldj_frame.png";
+    dom.captureSub.textContent = "Saved: " + outPath.split("/").pop();
+
+    // Save as favorite
+    await saveFavorite({
+      thumbnail,
+      track:  snapTrack,
+      params: snapFp,
+      output: outPath,
+    });
+
+    blinkLED("teal", { count: 2, intervalMs: 150 });
+    speak("Frame captured and saved.");
+
+  } catch (err) {
+    clearInterval(progTimer);
+    const isTimeout = err.message?.includes("timeout");
+    dom.captureSub.textContent = isTimeout
+      ? "Saved locally (OpenClaw offline)"
+      : "OpenClaw error — saved thumbnail only";
+
+    // Still save as favorite with just the thumbnail
+    await saveFavorite({ thumbnail, track: snapTrack, params: snapFp, output: null });
+
+    blinkLED("amber", { count: 3, intervalMs: 200 });
+    speak("Frame saved locally.");
+  }
+
+  // Hold overlay briefly so user can read the filename
+  await new Promise(r => setTimeout(r, 1800));
+
+  dom.captureOverlay.classList.remove("show");
+  dom.captureFill.style.width = "0%";
+
+  state.mode = prevMode;
+  setLED(state.track ? "teal" : "green");
+}
+
+// ── HISTORY / FAVORITES ───────────────────────────────────────────────────
+
+async function saveSyncHistory(track, fp) {
+  const entry = {
+    ts:     Date.now(),
+    title:  track.title,
+    artist: track.artist,
+    bpm:    track.bpm,
+    key:    track.key,
+    mode:   track.mode,
+    energy: track.energy,
+    valence: track.valence,
+    params: {
+      speed:    fp.speed,
+      hueBase:  fp.hueBase,
+      density:  fp.density,
+      symmetry: fp.symmetry,
+      scale:    fp.scale,
+    }
+  };
+
+  state.syncHistory.unshift(entry);
+  if (state.syncHistory.length > MAX_HISTORY) {
+    state.syncHistory = state.syncHistory.slice(0, MAX_HISTORY);
+  }
+  await storageSave(SK_HISTORY, state.syncHistory);
+}
+
+async function saveFavorite(data) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const fav = {
+    id,
+    ts:        Date.now(),
+    title:     data.track?.title  || "Unknown",
+    artist:    data.track?.artist || "Unknown",
+    thumbnail: data.thumbnail,
+    params:    data.params,
+    output:    data.output,
+  };
+
+  state.favorites.unshift(fav);
+  if (state.favorites.length > MAX_FAVORITES) {
+    state.favorites = state.favorites.slice(0, MAX_FAVORITES);
+  }
+  await storageSave(SK_FAVORITES, state.favorites);
+}
+
+function formatTime(ts) {
+  const d   = new Date(ts);
+  const hrs = d.getHours().toString().padStart(2, "0");
+  const min = d.getMinutes().toString().padStart(2, "0");
+  const mon = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${mon} ${hrs}:${min}`;
+}
+
+function showFavsOverlay() {
+  state.mode = "favs";
+  stopPolling();
+  setLED("off");
+
+  dom.favsOverlay.classList.add("show");
+  dom.favsCount.textContent = state.favorites.length + " frames";
+
+  const list = dom.favsList;
+  list.innerHTML = "";
+
+  if (state.favorites.length === 0) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:#444;font-size:12px;">No frames saved yet.<br>Hold PTT to capture.</div>';
+  } else {
+    state.favorites.forEach(fav => {
+      const item = document.createElement("div");
+      item.className = "fav-item";
+      item.dataset.id = fav.id;
+
+      const thumbHtml = fav.thumbnail
+        ? `<img class="fav-thumbnail" src="${fav.thumbnail}" alt="Fractal frame">`
+        : `<canvas class="fav-thumbnail" width="52" height="32" style="background:#111;"></canvas>`;
+
+      const keyStr = fav.params?.hueBase != null
+        ? `H:${Math.round(fav.params.hueBase)}° sym:${fav.params.symmetry?.toFixed(1) || "—"}`
+        : "—";
+
+      item.innerHTML = `
+        <div class="fav-canvas-wrap">${thumbHtml}</div>
+        <div class="fav-meta">
+          <div class="fav-song">${fav.title}</div>
+          <div class="fav-params">${keyStr} · ${formatTime(fav.ts)}</div>
+        </div>
+      `;
+
+      // Tap to recall params from this frame
+      let holdTimer = null;
+      item.addEventListener("pointerdown", () => {
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          // Long-hold = delete
+          state.favorites = state.favorites.filter(f => f.id !== fav.id);
+          storageSave(SK_FAVORITES, state.favorites);
+          item.remove();
+          dom.favsCount.textContent = state.favorites.length + " frames";
+          speak("Frame deleted.");
+        }, 700);
+      });
+      item.addEventListener("pointerup", () => {
+        if (holdTimer !== null) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+          // Short tap = load params from this frame
+          if (fav.params) {
+            Object.assign(state.fractal, fav.params);
+            speak("Frame params loaded: " + fav.title);
+          }
+          hideFavsOverlay();
+        }
+      });
+      item.addEventListener("pointerleave", () => {
+        if (holdTimer !== null) { clearTimeout(holdTimer); holdTimer = null; }
+      });
+
+      list.appendChild(item);
+    });
+  }
+
+  speak("Saved frames. " + state.favorites.length + " total. Tap to load, hold to delete. PTT to close.");
+}
+
+function hideFavsOverlay() {
+  dom.favsOverlay.classList.remove("show");
+  state.mode = state.track ? "synced" : "idle";
+  setLED(state.track ? "teal" : "green");
+  pollSpotify(); // resume polling
+  updateSyncPill();
+}
+
+// ── PTT / SCROLL HANDLERS ─────────────────────────────────────────────────
+
+// Double-tap detection
+const DTAP_MS = 380;
+let lastTapAt  = 0;
+let dtapTimer  = null;
+
+window.addEventListener("sideClick", () => {
+  if (state.mode === "capturing") return;
+
+  if (state.mode === "favs") {
+    hideFavsOverlay();
+    return;
+  }
+
+  const now   = Date.now();
+  const delta = now - lastTapAt;
+  lastTapAt   = now;
+
+  if (delta < DTAP_MS) {
+    // Double-tap: toggle local-renderer for current track
+    clearTimeout(dtapTimer);
+    dtapTimer = null;
+    handleDoubleTap();
+  } else {
+    dtapTimer = setTimeout(() => {
+      dtapTimer = null;
+      handleSingleTap();
+    }, DTAP_MS);
+  }
+});
+
+function handleSingleTap() {
+  // Toggle sync on/off
+  state.syncEnabled = !state.syncEnabled;
+
+  if (state.syncEnabled) {
+    setLED(state.track ? "teal" : "green");
+    speak("Sync on. Fractal will update with music.");
+    if (state.track) startBeatTicker();
+  } else {
+    setLED("off");
+    stopBeatTicker();
+    speak("Sync paused. Fractal frozen.");
+  }
+
+  updateSyncPill();
+}
+
+function handleDoubleTap() {
+  if (!state.track) {
+    speak("No track playing. Connect Spotify first.");
+    blinkLED("amber", { count: 2, intervalMs: 200 });
+    return;
+  }
+
+  if (state.gatewayPending) {
+    speak("Local renderer is already generating.");
+    return;
+  }
+
+  speak("Launching local renderer fractal for: " + state.track.title + ".");
+  triggerGatewayAgentic(state.track).catch(() => {});
+}
+
+// Long-press: capture frame
+window.addEventListener("longPressStart", () => {
+  clearTimeout(dtapTimer);
+  dtapTimer = null;
+
+  if (state.mode === "favs") {
+    hideFavsOverlay();
+    return;
+  }
+
+  if (state.mode === "capturing") return;
+
+  captureFrame().catch(err => {
+    speak("Capture error. " + (err.message || "Unknown error."));
+    state.mode = state.track ? "synced" : "idle";
+    setLED(state.track ? "teal" : "green");
+    dom.captureOverlay.classList.remove("show");
+  });
+});
+
+// Long-press end: show favorites if was a very long press
+let lpStart = 0;
+window.addEventListener("longPressStart", () => { lpStart = Date.now(); });
+window.addEventListener("longPressEnd", () => {
+  const held = Date.now() - lpStart;
+  if (held > 2500 && state.mode !== "capturing" && state.mode !== "favs") {
+    // Super long press = open favorites
+    showFavsOverlay();
+  }
+});
+
+// Scroll: cycle sensitivity mode
+window.addEventListener("scrollUp", () => {
+  if (state.mode === "favs") {
+    dom.favsList.scrollBy({ top: -44, behavior: "smooth" });
+    return;
+  }
+  state.sensitivityIdx = Math.min(SENS_MODES.length - 1, state.sensitivityIdx + 1);
+  const mode = SENS_MODES[state.sensitivityIdx];
+  updateModeBadge();
+  state.settings.sensitivityIdx = state.sensitivityIdx;
+  storageSave(SK_SETTINGS, state.settings);
+  speak("Sensitivity: " + mode.name + ".");
+});
+
+window.addEventListener("scrollDown", () => {
+  if (state.mode === "favs") {
+    dom.favsList.scrollBy({ top: 44, behavior: "smooth" });
+    return;
+  }
+  state.sensitivityIdx = Math.max(0, state.sensitivityIdx - 1);
+  const mode = SENS_MODES[state.sensitivityIdx];
+  updateModeBadge();
+  state.settings.sensitivityIdx = state.sensitivityIdx;
+  storageSave(SK_SETTINGS, state.settings);
+  speak("Sensitivity: " + mode.name + ".");
+});
+
+// ── DEMO / IDLE FRACTAL ───────────────────────────────────────────────────
+
+/**
+ * When no track is playing, animate a slowly-evolving demo fractal
+ * so the screen is never blank.
+ */
+function enterIdleFractal() {
+  state.fractal.speed    = 0.4;
+  state.fractal.hueBase  = 220;
+  state.fractal.hueSweep = 120;
+  state.fractal.density  = 0.5;
+  state.fractal.symmetry = 5;
+  state.fractal.scale    = 1.0;
+  state.fractal.palette  = buildPalette(9, false, 0.4, 0.5); // A minor, medium
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+
+async function init() {
+  dom.loadingStatus.textContent = "Loading saved settings...";
+
+  // Load persisted data
+  const [settings, history, favorites] = await Promise.all([
+    storageLoad(SK_SETTINGS, {}),
+    storageLoad(SK_HISTORY,  []),
+    storageLoad(SK_FAVORITES, []),
+  ]);
+
+  Object.assign(state.settings, settings);
+  state.syncHistory  = history;
+  state.favorites    = favorites;
+  state.sensitivityIdx = Math.max(0, Math.min(SENS_MODES.length - 1,
+    state.settings.sensitivityIdx ?? 0));
+
+  updateModeBadge();
+
+  // Start animation loop early (shows idle fractal during loading)
+  enterIdleFractal();
+  dom.loadingStatus.textContent = "Starting fractal engine...";
+  state.animFrame = requestAnimationFrame(animationLoop);
+
+  // Wait a brief moment for animation to be visible
+  await new Promise(r => setTimeout(r, 600));
+
+  dom.loadingStatus.textContent = "Connecting to Spotify via OpenClaw...";
+
+  // Attempt initial Spotify connection
+  let connected = false;
+  try {
+    await ocSend("fractal-dj", "now_playing", {});
+    const resp = await ocReceive({ timeoutMs: 4000 });
+    connected = !!resp;
+  } catch (_) {
+    connected = false;
+  }
+
+  // Fade out loading screen
+  dom.loadingScreen.style.transition = "opacity 0.4s";
+  dom.loadingScreen.style.opacity = "0";
+  await new Promise(r => setTimeout(r, 420));
+  dom.loadingScreen.style.display = "none";
+
+  if (connected) {
+    state.mode = "syncing";
+    setLED("teal");
+    updateSyncPill();
+    speak("FractalDJ connected. Syncing to your music.");
+  } else {
+    state.mode = "idle";
+    setLED("green");
+    dom.syncPill.textContent = "OFFLINE";
+    dom.syncPill.classList.add("paused");
+    speak("FractalDJ ready. OpenClaw not detected. Start the local skill to sync with Spotify.");
+  }
+
+  // Start beat ticker (will do nothing until track data arrives)
+  startBeatTicker();
+
+  // Begin Spotify polling
+  pollSpotify();
+}
+
+function saveSettings() {
+  storageSave(SK_SETTINGS, state.settings).catch(() => {});
+}
+
+window.addEventListener("backHome", function() {
+  // Flush state when user navigates away
+  try { saveSettings(); } catch(_) {}
+});
+
+// Save settings on exit
+window.addEventListener("pagehide", () => {
+  saveSettings();
+  stopPolling();
+  stopBeatTicker();
+  if (state.animFrame) { cancelAnimationFrame(state.animFrame); }
+});
+
+// Boot
+init().catch(err => {
+  dom.loadingScreen.style.display = "none";
+  state.mode = "idle";
+  setLED("red");
+  enterIdleFractal();
+  speak("FractalDJ error during startup: " + (err.message || "unknown error."));
+});
+</script>
+</body>
+</html>

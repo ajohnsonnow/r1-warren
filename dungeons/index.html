@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dungeons</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0808;
+  color: #d4c8b0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Status bar ── */
+#status-bar {
+  height: 26px;
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  background: #0e0c0a;
+  border-bottom: 1px solid #2a2018;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+#char-class-icon {
+  font-size: 14px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+#hp-container {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+}
+
+#hp-label {
+  font-size: 9px;
+  color: #7a5a40;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+#hp-bar-wrap {
+  flex: 1;
+  height: 8px;
+  background: #1a1210;
+  border: 1px solid #3a2a18;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#hp-bar {
+  height: 100%;
+  background: #639922;
+  transition: width 0.4s ease, background 0.4s ease;
+  border-radius: 1px;
+}
+
+#hp-text {
+  font-size: 9px;
+  color: #a08060;
+  flex-shrink: 0;
+  min-width: 28px;
+  text-align: right;
+}
+
+#mode-badge {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  padding: 2px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#mode-badge.explore { background: #0f1f0a; color: #639922; border: 1px solid #2a4a10; }
+#mode-badge.combat  { background: #200a0a; color: #E24B4A; border: 1px solid #4a1a18; }
+#mode-badge.talk    { background: #0a1020; color: #378ADD; border: 1px solid #1a2a50; }
+#mode-badge.danger  { background: #201808; color: #EF9F27; border: 1px solid #4a3010; }
+#mode-badge.loot    { background: #0a1a18; color: #1D9E75; border: 1px solid #0a3a28; }
+#mode-badge.rest    { background: #181018; color: #9070c0; border: 1px solid #3a2060; }
+#mode-badge.init    { background: #101018; color: #7090c0; border: 1px solid #202848; }
+
+/* ── Enemy HP bar (combat only) ── */
+#enemy-bar-row {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  background: #120a0a;
+  border-bottom: 1px solid #2a1010;
+  flex-shrink: 0;
+  height: 18px;
+}
+
+#enemy-bar-row.visible { display: flex; }
+
+#enemy-name {
+  font-size: 9px;
+  color: #c05050;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  min-width: 52px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 70px;
+}
+
+#enemy-hp-bar-wrap {
+  flex: 1;
+  height: 6px;
+  background: #1a0808;
+  border: 1px solid #3a1010;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#enemy-hp-bar {
+  height: 100%;
+  background: #E24B4A;
+  transition: width 0.4s ease;
+  border-radius: 1px;
+}
+
+#enemy-hp-text {
+  font-size: 9px;
+  color: #904040;
+  min-width: 22px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* ── Main scene area ── */
+#scene-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Scene text layer */
+#scene-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#scene-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 7px 4px;
+  scrollbar-width: none;
+}
+#scene-scroll::-webkit-scrollbar { display: none; }
+
+#scene-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c8bca0;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* Map layer (scroll to reveal) */
+#map-layer {
+  position: absolute;
+  inset: 0;
+  background: #07050a;
+  display: none;
+  flex-direction: column;
+  padding: 4px 5px;
+  overflow: hidden;
+}
+
+#map-layer.visible { display: flex; }
+
+#map-title {
+  font-size: 9px;
+  color: #4a3860;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+  margin-bottom: 3px;
+  flex-shrink: 0;
+}
+
+#map-canvas {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #5a7a30;
+  white-space: pre;
+  flex: 1;
+  overflow: hidden;
+  letter-spacing: 0.05em;
+}
+
+/* Inventory overlay */
+#inv-layer {
+  position: absolute;
+  inset: 0;
+  background: #080a0e;
+  display: none;
+  flex-direction: column;
+  padding: 4px 6px;
+}
+
+#inv-layer.visible { display: flex; }
+
+#inv-title {
+  font-size: 10px;
+  color: #6a5030;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #1a1408;
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+#inv-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+#inv-list::-webkit-scrollbar { display: none; }
+
+.inv-item {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 3px 4px;
+  border-radius: 3px;
+  gap: 5px;
+  border: 1px solid transparent;
+}
+
+.inv-item.cursor {
+  background: #141008;
+  border-color: #3a2a10;
+}
+
+.inv-icon { font-size: 14px; width: 18px; flex-shrink: 0; }
+
+.inv-info { flex: 1; }
+
+.inv-name {
+  font-size: 12px;
+  color: #c8a860;
+  line-height: 1.2;
+}
+
+.inv-desc {
+  font-size: 10px;
+  color: #6a5030;
+  line-height: 1.2;
+}
+
+/* Dice roll pop */
+#dice-pop {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  background: #0a0810;
+  border: 1px solid #3a2860;
+  border-radius: 4px;
+  padding: 3px 6px;
+  z-index: 15;
+  text-align: center;
+}
+
+#dice-pop.show { display: block; }
+
+#dice-value {
+  font-size: 20px;
+  font-weight: 900;
+  color: #c090ff;
+  line-height: 1;
+  font-family: 'Courier New', monospace;
+}
+
+#dice-label {
+  font-size: 8px;
+  color: #5a4080;
+  letter-spacing: 0.08em;
+}
+
+/* Scroll shadow */
+#scroll-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 16px;
+  background: linear-gradient(transparent, #0a0808);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#scroll-shadow.visible { opacity: 1; }
+
+/* ── Hint bar ── */
+#hint-bar {
+  height: 18px;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0808;
+  border-top: 1px solid #1a1410;
+  flex-shrink: 0;
+}
+
+#hint-text {
+  font-size: 9px;
+  color: #3a2e1e;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+/* ── Overlays ── */
+.full-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #080608;
+  z-index: 30;
+  flex-direction: column;
+}
+.full-overlay.active { display: flex; }
+
+.ovl-hdr {
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid #1e1620;
+  flex-shrink: 0;
+}
+.ovl-hdr-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a080c0;
+}
+.ovl-hdr-sub {
+  font-size: 9px;
+  color: #3a2850;
+  margin-top: 1px;
+}
+
+.ovl-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px 7px;
+  scrollbar-width: none;
+}
+.ovl-body::-webkit-scrollbar { display: none; }
+
+.ovl-footer {
+  padding: 3px 7px;
+  background: #0a0810;
+  border-top: 1px solid #1a1420;
+  flex-shrink: 0;
+}
+.ovl-hint {
+  font-size: 9px;
+  color: #2a1e40;
+  text-align: center;
+}
+
+/* Character select grid */
+.select-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 5px 5px;
+  border-radius: 4px;
+  margin-bottom: 3px;
+  border: 1px solid transparent;
+  gap: 6px;
+  background: #0e0c12;
+}
+.select-row.cursor {
+  background: #161228;
+  border-color: #4a3070;
+}
+
+.sel-icon { font-size: 18px; width: 24px; flex-shrink: 0; }
+
+.sel-info { flex: 1; }
+.sel-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c0a8e0;
+  line-height: 1.2;
+}
+.sel-tagline {
+  font-size: 10px;
+  color: #4a3868;
+  line-height: 1.2;
+}
+
+/* Death overlay */
+#death-overlay {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #060204;
+}
+
+#death-skull {
+  font-size: 44px;
+  animation: skull-pulse 2s ease-in-out infinite;
+}
+@keyframes skull-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+#death-text {
+  font-size: 13px;
+  color: #8a2020;
+  text-align: center;
+  padding: 0 12px;
+  line-height: 1.5;
+}
+
+#death-sub {
+  font-size: 10px;
+  color: #3a1010;
+  text-align: center;
+}
+
+/* Processing overlay */
+#proc-overlay {
+  z-index: 40;
+  background: rgba(8, 6, 8, 0.94);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#proc-icon {
+  font-size: 28px;
+  animation: orb-float 2.2s ease-in-out infinite;
+}
+@keyframes orb-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.7; }
+  50% { transform: translateY(-6px) rotate(10deg); opacity: 1; }
+}
+
+#proc-label {
+  font-size: 13px;
+  color: #806090;
+  letter-spacing: 0.06em;
+  text-align: center;
+  padding: 0 12px;
+}
+#proc-sub {
+  font-size: 10px;
+  color: #3a2848;
+  text-align: center;
+}
+
+/* Listening indicator */
+#listen-dot {
+  display: none;
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #378ADD;
+  animation: listen-blink 0.8s ease-in-out infinite;
+  z-index: 5;
+}
+#listen-dot.active { display: block; }
+@keyframes listen-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.3; transform: scale(0.7); }
+}
+
+/* Damage flash */
+@keyframes dmg-flash {
+  0%, 100% { background: #0a0808; }
+  30% { background: #200808; }
+}
+body.dmg-flash { animation: dmg-flash 0.5s ease-out; }
+
+/* Treasure flash */
+@keyframes loot-flash {
+  0%, 100% { background: #0a0808; }
+  30% { background: #0a100a; }
+}
+body.loot-flash { animation: loot-flash 0.6s ease-out; }
+
+/* Typing cursor */
+#typing-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 13px;
+  background: #6a4a90;
+  margin-left: 1px;
+  vertical-align: middle;
+  animation: blink-c 0.7s step-end infinite;
+}
+@keyframes blink-c {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Status bar: HP + mode -->
+  <div id="status-bar">
+    <div id="char-class-icon">⚔️</div>
+    <div id="hp-container">
+      <span id="hp-label">HP</span>
+      <div id="hp-bar-wrap"><div id="hp-bar" style="width:100%"></div></div>
+      <span id="hp-text">20/20</span>
+    </div>
+    <span id="mode-badge" class="explore">EXPLORE</span>
+  </div>
+
+  <!-- Enemy HP bar (combat) -->
+  <div id="enemy-bar-row">
+    <span id="enemy-name">Goblin</span>
+    <div id="enemy-hp-bar-wrap"><div id="enemy-hp-bar" style="width:100%"></div></div>
+    <span id="enemy-hp-text">12/12</span>
+  </div>
+
+  <!-- Main area -->
+  <div id="scene-area">
+
+    <!-- Scene text layer -->
+    <div id="scene-layer">
+      <div id="scene-scroll">
+        <div id="scene-text"></div>
+      </div>
+      <div id="scroll-shadow"></div>
+    </div>
+
+    <!-- Map layer (scroll to toggle) -->
+    <div id="map-layer">
+      <div id="map-title">DUNGEON MAP</div>
+      <pre id="map-canvas"></pre>
+    </div>
+
+    <!-- Inventory layer -->
+    <div id="inv-layer">
+      <div id="inv-title">INVENTORY</div>
+      <div id="inv-list"></div>
+    </div>
+
+    <!-- Dice roll popup -->
+    <div id="dice-pop">
+      <div id="dice-value">20</div>
+      <div id="dice-label">D20</div>
+    </div>
+
+    <!-- Listening dot -->
+    <div id="listen-dot"></div>
+
+  </div>
+
+  <!-- Hint bar -->
+  <div id="hint-bar">
+    <div id="hint-text">PTT=act · scroll=map · hold=rest</div>
+  </div>
+
+</div>
+
+<!-- Race selection overlay -->
+<div id="race-overlay" class="full-overlay">
+  <div class="ovl-hdr">
+    <div class="ovl-hdr-title">Choose Your Race</div>
+    <div class="ovl-hdr-sub">scroll=browse · PTT=select</div>
+  </div>
+  <div class="ovl-body" id="race-list"></div>
+  <div class="ovl-footer">
+    <div class="ovl-hint">Your heritage shapes your story</div>
+  </div>
+</div>
+
+<!-- Class selection overlay -->
+<div id="class-overlay" class="full-overlay">
+  <div class="ovl-hdr">
+    <div class="ovl-hdr-title">Choose Your Class</div>
+    <div class="ovl-hdr-sub">scroll=browse · PTT=select</div>
+  </div>
+  <div class="ovl-body" id="class-list"></div>
+  <div class="ovl-footer">
+    <div class="ovl-hint">Your calling awaits</div>
+  </div>
+</div>
+
+<!-- Death overlay -->
+<div id="death-overlay" class="full-overlay">
+  <div id="death-skull">💀</div>
+  <div id="death-text">You have fallen...</div>
+  <div id="death-sub">PTT=new hero · hold=eulogy</div>
+</div>
+
+<!-- Processing overlay -->
+<div id="proc-overlay" class="full-overlay">
+  <div id="proc-icon">🎲</div>
+  <div id="proc-label">The Dungeon Master stirs...</div>
+  <div id="proc-sub"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── RACES ────────────────────────────────────────────────────────────────────
+
+const RACES = [
+  {
+    id: "human",
+    name: "Human",
+    icon: "🧑",
+    tagline: "Adaptable & resourceful",
+    hpBonus: 4,
+    trait: "Quick Learner",
+    traitDesc: "Roll twice on skill checks, take the better result once per room.",
+    lore: "Sons and daughters of ambition, humans bend fate through sheer will.",
+  },
+  {
+    id: "elf",
+    name: "Elf",
+    icon: "🧝",
+    tagline: "Ancient sight & swift arrows",
+    hpBonus: 0,
+    trait: "Keen Eyes",
+    traitDesc: "+4 to perception and trap detection rolls.",
+    lore: "Touched by starlight, elves walk centuries of memory into every step.",
+  },
+  {
+    id: "dwarf",
+    name: "Dwarf",
+    icon: "⛏️",
+    tagline: "Stone-stubborn & forge-blessed",
+    hpBonus: 8,
+    trait: "Stone Sense",
+    traitDesc: "+3 to Constitution saves. Detect secret doors automatically.",
+    lore: "Born of mountain roots, dwarves endure where others shatter.",
+  },
+  {
+    id: "orc",
+    name: "Orc",
+    icon: "🪓",
+    tagline: "Brutal strength & war-born fury",
+    hpBonus: 6,
+    trait: "Berserker",
+    traitDesc: "When HP drops below 30%, deal +4 damage on all attacks.",
+    lore: "Forged in the crucible of endless war, orcs carry victory in their blood.",
+  },
+  {
+    id: "kobold",
+    name: "Kobold",
+    icon: "🦎",
+    tagline: "Cunning traps & pack tactics",
+    hpBonus: -2,
+    trait: "Trapsmith",
+    traitDesc: "Disarm all traps automatically. Set ambushes for +6 first-strike bonus.",
+    lore: "Small, clever, and vastly underestimated — kobolds make enemies regret that.",
+  },
+];
+
+// ─── CLASSES ──────────────────────────────────────────────────────────────────
+
+const CLASSES = [
+  {
+    id: "fighter",
+    name: "Fighter",
+    icon: "⚔️",
+    tagline: "Steel & tactics",
+    baseHP: 20,
+    dmgDie: 8,
+    trait: "Second Wind",
+    traitDesc: "Once per rest, recover 1d8+4 HP.",
+    spellcaster: false,
+  },
+  {
+    id: "rogue",
+    name: "Rogue",
+    icon: "🗡️",
+    tagline: "Shadows & daggers",
+    baseHP: 14,
+    dmgDie: 6,
+    trait: "Sneak Attack",
+    traitDesc: "First attack from stealth deals double damage.",
+    spellcaster: false,
+  },
+  {
+    id: "mage",
+    name: "Mage",
+    icon: "🪄",
+    tagline: "Arcane fire & forbidden lore",
+    baseHP: 10,
+    dmgDie: 10,
+    trait: "Arcane Surge",
+    traitDesc: "Every third spell costs no action — cast free.",
+    spellcaster: true,
+  },
+  {
+    id: "cleric",
+    name: "Cleric",
+    icon: "✨",
+    tagline: "Divine mercy & divine wrath",
+    baseHP: 16,
+    dmgDie: 6,
+    trait: "Lay on Hands",
+    traitDesc: "Heal self or ally for 1d6+3 once per combat.",
+    spellcaster: true,
+  },
+  {
+    id: "ranger",
+    name: "Ranger",
+    icon: "🏹",
+    tagline: "Wild paths & hunter's eye",
+    baseHP: 16,
+    dmgDie: 8,
+    trait: "Hunter's Mark",
+    traitDesc: "Mark one enemy; deal +3 damage to marked target all combat.",
+    spellcaster: false,
+  },
+];
+
+// ─── DUNGEON MAP ENGINE ───────────────────────────────────────────────────────
+
+const MAP_W = 13;
+const MAP_H = 10;
+
+function makeDungeonMap() {
+  const rooms = [];
+  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(" "));
+
+  const roomDefs = [
+    { x: 1, y: 1, w: 3, h: 3, name: "Entrance Hall" },
+    { x: 5, y: 1, w: 3, h: 2, name: "Guard Room" },
+    { x: 9, y: 1, w: 3, h: 3, name: "Armory" },
+    { x: 1, y: 5, w: 2, h: 3, name: "Crypt" },
+    { x: 4, y: 4, w: 4, h: 4, name: "Throne Room" },
+    { x: 9, y: 5, w: 3, h: 4, name: "Treasury" },
+  ];
+
+  roomDefs.forEach((r, idx) => {
+    for (let ry = r.y; ry < r.y + r.h && ry < MAP_H; ry++) {
+      for (let rx = r.x; rx < r.x + r.w && rx < MAP_W; rx++) {
+        grid[ry][rx] = "·";
+      }
+    }
+    grid[r.y][r.x] = "+";
+    grid[r.y][r.x + r.w - 1] = "+";
+    grid[r.y + r.h - 1][r.x] = "+";
+    grid[r.y + r.h - 1][r.x + r.w - 1] = "+";
+    rooms.push({ ...r, id: idx, revealed: false, visited: false });
+  });
+
+  // Corridors
+  const corridors = [
+    { x: 4, y: 2 }, { x: 5, y: 2 },
+    { x: 8, y: 2 }, { x: 9, y: 2 },
+    { x: 2, y: 4 }, { x: 2, y: 5 },
+    { x: 5, y: 3 }, { x: 5, y: 4 },
+    { x: 8, y: 6 }, { x: 9, y: 6 },
+    { x: 7, y: 6 },
+  ];
+  corridors.forEach(c => {
+    if (c.y < MAP_H && c.x < MAP_W) grid[c.y][c.x] = "─";
+  });
+
+  // Vertical corridors
+  const vcorridors = [
+    { x: 2, y: 4 },
+    { x: 10, y: 4 },
+  ];
+  vcorridors.forEach(c => {
+    if (c.y < MAP_H && c.x < MAP_W) grid[c.y][c.x] = "│";
+  });
+
+  return { rooms, grid };
+}
+
+function renderASCIIMap(dungeon, currentRoomId) {
+  const { rooms, grid } = dungeon;
+  const display = grid.map(row => row.slice());
+
+  rooms.forEach(room => {
+    if (!room.revealed) {
+      for (let ry = room.y; ry < room.y + room.h && ry < MAP_H; ry++) {
+        for (let rx = room.x; rx < room.x + room.w && rx < MAP_W; rx++) {
+          display[ry][rx] = " ";
+        }
+      }
+    }
+  });
+
+  const currentRoom = rooms[currentRoomId];
+  if (currentRoom && currentRoom.revealed) {
+    const cx = Math.floor(currentRoom.x + currentRoom.w / 2);
+    const cy = Math.floor(currentRoom.y + currentRoom.h / 2);
+    if (cy < MAP_H && cx < MAP_W) display[cy][cx] = "@";
+  }
+
+  return display.map(row => row.join("")).join("\n");
+}
+
+// ─── STARTING INVENTORY ───────────────────────────────────────────────────────
+
+function startingInventory(raceId, classId) {
+  const base = [
+    { icon: "🪙", name: "Gold Coins", desc: "10 gold pieces", qty: 10 },
+    { icon: "🧪", name: "Health Potion", desc: "Restore 2d6 HP", qty: 2, usable: true, effect: "heal" },
+    { icon: "🕯️", name: "Torch", desc: "Light the darkness", qty: 3 },
+  ];
+
+  const classItems = {
+    fighter: [{ icon: "🛡️", name: "Iron Shield", desc: "+2 AC in combat", qty: 1 }],
+    rogue:   [{ icon: "🪤", name: "Thieves' Tools", desc: "Open locks & disarm traps", qty: 1 }],
+    mage:    [{ icon: "📖", name: "Spellbook", desc: "Fireball, Sleep, Shield", qty: 1 }],
+    cleric:  [{ icon: "✝️", name: "Holy Symbol", desc: "Turn undead; heal prayer", qty: 1 }],
+    ranger:  [{ icon: "🏹", name: "Quiver", desc: "20 arrows", qty: 20 }],
+  };
+
+  const raceItems = {
+    human:  [{ icon: "📜", name: "Explorer's Map", desc: "Reveals adjacent rooms", qty: 1 }],
+    elf:    [{ icon: "🔮", name: "Moonstone", desc: "Glow in dark; detect magic", qty: 1 }],
+    dwarf:  [{ icon: "⚒️", name: "Mining Pick", desc: "Break weakened walls", qty: 1 }],
+    orc:    [{ icon: "💢", name: "War Paint", desc: "Enter rage: +3 damage, -2 AC", qty: 1 }],
+    kobold: [{ icon: "🪤", name: "Spike Trap", desc: "Set in corridor for 2d6 damage", qty: 2 }],
+  };
+
+  return [
+    ...base,
+    ...(classItems[classId] || []),
+    ...(raceItems[raceId] || []),
+  ];
+}
+
+// ─── APP STATE ────────────────────────────────────────────────────────────────
+
+const SAVE_KEY = "dng-save-v2";
+
+const state = {
+  // Menus
+  mode: "race-select",       // race-select|class-select|play|combat|inventory|death
+  raceCursor: 0,
+  classCursor: 0,
+
+  // Character
+  race: null,
+  charClass: null,
+  charName: null,
+  maxHP: 20,
+  currentHP: 20,
+
+  // Combat
+  inCombat: false,
+  enemy: null,               // { name, maxHP, currentHP, ac }
+  combatTurn: "player",      // player|enemy
+  spellCharges: 3,
+
+  // Inventory
+  inventory: [],
+  invCursor: 0,
+  showingInv: false,
+
+  // Scene
+  dungeon: null,
+  currentRoomId: 0,
+  roomHistory: [],
+  sceneLines: [],            // [{type, text}]
+  showingMap: false,
+
+  // DM interaction
+  isProcessing: false,
+  isListening: false,
+  sessionHistory: [],        // recent DM prompts/responses for context
+
+  // Death
+  isDead: false,
+  previousHeroName: null,
+  previousHeroLore: null,
+
+  // UI debounce
+  lastScrollTime: 0,
+  lastActionTime: 0,
+};
+
+// ─── DOM REFS ─────────────────────────────────────────────────────────────────
+
+const $charClassIcon  = document.getElementById("char-class-icon");
+const $hpBar          = document.getElementById("hp-bar");
+const $hpText         = document.getElementById("hp-text");
+const $modeBadge      = document.getElementById("mode-badge");
+const $enemyBarRow    = document.getElementById("enemy-bar-row");
+const $enemyName      = document.getElementById("enemy-name");
+const $enemyHPBar     = document.getElementById("enemy-hp-bar");
+const $enemyHPText    = document.getElementById("enemy-hp-text");
+const $sceneText      = document.getElementById("scene-text");
+const $sceneScroll    = document.getElementById("scene-scroll");
+const $sceneLayer     = document.getElementById("scene-layer");
+const $mapLayer       = document.getElementById("map-layer");
+const $mapCanvas      = document.getElementById("map-canvas");
+const $invLayer       = document.getElementById("inv-layer");
+const $invList        = document.getElementById("inv-list");
+const $dicePop        = document.getElementById("dice-pop");
+const $diceValue      = document.getElementById("dice-value");
+const $diceLabel      = document.getElementById("dice-label");
+const $scrollShadow   = document.getElementById("scroll-shadow");
+const $hintText       = document.getElementById("hint-text");
+const $listenDot      = document.getElementById("listen-dot");
+const $raceOverlay    = document.getElementById("race-overlay");
+const $raceList       = document.getElementById("race-list");
+const $classOverlay   = document.getElementById("class-overlay");
+const $classList      = document.getElementById("class-list");
+const $deathOverlay   = document.getElementById("death-overlay");
+const $deathText      = document.getElementById("death-text");
+const $deathSub       = document.getElementById("death-sub");
+const $procOverlay    = document.getElementById("proc-overlay");
+const $procIcon       = document.getElementById("proc-icon");
+const $procLabel      = document.getElementById("proc-label");
+const $procSub        = document.getElementById("proc-sub");
+
+// ─── LED ─────────────────────────────────────────────────────────────────────
+
+const LED = { red:"#E24B4A", green:"#639922", amber:"#EF9F27", blue:"#378ADD", teal:"#1D9E75", off:"transparent" };
+let _blinkTimer = null;
+
+function ledSet(color) {
+  if (_blinkTimer) { clearInterval(_blinkTimer); _blinkTimer = null; }
+  document.body.style.borderColor = LED[color] || LED.off;
+  document.documentElement.style.borderColor = LED[color] || LED.off;
+}
+
+function ledBlink(color, { count = 4, intervalMs = 300 } = {}) {
+  if (_blinkTimer) clearInterval(_blinkTimer);
+  let i = 0;
+  _blinkTimer = setInterval(() => {
+    document.body.style.borderColor = i % 2 === 0 ? (LED[color] || LED.off) : LED.off;
+    document.documentElement.style.borderColor = i % 2 === 0 ? (LED[color] || LED.off) : LED.off;
+    if (++i >= count * 2) { clearInterval(_blinkTimer); _blinkTimer = null; }
+  }, intervalMs);
+}
+
+// ─── PROCESSING OVERLAY ───────────────────────────────────────────────────────
+
+function showProc(label, sub, icon) {
+  $procIcon.textContent  = icon  || "🎲";
+  $procLabel.textContent = label || "The Dungeon Master stirs...";
+  $procSub.textContent   = sub   || "";
+  $procOverlay.classList.add("active");
+}
+
+function hideProc() {
+  $procOverlay.classList.remove("active");
+}
+
+// ─── DICE SYSTEM ──────────────────────────────────────────────────────────────
+
+function rollDie(sides) {
+  return Math.floor(Math.random() * sides) + 1;
+}
+
+function rollDice(count, sides) {
+  let total = 0;
+  for (let i = 0; i < count; i++) total += rollDie(sides);
+  return total;
+}
+
+function showDiceRoll(value, label, durationMs = 2200) {
+  $diceValue.textContent = value;
+  $diceLabel.textContent = label || "D20";
+  $dicePop.classList.add("show");
+  setTimeout(() => $dicePop.classList.remove("show"), durationMs);
+}
+
+function rollD20WithBonus(bonus, label) {
+  const roll = rollDie(20);
+  const total = roll + (bonus || 0);
+  const displayLabel = label || (bonus >= 0 ? `D20+${bonus}` : `D20${bonus}`);
+  showDiceRoll(roll === 20 ? "NAT 20" : (roll === 1 ? "NAT 1" : total), displayLabel);
+  return { roll, total, nat20: roll === 20, nat1: roll === 1 };
+}
+
+// ─── HP MANAGEMENT ────────────────────────────────────────────────────────────
+
+function computeMaxHP(raceId, classId) {
+  const race  = RACES.find(r => r.id === raceId)   || RACES[0];
+  const cls   = CLASSES.find(c => c.id === classId) || CLASSES[0];
+  return Math.max(1, cls.baseHP + race.hpBonus);
+}
+
+function updateHPDisplay() {
+  const pct = Math.max(0, Math.min(100, (state.currentHP / state.maxHP) * 100));
+  $hpBar.style.width = pct + "%";
+  $hpBar.style.background = pct > 50 ? "#639922" : pct > 25 ? "#EF9F27" : "#E24B4A";
+  $hpText.textContent = `${state.currentHP}/${state.maxHP}`;
+}
+
+function updateEnemyDisplay() {
+  if (!state.enemy || !state.inCombat) {
+    $enemyBarRow.classList.remove("visible");
+    return;
+  }
+  $enemyBarRow.classList.add("visible");
+  const pct = Math.max(0, Math.min(100, (state.enemy.currentHP / state.enemy.maxHP) * 100));
+  $enemyHPBar.style.width = pct + "%";
+  $enemyName.textContent = state.enemy.name;
+  $enemyHPText.textContent = `${state.enemy.currentHP}/${state.enemy.maxHP}`;
+}
+
+function flashDamage() {
+  document.body.classList.remove("dmg-flash");
+  requestAnimationFrame(() => document.body.classList.add("dmg-flash"));
+  document.body.addEventListener("animationend", () => document.body.classList.remove("dmg-flash"), { once: true });
+}
+
+function flashLoot() {
+  document.body.classList.remove("loot-flash");
+  requestAnimationFrame(() => document.body.classList.add("loot-flash"));
+  document.body.addEventListener("animationend", () => document.body.classList.remove("loot-flash"), { once: true });
+}
+
+// ─── MODE / LED SYNC ──────────────────────────────────────────────────────────
+
+function setGameMode(mode) {
+  const configs = {
+    explore: { label: "EXPLORE", cls: "explore", led: "green",
+                hint: "PTT=act · scroll=map · hold=rest" },
+    combat:  { label: "COMBAT",  cls: "combat",  led: "red",
+                hint: "PTT=attack · scroll=map · hold=defend" },
+    talk:    { label: "TALKING", cls: "talk",    led: "blue",
+                hint: "PTT=speak · scroll=map · hold=leave" },
+    danger:  { label: "DANGER",  cls: "danger",  led: "amber",
+                hint: "PTT=act · scroll=map · hold=flee" },
+    loot:    { label: "LOOT",    cls: "loot",    led: "teal",
+                hint: "PTT=take · scroll=map · hold=leave" },
+    rest:    { label: "RESTING", cls: "rest",    led: "off",
+                hint: "PTT=wake · scroll=map · hold=sleep" },
+    init:    { label: "INIT",    cls: "init",    led: "blue",
+                hint: "PTT=select · scroll=browse" },
+  };
+  const cfg = configs[mode] || configs.explore;
+  $modeBadge.textContent = cfg.label;
+  $modeBadge.className = ""; // clear
+  $modeBadge.classList.add(cfg.cls);
+  $hintText.textContent = cfg.hint;
+  ledSet(cfg.led);
+}
+
+// ─── SCENE TEXT RENDERING ─────────────────────────────────────────────────────
+
+function escHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function addSceneLine(type, text) {
+  state.sceneLines.push({ type, text });
+  // Keep last 60 lines for memory
+  if (state.sceneLines.length > 60) state.sceneLines = state.sceneLines.slice(-60);
+  renderSceneText();
+}
+
+function renderSceneText() {
+  const colorMap = {
+    narration: "#c0b498",
+    dm:        "#c8bce0",
+    player:    "#80b878",
+    roll:      "#c090ff",
+    system:    "#4a4030",
+    combat:    "#c06060",
+    loot:      "#b0c860",
+    rest:      "#9090b8",
+    death:     "#802020",
+  };
+  const parts = state.sceneLines.map(line => {
+    const color = colorMap[line.type] || "#c0b498";
+    return `<span style="display:block;margin-bottom:3px;color:${color}">${escHtml(line.text)}</span>`;
+  });
+  $sceneText.innerHTML = parts.join("") + `<span id="typing-cursor"></span>`;
+  requestAnimationFrame(() => {
+    $sceneScroll.scrollTop = $sceneScroll.scrollHeight;
+    checkScrollShadow();
+  });
+}
+
+function checkScrollShadow() {
+  const atBottom = $sceneScroll.scrollTop + $sceneScroll.clientHeight >= $sceneScroll.scrollHeight - 8;
+  $scrollShadow.classList.toggle("visible", !atBottom);
+}
+
+function scrollSceneBy(delta) {
+  $sceneScroll.scrollTop += delta;
+  checkScrollShadow();
+}
+
+// ─── CHARACTER SETUP OVERLAYS ─────────────────────────────────────────────────
+
+function renderRaceList() {
+  $raceList.innerHTML = "";
+  RACES.forEach((race, i) => {
+    const el = document.createElement("div");
+    el.className = "select-row" + (i === state.raceCursor ? " cursor" : "");
+    el.innerHTML =
+      `<span class="sel-icon">${race.icon}</span>` +
+      `<div class="sel-info">` +
+        `<div class="sel-name">${race.name}</div>` +
+        `<div class="sel-tagline">${race.tagline}</div>` +
+      `</div>`;
+    $raceList.appendChild(el);
+  });
+  scrollToActive($raceList, ".select-row.cursor");
+}
+
+function renderClassList() {
+  $classList.innerHTML = "";
+  CLASSES.forEach((cls, i) => {
+    const el = document.createElement("div");
+    el.className = "select-row" + (i === state.classCursor ? " cursor" : "");
+    el.innerHTML =
+      `<span class="sel-icon">${cls.icon}</span>` +
+      `<div class="sel-info">` +
+        `<div class="sel-name">${cls.name}</div>` +
+        `<div class="sel-tagline">${cls.tagline}</div>` +
+      `</div>`;
+    $classList.appendChild(el);
+  });
+  scrollToActive($classList, ".select-row.cursor");
+}
+
+function scrollToActive(container, selector) {
+  requestAnimationFrame(() => {
+    const el = container.querySelector(selector);
+    if (el) el.scrollIntoView({ block: "nearest" });
+  });
+}
+
+// ─── INVENTORY ────────────────────────────────────────────────────────────────
+
+function renderInventory() {
+  $invList.innerHTML = "";
+  if (state.inventory.length === 0) {
+    const el = document.createElement("div");
+    el.style.cssText = "padding:16px;text-align:center;font-size:12px;color:#3a2a18;";
+    el.textContent = "Your pack is empty.";
+    $invList.appendChild(el);
+    return;
+  }
+  state.inventory.forEach((item, i) => {
+    const el = document.createElement("div");
+    el.className = "inv-item" + (i === state.invCursor ? " cursor" : "");
+    el.innerHTML =
+      `<span class="inv-icon">${item.icon || "📦"}</span>` +
+      `<div class="inv-info">` +
+        `<div class="inv-name">${escHtml(item.name)}${item.qty > 1 ? ` ×${item.qty}` : ""}</div>` +
+        `<div class="inv-desc">${escHtml(item.desc || "")}</div>` +
+      `</div>`;
+    $invList.appendChild(el);
+  });
+  scrollToActive($invList, ".inv-item.cursor");
+}
+
+function showInventory() {
+  state.showingInv = true;
+  state.showingMap = false;
+  $invLayer.classList.add("visible");
+  $mapLayer.classList.remove("visible");
+  state.invCursor = 0;
+  renderInventory();
+  setGameMode("explore");
+  $hintText.textContent = "scroll=browse · PTT=use · hold=close";
+  ledSet("teal");
+  speakTTS(`Inventory. ${state.inventory.length} items. Scroll to browse.`);
+}
+
+function hideInventory() {
+  state.showingInv = false;
+  $invLayer.classList.remove("visible");
+}
+
+async function useInventoryItem() {
+  if (state.inventory.length === 0) return;
+  const item = state.inventory[state.invCursor];
+  if (!item) return;
+
+  if (item.effect === "heal") {
+    const heal = rollDice(2, 6);
+    const before = state.currentHP;
+    state.currentHP = Math.min(state.maxHP, state.currentHP + heal);
+    updateHPDisplay();
+    if (item.qty > 1) item.qty--;
+    else state.inventory.splice(state.invCursor, 1);
+    if (state.invCursor >= state.inventory.length && state.invCursor > 0) state.invCursor--;
+    renderInventory();
+    addSceneLine("loot", `You drink the health potion. +${state.currentHP - before} HP.`);
+    speakTTS(`Health potion. You recover ${state.currentHP - before} hit points.`);
+    flashLoot();
+    return;
+  }
+
+  // Ask DM how to integrate item into scene
+  const itemCtx = buildDMContext();
+  const prompt = `${itemCtx}\n\nThe adventurer uses their ${item.name} (${item.desc}). Describe the dramatic result in 2-3 sentences. Be specific about what happens with this item in the current scene.`;
+
+  hideInventory();
+  addSceneLine("player", `You use the ${item.name}.`);
+
+  if (item.qty > 1) item.qty--;
+  else { state.inventory.splice(state.invCursor, 1); state.invCursor = Math.max(0, state.invCursor - 1); }
+
+  await callDM(prompt, "loot", "🎒 Using item...", false);
+  updateSave();
+}
+
+// ─── MAP TOGGLE ───────────────────────────────────────────────────────────────
+
+function toggleMap() {
+  if (state.showingInv) {
+    hideInventory();
+    return;
+  }
+  state.showingMap = !state.showingMap;
+  if (state.showingMap) {
+    $mapLayer.classList.add("visible");
+    const mapStr = renderASCIIMap(state.dungeon, state.currentRoomId);
+    $mapCanvas.textContent = mapStr;
+    revealCurrentRoom();
+    $hintText.textContent = "scroll=hide map · hold=rest";
+  } else {
+    $mapLayer.classList.remove("visible");
+    syncHint();
+  }
+}
+
+function revealCurrentRoom() {
+  if (!state.dungeon) return;
+  const room = state.dungeon.rooms[state.currentRoomId];
+  if (room) { room.revealed = true; room.visited = true; }
+  const mapStr = renderASCIIMap(state.dungeon, state.currentRoomId);
+  $mapCanvas.textContent = mapStr;
+}
+
+// ─── DM CONTEXT BUILDER ───────────────────────────────────────────────────────
+
+function buildDMContext() {
+  const race   = RACES.find(r => r.id === state.race)          || RACES[0];
+  const cls    = CLASSES.find(c => c.id === state.charClass)   || CLASSES[0];
+  const room   = state.dungeon?.rooms?.[state.currentRoomId];
+  const recentHistory = state.sessionHistory.slice(-6).join("\n");
+
+  const charBlock = `Character: ${state.charName}, a ${race.name} ${cls.name}. HP: ${state.currentHP}/${state.maxHP}. Trait: ${cls.trait} (${cls.traitDesc}). Race trait: ${race.trait} (${race.traitDesc}).`;
+  const invBlock  = `Inventory: ${state.inventory.map(i => `${i.name} ×${i.qty}`).join(", ") || "nothing"}`;
+  const roomBlock = room ? `Current room: ${room.name}. Rooms visited: ${state.dungeon.rooms.filter(r => r.visited).map(r => r.name).join(", ")}.` : "";
+  const combatBlock = state.inCombat && state.enemy
+    ? `IN COMBAT with ${state.enemy.name} (HP ${state.enemy.currentHP}/${state.enemy.maxHP}, AC ${state.enemy.ac}).`
+    : "";
+
+  return [charBlock, invBlock, roomBlock, combatBlock, recentHistory ? `Recent events:\n${recentHistory}` : ""].filter(Boolean).join("\n");
+}
+
+function addToHistory(role, text) {
+  state.sessionHistory.push(`${role}: ${text}`);
+  if (state.sessionHistory.length > 16) state.sessionHistory = state.sessionHistory.slice(-16);
+}
+
+// ─── LLM BRIDGE ───────────────────────────────────────────────────────────────
+
+async function callDM(prompt, lineType, procLabel, speak) {
+  state.isProcessing = true;
+  showProc(procLabel || "The Dungeon Master speaks...", "", "🎲");
+
+  const systemPrompt = `You are an epic Dungeons & Dragons Dungeon Master. You run a gritty, atmospheric dungeon crawl. You ALWAYS acknowledge dice rolls in your narration. You track combat rigorously. Keep each narration to 2-4 vivid sentences. Never break character. Never use meta-language like "As your DM" — speak as the voice of fate itself. Reference the character's race, class, and traits when dramatically appropriate.`;
+
+  const fullPrompt = `${buildDMContext()}\n\n${prompt}\n\nRespond with ONLY the narration (2-4 sentences, no preamble).`;
+
+  const text = await callLLM(fullPrompt, systemPrompt, speak !== false);
+
+  hideProc();
+
+  const cleaned = text ? text.replace(/^(As your DM[,:]?\s*|DM:\s*|Narrator:\s*)/i, "").trim() : "";
+  const response = cleaned || "The dungeon watches you, silent and waiting.";
+
+  addSceneLine(lineType || "dm", response);
+  addToHistory("DM", response.slice(0, 120));
+
+  state.isProcessing = false;
+  return response;
+}
+
+async function callLLM(prompt, systemPrompt, speak) {
+  return new Promise((resolve) => {
+    const prevHandler = window.onPluginMessage;
+    let done = false;
+
+    window.onPluginMessage = function(data) {
+      if (done) return;
+      if (data.message !== undefined) {
+        done = true;
+        window.onPluginMessage = prevHandler || globalPluginHandler;
+        resolve(data.message || "");
+        return;
+      }
+      if (data.type === "sttEnded") {
+        if (prevHandler) prevHandler(data);
+        else globalPluginHandler(data);
+      }
+    };
+
+    const payload = { message: prompt, useLLM: true, wantsR1Response: !!speak };
+    if (systemPrompt) payload.systemPrompt = systemPrompt;
+
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify(payload));
+    } catch (_) {
+      // Dev fallback
+      window.onPluginMessage = prevHandler || globalPluginHandler;
+      R1.sendToLLM(prompt, { speak: !!speak, systemPrompt }).then(r => resolve(r || "")).catch(() => resolve(""));
+    }
+
+    setTimeout(() => {
+      if (!done) {
+        done = true;
+        window.onPluginMessage = prevHandler || globalPluginHandler;
+        resolve("");
+      }
+    }, 60000);
+  });
+}
+
+function speakTTS(text) {
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: text, useLLM: false, wantsR1Response: true,
+    }));
+  } catch (_) {
+    R1.speak(text);
+  }
+}
+
+// ─── CHARACTER CREATION ───────────────────────────────────────────────────────
+
+async function selectRace() {
+  const race = RACES[state.raceCursor];
+  state.race = race.id;
+  state.mode = "class-select";
+  $raceOverlay.classList.remove("active");
+  $classOverlay.classList.add("active");
+  renderClassList();
+  setGameMode("init");
+  speakTTS(`${race.name}. ${race.lore} Now choose your class.`);
+}
+
+async function selectClass() {
+  const cls = CLASSES[state.classCursor];
+  state.charClass = cls.id;
+  $classOverlay.classList.remove("active");
+
+  const race = RACES.find(r => r.id === state.race) || RACES[0];
+  state.maxHP = computeMaxHP(state.race, state.charClass);
+  state.currentHP = state.maxHP;
+  state.charName = generateHeroName(race.id, cls.id);
+  state.inventory = startingInventory(state.race, state.charClass);
+  state.dungeon = makeDungeonMap();
+  state.currentRoomId = 0;
+  state.roomHistory = [0];
+  state.sceneLines = [];
+  state.sessionHistory = [];
+  state.inCombat = false;
+  state.enemy = null;
+  state.isDead = false;
+  state.mode = "play";
+
+  $charClassIcon.textContent = cls.icon;
+  updateHPDisplay();
+  updateEnemyDisplay();
+  revealCurrentRoom();
+
+  setGameMode("explore");
+
+  // Generate backstory
+  const backstoryPrompt = buildBackstoryPrompt(race, cls);
+  showProc("Forging your legend...", `${race.name} ${cls.name}`, "📖");
+  ledBlink("blue", { count: 6, intervalMs: 300 });
+
+  const backstory = await callLLM(
+    backstoryPrompt,
+    "You are a epic fantasy author. Write a gripping character backstory. 3-4 sentences maximum, spoken aloud as if by a bard.",
+    true
+  );
+  hideProc();
+
+  const heroIntro = backstory || `${state.charName}, ${race.name} ${cls.name}, steps into the dungeon. The torch gutters. The darkness below breathes.`;
+
+  addSceneLine("system", `─── ${race.name} ${cls.name}: ${state.charName} ───`);
+  addSceneLine("dm", heroIntro.trim());
+  addToHistory("DM", heroIntro.trim().slice(0, 120));
+
+  ledSet("green");
+  await updateSave();
+
+  // Begin the first room
+  setTimeout(() => beginRoom(0), 600);
+}
+
+function generateHeroName(raceId, classId) {
+  const racePrefixes = {
+    human: ["Aldric", "Mira", "Bran", "Sera", "Cael"],
+    elf: ["Aelindra", "Thyris", "Elowen", "Calanon", "Sylvara"],
+    dwarf: ["Borgrim", "Helga", "Thordak", "Brynja", "Khazad"],
+    orc: ["Gruumak", "Shara", "Varug", "Krenna", "Bolgur"],
+    kobold: ["Ixx", "Skrix", "Vreek", "Tikka", "Snortz"],
+  };
+  const classSuffixes = {
+    fighter: ["the Bold", "Ironhand", "Forgeborn", "the Unyielding"],
+    rogue: ["Shadowstep", "the Unseen", "Quickblade", "Nightfall"],
+    mage: ["Stormweave", "Ashcaller", "the Arcane", "Voidwalker"],
+    cleric: ["Lightbringer", "the Devoted", "Dawnhammer", "of the Eternal"],
+    ranger: ["Trailblazer", "Stillhunter", "the Far", "Thornwood"],
+  };
+  const prefixes = racePrefixes[raceId] || racePrefixes.human;
+  const suffixes = classSuffixes[classId] || classSuffixes.fighter;
+  return `${prefixes[Math.floor(Math.random() * prefixes.length)]} ${suffixes[Math.floor(Math.random() * suffixes.length)]}`;
+}
+
+function buildBackstoryPrompt(race, cls) {
+  const prevHero = state.previousHeroLore
+    ? `\n\nIMPORTANT: A previous hero named "${state.previousHeroName}" once walked these halls. Reference them as legend — the new hero carries on their legacy.`
+    : "";
+
+  return `Create a vivid 3-4 sentence spoken backstory for ${state.charName}, a ${race.name} ${cls.name} entering a dungeon.
+Race lore: ${race.lore}
+Class trait: ${cls.trait}: ${cls.traitDesc}
+Make it dramatic and personal. Reveal what drives them into darkness.${prevHero}
+End with: "The dungeon awaits."`;
+}
+
+// ─── ROOM GENERATION ──────────────────────────────────────────────────────────
+
+async function beginRoom(roomId) {
+  if (!state.dungeon) return;
+  state.currentRoomId = roomId;
+  if (!state.roomHistory.includes(roomId)) state.roomHistory.push(roomId);
+
+  const room = state.dungeon.rooms[roomId];
+  revealCurrentRoom();
+
+  const isRevisit = room.visited && state.roomHistory.filter(id => id === roomId).length > 1;
+
+  const roomCtx = buildDMContext();
+  const prompt = isRevisit
+    ? `${roomCtx}\n\nThe adventurer returns to the ${room.name}. Describe the room briefly, noting any changes since they were last here. 2-3 sentences.`
+    : `${roomCtx}\n\nThe adventurer enters the ${room.name} for the first time. Describe it vividly — smells, sounds, light, shadow, anything of note. 3-4 atmospheric sentences. Then hint at one possible danger, NPC, treasure, or mystery within.`;
+
+  addSceneLine("system", `─── ${room.name} ───`);
+  setGameMode("explore");
+
+  await callDM(prompt, "narration", `Entering ${room.name}...`, true);
+
+  // Random encounter roll
+  const encounterRoll = rollDie(20);
+  if (encounterRoll <= 5 && !isRevisit) {
+    showDiceRoll(encounterRoll, "ENCOUNTER");
+    await triggerCombatEncounter();
+  } else if (encounterRoll <= 8 && !isRevisit) {
+    setGameMode("danger");
+    ledBlink("amber", { count: 4, intervalMs: 350 });
+    const trapPrompt = `${buildDMContext()}\n\nA trap or hazard is detected in the ${room.name}! Describe it dramatically. Roll a DC 12 perception check (result: ${encounterRoll}) — with that roll, did the adventurer notice it in time? 2-3 sentences.`;
+    showDiceRoll(encounterRoll, "PERCEPTION");
+    await callDM(trapPrompt, "combat", "Danger detected...", true);
+    if (encounterRoll < 12) {
+      const dmg = rollDice(1, 6);
+      applyPlayerDamage(dmg, "trap");
+    }
+    setGameMode("explore");
+  } else if (encounterRoll >= 17 && !isRevisit) {
+    setGameMode("loot");
+    ledBlink("teal", { count: 3, intervalMs: 300 });
+    flashLoot();
+    const lootPrompt = `${buildDMContext()}\n\nThe adventurer discovers something valuable or interesting in the ${room.name}! Describe the discovery dramatically. 2-3 sentences.`;
+    await callDM(lootPrompt, "loot", "Treasure found...", true);
+    addRandomLoot();
+  }
+
+  await updateSave();
+}
+
+function addRandomLoot() {
+  const lootTable = [
+    { icon: "🪙", name: "Gold Coins", desc: "Glittering coin", qty: rollDice(2, 6) },
+    { icon: "💎", name: "Sapphire", desc: "Precious gemstone", qty: 1 },
+    { icon: "📜", name: "Ancient Scroll", desc: "Magic script, unread", qty: 1 },
+    { icon: "🗡️", name: "Silver Dagger", desc: "+2 vs undead", qty: 1 },
+    { icon: "🧪", name: "Health Potion", desc: "Restore 2d6 HP", qty: 1, usable: true, effect: "heal" },
+    { icon: "🔑", name: "Iron Key", desc: "Opens a locked door", qty: 1 },
+    { icon: "🪬", name: "Luck Charm", desc: "+1 on next roll", qty: 1 },
+  ];
+  const pick = lootTable[Math.floor(Math.random() * lootTable.length)];
+  const existing = state.inventory.find(i => i.name === pick.name);
+  if (existing) existing.qty += pick.qty;
+  else state.inventory.push({ ...pick });
+  addSceneLine("loot", `You add ${pick.name} to your pack.`);
+}
+
+// ─── COMBAT SYSTEM ────────────────────────────────────────────────────────────
+
+function generateEnemy(roomId) {
+  const enemyPool = [
+    { name: "Goblin Scout",   maxHP: 8,  ac: 12, dmgDie: 4,  xp: 25, icon: "👺" },
+    { name: "Skeleton",       maxHP: 12, ac: 13, dmgDie: 6,  xp: 50, icon: "💀" },
+    { name: "Giant Rat",      maxHP: 6,  ac: 10, dmgDie: 4,  xp: 20, icon: "🐀" },
+    { name: "Orc Raider",     maxHP: 18, ac: 14, dmgDie: 8,  xp: 100, icon: "🪓" },
+    { name: "Cave Spider",    maxHP: 10, ac: 11, dmgDie: 6,  xp: 40, icon: "🕷️" },
+    { name: "Dark Elf",       maxHP: 14, ac: 15, dmgDie: 6,  xp: 80, icon: "🧝" },
+    { name: "Stone Golem",    maxHP: 30, ac: 17, dmgDie: 10, xp: 200, icon: "🗿" },
+    { name: "Shadow Wraith",  maxHP: 16, ac: 13, dmgDie: 8,  xp: 150, icon: "👁️" },
+    { name: "Trap Mimic",     maxHP: 20, ac: 14, dmgDie: 8,  xp: 120, icon: "📦" },
+    { name: "Dungeon Troll",  maxHP: 24, ac: 15, dmgDie: 10, xp: 175, icon: "👹" },
+  ];
+  const tier = Math.min(Math.floor(state.roomHistory.length / 2), enemyPool.length - 1);
+  const pool = enemyPool.slice(0, Math.max(1, tier + 3));
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  return { ...pick, currentHP: pick.maxHP };
+}
+
+async function triggerCombatEncounter() {
+  state.enemy = generateEnemy(state.currentRoomId);
+  state.inCombat = true;
+  state.combatTurn = "player";
+  state.mode = "combat";
+
+  setGameMode("combat");
+  ledBlink("red", { count: 8, intervalMs: 200 });
+  updateEnemyDisplay();
+
+  const initRoll = rollD20WithBonus(2, "INITIATIVE");
+  const combatPrompt = `${buildDMContext()}\n\nSuddenly, a ${state.enemy.name} (HP: ${state.enemy.maxHP}, AC: ${state.enemy.ac}) appears! The adventurer rolls initiative: ${initRoll.total}. ${initRoll.nat20 ? "A natural 20 — they strike first with devastating advantage!" : initRoll.nat1 ? "A natural 1 — caught off guard, the enemy has the edge!" : "The battle begins."} Describe the encounter's start dramatically. 2-3 sentences.`;
+
+  await callDM(combatPrompt, "combat", `${state.enemy.name} attacks!`, true);
+}
+
+async function playerAttack(action) {
+  if (!state.inCombat || !state.enemy) return;
+  if (state.combatTurn !== "player") {
+    addSceneLine("system", "It's the enemy's turn!");
+    return;
+  }
+
+  const cls = CLASSES.find(c => c.id === state.charClass) || CLASSES[0];
+  const attackRoll = rollD20WithBonus(3, "ATTACK");
+  const hitAC = state.enemy.ac;
+
+  let dmg = 0;
+  let narrative = "";
+
+  if (attackRoll.nat20) {
+    dmg = rollDice(2, cls.dmgDie) + 3;
+    narrative = `Critical hit! ${dmg} damage!`;
+  } else if (attackRoll.nat1) {
+    narrative = "A fumble — the attack misses wildly!";
+    dmg = 0;
+  } else if (attackRoll.total >= hitAC) {
+    dmg = rollDice(1, cls.dmgDie) + 2;
+    narrative = `Hit! ${dmg} damage to the ${state.enemy.name}.`;
+  } else {
+    narrative = `Miss — the ${state.enemy.name} parries your blow.`;
+    dmg = 0;
+  }
+
+  addSceneLine("player", action || "You attack!");
+  addSceneLine("roll", `Attack roll: ${attackRoll.total} vs AC ${hitAC}. ${narrative}`);
+  addToHistory("Player", action || "attacks");
+
+  if (dmg > 0) {
+    state.enemy.currentHP -= dmg;
+    updateEnemyDisplay();
+  }
+
+  if (state.enemy.currentHP <= 0) {
+    await resolveEnemyDeath();
+    return;
+  }
+
+  // DM narrates the attack
+  const attackPrompt = `${buildDMContext()}\n\nThe adventurer attacks the ${state.enemy.name}: ${narrative} The ${state.enemy.name} now has ${state.enemy.currentHP} HP remaining. Describe this moment of combat vividly. 2-3 sentences.`;
+  await callDM(attackPrompt, "combat", "Combat narration...", true);
+
+  // Enemy counter-attack
+  state.combatTurn = "enemy";
+  await enemyTurn();
+}
+
+async function enemyTurn() {
+  if (!state.inCombat || !state.enemy || state.enemy.currentHP <= 0) return;
+
+  const cls = CLASSES.find(c => c.id === state.charClass) || CLASSES[0];
+  const playerAC = 10 + (cls.id === "fighter" ? 3 : cls.id === "rogue" ? 2 : 1);
+  const enemyAttack = rollD20WithBonus(1, "ENEMY ATK");
+
+  let dmg = 0;
+  if (enemyAttack.nat20) {
+    dmg = rollDice(2, state.enemy.dmgDie);
+  } else if (!enemyAttack.nat1 && enemyAttack.total >= playerAC) {
+    dmg = rollDice(1, state.enemy.dmgDie);
+  }
+
+  const enemyPrompt = `${buildDMContext()}\n\nThe ${state.enemy.name} counterattacks! Enemy attack roll: ${enemyAttack.total} vs player AC ${playerAC}. ${dmg > 0 ? `Deals ${dmg} damage. The adventurer now has ${state.currentHP - dmg} HP.` : "The attack misses!"} Narrate this counterattack dramatically. 2-3 sentences.`;
+
+  if (dmg > 0) {
+    addSceneLine("roll", `Enemy attack roll: ${enemyAttack.total}. ${dmg} damage dealt!`);
+    applyPlayerDamage(dmg, "combat");
+  } else {
+    addSceneLine("roll", `Enemy attack roll: ${enemyAttack.total}. Attack misses!`);
+  }
+
+  await callDM(enemyPrompt, "combat", `${state.enemy.name} attacks...`, true);
+
+  if (state.currentHP <= 0) {
+    await triggerDeath();
+    return;
+  }
+
+  state.combatTurn = "player";
+  addSceneLine("system", "Your turn. PTT to attack.");
+  speakTTS("Your turn. Press PTT to act.");
+}
+
+function applyPlayerDamage(dmg, source) {
+  state.currentHP = Math.max(0, state.currentHP - dmg);
+  updateHPDisplay();
+  if (dmg > 0) {
+    flashDamage();
+    ledBlink("red", { count: 3, intervalMs: 150 });
+  }
+}
+
+async function resolveEnemyDeath() {
+  state.inCombat = false;
+  state.mode = "play";
+
+  setGameMode("loot");
+  ledBlink("teal", { count: 4, intervalMs: 250 });
+  flashLoot();
+  updateEnemyDisplay();
+
+  const room = state.dungeon?.rooms?.[state.currentRoomId];
+  const victoryPrompt = `${buildDMContext()}\n\nThe ${state.enemy.name} is defeated! The adventurer stands victorious. Describe the aftermath dramatically — the silence, the fallen enemy, the opportunity to catch their breath. 3 sentences.`;
+
+  await callDM(victoryPrompt, "loot", "Victory!", true);
+
+  // Loot drop
+  if (Math.random() > 0.3) {
+    addRandomLoot();
+  }
+
+  state.enemy = null;
+  updateEnemyDisplay();
+  setGameMode("explore");
+
+  await updateSave();
+}
+
+// ─── PLAYER ACTION (voice) ────────────────────────────────────────────────────
+
+async function processPlayerAction(transcript) {
+  if (!transcript || !transcript.trim()) return;
+
+  const action = transcript.trim();
+  addSceneLine("player", `> ${action}`);
+  addToHistory("Player", action);
+
+  const t = action.toLowerCase();
+
+  // COMBAT context
+  if (state.inCombat && state.enemy) {
+    if (t.includes("attack") || t.includes("strike") || t.includes("hit") || t.includes("swing") || t.includes("slash") || t.includes("stab") || t.includes("shoot") || t.includes("cast") || t.includes("spell")) {
+      await playerAttack(action);
+      return;
+    }
+    if (t.includes("flee") || t.includes("run") || t.includes("escape") || t.includes("retreat")) {
+      const fleeRoll = rollD20WithBonus(0, "FLEE");
+      if (fleeRoll.total >= 12) {
+        const fleePrompt = `${buildDMContext()}\n\nThe adventurer attempts to flee the ${state.enemy.name}! Flee roll: ${fleeRoll.total} — success! Describe the dramatic escape. 2 sentences.`;
+        await callDM(fleePrompt, "narration", "Fleeing...", true);
+        state.inCombat = false;
+        state.enemy = null;
+        state.mode = "play";
+        setGameMode("explore");
+        updateEnemyDisplay();
+      } else {
+        const fleePrompt = `${buildDMContext()}\n\nThe adventurer tries to flee! Flee roll: ${fleeRoll.total} — failure! The ${state.enemy.name} cuts them off. Describe the blocked escape. 2 sentences. Combat continues.`;
+        await callDM(fleePrompt, "combat", "Escape attempt...", true);
+        await enemyTurn();
+      }
+      return;
+    }
+    if (t.includes("defend") || t.includes("block") || t.includes("dodge") || t.includes("parry")) {
+      const defPrompt = `${buildDMContext()}\n\nThe adventurer takes a defensive stance against the ${state.enemy.name}. Describe the defensive maneuver — they sacrifice their attack for safety. The enemy attacks with disadvantage this round. 2-3 sentences.`;
+      await callDM(defPrompt, "combat", "Defending...", true);
+      // Reduced enemy attack chance
+      const defRoll = rollD20WithBonus(-4, "ENEMY ATK (Dis)");
+      const playerAC = 12;
+      const dmg = defRoll.total >= playerAC && !defRoll.nat1 ? Math.max(0, rollDice(1, state.enemy?.dmgDie || 6) - 3) : 0;
+      if (dmg > 0) applyPlayerDamage(dmg, "combat");
+      state.combatTurn = "player";
+      addSceneLine("system", "Defense round complete. Your turn.");
+      return;
+    }
+    if (t.includes("negotiate") || t.includes("talk") || t.includes("surrender") || t.includes("parley") || t.includes("convince")) {
+      setGameMode("talk");
+      const talkPrompt = `${buildDMContext()}\n\nDuring combat, the adventurer attempts to negotiate with the ${state.enemy.name}: "${action}". Make a DC 15 persuasion check (roll: ${rollD20WithBonus(1, "PERSUADE").total}). Describe the result — do words work where weapons might not? 2-3 sentences.`;
+      const persuadeRoll = rollD20WithBonus(1, "PERSUADE");
+      if (persuadeRoll.total >= 15) {
+        await callDM(talkPrompt, "talk", "Negotiating...", true);
+        state.inCombat = false;
+        state.enemy = null;
+        state.mode = "play";
+        setGameMode("talk");
+        updateEnemyDisplay();
+      } else {
+        await callDM(talkPrompt, "combat", "Negotiating...", true);
+        await enemyTurn();
+      }
+      return;
+    }
+    // Default combat action
+    await playerAttack(action);
+    return;
+  }
+
+  // EXPLORATION context
+  if (t.includes("go ") || t.includes("move ") || t.includes("enter ") || t.includes("walk ") || t.includes("proceed ") || t.includes("north") || t.includes("south") || t.includes("east") || t.includes("west") || t.includes("deeper")) {
+    const nextRoom = findNextRoom();
+    const movePrompt = `${buildDMContext()}\n\nThe adventurer says: "${action}" — they move from the ${state.dungeon?.rooms?.[state.currentRoomId]?.name || "current room"} toward the ${state.dungeon?.rooms?.[nextRoom]?.name || "next area"}. Describe the transition — corridor sounds, smells, the growing darkness. 2-3 sentences.`;
+    await callDM(movePrompt, "narration", "Moving...", true);
+    await beginRoom(nextRoom);
+    return;
+  }
+
+  if (t.includes("search") || t.includes("look") || t.includes("examine") || t.includes("inspect") || t.includes("investigate")) {
+    const searchRoll = rollD20WithBonus(2, "SEARCH");
+    showDiceRoll(searchRoll.total, "SEARCH");
+    const searchPrompt = `${buildDMContext()}\n\nThe adventurer searches/investigates: "${action}". Perception roll: ${searchRoll.total}. ${searchRoll.nat20 ? "Critical success — they discover something hidden!" : searchRoll.nat1 ? "Critical failure — they overlook something important." : searchRoll.total >= 15 ? "Good roll — they find something interesting." : "Modest roll — they notice the basics."} Describe what they find (or don't find) in vivid detail. 2-3 sentences.`;
+    setGameMode("explore");
+    await callDM(searchPrompt, "narration", "Searching...", true);
+    if (searchRoll.nat20 || searchRoll.total >= 18) addRandomLoot();
+    return;
+  }
+
+  if (t.includes("talk") || t.includes("speak") || t.includes("ask") || t.includes("greet") || t.includes("say")) {
+    setGameMode("talk");
+    ledSet("blue");
+    const talkPrompt = `${buildDMContext()}\n\nThe adventurer speaks: "${action}". Respond as an appropriate NPC or environmental narrative voice in this room. Make it atmospheric and character-driven. 2-3 sentences.`;
+    await callDM(talkPrompt, "talk", "Speaking...", true);
+    setGameMode("explore");
+    return;
+  }
+
+  // Free-form action — let the DM handle it
+  const actionRoll = rollD20WithBonus(1, "D20");
+  showDiceRoll(actionRoll.total, "CHECK");
+  const freePrompt = `${buildDMContext()}\n\nThe adventurer takes action: "${action}". Ability check result: ${actionRoll.total}. ${actionRoll.nat20 ? "Exceptional success!" : actionRoll.nat1 ? "Spectacular failure!" : actionRoll.total >= 15 ? "Success." : actionRoll.total >= 10 ? "Partial success." : "Failure with consequences."} Narrate the outcome vividly, incorporating the roll result naturally. 2-3 sentences.`;
+  await callDM(freePrompt, "narration", "The DM decides...", true);
+}
+
+function findNextRoom() {
+  const total = state.dungeon.rooms.length;
+  const unvisited = state.dungeon.rooms
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => !r.visited);
+  if (unvisited.length > 0) return unvisited[0].i;
+  return (state.currentRoomId + 1) % total;
+}
+
+// ─── REST SYSTEM ──────────────────────────────────────────────────────────────
+
+async function initiateRest() {
+  if (state.inCombat) {
+    speakTTS("You cannot rest during combat!");
+    return;
+  }
+  if (state.isProcessing) return;
+
+  setGameMode("rest");
+  ledSet("off");
+  addSceneLine("rest", "You take a short rest...");
+
+  const healAmount = rollDice(1, 8) + 2;
+  const before = state.currentHP;
+  state.currentHP = Math.min(state.maxHP, state.currentHP + healAmount);
+  updateHPDisplay();
+
+  const restPrompt = `${buildDMContext()}\n\nThe adventurer rests briefly in the dungeon. They recover ${state.currentHP - before} HP (now at ${state.currentHP}/${state.maxHP}). Describe the quiet interlude — ambient dungeon sounds, thoughts drifting, the body healing. Something small but ominous might happen during the rest. 3-4 sentences.`;
+
+  showDiceRoll(state.currentHP - before, "HEAL");
+  await callDM(restPrompt, "rest", "Resting...", true);
+
+  setGameMode("explore");
+  await updateSave();
+}
+
+// ─── DEATH ────────────────────────────────────────────────────────────────────
+
+async function triggerDeath() {
+  state.isDead = true;
+  state.inCombat = false;
+  state.mode = "death";
+
+  setGameMode("danger");
+  ledBlink("red", { count: 12, intervalMs: 200 });
+  $enemyBarRow.classList.remove("visible");
+
+  const deathPrompt = `${buildDMContext()}\n\nThe adventurer ${state.charName} has fallen to 0 HP and died. Write an epic, dramatic eulogy for this fallen hero. Reference their race, class, and what they accomplished in the dungeon. End with a line about how their legend echoes in the dungeon stones. 4-5 sentences. Make it feel genuinely moving.`;
+
+  showProc("A hero falls...", state.charName, "💀");
+  ledSet("red");
+
+  const eulogy = await callLLM(
+    deathPrompt,
+    "You are a bard delivering a funeral elegy. Speak with gravity and poetry.",
+    true
+  );
+  hideProc();
+
+  state.previousHeroName = state.charName;
+  state.previousHeroLore = eulogy || `${state.charName} fought valiantly.`;
+
+  $deathText.textContent = eulogy ? eulogy.slice(0, 180) : `${state.charName} has fallen. The dungeon claims another soul.`;
+  $deathSub.textContent = "PTT = new hero · hold = hear eulogy again";
+  $deathOverlay.classList.add("active");
+
+  await storageDel(SAVE_KEY);
+}
+
+// ─── VOICE / STT ──────────────────────────────────────────────────────────────
+
+function startListening() {
+  if (state.isListening || state.isProcessing) return;
+  state.isListening = true;
+  $listenDot.classList.add("active");
+  ledSet("blue");
+  try {
+    CreationVoiceHandler.postMessage("start");
+  } catch (_) {
+    state.isListening = false;
+    $listenDot.classList.remove("active");
+    addSceneLine("system", "Voice unavailable in dev mode. Type an action in console: processPlayerAction('your action')");
+    syncLED();
+  }
+}
+
+function stopListening() {
+  if (!state.isListening) return;
+  try { CreationVoiceHandler.postMessage("stop"); } catch (_) {}
+  state.isListening = false;
+  $listenDot.classList.remove("active");
+}
+
+function globalPluginHandler(data) {
+  if (data.type === "sttEnded") {
+    const transcript = (data.transcript || "").trim();
+    state.isListening = false;
+    $listenDot.classList.remove("active");
+
+    if (!transcript) {
+      syncLED();
+      addSceneLine("system", "Nothing heard.");
+      return;
+    }
+
+    processPlayerAction(transcript);
+  }
+}
+
+window.onPluginMessage = globalPluginHandler;
+
+// ─── HINT / LED SYNC ──────────────────────────────────────────────────────────
+
+function syncHint() {
+  if (state.mode === "race-select" || state.mode === "class-select") {
+    $hintText.textContent = "scroll=browse · PTT=select";
+  } else if (state.mode === "death") {
+    $hintText.textContent = "PTT=new hero · hold=eulogy";
+  } else if (state.showingInv) {
+    $hintText.textContent = "scroll=browse · PTT=use · hold=close";
+  } else if (state.showingMap) {
+    $hintText.textContent = "scroll=close map · hold=rest";
+  } else if (state.inCombat) {
+    $hintText.textContent = "PTT=attack · scroll=map · hold=defend";
+  } else {
+    $hintText.textContent = "PTT=act · scroll=map · hold=rest";
+  }
+}
+
+function syncLED() {
+  if (state.inCombat) { ledSet("red"); return; }
+  if (state.isDead) { ledSet("red"); return; }
+  const hpPct = state.currentHP / state.maxHP;
+  if (hpPct < 0.25) { ledBlink("amber", { count: 3, intervalMs: 500 }); return; }
+  ledSet("green");
+}
+
+// ─── PTT HANDLERS ─────────────────────────────────────────────────────────────
+
+const LONG_PRESS_THRESHOLD = 500;
+let _longPressTimer = null;
+let _longHappened = false;
+
+window.addEventListener("sideClick", () => {
+  // sideClick = short press / PTT
+  const now = Date.now();
+  if (now - state.lastActionTime < 300) return; // debounce 300ms
+  state.lastActionTime = now;
+
+  handlePTT();
+});
+
+window.addEventListener("longPressStart", () => {
+  _longHappened = true;
+  handleLongPress();
+});
+
+window.addEventListener("longPressEnd", () => {
+  // nothing extra needed
+});
+
+function handlePTT() {
+  // Death screen
+  if (state.mode === "death" || state.isDead) {
+    $deathOverlay.classList.remove("active");
+    state.isDead = false;
+    state.mode = "race-select";
+    openRaceSelect();
+    return;
+  }
+
+  // Race select
+  if (state.mode === "race-select") {
+    selectRace();
+    return;
+  }
+
+  // Class select
+  if (state.mode === "class-select") {
+    selectClass();
+    return;
+  }
+
+  // Inventory browsing
+  if (state.showingInv) {
+    useInventoryItem();
+    return;
+  }
+
+  // Map visible — hide it
+  if (state.showingMap) {
+    toggleMap();
+    return;
+  }
+
+  // Play mode — start listening
+  if (state.mode === "play" || state.mode === "combat") {
+    if (state.isListening) {
+      stopListening();
+    } else if (!state.isProcessing) {
+      if (state.inCombat) {
+        addSceneLine("system", "What do you do? (speaking...)");
+      } else {
+        addSceneLine("system", "Speak your action...");
+      }
+      startListening();
+    }
+    return;
+  }
+}
+
+async function handleLongPress() {
+  // Death screen — repeat eulogy
+  if (state.mode === "death" || state.isDead) {
+    if (state.previousHeroLore) {
+      speakTTS(state.previousHeroLore);
+    }
+    return;
+  }
+
+  // Race/class overlays — no long press action
+  if (state.mode === "race-select" || state.mode === "class-select") return;
+
+  // Inventory — close it
+  if (state.showingInv) {
+    hideInventory();
+    syncHint();
+    syncLED();
+    return;
+  }
+
+  // Map visible — rest
+  if (state.showingMap) {
+    toggleMap();
+    await initiateRest();
+    return;
+  }
+
+  // Combat — defend
+  if (state.inCombat) {
+    if (!state.isProcessing) {
+      await playerAttack("I take a defensive stance and attempt to block the next attack.");
+    }
+    return;
+  }
+
+  // Exploration — rest
+  if (!state.isProcessing) {
+    await initiateRest();
+  }
+}
+
+// ─── SCROLL HANDLERS ──────────────────────────────────────────────────────────
+
+window.addEventListener("scrollUp", () => {
+  const now = Date.now();
+  if (now - state.lastScrollTime < 150) return; // debounce
+  state.lastScrollTime = now;
+  handleScroll("up");
+});
+
+window.addEventListener("scrollDown", () => {
+  const now = Date.now();
+  if (now - state.lastScrollTime < 150) return;
+  state.lastScrollTime = now;
+  handleScroll("down");
+});
+
+function handleScroll(dir) {
+  // Race select
+  if (state.mode === "race-select") {
+    state.raceCursor = (state.raceCursor + (dir === "up" ? -1 : 1) + RACES.length) % RACES.length;
+    renderRaceList();
+    speakTTS(RACES[state.raceCursor].name + ". " + RACES[state.raceCursor].tagline);
+    return;
+  }
+
+  // Class select
+  if (state.mode === "class-select") {
+    state.classCursor = (state.classCursor + (dir === "up" ? -1 : 1) + CLASSES.length) % CLASSES.length;
+    renderClassList();
+    speakTTS(CLASSES[state.classCursor].name + ". " + CLASSES[state.classCursor].tagline);
+    return;
+  }
+
+  // Death
+  if (state.isDead) return;
+
+  // Inventory — scroll items
+  if (state.showingInv) {
+    if (state.inventory.length > 0) {
+      state.invCursor = (state.invCursor + (dir === "up" ? -1 : 1) + state.inventory.length) % state.inventory.length;
+      renderInventory();
+      const item = state.inventory[state.invCursor];
+      speakTTS(`${item.name}. ${item.desc}`);
+    }
+    return;
+  }
+
+  // Map scroll
+  if (state.showingMap) {
+    if (dir === "down") {
+      // Scroll down while map shown = close map
+      toggleMap();
+    }
+    return;
+  }
+
+  // Main play — scroll up reveals map, scroll down scrolls scene text
+  if (dir === "up") {
+    toggleMap();
+    if (state.showingMap) {
+      speakTTS("Dungeon map.");
+    }
+  } else {
+    // Scroll down: scroll scene text or open inventory
+    if ($sceneScroll.scrollTop + $sceneScroll.clientHeight >= $sceneScroll.scrollHeight - 10) {
+      // At bottom — open inventory
+      showInventory();
+    } else {
+      scrollSceneBy(60);
+    }
+  }
+}
+
+// ─── PERSISTENCE ──────────────────────────────────────────────────────────────
+
+async function updateSave() {
+  try {
+    const saveData = {
+      race:          state.race,
+      charClass:     state.charClass,
+      charName:      state.charName,
+      maxHP:         state.maxHP,
+      currentHP:     state.currentHP,
+      inventory:     state.inventory.slice(0, 20),
+      currentRoomId: state.currentRoomId,
+      roomHistory:   state.roomHistory.slice(-20),
+      sceneLines:    state.sceneLines.slice(-40),
+      sessionHistory: state.sessionHistory.slice(-12),
+      dungeon:       {
+        rooms: state.dungeon?.rooms || [],
+        grid:  state.dungeon?.grid  || [],
+      },
+      previousHeroName: state.previousHeroName,
+      previousHeroLore: state.previousHeroLore,
+    };
+    await R1.storageSet(SAVE_KEY, saveData);
+  } catch (_) { /* non-fatal */ }
+}
+
+async function loadSave() {
+  try {
+    const saved = await R1.storageGet(SAVE_KEY);
+    if (!saved || !saved.race || !saved.charClass) return false;
+
+    state.race          = saved.race;
+    state.charClass     = saved.charClass;
+    state.charName      = saved.charName || "The Unnamed";
+    state.maxHP         = saved.maxHP || computeMaxHP(saved.race, saved.charClass);
+    state.currentHP     = saved.currentHP || state.maxHP;
+    state.inventory     = saved.inventory || [];
+    state.currentRoomId = saved.currentRoomId || 0;
+    state.roomHistory   = saved.roomHistory || [0];
+    state.sceneLines    = saved.sceneLines || [];
+    state.sessionHistory = saved.sessionHistory || [];
+    state.previousHeroName = saved.previousHeroName || null;
+    state.previousHeroLore = saved.previousHeroLore || null;
+
+    if (saved.dungeon && saved.dungeon.rooms && saved.dungeon.rooms.length > 0) {
+      state.dungeon = saved.dungeon;
+    } else {
+      state.dungeon = makeDungeonMap();
+      state.dungeon.rooms.forEach((r, i) => {
+        r.visited  = state.roomHistory.includes(i);
+        r.revealed = r.visited;
+      });
+    }
+
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function storageDel(key) {
+  try { await window.storage?.delete?.(key); } catch (_) {}
+  try { await R1.storageDel?.(key); } catch (_) {}
+}
+
+// ─── OVERLAYS ─────────────────────────────────────────────────────────────────
+
+function openRaceSelect() {
+  state.mode = "race-select";
+  state.raceCursor = 0;
+  $raceOverlay.classList.add("active");
+  $classOverlay.classList.remove("active");
+  renderRaceList();
+  setGameMode("init");
+  speakTTS("Choose your race. Scroll to browse, press the side button to select.");
+}
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+
+async function boot() {
+  ledSet("off");
+  setGameMode("init");
+
+  const hasSave = await loadSave();
+
+  if (hasSave && state.race && state.charClass) {
+    // Resume existing adventure
+    state.mode = "play";
+    state.inCombat = false;
+    state.enemy = null;
+
+    const cls = CLASSES.find(c => c.id === state.charClass) || CLASSES[0];
+    $charClassIcon.textContent = cls.icon;
+    updateHPDisplay();
+    updateEnemyDisplay();
+    revealCurrentRoom();
+    renderSceneText();
+    setGameMode("explore");
+
+    const resumeText = `Welcome back, ${state.charName}. ${state.currentHP}/${state.maxHP} hit points. ${state.inventory.length} items in pack. Press the side button to act.`;
+    speakTTS(resumeText);
+    addSceneLine("system", `─── Resumed: ${state.charName} ───`);
+  } else {
+    // New game — open race selection
+    openRaceSelect();
+    await new Promise(r => setTimeout(r, 400));
+    speakTTS("Dungeons. A voice-driven dungeon crawler. Choose your race to begin your legend.");
+  }
+}
+
+boot();
+
+// ─── DEV HELPER (console only) ────────────────────────────────────────────────
+// In dev: window.processPlayerAction('attack the goblin') to simulate voice
+window.devAction = function(text) { processPlayerAction(text); };
+</script>
+</body>
+</html>
+
+

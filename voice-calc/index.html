@@ -1,0 +1,1678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceCalc</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0f14;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── App shell ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+#header {
+  flex-shrink: 0;
+  height: 32px;
+  background: #13161f;
+  border-bottom: 1px solid #252833;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#mode-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6ea8fe;
+}
+
+#status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2a2d3a;
+  flex-shrink: 0;
+  transition: background 0.25s;
+}
+
+/* ── Mode selector strip ── */
+#mode-strip {
+  flex-shrink: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: #0d0f14;
+  border-bottom: 1px solid #1e2130;
+  overflow: hidden;
+}
+
+.mode-tab {
+  flex: 1;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4a5070;
+  border-right: 1px solid #1e2130;
+  transition: background 0.2s, color 0.2s;
+}
+
+.mode-tab:last-child { border-right: none; }
+
+.mode-tab.active {
+  background: #1a2240;
+  color: #6ea8fe;
+}
+
+/* ── Center area: input / question ── */
+#question-area {
+  flex-shrink: 0;
+  min-height: 38px;
+  max-height: 52px;
+  padding: 4px 8px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#question-text {
+  font-size: 12px;
+  color: #7080a0;
+  text-align: center;
+  line-height: 1.4;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* ── Result area ── */
+#result-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px 0;
+  gap: 2px;
+}
+
+#result-value {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #f0f4ff;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.1;
+  transition: color 0.3s;
+  overflow: hidden;
+  max-width: 214px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#result-value.large-text {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+#result-unit {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6ea8fe;
+  text-align: center;
+  min-height: 18px;
+}
+
+#result-caveat {
+  font-size: 10px;
+  color: #5a6070;
+  text-align: center;
+  min-height: 14px;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── History strip ── */
+#history-strip {
+  flex-shrink: 0;
+  height: 38px;
+  border-top: 1px solid #1e2130;
+  overflow: hidden;
+  padding: 3px 8px 2px;
+  position: relative;
+}
+
+.hist-row {
+  font-size: 10px;
+  color: #404860;
+  line-height: 1.55;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 214px;
+  transition: color 0.2s;
+}
+
+.hist-row.selected {
+  color: #7090c0;
+}
+
+/* ── Footer controls ── */
+#footer {
+  flex-shrink: 0;
+  height: 28px;
+  background: #0b0d12;
+  border-top: 1px solid #1e2130;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.hint {
+  font-size: 9px;
+  color: #3a4050;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── TIP MODE specific ── */
+#tip-panel {
+  display: none;
+  flex-direction: column;
+  flex: 1;
+  padding: 4px 8px 2px;
+  gap: 3px;
+}
+
+.tip-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 5px;
+  transition: background 0.15s;
+}
+
+.tip-row.selected { background: #1a2240; }
+
+.tip-row-label {
+  font-size: 12px;
+  color: #8090b0;
+}
+
+.tip-row-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-pct-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-radius: 5px;
+  height: 22px;
+  transition: background 0.15s;
+}
+
+.tip-pct-option.active {
+  background: #1e2d50;
+}
+
+.tip-pct-label {
+  font-size: 11px;
+  color: #6a7a9a;
+  font-weight: 600;
+}
+
+.tip-pct-label.active { color: #6ea8fe; }
+
+.tip-pct-amt {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #5a6a80;
+}
+
+.tip-pct-amt.active { color: #b0c8ff; }
+
+/* ── UNIT CONVERTER selector ── */
+#unit-panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  padding: 2px 8px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.unit-cat {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #3a4860;
+  padding: 1px 0;
+}
+
+.unit-cat.active { color: #6ea8fe; }
+
+/* ── LOAN MODE ── */
+#loan-panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  padding: 4px 8px 2px;
+  gap: 2px;
+}
+
+.loan-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.loan-row.selected { background: #1a2240; }
+
+.loan-lbl { font-size: 11px; color: #6a7a9a; }
+.loan-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── BMI MODE ── */
+#bmi-panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+#bmi-value {
+  font-size: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: color 0.3s;
+}
+
+#bmi-category {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+#bmi-scale {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.bmi-seg {
+  width: 36px;
+  height: 5px;
+  border-radius: 2px;
+  opacity: 0.3;
+  transition: opacity 0.3s;
+}
+
+.bmi-seg.active { opacity: 1; }
+
+/* ── Listening state overlay text ── */
+#listen-hint {
+  display: none;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#listen-icon {
+  font-size: 32px;
+  opacity: 0.9;
+}
+
+#listen-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #6ea8fe;
+  letter-spacing: 0.04em;
+}
+
+#listen-sub {
+  font-size: 11px;
+  color: #4a6080;
+}
+
+/* ── Spinner / loading ── */
+#calc-spinner {
+  display: none;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spinner-ring {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #1e2840;
+  border-top-color: #6ea8fe;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* ── Error flash ── */
+@keyframes errpulse {
+  0%, 100% { color: #e24b4a; }
+  50%       { color: #ff7878; }
+}
+
+.result-error {
+  animation: errpulse 1s ease-in-out 3;
+}
+
+/* ── Scroll cursor in history ── */
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+#hist-cursor {
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  background: #6ea8fe;
+  margin-left: 2px;
+  vertical-align: middle;
+  animation: blink-cursor 1s step-end infinite;
+}
+
+/* ── Currency fetch indicator ── */
+#fx-badge {
+  font-size: 9px;
+  color: #3a5020;
+  font-weight: 600;
+  display: none;
+}
+
+#fx-badge.stale { color: #5a4010; }
+#fx-badge.live  { color: #3a6020; display: inline; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <span id="mode-label">CALCULATOR</span>
+    <span id="fx-badge">FX</span>
+    <div id="status-dot"></div>
+  </div>
+
+  <!-- MODE STRIP -->
+  <div id="mode-strip">
+    <div class="mode-tab active" data-mode="0">CALC</div>
+    <div class="mode-tab" data-mode="1">TIP</div>
+    <div class="mode-tab" data-mode="2">UNIT</div>
+    <div class="mode-tab" data-mode="3">LOAN</div>
+    <div class="mode-tab" data-mode="4">BMI</div>
+  </div>
+
+  <!-- MAIN CONTENT AREA (position:relative for overlays) -->
+  <div id="main-area" style="flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;">
+
+    <!-- LISTENING OVERLAY -->
+    <div id="listen-hint" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:rgba(13,15,20,0.92);z-index:10;">
+      <div id="listen-icon">&#127908;</div>
+      <div id="listen-label">LISTENING</div>
+      <div id="listen-sub">Release PTT when done</div>
+    </div>
+
+    <!-- CALCULATING OVERLAY -->
+    <div id="calc-spinner" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:rgba(13,15,20,0.85);z-index:10;">
+      <div class="spinner-ring"></div>
+    </div>
+
+    <!-- ── CALC MODE ── -->
+    <div id="panel-calc" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <div id="question-area">
+        <div id="question-text">Say any calculation</div>
+      </div>
+      <div id="result-area">
+        <div id="result-value">—</div>
+        <div id="result-unit"></div>
+        <div id="result-caveat"></div>
+      </div>
+    </div>
+
+    <!-- ── TIP MODE ── -->
+    <div id="panel-tip" style="flex:1;display:none;flex-direction:column;overflow:hidden;padding:4px 8px 2px;">
+      <div style="font-size:10px;color:#4a5070;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">Bill Amount</div>
+      <div id="tip-bill-display" style="font-size:26px;font-weight:700;color:#c0d0f0;font-variant-numeric:tabular-nums;margin-bottom:5px;">$0.00</div>
+
+      <div style="font-size:10px;color:#4a5070;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">Tip %</div>
+      <div id="tip-pct-list" style="display:flex;flex-direction:column;gap:1px;margin-bottom:4px;"></div>
+
+      <div id="tip-result-block" style="display:flex;flex-direction:column;gap:1px;border-top:1px solid #1e2130;padding-top:3px;">
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;">TIP</span>
+          <span id="tip-amt" style="font-size:10px;color:#c0d0f0;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;">TOTAL</span>
+          <span id="tip-total" style="font-size:10px;font-weight:700;color:#e8eaf0;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;" id="tip-split-lbl">PER PERSON (2)</span>
+          <span id="tip-per" style="font-size:10px;font-weight:700;color:#6ea8fe;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── UNIT MODE ── -->
+    <div id="panel-unit" style="flex:1;display:none;flex-direction:column;overflow:hidden;padding:4px 8px 2px;">
+      <div id="unit-question" style="font-size:11px;color:#7080a0;text-align:center;min-height:30px;display:flex;align-items:center;justify-content:center;line-height:1.4;">Say any unit conversion</div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;">
+        <div id="unit-from" style="font-size:13px;color:#5a6a80;text-align:center;"></div>
+        <div style="font-size:9px;color:#2a3040;font-weight:700;">=</div>
+        <div id="unit-to-val" style="font-size:30px;font-weight:700;color:#f0f4ff;font-variant-numeric:tabular-nums;text-align:center;"></div>
+        <div id="unit-to-label" style="font-size:13px;color:#6ea8fe;text-align:center;min-height:18px;"></div>
+      </div>
+      <div id="unit-cat-tags" style="display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;padding-bottom:2px;"></div>
+    </div>
+
+    <!-- ── LOAN MODE ── -->
+    <div id="panel-loan" style="flex:1;display:none;flex-direction:column;overflow:hidden;padding:4px 8px 2px;">
+      <div style="font-size:10px;color:#4a5070;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">PTT: speak loan details</div>
+      <div id="loan-fields" style="display:flex;flex-direction:column;gap:2px;flex:1;"></div>
+      <div id="loan-result-block" style="display:flex;flex-direction:column;gap:2px;border-top:1px solid #1e2130;padding-top:3px;">
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;">MONTHLY PMT</span>
+          <span id="loan-monthly" style="font-size:14px;font-weight:700;color:#6ea8fe;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;">TOTAL INTEREST</span>
+          <span id="loan-interest" style="font-size:10px;color:#ef9f27;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:#4a5070;">TOTAL PAID</span>
+          <span id="loan-total" style="font-size:10px;color:#c0d0f0;font-variant-numeric:tabular-nums;">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── BMI MODE ── -->
+    <div id="panel-bmi" style="flex:1;display:none;flex-direction:column;align-items:center;justify-content:center;padding:4px 8px;gap:3px;">
+      <div style="font-size:10px;color:#4a5070;text-transform:uppercase;letter-spacing:.06em;">Body Mass Index</div>
+      <div id="bmi-value" style="font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;color:#f0f4ff;">—</div>
+      <div id="bmi-category" style="font-size:13px;font-weight:600;letter-spacing:.04em;color:#8090b0;min-height:18px;"></div>
+      <div id="bmi-scale" style="display:flex;gap:2px;margin-top:3px;">
+        <div class="bmi-seg" data-seg="under" style="background:#378ADD;width:36px;height:5px;border-radius:2px;opacity:0.25;"></div>
+        <div class="bmi-seg" data-seg="normal" style="background:#639922;width:54px;height:5px;border-radius:2px;opacity:0.25;"></div>
+        <div class="bmi-seg" data-seg="over" style="background:#EF9F27;width:44px;height:5px;border-radius:2px;opacity:0.25;"></div>
+        <div class="bmi-seg" data-seg="obese" style="background:#E24B4A;width:44px;height:5px;border-radius:2px;opacity:0.25;"></div>
+      </div>
+      <div style="display:flex;gap:4px;font-size:8px;color:#2a3040;margin-top:1px;">
+        <span>&lt;18.5</span><span>18.5</span><span>25</span><span>30</span>
+      </div>
+      <div id="bmi-hint" style="font-size:10px;color:#4a5070;text-align:center;line-height:1.4;margin-top:2px;">PTT: "I'm 5 foot 10, 180 pounds"</div>
+    </div>
+
+  </div><!-- /main-area -->
+
+  <!-- HISTORY STRIP -->
+  <div id="history-strip">
+    <div class="hist-row" id="hist-1"></div>
+    <div class="hist-row" id="hist-2"></div>
+  </div>
+
+  <!-- FOOTER -->
+  <div id="footer">
+    <span class="hint">PTT=speak</span>
+    <span class="hint" id="hint-mid">scroll=mode</span>
+    <span class="hint">hold=clear</span>
+  </div>
+
+</div><!-- /app -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+/* ───────────────────────────────────────────────
+   CONSTANTS
+─────────────────────────────────────────────── */
+const MODES = ['CALCULATOR', 'TIP', 'UNIT', 'LOAN', 'BMI'];
+const MODE_LABELS = ['CALC', 'TIP', 'UNIT', 'LOAN', 'BMI'];
+const MODE_PANELS = ['panel-calc', 'panel-tip', 'panel-unit', 'panel-loan', 'panel-bmi'];
+
+const TIP_PCTS = [10, 15, 18, 20, 25, 'custom'];
+
+const LED = {
+  listening:   '#378ADD',
+  calculating: '#EF9F27',
+  ready:       '#639922',
+  error:       '#E24B4A',
+  idle:        '#639922',
+};
+
+/* ───────────────────────────────────────────────
+   STATE
+─────────────────────────────────────────────── */
+const S = {
+  mode:          0,           // 0=CALC, 1=TIP, 2=UNIT, 3=LOAN, 4=BMI
+  listening:     false,
+  calculating:   false,
+  sttTranscript: '',
+
+  // CALC MODE
+  calcResult:    '',
+  calcUnit:      '',
+  calcCaveat:    '',
+  calcQuestion:  '',
+
+  // HISTORY — last 20 entries
+  history:       [],          // [{q,a,unit}]
+  histIdx:       -1,          // -1 = live result
+
+  // TIP MODE
+  tipBill:       0,
+  tipPctIdx:     1,           // index into TIP_PCTS (default 15%)
+  tipCustomPct:  20,
+  tipParty:      2,
+  tipStep:       'bill',      // 'bill' | 'pct' | 'party'
+
+  // UNIT MODE
+  unitFrom:      '',
+  unitToVal:     '',
+  unitToLabel:   '',
+
+  // LOAN MODE
+  loanPrincipal: 0,
+  loanRate:      0,
+  loanTermMo:    0,
+
+  // BMI MODE
+  bmiValue:      0,
+  bmiCategory:   '',
+
+  // CURRENCY — cached rates
+  fxRates:       null,
+  fxTimestamp:   0,
+
+  // Long-press pending
+  longActive:    false,
+};
+
+/* ───────────────────────────────────────────────
+   DOM REFS
+─────────────────────────────────────────────── */
+const $modeLabel    = document.getElementById('mode-label');
+const $statusDot    = document.getElementById('status-dot');
+const $fxBadge      = document.getElementById('fx-badge');
+const $modeTabs     = document.querySelectorAll('.mode-tab');
+const $mainPanels   = MODE_PANELS.map(id => document.getElementById(id));
+
+const $listenHint   = document.getElementById('listen-hint');
+const $listenSub    = document.getElementById('listen-sub');
+const $calcSpinner  = document.getElementById('calc-spinner');
+
+// CALC panel
+const $questionText = document.getElementById('question-text');
+const $resultValue  = document.getElementById('result-value');
+const $resultUnit   = document.getElementById('result-unit');
+const $resultCaveat = document.getElementById('result-caveat');
+
+// TIP panel
+const $tipBillDisplay = document.getElementById('tip-bill-display');
+const $tipPctList     = document.getElementById('tip-pct-list');
+const $tipAmt         = document.getElementById('tip-amt');
+const $tipTotal       = document.getElementById('tip-total');
+const $tipPer         = document.getElementById('tip-per');
+const $tipSplitLbl    = document.getElementById('tip-split-lbl');
+
+// UNIT panel
+const $unitQuestion = document.getElementById('unit-question');
+const $unitFrom     = document.getElementById('unit-from');
+const $unitToVal    = document.getElementById('unit-to-val');
+const $unitToLabel  = document.getElementById('unit-to-label');
+const $unitCatTags  = document.getElementById('unit-cat-tags');
+
+// LOAN panel
+const $loanFields   = document.getElementById('loan-fields');
+const $loanMonthly  = document.getElementById('loan-monthly');
+const $loanInterest = document.getElementById('loan-interest');
+const $loanTotal    = document.getElementById('loan-total');
+
+// BMI panel
+const $bmiValue     = document.getElementById('bmi-value');
+const $bmiCategory  = document.getElementById('bmi-category');
+const $bmiScale     = document.querySelectorAll('.bmi-seg');
+const $bmiHint      = document.getElementById('bmi-hint');
+
+// History strip
+const $hist1 = document.getElementById('hist-1');
+const $hist2 = document.getElementById('hist-2');
+
+// Footer
+const $hintMid = document.getElementById('hint-mid');
+
+/* ───────────────────────────────────────────────
+   LED HELPERS
+─────────────────────────────────────────────── */
+function led(hex) {
+  document.body.style.borderColor = hex;
+  document.documentElement.style.borderColor = hex;
+}
+
+function ledDot(hex) {
+  $statusDot.style.background = hex;
+}
+
+function setStatusListening() {
+  led(LED.listening);
+  ledDot(LED.listening);
+}
+
+function setStatusCalc() {
+  led(LED.calculating);
+  ledDot(LED.calculating);
+}
+
+function setStatusReady() {
+  led(LED.idle);
+  ledDot(LED.idle);
+}
+
+function setStatusError() {
+  led(LED.error);
+  ledDot(LED.error);
+  setTimeout(() => setStatusReady(), 2500);
+}
+
+/* ───────────────────────────────────────────────
+   SCREEN / OVERLAY MANAGEMENT
+─────────────────────────────────────────────── */
+function showListeningOverlay(sub) {
+  $listenHint.style.display = 'flex';
+  $listenSub.textContent = sub || 'Release PTT when done';
+  $calcSpinner.style.display = 'none';
+  setStatusListening();
+}
+
+function hideListeningOverlay() {
+  $listenHint.style.display = 'none';
+}
+
+function showCalculatingOverlay() {
+  $calcSpinner.style.display = 'flex';
+  setStatusCalc();
+}
+
+function hideCalculatingOverlay() {
+  $calcSpinner.style.display = 'none';
+}
+
+/* ───────────────────────────────────────────────
+   MODE SWITCHING
+─────────────────────────────────────────────── */
+function switchMode(idx) {
+  S.mode = idx;
+  S.histIdx = -1;
+
+  $modeLabel.textContent = MODES[idx];
+
+  $modeTabs.forEach((t, i) => t.classList.toggle('active', i === idx));
+  $mainPanels.forEach((p, i) => {
+    p.style.display = i === idx ? 'flex' : 'none';
+  });
+
+  // Mode-specific hint text
+  switch (idx) {
+    case 0: $hintMid.textContent = 'scroll=mode'; break;
+    case 1: $hintMid.textContent = tipStepHint(); break;
+    case 2: $hintMid.textContent = 'scroll=mode'; break;
+    case 3: $hintMid.textContent = 'scroll=mode'; break;
+    case 4: $hintMid.textContent = 'scroll=mode'; break;
+  }
+
+  if (idx === 1) renderTipPanel();
+  if (idx === 3) renderLoanPanel();
+  if (idx === 4) renderBmiPanel();
+}
+
+function tipStepHint() {
+  switch (S.tipStep) {
+    case 'bill':  return 'say bill amt';
+    case 'pct':   return 'scroll=tip%';
+    case 'party': return 'scroll=party';
+  }
+  return 'scroll=mode';
+}
+
+/* ───────────────────────────────────────────────
+   HISTORY MANAGEMENT
+─────────────────────────────────────────────── */
+function pushHistory(q, a, unit) {
+  S.history.unshift({ q, a, unit: unit || '' });
+  if (S.history.length > 20) S.history.pop();
+  S.histIdx = -1;
+  renderHistoryStrip();
+  saveHistory();
+}
+
+function renderHistoryStrip() {
+  const now = S.histIdx >= 0 ? S.histIdx : -1;
+  const entries = S.history.slice(0, 2);
+  const rows = [$hist1, $hist2];
+  rows.forEach((el, i) => {
+    const entry = entries[i];
+    if (!entry) { el.textContent = ''; el.classList.remove('selected'); return; }
+    const unit  = entry.unit ? ' ' + entry.unit : '';
+    const label = `${entry.q.slice(0,14)}… = ${entry.a}${unit}`;
+    el.textContent = label.length > 30 ? label.slice(0, 29) + '…' : label;
+    el.classList.toggle('selected', now === i);
+  });
+}
+
+async function saveHistory() {
+  try {
+    await window.creationStorage.plain.setItem('vc_hist', btoa(JSON.stringify(S.history)));
+  } catch (_) {}
+}
+
+async function loadHistory() {
+  try {
+    const raw = await window.creationStorage.plain.getItem('vc_hist');
+    if (raw) {
+      const parsed = JSON.parse(atob(raw));
+      if (Array.isArray(parsed)) S.history = parsed.slice(0, 20);
+    }
+  } catch (_) {}
+}
+
+/* ───────────────────────────────────────────────
+   CURRENCY RATES (OpenClaw)
+─────────────────────────────────────────────── */
+const FX_CACHE_MS = 60 * 60 * 1000; // 1 hour
+
+async function getFxRates() {
+  const now = Date.now();
+  if (S.fxRates && (now - S.fxTimestamp) < FX_CACHE_MS) return S.fxRates;
+
+  try {
+    await R1.ocSend('voice-calc', 'fetch_fx', {});
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (resp && resp.data && resp.data.rates) {
+      S.fxRates = resp.data.rates;
+      S.fxTimestamp = now;
+      $fxBadge.textContent = 'FX LIVE';
+      $fxBadge.className = 'live';
+      return S.fxRates;
+    }
+  } catch (_) {}
+
+  // Fall back to approximate baked-in rates (USD base, mid-2026 approx)
+  $fxBadge.textContent = 'FX ~';
+  $fxBadge.className = 'stale';
+  $fxBadge.style.display = 'inline';
+  return {
+    EUR: 0.92, GBP: 0.79, JPY: 149.5, CAD: 1.36, AUD: 1.52,
+    CHF: 0.88, CNY: 7.24, INR: 83.5,  MXN: 17.2, BRL: 4.97,
+    KRW: 1325, SGD: 1.34, NZD: 1.63,  SEK: 10.5, NOK: 10.7,
+    DKK: 6.88, HKD: 7.82, THB: 35.2,  AED: 3.67, SAR: 3.75,
+    USD: 1,
+  };
+}
+
+/* ───────────────────────────────────────────────
+   LLM DISPATCH
+─────────────────────────────────────────────── */
+function buildCalcPrompt(userSpeech) {
+  return `You are a precise calculator and unit converter assistant embedded in a tiny device.
+
+The user said: "${userSpeech}"
+
+Rules:
+1. Compute the exact numeric result. If it involves currency conversion, use current approximate exchange rates.
+2. Reply in this exact JSON format (no markdown, no code block):
+{"result":"<number or short text>","unit":"<unit label or empty string>","spoken":"<clear spoken answer under 30 words>","caveat":"<optional short caveat under 15 words or empty>"}
+3. "result" must be a number or very short text (max 10 chars). Format nicely: use commas for thousands, 2 decimal places for money.
+4. "unit" is the label shown under the result (e.g. "miles", "°C", "USD", "kg").
+5. "spoken" is read aloud — be concise and natural.
+6. "caveat" is shown in small text — only fill if approximation or important note needed.
+7. If the input is nonsensical or not a calculation, set result to "?" and spoken to a brief explanation.
+8. For compound interest: use A = P(1+r/n)^(nt). For square root, log, trig — compute directly.
+9. Do not include any text outside the JSON object.`;
+}
+
+function buildTipPrompt(userSpeech) {
+  return `Extract a dollar amount from this speech: "${userSpeech}"
+Reply in JSON: {"amount": <number>}
+Only the number, no symbols. If unclear, use 0.`;
+}
+
+function buildUnitPrompt(userSpeech) {
+  return `You are a unit converter embedded in a tiny device.
+
+The user said: "${userSpeech}"
+
+Rules:
+1. Identify the conversion and compute it accurately.
+2. Reply in this exact JSON format (no markdown, no code block):
+{"from":"<value with unit, e.g. 72 °F>","toVal":"<numeric result, formatted>","toLabel":"<target unit>","spoken":"<natural spoken answer under 25 words>","category":"<temperature|length|weight|volume|speed|area|currency|other>"}
+3. If it's a currency conversion, use approximate mid-2026 rates (1 USD ≈ 0.92 EUR, 149 JPY, 0.79 GBP, 1.36 CAD, 1.52 AUD, 83.5 INR).
+4. No text outside the JSON.`;
+}
+
+function buildLoanPrompt(userSpeech) {
+  return `Extract loan parameters from this speech: "${userSpeech}"
+The user wants to calculate a loan payment. Extract principal (total loan amount), annual interest rate (%), and term in months.
+Reply in JSON: {"principal":<number>,"annualRate":<percent as number>,"termMonths":<integer>}
+Examples: "30000 dollar loan at 6.5% for 5 years" → {"principal":30000,"annualRate":6.5,"termMonths":60}
+If any value is missing or unclear, use 0.`;
+}
+
+function buildBmiPrompt(userSpeech) {
+  return `Extract height and weight from this speech: "${userSpeech}"
+Convert everything to metric (kg and cm) and compute BMI = weight(kg) / (height(m))^2.
+Reply in JSON: {"heightCm":<number>,"weightKg":<number>,"bmi":<rounded to 1 decimal>,"spoken":"<natural 15-word result>"}
+Handle imperial: feet/inches → cm, pounds → kg (1 lb = 0.4536 kg, 1 inch = 2.54 cm).
+If unclear, return {"heightCm":0,"weightKg":0,"bmi":0,"spoken":"I could not understand the height and weight"}.`;
+}
+
+/* ───────────────────────────────────────────────
+   LLM MESSAGE BUS
+─────────────────────────────────────────────── */
+let _llmResolve = null;
+let _llmTimeout = null;
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  // STT result
+  if (data.type === 'sttEnded') {
+    S.sttTranscript = (data.transcript || '').trim();
+    if (S.listening) {
+      S.listening = false;
+      hideListeningOverlay();
+      if (S.sttTranscript) {
+        dispatchAfterSTT(S.sttTranscript);
+      } else {
+        R1.speak('I did not catch that. Press PTT and try again.');
+        setStatusReady();
+      }
+    }
+    return;
+  }
+
+  // LLM text response
+  if (data.message && _llmResolve) {
+    clearTimeout(_llmTimeout);
+    const fn = _llmResolve;
+    _llmResolve = null;
+    _llmTimeout = null;
+    fn(data.message);
+  }
+};
+
+function sendLLM(prompt, speakResponse) {
+  return new Promise((resolve, reject) => {
+    _llmResolve = resolve;
+    _llmTimeout = setTimeout(() => {
+      _llmResolve = null;
+      reject(new Error('LLM timeout'));
+    }, 20000);
+
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: prompt,
+        useLLM: true,
+        wantsR1Response: !!speakResponse,
+      }));
+    } catch (e) {
+      clearTimeout(_llmTimeout);
+      _llmResolve = null;
+      reject(e);
+    }
+  });
+}
+
+function speakText(text) {
+  try {
+    PluginMessageHandler.postMessage(JSON.stringify({
+      message: text,
+      useLLM: false,
+      wantsR1Response: true,
+    }));
+  } catch (_) {}
+}
+
+function parseLLMJson(raw) {
+  // Strip markdown code fences if present
+  const cleaned = raw.replace(/```[a-z]*\n?/gi, '').replace(/```/g, '').trim();
+  const start = cleaned.indexOf('{');
+  const end   = cleaned.lastIndexOf('}');
+  if (start === -1 || end === -1) throw new Error('No JSON found');
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+/* ───────────────────────────────────────────────
+   STT CONTROL
+─────────────────────────────────────────────── */
+function startSTT() {
+  S.listening = true;
+  S.sttTranscript = '';
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTT() {
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+/* ───────────────────────────────────────────────
+   DISPATCH AFTER STT — routes to correct mode handler
+─────────────────────────────────────────────── */
+async function dispatchAfterSTT(transcript) {
+  switch (S.mode) {
+    case 0: await handleCalcMode(transcript);  break;
+    case 1: await handleTipMode(transcript);   break;
+    case 2: await handleUnitMode(transcript);  break;
+    case 3: await handleLoanMode(transcript);  break;
+    case 4: await handleBmiMode(transcript);   break;
+  }
+}
+
+/* ───────────────────────────────────────────────
+   MODE 0: CALCULATOR
+─────────────────────────────────────────────── */
+async function handleCalcMode(transcript) {
+  S.calcQuestion = transcript;
+  $questionText.textContent = truncateQ(transcript);
+  showCalculatingOverlay();
+
+  try {
+    const raw = await sendLLM(buildCalcPrompt(transcript), false);
+    hideCalculatingOverlay();
+
+    let parsed;
+    try { parsed = parseLLMJson(raw); }
+    catch (_) {
+      // Fallback: show raw response, speak it
+      setResultDisplay(raw.slice(0, 10), '', raw.slice(0, 50));
+      speakText(raw.slice(0, 120));
+      setStatusReady();
+      return;
+    }
+
+    const result  = parsed.result  || '?';
+    const unit    = parsed.unit    || '';
+    const spoken  = parsed.spoken  || result;
+    const caveat  = parsed.caveat  || '';
+
+    S.calcResult   = result;
+    S.calcUnit     = unit;
+    S.calcCaveat   = caveat;
+
+    setResultDisplay(result, unit, caveat);
+    pushHistory(transcript, result, unit);
+    speakText(spoken);
+    setStatusReady();
+
+  } catch (err) {
+    hideCalculatingOverlay();
+    showCalcError('Request failed');
+  }
+}
+
+function setResultDisplay(val, unit, caveat) {
+  const isLong = String(val).length > 8;
+  $resultValue.textContent = val;
+  $resultValue.classList.toggle('large-text', isLong);
+  $resultUnit.textContent   = unit;
+  $resultCaveat.textContent = caveat;
+}
+
+function showCalcError(msg) {
+  $resultValue.textContent = 'ERR';
+  $resultUnit.textContent   = '';
+  $resultCaveat.textContent = msg;
+  $resultValue.classList.add('result-error');
+  setTimeout(() => $resultValue.classList.remove('result-error'), 3500);
+  speakText('Sorry, ' + msg);
+  setStatusError();
+}
+
+/* ───────────────────────────────────────────────
+   MODE 1: TIP
+─────────────────────────────────────────────── */
+function renderTipPanel() {
+  // Bill display
+  $tipBillDisplay.textContent = '$' + S.tipBill.toFixed(2);
+
+  // Tip percent options
+  $tipPctList.innerHTML = '';
+  TIP_PCTS.forEach((pct, i) => {
+    const el = document.createElement('div');
+    el.className = 'tip-pct-option' + (i === S.tipPctIdx ? ' active' : '');
+
+    const lbl = document.createElement('span');
+    lbl.className = 'tip-pct-label' + (i === S.tipPctIdx ? ' active' : '');
+    lbl.textContent = pct === 'custom' ? `CUSTOM ${S.tipCustomPct}%` : pct + '%';
+
+    const amt = document.createElement('span');
+    amt.className = 'tip-pct-amt' + (i === S.tipPctIdx ? ' active' : '');
+    const tipPct = pct === 'custom' ? S.tipCustomPct : pct;
+    amt.textContent = S.tipBill > 0 ? '$' + (S.tipBill * tipPct / 100).toFixed(2) : '';
+
+    el.appendChild(lbl);
+    el.appendChild(amt);
+    $tipPctList.appendChild(el);
+  });
+
+  computeAndShowTip();
+}
+
+function computeAndShowTip() {
+  const pct = TIP_PCTS[S.tipPctIdx];
+  const tipPct = pct === 'custom' ? S.tipCustomPct : pct;
+  const tipAmt  = S.tipBill * tipPct / 100;
+  const total   = S.tipBill + tipAmt;
+  const perPerson = S.tipParty > 0 ? total / S.tipParty : total;
+
+  if (S.tipBill > 0) {
+    $tipAmt.textContent   = '$' + tipAmt.toFixed(2);
+    $tipTotal.textContent = '$' + total.toFixed(2);
+    $tipPer.textContent   = '$' + perPerson.toFixed(2);
+  } else {
+    $tipAmt.textContent   = '—';
+    $tipTotal.textContent = '—';
+    $tipPer.textContent   = '—';
+  }
+
+  $tipSplitLbl.textContent = `PER PERSON (${S.tipParty})`;
+}
+
+async function handleTipMode(transcript) {
+  if (S.tipStep === 'bill') {
+    // User spoke bill amount
+    showCalculatingOverlay();
+
+    try {
+      const raw = await sendLLM(buildTipPrompt(transcript), false);
+      hideCalculatingOverlay();
+      let amount = 0;
+      try {
+        const p = parseLLMJson(raw);
+        amount = parseFloat(p.amount) || 0;
+      } catch (_) {
+        // Try to extract a number directly
+        const m = transcript.match(/[\d]+\.?[\d]*/);
+        if (m) amount = parseFloat(m[0]);
+      }
+
+      S.tipBill = amount;
+      S.tipStep = 'pct';
+      $hintMid.textContent = 'scroll=tip%';
+      renderTipPanel();
+
+      if (amount > 0) {
+        speakText(`Bill is $${amount.toFixed(2)}. Scroll to choose tip percent.`);
+      } else {
+        speakText('Could not parse amount. Try again.');
+      }
+      setStatusReady();
+    } catch (_) {
+      hideCalculatingOverlay();
+      speakText('Request failed. Try again.');
+      setStatusError();
+    }
+
+  } else if (S.tipStep === 'pct') {
+    // User can also speak custom percentage
+    const m = transcript.match(/(\d+)/);
+    if (m) {
+      S.tipCustomPct = parseInt(m[1], 10);
+      S.tipPctIdx = TIP_PCTS.indexOf('custom');
+    }
+    S.tipStep = 'party';
+    $hintMid.textContent = 'scroll=party';
+    renderTipPanel();
+    speakText('How many people splitting the bill? Scroll or say the number.');
+
+  } else if (S.tipStep === 'party') {
+    const m = transcript.match(/(\d+)/);
+    if (m) S.tipParty = Math.max(1, Math.min(20, parseInt(m[1], 10)));
+    computeAndShowTip();
+    renderTipPanel();
+
+    const pct = TIP_PCTS[S.tipPctIdx];
+    const tipPct = pct === 'custom' ? S.tipCustomPct : pct;
+    const tipAmt = S.tipBill * tipPct / 100;
+    const total  = S.tipBill + tipAmt;
+    const per    = total / S.tipParty;
+    speakText(`Each of ${S.tipParty} people pays $${per.toFixed(2)}, total $${total.toFixed(2)}.`);
+
+    pushHistory(`Tip ${tipPct}% on $${S.tipBill.toFixed(2)}`, `$${per.toFixed(2)}`, `ea/${S.tipParty}`);
+    S.tipStep = 'bill';
+    $hintMid.textContent = 'PTT=new bill';
+    setStatusReady();
+  }
+}
+
+/* ───────────────────────────────────────────────
+   MODE 2: UNIT CONVERTER
+─────────────────────────────────────────────── */
+const UNIT_CATS = ['length','weight','temp','volume','speed','currency'];
+const UNIT_CAT_LABELS = ['LEN','WGT','TEMP','VOL','SPD','FX'];
+
+function renderUnitCatTags(activeCategory) {
+  $unitCatTags.innerHTML = '';
+  UNIT_CATS.forEach((cat, i) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;transition:all .2s;';
+    const isActive = cat === activeCategory;
+    el.style.background = isActive ? '#1a2240' : '#12141a';
+    el.style.color = isActive ? '#6ea8fe' : '#2a3040';
+    el.textContent = UNIT_CAT_LABELS[i];
+    $unitCatTags.appendChild(el);
+  });
+}
+
+async function handleUnitMode(transcript) {
+  $unitQuestion.textContent = truncateQ(transcript);
+  $unitFrom.textContent = '';
+  $unitToVal.textContent = '';
+  $unitToLabel.textContent = '';
+  showCalculatingOverlay();
+
+  try {
+    const raw = await sendLLM(buildUnitPrompt(transcript), false);
+    hideCalculatingOverlay();
+
+    let parsed;
+    try { parsed = parseLLMJson(raw); }
+    catch (_) {
+      speakText(raw.slice(0, 100));
+      setStatusReady();
+      return;
+    }
+
+    const from     = parsed.from     || '';
+    const toVal    = parsed.toVal    || '?';
+    const toLabel  = parsed.toLabel  || '';
+    const spoken   = parsed.spoken   || `${from} = ${toVal} ${toLabel}`;
+    const category = parsed.category || 'other';
+
+    S.unitFrom    = from;
+    S.unitToVal   = toVal;
+    S.unitToLabel = toLabel;
+
+    $unitFrom.textContent    = from;
+    $unitToVal.textContent   = toVal;
+    $unitToLabel.textContent = toLabel;
+    renderUnitCatTags(category);
+
+    pushHistory(transcript, toVal, toLabel);
+    speakText(spoken);
+    setStatusReady();
+
+  } catch (_) {
+    hideCalculatingOverlay();
+    speakText('Conversion failed. Try again.');
+    setStatusError();
+  }
+}
+
+/* ───────────────────────────────────────────────
+   MODE 3: LOAN
+─────────────────────────────────────────────── */
+function calcLoanPayment(principal, annualRate, termMonths) {
+  if (annualRate === 0) {
+    const monthly = principal / termMonths;
+    return { monthly, totalInterest: 0, totalPaid: principal };
+  }
+  const r = annualRate / 100 / 12;
+  const n = termMonths;
+  const monthly = principal * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+  const totalPaid = monthly * n;
+  const totalInterest = totalPaid - principal;
+  return { monthly, totalInterest, totalPaid };
+}
+
+function renderLoanPanel() {
+  $loanFields.innerHTML = '';
+  const fields = [
+    { lbl: 'PRINCIPAL', val: S.loanPrincipal > 0 ? '$' + S.loanPrincipal.toLocaleString() : '—' },
+    { lbl: 'RATE (APR)', val: S.loanRate > 0 ? S.loanRate + '%' : '—' },
+    { lbl: 'TERM', val: S.loanTermMo > 0 ? S.loanTermMo + ' mo (' + (S.loanTermMo/12).toFixed(1) + ' yr)' : '—' },
+  ];
+  fields.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'loan-row';
+    row.innerHTML = `<span class="loan-lbl">${f.lbl}</span><span class="loan-val">${f.val}</span>`;
+    $loanFields.appendChild(row);
+  });
+
+  if (S.loanPrincipal > 0 && S.loanRate >= 0 && S.loanTermMo > 0) {
+    const { monthly, totalInterest, totalPaid } = calcLoanPayment(S.loanPrincipal, S.loanRate, S.loanTermMo);
+    $loanMonthly.textContent  = '$' + monthly.toFixed(2);
+    $loanInterest.textContent = '$' + Math.round(totalInterest).toLocaleString();
+    $loanTotal.textContent    = '$' + Math.round(totalPaid).toLocaleString();
+  } else {
+    $loanMonthly.textContent  = '—';
+    $loanInterest.textContent = '—';
+    $loanTotal.textContent    = '—';
+  }
+}
+
+async function handleLoanMode(transcript) {
+  showCalculatingOverlay();
+
+  try {
+    const raw = await sendLLM(buildLoanPrompt(transcript), false);
+    hideCalculatingOverlay();
+
+    let parsed;
+    try { parsed = parseLLMJson(raw); } catch (_) {
+      speakText('Could not parse loan details. Try: thirty thousand dollars at 6 percent for 5 years.');
+      setStatusError();
+      return;
+    }
+
+    const principal = parseFloat(parsed.principal) || 0;
+    const rate      = parseFloat(parsed.annualRate) || 0;
+    const termMo    = parseInt(parsed.termMonths, 10) || 0;
+
+    S.loanPrincipal = principal;
+    S.loanRate      = rate;
+    S.loanTermMo    = termMo;
+
+    renderLoanPanel();
+
+    if (principal > 0 && rate >= 0 && termMo > 0) {
+      const { monthly, totalInterest } = calcLoanPayment(principal, rate, termMo);
+      const spokenTermYr = termMo % 12 === 0 ? `${termMo/12} year` : `${termMo} month`;
+      speakText(`Monthly payment $${monthly.toFixed(2)}, total interest $${Math.round(totalInterest).toLocaleString()}, over ${spokenTermYr}.`);
+      pushHistory(`Loan $${principal.toLocaleString()} @${rate}%`, '$' + monthly.toFixed(2), '/mo');
+    } else {
+      speakText('I need a loan amount, interest rate, and term. Try again.');
+    }
+    setStatusReady();
+
+  } catch (_) {
+    hideCalculatingOverlay();
+    speakText('Loan calculation failed. Try again.');
+    setStatusError();
+  }
+}
+
+/* ───────────────────────────────────────────────
+   MODE 4: BMI
+─────────────────────────────────────────────── */
+function bmiCategory(bmi) {
+  if (bmi < 18.5) return { label: 'UNDERWEIGHT', seg: 'under', color: '#378ADD' };
+  if (bmi < 25)   return { label: 'NORMAL',       seg: 'normal', color: '#639922' };
+  if (bmi < 30)   return { label: 'OVERWEIGHT',   seg: 'over',   color: '#EF9F27' };
+  return             { label: 'OBESE',         seg: 'obese',  color: '#E24B4A' };
+}
+
+function renderBmiPanel() {
+  if (S.bmiValue > 0) {
+    const cat = bmiCategory(S.bmiValue);
+    $bmiValue.textContent   = S.bmiValue.toFixed(1);
+    $bmiValue.style.color   = cat.color;
+    $bmiCategory.textContent = cat.label;
+    $bmiCategory.style.color = cat.color;
+    $bmiScale.forEach(seg => {
+      seg.style.opacity = seg.dataset.seg === cat.seg ? '1' : '0.2';
+    });
+    $bmiHint.textContent = 'PTT: new height & weight';
+  } else {
+    $bmiValue.textContent    = '—';
+    $bmiValue.style.color    = '#f0f4ff';
+    $bmiCategory.textContent = '';
+    $bmiScale.forEach(seg => { seg.style.opacity = '0.2'; });
+    $bmiHint.textContent = 'PTT: "I\'m 5\'10, 180 pounds"';
+  }
+}
+
+async function handleBmiMode(transcript) {
+  showCalculatingOverlay();
+
+  try {
+    const raw = await sendLLM(buildBmiPrompt(transcript), false);
+    hideCalculatingOverlay();
+
+    let parsed;
+    try { parsed = parseLLMJson(raw); } catch (_) {
+      speakText('Could not parse height and weight. Try: I am 5 foot 10, 180 pounds.');
+      setStatusError();
+      return;
+    }
+
+    const bmiVal = parseFloat(parsed.bmi) || 0;
+    const spoken = parsed.spoken || '';
+
+    S.bmiValue = bmiVal;
+    renderBmiPanel();
+
+    if (bmiVal > 0) {
+      const cat = bmiCategory(bmiVal);
+      speakText(spoken || `Your BMI is ${bmiVal.toFixed(1)}, ${cat.label.toLowerCase()}.`);
+      pushHistory(transcript.slice(0, 20), bmiVal.toFixed(1), 'BMI');
+      led(cat.color);
+      setTimeout(() => setStatusReady(), 3000);
+    } else {
+      speakText('I need your height and weight. Say for example: I am 5 foot 10, 180 pounds.');
+      setStatusError();
+    }
+
+  } catch (_) {
+    hideCalculatingOverlay();
+    speakText('BMI calculation failed. Try again.');
+    setStatusError();
+  }
+}
+
+/* ───────────────────────────────────────────────
+   SCROLL — mode cycling & mode-specific
+─────────────────────────────────────────────── */
+function handleScrollUp() {
+  if (S.listening) return;
+
+  switch (S.mode) {
+    case 0: browseHistory(-1); break;
+
+    case 1:
+      if (S.tipStep === 'pct') {
+        S.tipPctIdx = Math.max(0, S.tipPctIdx - 1);
+        renderTipPanel();
+        announceTipPct();
+      } else if (S.tipStep === 'party') {
+        S.tipParty = Math.max(1, S.tipParty - 1);
+        computeAndShowTip();
+        renderTipPanel();
+        speakText(S.tipParty + ' people');
+      } else {
+        cycleModeUp();
+      }
+      break;
+
+    case 2: cycleModeUp(); break;
+    case 3: cycleModeUp(); break;
+    case 4: cycleModeUp(); break;
+  }
+}
+
+function handleScrollDown() {
+  if (S.listening) return;
+
+  switch (S.mode) {
+    case 0: browseHistory(1); break;
+
+    case 1:
+      if (S.tipStep === 'pct') {
+        S.tipPctIdx = Math.min(TIP_PCTS.length - 1, S.tipPctIdx + 1);
+        renderTipPanel();
+        announceTipPct();
+      } else if (S.tipStep === 'party') {
+        S.tipParty = Math.min(20, S.tipParty + 1);
+        computeAndShowTip();
+        renderTipPanel();
+        speakText(S.tipParty + ' people');
+      } else {
+        cycleModeDown();
+      }
+      break;
+
+    case 2: cycleModeDown(); break;
+    case 3: cycleModeDown(); break;
+    case 4: cycleModeDown(); break;
+  }
+}
+
+function cycleModeUp() {
+  const next = (S.mode - 1 + MODES.length) % MODES.length;
+  switchMode(next);
+  speakText(MODES[next] + ' mode');
+}
+
+function cycleModeDown() {
+  const next = (S.mode + 1) % MODES.length;
+  switchMode(next);
+  speakText(MODES[next] + ' mode');
+}
+
+function browseHistory(dir) {
+  if (S.history.length === 0) return;
+  const max = S.history.length - 1;
+  if (dir < 0) {
+    S.histIdx = S.histIdx <= 0 ? -1 : S.histIdx - 1;
+  } else {
+    S.histIdx = S.histIdx >= max ? max : S.histIdx + 1;
+  }
+
+  if (S.histIdx === -1) {
+    // Back to live result
+    $questionText.textContent = S.calcQuestion || 'Say any calculation';
+    setResultDisplay(S.calcResult || '—', S.calcUnit, S.calcCaveat);
+    $hist1.classList.remove('selected');
+    $hist2.classList.remove('selected');
+  } else {
+    const entry = S.history[S.histIdx];
+    if (entry) {
+      $questionText.textContent = truncateQ(entry.q);
+      setResultDisplay(entry.a, entry.unit || '', '');
+      renderHistoryStrip();
+      speakText(`${entry.a} ${entry.unit || ''}`);
+    }
+  }
+}
+
+function announceTipPct() {
+  const pct = TIP_PCTS[S.tipPctIdx];
+  const pctVal = pct === 'custom' ? S.tipCustomPct : pct;
+  const tipAmt = S.tipBill * pctVal / 100;
+  if (S.tipBill > 0) {
+    speakText(`${pctVal} percent, tip $${tipAmt.toFixed(2)}`);
+  } else {
+    speakText(`${pctVal} percent`);
+  }
+}
+
+/* ───────────────────────────────────────────────
+   PTT — push-to-talk
+─────────────────────────────────────────────── */
+function handlePTTPress() {
+  if (S.calculating) return;
+  if (S.listening) return;
+
+  let subText = 'Release PTT when done';
+  if (S.mode === 1) {
+    switch (S.tipStep) {
+      case 'bill':  subText = 'Say the bill amount'; break;
+      case 'pct':   subText = 'Say a custom percent'; break;
+      case 'party': subText = 'Say number of people'; break;
+    }
+  } else if (S.mode === 3) {
+    subText = 'Say amount, rate, and term';
+  } else if (S.mode === 4) {
+    subText = 'Say your height and weight';
+  }
+
+  showListeningOverlay(subText);
+  startSTT();
+}
+
+function handlePTTRelease() {
+  if (!S.listening) return;
+  stopSTT();
+  // onPluginMessage will receive sttEnded and call dispatchAfterSTT
+}
+
+function handleLongPress() {
+  // Long press = clear / reset current mode
+  S.longActive = true;
+  switch (S.mode) {
+    case 0:
+      S.calcResult  = '';
+      S.calcUnit    = '';
+      S.calcCaveat  = '';
+      S.calcQuestion = '';
+      $questionText.textContent = 'Say any calculation';
+      setResultDisplay('—', '', '');
+      break;
+    case 1:
+      S.tipBill   = 0;
+      S.tipParty  = 2;
+      S.tipPctIdx = 1;
+      S.tipStep   = 'bill';
+      $hintMid.textContent = 'say bill amt';
+      renderTipPanel();
+      speakText('Tip cleared');
+      break;
+    case 2:
+      $unitQuestion.textContent = 'Say any unit conversion';
+      $unitFrom.textContent     = '';
+      $unitToVal.textContent    = '';
+      $unitToLabel.textContent  = '';
+      $unitCatTags.innerHTML    = '';
+      break;
+    case 3:
+      S.loanPrincipal = 0;
+      S.loanRate      = 0;
+      S.loanTermMo    = 0;
+      renderLoanPanel();
+      speakText('Loan cleared');
+      break;
+    case 4:
+      S.bmiValue    = 0;
+      S.bmiCategory = '';
+      renderBmiPanel();
+      speakText('BMI cleared');
+      break;
+  }
+  setStatusReady();
+}
+
+/* ───────────────────────────────────────────────
+   HELPERS
+─────────────────────────────────────────────── */
+function truncateQ(text, max) {
+  max = max || 38;
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+}
+
+/* ───────────────────────────────────────────────
+   EVENT WIRING
+─────────────────────────────────────────────── */
+
+// sideClick is a tap event. First tap starts STT; second tap (while listening) stops it.
+window.addEventListener('sideClick', function() {
+  if (S.listening) {
+    handlePTTRelease();
+    return;
+  }
+  handlePTTPress();
+});
+
+window.addEventListener('longPressStart', handleLongPress);
+
+window.addEventListener('longPressEnd', function() {
+  if (S.listening) handlePTTRelease();
+  S.longActive = false;
+});
+
+window.addEventListener('scrollUp',   handleScrollUp);
+window.addEventListener('scrollDown', handleScrollDown);
+
+window.addEventListener('backHome', function() {
+  // Flush state when user navigates away
+  try { saveHistory(); } catch(_) {}
+});
+
+/* ───────────────────────────────────────────────
+   BOOT
+─────────────────────────────────────────────── */
+async function boot() {
+  setStatusReady();
+  switchMode(0);
+
+  await loadHistory();
+  renderHistoryStrip();
+
+  // Brief ready pulse
+  led('#639922');
+
+  // Pre-warm: show placeholder
+  $questionText.textContent = 'Say any calculation';
+  setResultDisplay('—', '', '');
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

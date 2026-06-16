@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sober Tracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0d;
+  color: #d4e8d4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #2a7a4a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #050805;
+  border-bottom: 1px solid #0f1a0f;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a7a4a;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #0d1a0d;
+  color: #5a8a5a;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a5a2a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #080f08;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #050805;
+}
+
+#screen-home {
+  background: #0d0d0d;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 20px 20px;
+}
+
+#home-icon {
+  font-size: 48px;
+  animation: grow 2.4s ease-in-out infinite;
+}
+
+@keyframes grow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+#home-streak {
+  font-size: 44px;
+  font-weight: 800;
+  color: #5ac85a;
+  letter-spacing: -0.02em;
+}
+
+#home-streak-label {
+  font-size: 10px;
+  color: #3a6a3a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+#home-message {
+  font-size: 11px;
+  color: #4a7a4a;
+  max-width: 200px;
+  line-height: 1.5;
+  margin-top: 6px;
+  font-style: italic;
+}
+
+#screen-checkin {
+  background: #0d0d0d;
+  align-items: center;
+  justify-content: center;
+}
+
+#checkin-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#checkin-icon {
+  font-size: 40px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+#checkin-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a8a5a;
+  text-align: center;
+}
+
+#screen-processing {
+  background: #0d0d0d;
+  align-items: center;
+  justify-content: center;
+}
+
+#processing-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#processing-icon {
+  font-size: 40px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+#processing-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a8a5a;
+  text-align: center;
+}
+
+#screen-response {
+  background: #0d0d0d;
+}
+
+#response-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#response-scroll::-webkit-scrollbar { display: none; }
+
+#response-display {
+  padding: 12px 10px;
+  background: rgba(90, 200, 90, 0.1);
+  border: 1px solid rgba(90, 200, 90, 0.2);
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+#response-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5ac85a;
+  line-height: 1.5;
+}
+
+#screen-error {
+  background: #0d0d0d;
+  align-items: center;
+  justify-content: center;
+}
+
+#error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#error-icon {
+  font-size: 40px;
+}
+
+#error-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a85a5a;
+}
+
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Sober Tracker</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="home-content">
+    <div id="home-icon">🌱</div>
+    <div id="home-streak">0</div>
+    <div id="home-streak-label">Days</div>
+    <div id="home-message">Every day is a new beginning.</div>
+  </div>
+  <div class="hint">PTT = daily check-in · hold = reset</div>
+</div>
+
+<!-- CHECK-IN SCREEN -->
+<div id="screen-checkin" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Check-In</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="checkin-content">
+    <div id="checkin-icon">🎤</div>
+    <div id="checkin-msg">How are you feeling today?</div>
+  </div>
+  <div class="hint">Speaking...</div>
+</div>
+
+<!-- PROCESSING SCREEN -->
+<div id="screen-processing" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Listening</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="processing-content">
+    <div id="processing-icon">✨</div>
+    <div id="processing-msg">Finding the right words...</div>
+  </div>
+  <div class="hint">Please wait...</div>
+</div>
+
+<!-- RESPONSE SCREEN -->
+<div id="screen-response" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Support</div>
+    <div id="response-badge" class="hdr-badge">1</div>
+  </div>
+  <div id="response-scroll">
+    <div id="response-display">
+      <div id="response-text"></div>
+    </div>
+  </div>
+  <div class="hint">PTT = new check-in · hold = home</div>
+</div>
+
+<!-- ERROR SCREEN -->
+<div id="screen-error" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Oops</div>
+    <div class="hdr-badge">!</div>
+  </div>
+  <div id="error-content">
+    <div id="error-icon">🤔</div>
+    <div id="error-msg">Something went wrong. Try again.</div>
+  </div>
+  <div class="hint">hold = home</div>
+</div>
+
+</body>
+
+<!-- SCRIPTS — STANDARD LIBRARY -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Sober Tracker',
+  appIcon: '🌱'
+};
+
+const S = {
+  screen: 'home',
+  startDate: null,
+  lastCheckInDate: null,
+  longestStreak: 0,
+  todayCheckInDone: false
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getTodayDateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function computeStreak() {
+  if (!S.startDate) return 0;
+  const today = new Date();
+  const start = new Date(S.startDate);
+  const ms = today - start;
+  const days = Math.floor(ms / (1000 * 60 * 60 * 24));
+  return Math.max(0, days + 1);
+}
+
+async function loadState() {
+  try {
+    const raw = await R1.storageGet('sober');
+    if (raw) {
+      const data = JSON.parse(raw);
+      S.startDate = data.startDate || null;
+      S.lastCheckInDate = data.lastCheckInDate || null;
+      S.longestStreak = data.longestStreak || 0;
+    }
+  } catch (_) {
+    S.startDate = null;
+    S.lastCheckInDate = null;
+    S.longestStreak = 0;
+  }
+
+  const today = getTodayDateStr();
+  S.todayCheckInDone = (S.lastCheckInDate === today);
+}
+
+async function saveState() {
+  try {
+    const data = {
+      startDate: S.startDate,
+      lastCheckInDate: S.lastCheckInDate,
+      longestStreak: S.longestStreak
+    };
+    await R1.storageSet('sober', JSON.stringify(data));
+  } catch (_) {}
+}
+
+function updateHome() {
+  const streak = computeStreak();
+  $('home-streak').textContent = String(streak);
+
+  let msg = 'Every day is a new beginning.';
+  if (streak === 0) {
+    msg = 'Today is day one.';
+  } else if (streak === 1) {
+    msg = 'One day down. You\'ve got this.';
+  } else if (streak < 7) {
+    msg = `${streak} days strong. Keep going.`;
+  } else if (streak < 30) {
+    msg = `${streak} days! You\'re building momentum.`;
+  } else {
+    msg = `${streak} days! You\'re unstoppable.`;
+  }
+  $('home-message').textContent = msg;
+}
+
+function startCheckIn() {
+  showScreen('checkin');
+  led('blue');
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (_) {}
+}
+
+function stopListening() {
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (_) {}
+}
+
+window.onPluginMessage = function (data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && data.transcript) {
+    const heard = data.transcript.trim();
+    if (heard.length > 0) {
+      processCheckIn(heard);
+    } else {
+      showScreen('home');
+      led('off');
+    }
+  }
+};
+
+async function processCheckIn(userFeelings) {
+  showScreen('processing');
+  led('blue');
+
+  try {
+    const systemPrompt = `You are a compassionate, non-judgmental wellness coach. The user is checking in on their recovery journey. Respond with a short (2-3 sentences), warm, encouraging message. Be genuine and supportive. Never shame or lecture.`;
+
+    const userPrompt = `I'm checking in. Here's how I'm feeling: ${userFeelings}`;
+
+    const response = await window.creation.sendMessage({
+      message: userPrompt,
+      wantsR1Response: false
+    });
+
+    const text = response?.content ?? response?.text ?? String(response ?? '');
+
+    if (!text || text.length === 0) {
+      showError();
+      return;
+    }
+
+    const today = getTodayDateStr();
+    if (S.lastCheckInDate !== today) {
+      if (!S.startDate) {
+        S.startDate = today;
+      }
+      S.lastCheckInDate = today;
+      const currentStreak = computeStreak();
+      if (currentStreak > S.longestStreak) {
+        S.longestStreak = currentStreak;
+      }
+      S.todayCheckInDone = true;
+      await saveState();
+    }
+
+    updateHome();
+    showResponseScreen(text);
+    led('green');
+
+    speak(text.substring(0, 200));
+
+  } catch (err) {
+    showError();
+  }
+}
+
+function showResponseScreen(text) {
+  showScreen('response');
+  $('response-text').textContent = escHtml(text);
+}
+
+function resetStreak() {
+  S.startDate = null;
+  S.lastCheckInDate = null;
+  S.todayCheckInDone = false;
+  saveState().then(() => {
+    updateHome();
+    showScreen('home');
+    speak('Streak reset. Remember: you are worthy and you can do this.');
+  });
+}
+
+function showError() {
+  showScreen('error');
+  led('red');
+  setTimeout(() => {
+    showScreen('home');
+    led('off');
+  }, 3000);
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      startCheckIn();
+      break;
+    case 'response':
+      startCheckIn();
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch (S.screen) {
+    case 'home':
+      resetStreak();
+      break;
+    case 'response':
+      showScreen('home');
+      break;
+    case 'error':
+      showScreen('home');
+      break;
+  }
+});
+
+(async () => {
+  await loadState();
+  updateHome();
+  showScreen('home');
+  led('off');
+  speak('Sober Tracker ready. One day at a time.');
+})();
+</script>
+
+</html>

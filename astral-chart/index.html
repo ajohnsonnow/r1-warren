@@ -1,0 +1,2364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AstralChart</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0815;
+  color: #e8e0f8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Screen system ───────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.hidden { display: none !important; }
+
+/* ── Loading screen ─────────────────────────────────────── */
+#loading-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #0a0815;
+}
+
+.loading-orb {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #8a6fff, #3a1a8a 60%, #1a0840);
+  box-shadow: 0 0 20px rgba(138,111,255,0.5), 0 0 40px rgba(138,111,255,0.2);
+  animation: orb-pulse 2s ease-in-out infinite;
+}
+
+@keyframes orb-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 20px rgba(138,111,255,0.5), 0 0 40px rgba(138,111,255,0.2); }
+  50% { transform: scale(1.08); box-shadow: 0 0 30px rgba(138,111,255,0.8), 0 0 60px rgba(138,111,255,0.3); }
+}
+
+#loading-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #c8b8ff;
+  text-align: center;
+}
+
+#loading-sub {
+  font-size: 12px;
+  color: #6a5a8a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── Setup screen ──────────────────────────────────────── */
+#setup-screen {
+  background: #0a0815;
+  padding: 10px 10px 8px;
+}
+
+.setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.setup-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #a898e8;
+  letter-spacing: 1px;
+}
+
+.setup-step-badge {
+  font-size: 10px;
+  color: #6a5a8a;
+  background: rgba(168,152,232,0.1);
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+
+.disclaimer-box {
+  background: rgba(226,75,74,0.08);
+  border: 1px solid rgba(226,75,74,0.2);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.disclaimer-text {
+  font-size: 10px;
+  color: #b06060;
+  line-height: 1.4;
+  font-style: italic;
+}
+
+.setup-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(168,152,232,0.1);
+}
+
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(168,152,232,0.15);
+  border: 1px solid rgba(168,152,232,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #a898e8;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.step-num.active {
+  background: rgba(168,152,232,0.3);
+  border-color: #a898e8;
+  color: #fff;
+}
+
+.step-num.done {
+  background: rgba(99,153,34,0.25);
+  border-color: #639922;
+  color: #639922;
+}
+
+.step-text {
+  flex: 1;
+}
+
+.step-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #c8b8ff;
+  margin-bottom: 1px;
+}
+
+.step-sub {
+  font-size: 10px;
+  color: #5a4a7a;
+}
+
+.step-value {
+  font-size: 11px;
+  color: #8aff8a;
+  margin-top: 2px;
+}
+
+#setup-prompt {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #6a5a8a;
+  text-align: center;
+  padding: 4px;
+  border-radius: 4px;
+  background: rgba(168,152,232,0.05);
+}
+
+/* ── Wheel display (main chart) ──────────────────────────── */
+#chart-screen {
+  background: #0a0815;
+}
+
+#chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 4px;
+  background: rgba(10,8,21,0.9);
+  border-bottom: 1px solid rgba(168,152,232,0.1);
+  flex-shrink: 0;
+}
+
+.chart-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a898e8;
+  letter-spacing: 0.5px;
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chart-mode-badge {
+  font-size: 9px;
+  color: #6a5a8a;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ── Birth chart wheel ────────────────────────────────────── */
+#wheel-container {
+  position: relative;
+  width: 230px;
+  height: 156px;
+  flex-shrink: 0;
+}
+
+#chart-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ── Planet focus panel ────────────────────────────────────── */
+#focus-panel {
+  flex: 1;
+  padding: 5px 8px 4px;
+  border-top: 1px solid rgba(168,152,232,0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+#focus-glyph {
+  font-size: 22px;
+  line-height: 1;
+  color: #d8c8ff;
+}
+
+#focus-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e8e0f8;
+  line-height: 1.1;
+}
+
+#focus-placement {
+  font-size: 11px;
+  color: #a898e8;
+}
+
+#focus-interp {
+  font-size: 11px;
+  color: #8a7a9a;
+  line-height: 1.35;
+  flex: 1;
+  overflow: hidden;
+}
+
+#chart-hint {
+  font-size: 9px;
+  color: #3a2a5a;
+  text-align: center;
+  padding: 2px 0;
+  flex-shrink: 0;
+}
+
+/* ── Transit screen ───────────────────────────────────────── */
+#transit-screen {
+  background: #0a0815;
+  padding: 8px;
+}
+
+#transit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#transit-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a898e8;
+  letter-spacing: 0.5px;
+}
+
+#transit-date {
+  font-size: 10px;
+  color: #5a4a7a;
+}
+
+#transit-list {
+  height: 208px;
+  overflow: hidden;
+}
+
+.transit-item {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(168,152,232,0.07);
+}
+
+.transit-aspect {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.transit-planet {
+  font-size: 14px;
+}
+
+.transit-aspect-sym {
+  font-size: 12px;
+  color: #EF9F27;
+}
+
+.transit-natal {
+  font-size: 11px;
+  color: #c8b8ff;
+  font-weight: 600;
+}
+
+.transit-desc {
+  font-size: 10px;
+  color: #6a5a8a;
+  line-height: 1.3;
+}
+
+#transit-footer {
+  font-size: 9px;
+  color: #3a2a5a;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* ── Compat screen ────────────────────────────────────────── */
+#compat-screen {
+  background: #0a0815;
+  padding: 8px;
+}
+
+#compat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#compat-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a898e8;
+}
+
+#compat-list {
+  height: 188px;
+  overflow: hidden;
+}
+
+.compat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(168,152,232,0.07);
+}
+
+.compat-icon {
+  font-size: 16px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.compat-text {
+  flex: 1;
+}
+
+.compat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #c8b8ff;
+}
+
+.compat-sub {
+  font-size: 10px;
+  color: #6a5a8a;
+}
+
+.compat-score {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.compat-score.high { color: #8aff8a; }
+.compat-score.mid  { color: #EF9F27; }
+.compat-score.low  { color: #E24B4A; }
+
+#compat-summary {
+  margin-top: 6px;
+  padding: 5px;
+  background: rgba(168,152,232,0.06);
+  border-radius: 5px;
+  font-size: 10px;
+  color: #7a6a9a;
+  line-height: 1.4;
+}
+
+/* ── Explore screen ───────────────────────────────────────── */
+#explore-screen {
+  background: #0a0815;
+  padding: 8px;
+}
+
+#explore-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#explore-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a898e8;
+  letter-spacing: 0.5px;
+}
+
+#explore-subtitle {
+  font-size: 10px;
+  color: #5a4a7a;
+}
+
+#explore-question {
+  background: rgba(168,152,232,0.06);
+  border: 1px solid rgba(168,152,232,0.15);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  min-height: 36px;
+}
+
+#explore-question-text {
+  font-size: 11px;
+  color: #c8b8ff;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+#explore-answer {
+  flex: 1;
+  font-size: 11px;
+  color: #8a7a9a;
+  line-height: 1.4;
+  overflow: hidden;
+  max-height: 148px;
+}
+
+#explore-history {
+  margin-top: 4px;
+  font-size: 9px;
+  color: #3a2a5a;
+  text-align: center;
+}
+
+#explore-footer {
+  font-size: 9px;
+  color: #3a2a5a;
+  text-align: center;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+/* ── Menu / chart selector ────────────────────────────────── */
+#menu-screen {
+  background: #0a0815;
+  padding: 8px;
+}
+
+#menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#menu-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #a898e8;
+  letter-spacing: 1px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-radius: 6px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
+.menu-item.selected {
+  background: rgba(168,152,232,0.1);
+  border-left: 2px solid #a898e8;
+}
+
+.menu-icon {
+  font-size: 18px;
+  width: 26px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.menu-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8e0f8;
+}
+
+.menu-sub {
+  font-size: 10px;
+  color: #5a4a7a;
+  margin-top: 1px;
+}
+
+/* ── Saved charts screen ─────────────────────────────────── */
+#saved-screen {
+  background: #0a0815;
+  padding: 8px;
+}
+
+#saved-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a898e8;
+  margin-bottom: 6px;
+}
+
+#saved-list {
+  height: 222px;
+  overflow: hidden;
+}
+
+.saved-item {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(168,152,232,0.07);
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.saved-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8e0f8;
+}
+
+.saved-meta {
+  font-size: 10px;
+  color: #6a5a8a;
+  margin-top: 1px;
+}
+
+.saved-signs {
+  font-size: 11px;
+  color: #a898e8;
+  margin-top: 2px;
+}
+
+#saved-empty {
+  text-align: center;
+  color: #3a2a5a;
+  font-size: 12px;
+  margin-top: 60px;
+  line-height: 1.7;
+}
+
+#saved-footer {
+  font-size: 9px;
+  color: #3a2a5a;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* ── Voice/listening indicator ────────────────────────────── */
+#voice-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: rgba(10,8,21,0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#voice-overlay.hidden { display: none; }
+
+.voice-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid #a898e8;
+  animation: voice-pulse 1.2s ease-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%   { transform: scale(0.8); opacity: 0.9; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+.voice-inner {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #a898e8, #5a3a9a);
+  box-shadow: 0 0 20px rgba(168,152,232,0.6);
+}
+
+#voice-label {
+  font-size: 12px;
+  color: #a898e8;
+  letter-spacing: 0.5px;
+  text-align: center;
+}
+
+/* ── Toast ─────────────────────────────────────────────────── */
+#toast {
+  position: absolute;
+  z-index: 40;
+  top: 28px;
+  left: 8px;
+  right: 8px;
+  padding: 5px 8px;
+  background: rgba(20,12,40,0.95);
+  border: 1px solid rgba(168,152,232,0.3);
+  border-radius: 5px;
+  font-size: 11px;
+  color: #c8b8ff;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+}
+
+#toast.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Confirm gate ─────────────────────────────────────────── */
+#confirm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: rgba(10,8,21,0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+}
+
+#confirm-overlay.hidden { display: none; }
+
+#confirm-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #E24B4A;
+  text-align: center;
+}
+
+#confirm-body {
+  font-size: 11px;
+  color: #8a7a9a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.confirm-hint {
+  font-size: 10px;
+  color: #5a4a7a;
+  text-align: center;
+}
+
+/* ── Thinking / loading state ─────────────────────────────── */
+#thinking-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: rgba(10,8,21,0.88);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#thinking-overlay.hidden { display: none; }
+
+.thinking-stars {
+  display: flex;
+  gap: 8px;
+}
+
+.tstar {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a898e8;
+  animation: tstar-blink 1.4s ease-in-out infinite;
+}
+.tstar:nth-child(2) { animation-delay: 0.2s; }
+.tstar:nth-child(3) { animation-delay: 0.4s; }
+.tstar:nth-child(4) { animation-delay: 0.6s; }
+
+@keyframes tstar-blink {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1.2); }
+}
+
+#thinking-text {
+  font-size: 12px;
+  color: #6a5a8a;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ LOADING SCREEN ═══════════════════════════════════════════════════ -->
+<div id="loading-screen" class="screen">
+  <div class="loading-orb"></div>
+  <div id="loading-title">ASTRAL CHART</div>
+  <div id="loading-sub">Birth chart calculator<br>& interpretive guide</div>
+</div>
+
+<!-- ══ SETUP SCREEN ══════════════════════════════════════════════════════ -->
+<div id="setup-screen" class="screen hidden">
+  <div class="setup-header">
+    <div class="setup-title">ASTRAL CHART</div>
+    <div class="setup-step-badge" id="setup-badge">NEW CHART</div>
+  </div>
+
+  <div class="disclaimer-box">
+    <div class="disclaimer-text">Entertainment only. Stars do not determine fate. For amusement and reflection.</div>
+  </div>
+
+  <div class="setup-step">
+    <div class="step-num" id="step1-num">1</div>
+    <div class="step-text">
+      <div class="step-label">Birth Date</div>
+      <div class="step-sub">e.g. "March 15, 1990"</div>
+      <div class="step-value" id="step1-val"></div>
+    </div>
+  </div>
+
+  <div class="setup-step">
+    <div class="step-num" id="step2-num">2</div>
+    <div class="step-text">
+      <div class="step-label">Birth Time</div>
+      <div class="step-sub">e.g. "3:45 PM" or "unknown"</div>
+      <div class="step-value" id="step2-val"></div>
+    </div>
+  </div>
+
+  <div class="setup-step" style="border-bottom: none;">
+    <div class="step-num" id="step3-num">3</div>
+    <div class="step-text">
+      <div class="step-label">Birth City</div>
+      <div class="step-sub">e.g. "Chicago, Illinois"</div>
+      <div class="step-value" id="step3-val"></div>
+    </div>
+  </div>
+
+  <div id="setup-prompt">Press PTT and speak your birth info</div>
+</div>
+
+<!-- ══ CHART SCREEN ══════════════════════════════════════════════════════ -->
+<div id="chart-screen" class="screen hidden">
+  <div id="chart-header">
+    <div class="chart-name" id="chart-name-label">My Chart</div>
+    <div class="chart-mode-badge" id="chart-mode-label">NATAL</div>
+  </div>
+
+  <div id="wheel-container">
+    <canvas id="chart-canvas" width="230" height="156"></canvas>
+  </div>
+
+  <div id="focus-panel">
+    <div style="display:flex; align-items:center; gap:8px;">
+      <div id="focus-glyph">☉</div>
+      <div>
+        <div id="focus-name">Sun in Scorpio</div>
+        <div id="focus-placement">House 8 · Water · Fixed</div>
+      </div>
+    </div>
+    <div id="focus-interp">Scroll to explore planets · PTT to hear interpretation</div>
+    <div id="chart-hint">Scroll → planet · PTT → interpret · Hold → menu</div>
+  </div>
+</div>
+
+<!-- ══ TRANSIT SCREEN ════════════════════════════════════════════════════ -->
+<div id="transit-screen" class="screen hidden">
+  <div id="transit-header">
+    <div id="transit-title">TODAY'S TRANSITS</div>
+    <div id="transit-date"></div>
+  </div>
+  <div id="transit-list"></div>
+  <div id="transit-footer">PTT → full reading · Scroll → browse · Hold → menu</div>
+</div>
+
+<!-- ══ COMPAT SCREEN ══════════════════════════════════════════════════════ -->
+<div id="compat-screen" class="screen hidden">
+  <div id="compat-header">
+    <div id="compat-title">COMPATIBILITY</div>
+  </div>
+  <div id="compat-list"></div>
+  <div id="compat-summary"></div>
+</div>
+
+<!-- ══ EXPLORE SCREEN ═════════════════════════════════════════════════════ -->
+<div id="explore-screen" class="screen hidden">
+  <div id="explore-header">
+    <div id="explore-title">EXPLORE</div>
+    <div id="explore-subtitle">Ask any astrology question</div>
+  </div>
+
+  <div class="disclaimer-box" style="margin-bottom:6px;">
+    <div class="disclaimer-text">Entertainment only. Stars do not determine fate.</div>
+  </div>
+
+  <div id="explore-question">
+    <div id="explore-question-text">Press PTT and ask anything…</div>
+  </div>
+
+  <div id="explore-answer">Your questions answered by the R1's built-in wisdom. Try: "What does my Scorpio stellium mean?" or "Why am I drawn to Virgos?"</div>
+
+  <div id="explore-history"></div>
+  <div id="explore-footer">PTT → ask · Scroll → scroll answer · Hold → menu</div>
+</div>
+
+<!-- ══ MENU SCREEN ══════════════════════════════════════════════════════ -->
+<div id="menu-screen" class="screen hidden">
+  <div id="menu-header">
+    <div id="menu-title">ASTRAL CHART</div>
+    <div style="font-size:18px;">✦</div>
+  </div>
+
+  <div class="menu-item" data-action="chart">
+    <div class="menu-icon">⊙</div>
+    <div>
+      <div class="menu-label">My Birth Chart</div>
+      <div class="menu-sub">Natal placements</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="transit">
+    <div class="menu-icon">☿</div>
+    <div>
+      <div class="menu-label">Today's Transits</div>
+      <div class="menu-sub" id="menu-transit-sub">Current sky influences</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="compat">
+    <div class="menu-icon">♥</div>
+    <div>
+      <div class="menu-label">Compatibility</div>
+      <div class="menu-sub">Compare birth charts</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="explore">
+    <div class="menu-icon">✦</div>
+    <div>
+      <div class="menu-label">Explore Mode</div>
+      <div class="menu-sub">Ask any astrology question</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="saved">
+    <div class="menu-icon">☽</div>
+    <div>
+      <div class="menu-label">Saved Charts</div>
+      <div class="menu-sub" id="menu-saved-sub">Your people</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="new">
+    <div class="menu-icon">+</div>
+    <div>
+      <div class="menu-label">New Chart</div>
+      <div class="menu-sub">Add a person</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SAVED CHARTS SCREEN ══════════════════════════════════════════════ -->
+<div id="saved-screen" class="screen hidden">
+  <div id="saved-title">SAVED CHARTS</div>
+  <div id="saved-list">
+    <div id="saved-empty">No charts yet.<br>Press PTT to create<br>your first birth chart.</div>
+  </div>
+  <div id="saved-footer">Scroll → browse · PTT → view · Hold → menu</div>
+</div>
+
+<!-- ══ VOICE OVERLAY ═════════════════════════════════════════════════════ -->
+<div id="voice-overlay" class="hidden">
+  <div style="position:relative; width:56px; height:56px; display:flex; align-items:center; justify-content:center;">
+    <div class="voice-ring"></div>
+    <div class="voice-inner"></div>
+  </div>
+  <div id="voice-label">Listening…</div>
+</div>
+
+<!-- ══ THINKING OVERLAY ══════════════════════════════════════════════════ -->
+<div id="thinking-overlay" class="hidden">
+  <div class="thinking-stars">
+    <div class="tstar"></div>
+    <div class="tstar"></div>
+    <div class="tstar"></div>
+    <div class="tstar"></div>
+  </div>
+  <div id="thinking-text">Casting chart…</div>
+</div>
+
+<!-- ══ CONFIRM OVERLAY ═══════════════════════════════════════════════════ -->
+<div id="confirm-overlay" class="hidden">
+  <div id="confirm-title">Delete Chart?</div>
+  <div id="confirm-body">This cannot be undone.</div>
+  <div class="confirm-hint">Hold PTT to confirm · PTT to cancel</div>
+</div>
+
+<!-- ══ TOAST ═════════════════════════════════════════════════════════════ -->
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ASTROLOGICAL DATA
+// ═══════════════════════════════════════════════════════════════════════
+
+const SIGNS = [
+  { name:'Aries',       sym:'♈', elem:'Fire',  mod:'Cardinal', ruler:'Mars',    color:'#E24B4A', traits:'bold, pioneering, impulsive' },
+  { name:'Taurus',      sym:'♉', elem:'Earth', mod:'Fixed',    ruler:'Venus',   color:'#639922', traits:'steadfast, sensual, patient' },
+  { name:'Gemini',      sym:'♊', elem:'Air',   mod:'Mutable',  ruler:'Mercury', color:'#1D9E75', traits:'curious, adaptable, witty' },
+  { name:'Cancer',      sym:'♋', elem:'Water', mod:'Cardinal', ruler:'Moon',    color:'#378ADD', traits:'nurturing, intuitive, protective' },
+  { name:'Leo',         sym:'♌', elem:'Fire',  mod:'Fixed',    ruler:'Sun',     color:'#EF9F27', traits:'creative, generous, dramatic' },
+  { name:'Virgo',       sym:'♍', elem:'Earth', mod:'Mutable',  ruler:'Mercury', color:'#639922', traits:'analytical, precise, devoted' },
+  { name:'Libra',       sym:'♎', elem:'Air',   mod:'Cardinal', ruler:'Venus',   color:'#1D9E75', traits:'harmonious, diplomatic, idealistic' },
+  { name:'Scorpio',     sym:'♏', elem:'Water', mod:'Fixed',    ruler:'Pluto',   color:'#378ADD', traits:'intense, perceptive, transformative' },
+  { name:'Sagittarius', sym:'♐', elem:'Fire',  mod:'Mutable',  ruler:'Jupiter', color:'#E24B4A', traits:'adventurous, philosophical, frank' },
+  { name:'Capricorn',   sym:'♑', elem:'Earth', mod:'Cardinal', ruler:'Saturn',  color:'#8a7a9a', traits:'ambitious, disciplined, pragmatic' },
+  { name:'Aquarius',    sym:'♒', elem:'Air',   mod:'Fixed',    ruler:'Uranus',  color:'#1D9E75', traits:'innovative, humanitarian, detached' },
+  { name:'Pisces',      sym:'♓', elem:'Water', mod:'Mutable',  ruler:'Neptune', color:'#378ADD', traits:'dreamy, compassionate, mystical' },
+];
+
+const PLANETS = [
+  { name:'Sun',     glyph:'☉', color:'#EF9F27', key:'sun'     },
+  { name:'Moon',    glyph:'☽', color:'#e8e0c0', key:'moon'    },
+  { name:'Rising',  glyph:'↑', color:'#a898e8', key:'rising'  },
+  { name:'Mercury', glyph:'☿', color:'#aaaaaa', key:'mercury' },
+  { name:'Venus',   glyph:'♀', color:'#ffb8c0', key:'venus'   },
+  { name:'Mars',    glyph:'♂', color:'#E24B4A', key:'mars'    },
+  { name:'Jupiter', glyph:'♃', color:'#d8b898', key:'jupiter' },
+  { name:'Saturn',  glyph:'♄', color:'#c8c080', key:'saturn'  },
+  { name:'Uranus',  glyph:'⛢', color:'#98e0e0', key:'uranus'  },
+  { name:'Neptune', glyph:'♆', color:'#8888e8', key:'neptune' },
+  { name:'Pluto',   glyph:'♇', color:'#c08888', key:'pluto'   },
+];
+
+const HOUSES = [
+  { num:1,  theme:'Self & Identity',      keywords:'appearance, personality, first impressions' },
+  { num:2,  theme:'Resources & Values',   keywords:'money, possessions, self-worth' },
+  { num:3,  theme:'Communication',        keywords:'siblings, travel, speaking, writing' },
+  { num:4,  theme:'Home & Roots',         keywords:'family, ancestry, emotional foundation' },
+  { num:5,  theme:'Creativity & Joy',     keywords:'romance, children, play, self-expression' },
+  { num:6,  theme:'Work & Health',        keywords:'daily routines, service, wellness' },
+  { num:7,  theme:'Partnerships',         keywords:'marriage, open enemies, contracts' },
+  { num:8,  theme:'Transformation',       keywords:'death, rebirth, shared resources, depth' },
+  { num:9,  theme:'Philosophy & Travel',  keywords:'higher education, religion, long journeys' },
+  { num:10, theme:'Career & Public Life', keywords:'ambition, status, reputation, vocation' },
+  { num:11, theme:'Community & Dreams',   keywords:'friends, groups, wishes, ideals' },
+  { num:12, theme:'Hidden Depths',        keywords:'secrets, solitude, karma, the unconscious' },
+];
+
+const ASPECTS = [
+  { name:'conjunction', sym:'☌', deg:0,   orb:8, nature:'fusion',  color:'#EF9F27' },
+  { name:'sextile',     sym:'⚹', deg:60,  orb:4, nature:'flow',    color:'#8aff8a' },
+  { name:'square',      sym:'□', deg:90,  orb:8, nature:'tension', color:'#E24B4A' },
+  { name:'trine',       sym:'△', deg:120, orb:8, nature:'harmony', color:'#378ADD' },
+  { name:'opposition',  sym:'☍', deg:180, orb:8, nature:'tension', color:'#E24B4A' },
+];
+
+const ELEMENT_LED = { Fire:'red', Earth:'green', Air:'teal', Water:'blue' };
+
+const TRANSIT_INTERPS = {
+  'Mars square Mercury':     "Communication friction sparks mental fire — write, don't fight.",
+  'Venus trine Sun':         "Magnetic charm flows freely — a beautiful day for connection.",
+  'Saturn conjunction Moon': "Old emotional patterns surface for release — feel, then let go.",
+  'Jupiter trine Venus':     "Love and abundance expand — open your arms to receive.",
+  'Mercury opposition Saturn':"Heavy thoughts demand careful speech — precision matters.",
+  'Pluto square Moon':       "Deep transformation stirs in your emotional foundations.",
+  'Neptune trine Sun':       "Inspiration dissolves boundaries — your imagination soars.",
+  'Uranus square Venus':     "Love takes an unexpected turn — stay open to surprise.",
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+//  APP STATE
+// ═══════════════════════════════════════════════════════════════════════
+
+const State = {
+  screen: 'loading',
+  chartData: null,
+  savedCharts: [],
+  savedScrollIdx: 0,
+  menuIdx: 0,
+  planetFocusIdx: 0,
+  transits: [],
+  transitScrollIdx: 0,
+  compatChart: null,
+  compatData: null,
+  setupStep: 1,
+  setupData: { date:'', time:'', city:'', name:'' },
+  listening: false,
+  thinking: false,
+  dominantElement: 'Fire',
+  confirmAction: null,
+  isCompatMode: false,
+  exploreScrollOffset: 0,
+  exploreHistory: [],
+};
+
+const MENU_ACTIONS = ['chart','transit','compat','explore','saved','new'];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ZODIAC WHEEL RENDERER
+// ═══════════════════════════════════════════════════════════════════════
+
+const canvas = document.getElementById('chart-canvas');
+const ctx = canvas.getContext('2d');
+
+function drawWheel(chartData, focusIdx) {
+  const W = 230, H = 156;
+  const cx = W / 2, cy = H / 2 + 8;
+  const outerR = 70, innerR = 50, coreR = 32;
+
+  ctx.clearRect(0, 0, W, H);
+
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, outerR + 10);
+  bg.addColorStop(0, '#1a1040');
+  bg.addColorStop(1, '#0a0815');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 12 zodiac segments
+  for (let i = 0; i < 12; i++) {
+    const startAngle = (i * 30 - 90) * Math.PI / 180;
+    const endAngle   = ((i + 1) * 30 - 90) * Math.PI / 180;
+    const sign = SIGNS[i];
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, outerR, startAngle, endAngle);
+    ctx.closePath();
+    const alpha = i % 4 === 0 ? 0.18 : 0.07;
+    ctx.fillStyle = sign.color + Math.round(alpha * 255).toString(16).padStart(2,'0');
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, startAngle, endAngle);
+    ctx.strokeStyle = 'rgba(168,152,232,0.15)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx + innerR * Math.cos(startAngle), cy + innerR * Math.sin(startAngle));
+    ctx.lineTo(cx + outerR * Math.cos(startAngle), cy + outerR * Math.sin(startAngle));
+    ctx.strokeStyle = 'rgba(168,152,232,0.2)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    const midAngle = startAngle + (15 * Math.PI / 180);
+    const glyphR   = (outerR + innerR) / 2;
+    ctx.font = '9px system-ui';
+    ctx.fillStyle = sign.color + 'cc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sign.sym, cx + glyphR * Math.cos(midAngle), cy + glyphR * Math.sin(midAngle));
+  }
+
+  // Rings
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(168,152,232,0.4)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(168,152,232,0.25)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // Core
+  ctx.beginPath();
+  ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+  const coreGrad = ctx.createRadialGradient(cx - 6, cy - 6, 0, cx, cy, coreR);
+  coreGrad.addColorStop(0, '#2a1060');
+  coreGrad.addColorStop(1, '#0a0820');
+  ctx.fillStyle = coreGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(168,152,232,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  if (!chartData || !chartData.planets) {
+    ctx.fillStyle = 'rgba(168,152,232,0.3)';
+    ctx.font = '18px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✦', cx, cy);
+    return;
+  }
+
+  // Planet positions
+  const planetPositions = [];
+  PLANETS.forEach((p, idx) => {
+    if (!chartData.planets[p.key]) return;
+    const signIdx = SIGNS.findIndex(s => s.name === chartData.planets[p.key].sign);
+    if (signIdx < 0) return;
+    const deg   = signIdx * 30 + (chartData.planets[p.key].degree || 15);
+    const angle = (deg - 90) * Math.PI / 180;
+    const r     = innerR - 4;
+    planetPositions.push({ idx, p, angle, x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
+  });
+
+  // Aspect lines
+  if (chartData.aspects) {
+    chartData.aspects.slice(0, 6).forEach(asp => {
+      const p1 = planetPositions.find(pp => pp.p.name === asp.p1);
+      const p2 = planetPositions.find(pp => pp.p.name === asp.p2);
+      if (!p1 || !p2) return;
+      const aspDef = ASPECTS.find(a => a.name === asp.type);
+      if (!aspDef) return;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.strokeStyle = aspDef.color + '55';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash(asp.nature === 'harmony' || asp.nature === 'flow' ? [2,3] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+  }
+
+  // Planet glyphs
+  planetPositions.forEach(({ idx, p, x, y }) => {
+    const isFocused = idx === focusIdx;
+    if (isFocused) {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = p.color + '33';
+      ctx.fill();
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.font = isFocused ? 'bold 11px system-ui' : '10px system-ui';
+    ctx.fillStyle = isFocused ? p.color : p.color + 'aa';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.glyph, x, y);
+  });
+
+  // Center glyph
+  const fp = PLANETS[focusIdx];
+  ctx.font = '16px system-ui';
+  ctx.fillStyle = fp ? fp.color : '#a898e8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fp ? fp.glyph : '✦', cx, cy);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CHART DATA PARSING
+// ═══════════════════════════════════════════════════════════════════════
+
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseRomanOrArabic(str) {
+  const romans = { I:1, II:2, III:3, IV:4, V:5, VI:6, VII:7, VIII:8, IX:9, X:10, XI:11, XII:12 };
+  if (romans[str.toUpperCase()]) return romans[str.toUpperCase()];
+  return Number.parseInt(str, 10) || 0;
+}
+
+function parseChartResponse(text) {
+  const chart = { planets: {}, aspects: [], rawText: text };
+
+  PLANETS.forEach(p => {
+    const r1 = new RegExp(p.name + '[:\\s\\-–]+in\\s+([A-Z][a-z]+)', 'i');
+    const r2 = new RegExp(p.name + '[:\\s\\-–]+([A-Z][a-z]+)', 'i');
+    const m  = text.match(r1) || text.match(r2);
+    if (m) {
+      const sign = SIGNS.find(s => s.name.toLowerCase() === m[1].toLowerCase());
+      if (sign) {
+        chart.planets[p.key] = {
+          sign: sign.name,
+          degree: 15,
+          elem: sign.elem,
+          mod: sign.mod,
+        };
+      }
+    }
+  });
+
+  // House placements
+  PLANETS.forEach(p => {
+    const hr = new RegExp(p.name + '[^\\n]{0,30}(?:house|House)\\s*(\\d+|[IVX]+)', 'i');
+    const m  = text.match(hr);
+    if (m) {
+      const n = parseRomanOrArabic(m[1]);
+      if (n >= 1 && n <= 12) {
+        if (!chart.planets[p.key]) chart.planets[p.key] = { sign: 'Aries', degree: 15, elem: 'Fire', mod: 'Cardinal' };
+        chart.planets[p.key].house = n;
+      }
+    }
+  });
+
+  // Aspects
+  ASPECTS.forEach(asp => {
+    const nr = new RegExp('([A-Z][a-z]+)\\s+(?:in\\s+)?' + asp.name + '\\s+(?:with\\s+|to\\s+)?([A-Z][a-z]+)', 'gi');
+    let m;
+    m = nr.exec(text);
+    while (m !== null) {
+      if (PLANETS.some(p => p.name === m[1]) && PLANETS.some(p => p.name === m[2])) {
+        chart.aspects.push({ p1: m[1], p2: m[2], type: asp.name, nature: asp.nature, sym: asp.sym });
+      }
+      m = nr.exec(text);
+    }
+  });
+
+  // Dominant element
+  const elemCounts = { Fire:0, Earth:0, Air:0, Water:0 };
+  Object.values(chart.planets).forEach(p => { if (p.elem) elemCounts[p.elem]++; });
+  const dominant = Object.entries(elemCounts).sort((a,b) => b[1]-a[1])[0];
+  chart.dominantElement = dominant ? dominant[0] : 'Fire';
+
+  // Chart summary — extract from "Interpretation:" line if present
+  const interpMatch = text.match(/Interpretation:\s*(.+?)(?:\n|$)/i);
+  if (interpMatch) chart.interpretation = interpMatch[1].trim();
+
+  return chart;
+}
+
+function generateFallbackChart(dateStr) {
+  const d = new Date(dateStr);
+  const month = Number.isNaN(d.getTime()) ? 0 : d.getMonth();
+  const SM = ['Capricorn','Aquarius','Pisces','Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius'];
+  const sun     = SM[month];
+  const moon    = SM[(month + 4) % 12];
+  const rising  = SM[(month + 7) % 12];
+  return [
+    `Sun in ${sun} in House 1`,
+    `Moon in ${moon} in House 7`,
+    `Rising in ${rising}`,
+    `Mercury in ${SM[(month+1)%12]} in House 2`,
+    `Venus in ${SM[(month+2)%12]} in House 3`,
+    `Mars in ${SM[(month+5)%12]} in House 6`,
+    `Jupiter in ${SM[(month+3)%12]} in House 4`,
+    `Saturn in ${SM[(month+8)%12]} in House 9`,
+    `Uranus in ${SM[(month+6)%12]} in House 7`,
+    `Neptune in ${SM[(month+9)%12]} in House 10`,
+    `Pluto in ${SM[(month+11)%12]} in House 12`,
+    '',
+    'Key Aspects:',
+    'Sun trine Moon: emotional and ego in natural flow',
+    'Venus square Mars: creative tension between love and desire',
+    'Jupiter conjunction Saturn: balancing expansion with structure',
+    '',
+    `Interpretation: With your Sun in ${sun}, Moon in ${moon}, and ${rising} Rising, you carry the hallmarks of a soul in evolution. The world meets your ${rising} persona before glimpsing the deeper ${moon} currents beneath.`,
+    '',
+    `Dominant Element: ${SIGNS.find(s=>s.name===sun)?.elem || 'Fire'}`,
+    `Dominant Modality: ${SIGNS.find(s=>s.name===sun)?.mod || 'Cardinal'}`,
+  ].join('\n');
+}
+
+function matchTransitInLine(line, tp, asp, np) {
+  if (tp.name === np.name) return false;
+  const r1 = new RegExp(tp.name + '.{0,20}' + asp.name + '.{0,20}' + np.name, 'i');
+  const r2 = new RegExp(tp.name + '.{0,5}' + escapeRegex(asp.sym) + '.{0,5}' + np.name, 'i');
+  return r1.test(line) || r2.test(line);
+}
+
+function extractTransitsFromLine(line, transits) {
+  const desc = line.replace(/^[•\-*\d.]+\s*/, '').trim();
+  for (const tp of PLANETS) {
+    for (const asp of ASPECTS) {
+      for (const np of PLANETS) {
+        if (!matchTransitInLine(line, tp, asp, np)) continue;
+        transits.push({
+          transitPlanet: tp,
+          aspect: asp,
+          natalPlanet: np,
+          desc: desc || TRANSIT_INTERPS[`${tp.name} ${asp.name} ${np.name}`] || `${tp.name} ${asp.sym} natal ${np.name}`,
+        });
+      }
+    }
+  }
+}
+
+function buildFallbackTransits(text) {
+  return text.split(/[.!]\s+/).filter(s => s.length > 20).slice(0, 5).map((seg, i) => ({
+    transitPlanet: PLANETS[i % PLANETS.length],
+    aspect: ASPECTS[i % ASPECTS.length],
+    natalPlanet: PLANETS[(i + 2) % PLANETS.length],
+    desc: seg.trim(),
+  }));
+}
+
+function parseTransitResponse(text) {
+  const transits = [];
+  for (const line of text.split('\n').filter(l => l.trim())) {
+    extractTransitsFromLine(line, transits);
+  }
+  return transits.length > 0 ? transits : buildFallbackTransits(text);
+}
+
+function generateFallbackTransits() {
+  const aspects = ['trine','square','conjunction','opposition','sextile'];
+  return PLANETS.slice(3, 8).map((tp, i) => {
+    const np  = PLANETS[i % 3];
+    const asp = aspects[i % aspects.length];
+    const key = `${tp.name} ${asp} ${np.name}`;
+    const desc = TRANSIT_INTERPS[key] || `${tp.name} moves through a ${asp} to your natal ${np.name}, stirring the ${HOUSES[i].theme} sector of your life.`;
+    return `${tp.name} ${asp} natal ${np.name}: ${desc}`;
+  }).join('\n');
+}
+
+function parseCompatResponse(text) {
+  const areas = [
+    { icon:'♥', label:'Emotional Bond',   key:'emotional'    },
+    { icon:'☉', label:'Core Values',       key:'values'       },
+    { icon:'☿', label:'Communication',     key:'communication'},
+    { icon:'♂', label:'Physical Spark',    key:'physical'     },
+    { icon:'♃', label:'Growth Together',   key:'growth'       },
+    { icon:'♄', label:'Long-Term Harmony', key:'longterm'     },
+  ];
+
+  const rows = areas.map(area => {
+    const r1 = new RegExp(area.label + '[^\\d]*(\\d+)', 'i');
+    const r2 = new RegExp('(\\d+)%[^\\n]*' + area.label.split(' ')[0], 'i');
+    const m  = text.match(r1) || text.match(r2);
+    const score = m ? Math.min(100, parseInt(m[1])) : (60 + Math.floor(Math.random() * 35));
+    const descR = new RegExp(area.label + '[^\\n]*-\\s*(.+?)(?:\\n|$)', 'i');
+    const dm    = text.match(descR);
+    return { ...area, score, desc: dm ? dm[1].trim().slice(0, 60) : '' };
+  });
+
+  const summaryMatch = text.match(/(?:overall|summary|in summary)[:\s]*([^.]+\.)/i);
+  const summary = summaryMatch ? summaryMatch[1].trim() : text.slice(0, 200).trim();
+
+  return { rows, summary };
+}
+
+function generateFallbackCompat(c1, c2) {
+  const s1 = c1.planets.sun?.sign || 'Aries';
+  const s2 = c2.planets.sun?.sign || 'Libra';
+  return [
+    `Emotional Bond: 78 - Deep emotional resonance between ${s1} and ${s2}.`,
+    `Core Values: 70 - Shared appreciation for growth and authenticity.`,
+    `Communication: 82 - Ideas flow freely between you.`,
+    `Physical Spark: 75 - Magnetic attraction with playful energy.`,
+    `Growth Together: 85 - You inspire each other's evolution.`,
+    `Long-Term Harmony: 72 - With conscious effort, lasting connection is possible.`,
+    '',
+    `Overall summary: ${s1} and ${s2} create a compelling dance of contrasts. Where one is bold, the other brings nuance. This is a connection that could deepen beautifully over time.`,
+  ].join('\n');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SCREEN MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════
+
+const SCREENS = [
+  'loading-screen','setup-screen','chart-screen','transit-screen',
+  'compat-screen','explore-screen','menu-screen','saved-screen'
+];
+
+function showScreen(name) {
+  State.screen = name;
+  SCREENS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+  const el = document.getElementById(name + '-screen');
+  if (el) el.classList.remove('hidden');
+}
+
+function showToast(msg, ms = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('visible');
+  setTimeout(() => t.classList.remove('visible'), ms);
+}
+
+function showThinking(text = 'Casting chart…') {
+  document.getElementById('thinking-text').textContent = text;
+  document.getElementById('thinking-overlay').classList.remove('hidden');
+  State.thinking = true;
+}
+
+function hideThinking() {
+  document.getElementById('thinking-overlay').classList.add('hidden');
+  State.thinking = false;
+}
+
+function showVoice(label = 'Listening…') {
+  document.getElementById('voice-label').textContent = label;
+  document.getElementById('voice-overlay').classList.remove('hidden');
+  State.listening = true;
+}
+
+function hideVoice() {
+  document.getElementById('voice-overlay').classList.add('hidden');
+  State.listening = false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  LED
+// ═══════════════════════════════════════════════════════════════════════
+
+function setElementLED(element) {
+  R1.setLED(ELEMENT_LED[element] || 'green');
+}
+
+function ledPulse(color, ms = 1200) {
+  R1.setLED(color);
+  setTimeout(() => setElementLED(State.dominantElement), ms);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SETUP FLOW
+// ═══════════════════════════════════════════════════════════════════════
+
+function initSetup(isCompat = false) {
+  State.setupStep = 1;
+  State.setupData = { date:'', time:'', city:'', name: isCompat ? 'Partner' : 'Me' };
+  State.isCompatMode = isCompat;
+  updateSetupUI();
+  showScreen('setup');
+  R1.setLED('amber');
+
+  if (isCompat) {
+    R1.speak("Compatibility mode. Press PTT and speak your partner's birth date.");
+  } else {
+    R1.speak('Welcome to Astral Chart. For entertainment only. Press PTT and speak your birth date — for example, March 15, 1990.');
+  }
+}
+
+function updateSetupUI() {
+  document.getElementById('setup-badge').textContent = State.isCompatMode ? 'COMPATIBILITY' : 'NEW CHART';
+
+  ['1','2','3'].forEach(n => {
+    const num = document.getElementById('step' + n + '-num');
+    const nv  = parseInt(n);
+    if (nv < State.setupStep)       { num.className = 'step-num done';   num.textContent = '✓'; }
+    else if (nv === State.setupStep){ num.className = 'step-num active'; num.textContent = n; }
+    else                            { num.className = 'step-num';        num.textContent = n; }
+  });
+
+  document.getElementById('step1-val').textContent = State.setupData.date || '';
+  document.getElementById('step2-val').textContent = State.setupData.time || '';
+  document.getElementById('step3-val').textContent = State.setupData.city || '';
+
+  const prompts = [
+    'Press PTT and speak your birth date',
+    'Press PTT and speak your birth time (or say "unknown")',
+    'Press PTT and speak your birth city',
+  ];
+  document.getElementById('setup-prompt').textContent = prompts[State.setupStep - 1] || '';
+}
+
+async function handleSetupVoice(transcript) {
+  if (!transcript) return;
+
+  if (State.setupStep === 1) {
+    State.setupData.date = transcript;
+    State.setupStep = 2;
+    updateSetupUI();
+    ledPulse('green', 600);
+    R1.speak('Got it. Now speak your birth time, or say "unknown" if you don\'t know it.');
+
+  } else if (State.setupStep === 2) {
+    State.setupData.time = /unknown/i.test(transcript) ? 'unknown' : transcript;
+    State.setupStep = 3;
+    updateSetupUI();
+    ledPulse('green', 600);
+    R1.speak('Great. Finally, speak your birth city and country.');
+
+  } else if (State.setupStep === 3) {
+    State.setupData.city = transcript;
+    updateSetupUI();
+    await castChart();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CHART CASTING
+// ═══════════════════════════════════════════════════════════════════════
+
+async function castChart() {
+  showThinking('Casting your chart…');
+  R1.setLED('amber');
+
+  const { date, time, city } = State.setupData;
+  const timeStr = time === 'unknown' ? 'birth time unknown (use noon chart)' : `born at ${time}`;
+
+  const prompt = `You are a professional astrologer. Calculate and interpret a natal birth chart for someone born on ${date}, ${timeStr}, in ${city}.
+
+Provide ALL of the following in this EXACT structured format:
+
+Sun in [Sign] in House [N]
+Moon in [Sign] in House [N]
+Rising in [Sign]
+Mercury in [Sign] in House [N]
+Venus in [Sign] in House [N]
+Mars in [Sign] in House [N]
+Jupiter in [Sign] in House [N]
+Saturn in [Sign] in House [N]
+Uranus in [Sign] in House [N]
+Neptune in [Sign] in House [N]
+Pluto in [Sign] in House [N]
+
+Key Aspects:
+[Planet] [aspect name] [Planet]: brief meaning
+[repeat for 4-6 aspects]
+
+Interpretation: [2-3 lyrical sentences about this person's Sun, Moon, and Rising combination — evocative, poetic, second person]
+
+Dominant Element: [Fire|Earth|Air|Water]
+Dominant Modality: [Cardinal|Fixed|Mutable]`;
+
+  let rawResponse = '';
+  try {
+    rawResponse = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    rawResponse = generateFallbackChart(date);
+  }
+
+  const chart = parseChartResponse(rawResponse || generateFallbackChart(date));
+  chart.name    = State.setupData.name || 'My Chart';
+  chart.date    = date;
+  chart.time    = time;
+  chart.city    = city;
+  chart.savedAt = Date.now();
+
+  if (State.isCompatMode) {
+    State.compatChart = chart;
+    hideThinking();
+    await runCompatibility();
+    return;
+  }
+
+  State.chartData       = chart;
+  State.dominantElement = chart.dominantElement || 'Fire';
+  State.planetFocusIdx  = 0;
+
+  await saveChart(chart);
+  hideThinking();
+  showChartScreen();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CHART DISPLAY
+// ═══════════════════════════════════════════════════════════════════════
+
+function showChartScreen() {
+  showScreen('chart');
+  setElementLED(State.dominantElement);
+  updateChartDisplay();
+  speakChartSummary();
+}
+
+function updateChartDisplay() {
+  const chart = State.chartData;
+  if (!chart) return;
+  document.getElementById('chart-name-label').textContent = chart.name || 'My Chart';
+  document.getElementById('chart-mode-label').textContent = 'NATAL';
+  drawWheel(chart, State.planetFocusIdx);
+  updateFocusPanel(chart, State.planetFocusIdx);
+}
+
+function updateFocusPanel(chart, focusIdx) {
+  const p  = PLANETS[focusIdx];
+  const pd = chart.planets[p.key];
+
+  document.getElementById('focus-glyph').textContent = p.glyph;
+  document.getElementById('focus-glyph').style.color = p.color;
+
+  if (!pd) {
+    document.getElementById('focus-name').textContent      = p.name;
+    document.getElementById('focus-placement').textContent = 'placement unknown';
+    document.getElementById('focus-interp').textContent    = '';
+    return;
+  }
+
+  const sign  = SIGNS.find(s => s.name === pd.sign);
+  const house = pd.house ? HOUSES[pd.house - 1] : null;
+
+  document.getElementById('focus-name').textContent = `${p.name} in ${pd.sign}`;
+  document.getElementById('focus-placement').textContent =
+    [pd.house ? `House ${pd.house}` : '', sign?.elem, sign?.mod].filter(Boolean).join(' · ');
+  document.getElementById('focus-interp').textContent =
+    `${p.name} in ${pd.sign} — ${sign?.traits || 'a unique placement'}${house ? '. ' + house.theme + '.' : ''}`;
+}
+
+function speakChartSummary() {
+  const chart = State.chartData;
+  if (!chart) return;
+
+  const sun    = chart.planets.sun;
+  const moon   = chart.planets.moon;
+  const rising = chart.planets.rising;
+
+  if (chart.interpretation) {
+    setTimeout(() => R1.speak(chart.interpretation), 500);
+    return;
+  }
+
+  const parts = [];
+  if (sun && moon && rising) {
+    parts.push(`With your Sun in ${sun.sign}, Moon in ${moon.sign}, and ${rising.sign} Rising,`);
+    const sunSign    = SIGNS.find(s => s.name === sun.sign);
+    const moonSign   = SIGNS.find(s => s.name === moon.sign);
+    const risingSign = SIGNS.find(s => s.name === rising.sign);
+    const sunTrait    = sunSign?.traits?.split(',')[0]    || 'bold';
+    const moonTrait   = moonSign?.traits?.split(',')[0]   || 'feeling';
+    const risingTrait = risingSign?.traits?.split(',')[0] || 'adaptable';
+    parts.push(`you bring a ${sunTrait} presence to the world, process life through a ${moonTrait} lens, and project a ${risingTrait} face outward.`);
+    parts.push(`Dominant element: ${chart.dominantElement}.`);
+  } else {
+    parts.push('Your birth chart is cast.');
+    if (sun)    parts.push(`Sun in ${sun.sign}.`);
+    if (moon)   parts.push(`Moon in ${moon.sign}.`);
+    if (rising) parts.push(`${rising.sign} Rising.`);
+  }
+
+  setTimeout(() => R1.speak(parts.join(' ')), 500);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  PLANET EXPLORATION
+// ═══════════════════════════════════════════════════════════════════════
+
+function scrollPlanet(dir) {
+  State.planetFocusIdx = (State.planetFocusIdx + dir + PLANETS.length) % PLANETS.length;
+  updateChartDisplay();
+  const p  = PLANETS[State.planetFocusIdx];
+  const pd = State.chartData?.planets[p.key];
+  if (pd) {
+    R1.speak(`${p.name} in ${pd.sign}${pd.house ? ', house ' + pd.house : ''}.`);
+  }
+  ledPulse('amber', 500);
+}
+
+async function interpretFocusedPlanet() {
+  if (!State.chartData) return;
+  const p  = PLANETS[State.planetFocusIdx];
+  const pd = State.chartData.planets[p.key];
+
+  if (!pd) {
+    R1.speak(`${p.name} placement is unknown in this chart.`);
+    return;
+  }
+
+  const house = pd.house ? HOUSES[pd.house - 1] : null;
+  const sign  = SIGNS.find(s => s.name === pd.sign);
+
+  showThinking('Interpreting…');
+  R1.setLED('amber');
+
+  const prompt = `You are an evocative, lyrical astrologer. In 3-4 vivid sentences, interpret ${p.name} in ${pd.sign}${house ? ' in the ' + house.num + 'th house (' + house.theme + ')' : ''} for ${State.chartData.name || 'this person'}. Be poetic and insightful. Speak in second person. No bullet points.`;
+
+  let interp = '';
+  try {
+    interp = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    interp = `${p.name} in ${pd.sign} speaks of ${sign?.traits || 'deep complexity'} — a placement that colors ${house?.theme || 'your world'} with nuance and depth.`;
+  }
+
+  hideThinking();
+  document.getElementById('focus-interp').textContent = interp || '';
+  setElementLED(State.dominantElement);
+  R1.speak(interp);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  DAILY TRANSITS
+// ═══════════════════════════════════════════════════════════════════════
+
+async function loadTransits() {
+  if (!State.chartData) {
+    showToast('Create a birth chart first');
+    R1.speak('Create your birth chart first, then we can read your transits.');
+    return;
+  }
+
+  showThinking("Reading today's sky…");
+  R1.setLED('blue');
+
+  const today = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  const sun    = State.chartData.planets.sun;
+  const moon   = State.chartData.planets.moon;
+  const rising = State.chartData.planets.rising;
+
+  const chartSummary = Object.entries(State.chartData.planets)
+    .map(([k,v]) => `${k}: ${v.sign}${v.house ? ' H' + v.house : ''}`)
+    .join(', ');
+
+  const prompt = `You are a lyrical astrologer. Today is ${today}.
+This person's natal chart: ${chartSummary}.
+Their Big Three: Sun in ${sun?.sign || 'unknown'}, Moon in ${moon?.sign || 'unknown'}, ${rising?.sign || 'unknown'} Rising.
+
+Describe 5 active planetary transits affecting this person today. For each, use EXACTLY this format:
+[Transit Planet] [aspect name] natal [Natal Planet]: [2 evocative sentences about what this means for them personally]
+
+Use real aspect names: conjunction, sextile, square, trine, opposition. Be specific and poetic.`;
+
+  let rawResponse = '';
+  try {
+    rawResponse = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    rawResponse = generateFallbackTransits();
+  }
+
+  State.transits = parseTransitResponse(rawResponse || generateFallbackTransits());
+  State.transitScrollIdx = 0;
+  hideThinking();
+  renderTransitScreen();
+  showScreen('transit');
+  setElementLED(State.dominantElement);
+
+  if (State.transits.length > 0) {
+    R1.speak("Today's cosmic weather: " + State.transits[0].desc);
+  } else {
+    R1.speak("Your transit reading is ready. Scroll to explore today's influences.");
+  }
+}
+
+function renderTransitScreen() {
+  const container = document.getElementById('transit-list');
+  container.innerHTML = '';
+
+  const today = new Date().toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+  document.getElementById('transit-date').textContent = today;
+
+  if (!State.transits.length) {
+    container.innerHTML = '<div style="text-align:center;color:#3a2a5a;font-size:12px;margin-top:60px;">No transits found.<br>Press PTT for a fresh reading.</div>';
+    return;
+  }
+
+  State.transits.forEach((t, i) => {
+    const el = document.createElement('div');
+    el.className = 'transit-item';
+    if (i < State.transitScrollIdx || i >= State.transitScrollIdx + 4) {
+      el.style.display = 'none';
+    }
+    el.innerHTML = `
+      <div class="transit-aspect">
+        <span class="transit-planet">${t.transitPlanet?.glyph || '☿'}</span>
+        <span class="transit-aspect-sym">${t.aspect?.sym || '△'}</span>
+        <span class="transit-natal">${t.natalPlanet?.name || 'natal'}</span>
+      </div>
+      <div class="transit-desc">${t.desc}</div>
+    `;
+    container.appendChild(el);
+  });
+}
+
+function scrollTransitList() {
+  const items = document.querySelectorAll('#transit-list .transit-item');
+  items.forEach((el, i) => {
+    el.style.display = (i >= State.transitScrollIdx && i < State.transitScrollIdx + 4) ? '' : 'none';
+  });
+}
+
+async function speakFullTransitReading() {
+  if (!State.transits.length) {
+    await loadTransits();
+    return;
+  }
+
+  showThinking('Preparing reading…');
+  R1.setLED('blue');
+
+  const transitSummary = State.transits.map(t => t.desc).join(' ');
+  const name = State.chartData?.name || 'you';
+  const prompt = `You are a lyrical astrologer delivering a personal daily transit reading. Speak directly to ${name} in second person. Weave these transit influences into a flowing, 4-5 sentence paragraph that reads like a personal horoscope. Be poetic and actionable: "${transitSummary}"`;
+
+  let reading = '';
+  try {
+    reading = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    reading = transitSummary;
+  }
+
+  hideThinking();
+  setElementLED(State.dominantElement);
+  R1.speak(reading || transitSummary);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  COMPATIBILITY
+// ═══════════════════════════════════════════════════════════════════════
+
+async function startCompatibility() {
+  if (!State.chartData) {
+    showToast('Create your birth chart first');
+    R1.speak('Create your birth chart first, then we can compare.');
+    return;
+  }
+  initSetup(true);
+}
+
+async function runCompatibility() {
+  if (!State.chartData || !State.compatChart) return;
+
+  showThinking('Comparing charts…');
+  R1.setLED('amber');
+
+  const c1 = State.chartData;
+  const c2 = State.compatChart;
+
+  const chart1Summary = Object.entries(c1.planets).map(([k,v]) => `${k}: ${v.sign}`).join(', ');
+  const chart2Summary = Object.entries(c2.planets).map(([k,v]) => `${k}: ${v.sign}`).join(', ');
+
+  const prompt = `You are a lyrical relationship astrologer. Compare these two natal charts for romantic compatibility:
+
+Person 1 (${c1.name}): ${chart1Summary}
+Person 2 (${c2.name}): ${chart2Summary}
+
+Rate these 6 areas from 0-100 and give a 1-sentence description for each. Use EXACTLY this format:
+Emotional Bond: [score] - [description]
+Core Values: [score] - [description]
+Communication: [score] - [description]
+Physical Spark: [score] - [description]
+Growth Together: [score] - [description]
+Long-Term Harmony: [score] - [description]
+
+Overall summary: [2-3 evocative sentences about the overall connection and what makes it unique]`;
+
+  let rawResponse = '';
+  try {
+    rawResponse = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    rawResponse = generateFallbackCompat(c1, c2);
+  }
+
+  State.compatData = parseCompatResponse(rawResponse || generateFallbackCompat(c1, c2));
+  hideThinking();
+  renderCompatScreen();
+  showScreen('compat');
+  R1.setLED('amber');
+
+  const avg = State.compatData.rows.reduce((s, r) => s + r.score, 0) / State.compatData.rows.length;
+  R1.speak(`Compatibility analysis complete. Overall harmony: ${Math.round(avg)}%. ${State.compatData.summary?.slice(0, 120) || ''}`);
+}
+
+function renderCompatScreen() {
+  const container = document.getElementById('compat-list');
+  container.innerHTML = '';
+
+  document.getElementById('compat-title').textContent =
+    `${State.chartData?.name || 'You'} + ${State.compatChart?.name || 'Partner'}`;
+
+  if (!State.compatData) return;
+
+  State.compatData.rows.forEach(row => {
+    const scoreClass = row.score >= 80 ? 'high' : row.score >= 60 ? 'mid' : 'low';
+    const el = document.createElement('div');
+    el.className = 'compat-row';
+    el.innerHTML = `
+      <div class="compat-icon">${row.icon}</div>
+      <div class="compat-text">
+        <div class="compat-label">${row.label}</div>
+        <div class="compat-sub">${row.desc || ''}</div>
+      </div>
+      <div class="compat-score ${scoreClass}">${row.score}%</div>
+    `;
+    container.appendChild(el);
+  });
+
+  document.getElementById('compat-summary').textContent = State.compatData.summary || '';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  EXPLORE MODE — free-form astrology Q&A
+// ═══════════════════════════════════════════════════════════════════════
+
+function showExploreScreen() {
+  State.exploreScrollOffset = 0;
+  showScreen('explore');
+  R1.setLED('teal');
+  R1.speak('Explore mode. Ask me anything about astrology — your chart, signs, patterns, or the cosmos. Press PTT to speak your question.');
+}
+
+async function handleExploreQuestion(question) {
+  document.getElementById('explore-question-text').textContent = question;
+  document.getElementById('explore-answer').textContent = 'Consulting the stars…';
+
+  showThinking('Consulting the stars…');
+  R1.setLED('teal');
+
+  // Build context from natal chart if available
+  let chartContext = '';
+  if (State.chartData) {
+    const sun    = State.chartData.planets.sun;
+    const moon   = State.chartData.planets.moon;
+    const rising = State.chartData.planets.rising;
+    const full   = Object.entries(State.chartData.planets)
+      .map(([k,v]) => `${k}: ${v.sign}${v.house ? ' H' + v.house : ''}`)
+      .join(', ');
+    chartContext = `\n\nFor context, this person's natal chart: ${full}. Big Three: Sun in ${sun?.sign || 'unknown'}, Moon in ${moon?.sign || 'unknown'}, ${rising?.sign || 'unknown'} Rising.`;
+  }
+
+  const prompt = `You are an insightful, poetic astrologer with deep knowledge of natal charts, transits, aspects, and astrological symbolism. Answer this question in depth, in 4-6 sentences. Be evocative, specific, and illuminating. Do not hedge or give generic answers — give a real, substantive astrological response.${chartContext}
+
+Question: ${question}
+
+Important: This is for entertainment. Begin your answer directly without preamble.`;
+
+  let answer = '';
+  try {
+    answer = await R1.sendToLLM(prompt, { speak: false });
+  } catch (e) {
+    answer = `The stars speak in layers. ${question.includes('stellium') ? 'A stellium concentrates that sign\'s energy intensely — your identity, emotions, and drives all filter through one lens.' : 'Astrology reveals patterns and tendencies, not certainties. Every placement is an invitation to understand yourself more deeply.'}`;
+  }
+
+  hideThinking();
+
+  const displayAnswer = answer || 'The stars are quiet on that question. Try rephrasing or asking something else.';
+  document.getElementById('explore-answer').textContent = displayAnswer;
+  State.exploreScrollOffset = 0;
+
+  // Add to history
+  State.exploreHistory.unshift({ q: question, a: displayAnswer });
+  if (State.exploreHistory.length > 10) State.exploreHistory.pop();
+
+  const histEl = document.getElementById('explore-history');
+  histEl.textContent = State.exploreHistory.length > 1
+    ? `${State.exploreHistory.length - 1} previous question${State.exploreHistory.length > 2 ? 's' : ''}`
+    : '';
+
+  setElementLED('teal');
+  R1.speak(answer);
+}
+
+function scrollExploreAnswer(dir) {
+  const el = document.getElementById('explore-answer');
+  const lineH = 16;
+  State.exploreScrollOffset = Math.max(0, State.exploreScrollOffset + dir * lineH * 2);
+  el.style.transform = `translateY(-${State.exploreScrollOffset}px)`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SAVED CHARTS
+// ═══════════════════════════════════════════════════════════════════════
+
+async function loadSavedCharts() {
+  const keys = await R1.storageList('chart:');
+  State.savedCharts = [];
+  for (const key of keys) {
+    const chart = await R1.storageGet(key);
+    if (chart) State.savedCharts.push(chart);
+  }
+  State.savedCharts.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+
+  document.getElementById('menu-saved-sub').textContent =
+    State.savedCharts.length
+      ? `${State.savedCharts.length} saved chart${State.savedCharts.length > 1 ? 's' : ''}`
+      : 'No charts yet';
+}
+
+async function saveChart(chart) {
+  if (!chart) return;
+  const safeName = (chart.name || 'mine').toLowerCase().replace(/\s+/g, '_');
+  const key = 'chart:' + safeName + '_' + Date.now();
+  chart.storageKey = key;
+  await R1.storageSet(key, chart);
+  await loadSavedCharts();
+}
+
+function renderSavedScreen() {
+  const container = document.getElementById('saved-list');
+  container.innerHTML = '';
+
+  if (!State.savedCharts.length) {
+    container.innerHTML = '<div id="saved-empty">No charts yet.<br>Press PTT to create<br>your first birth chart.</div>';
+    return;
+  }
+
+  const visible = State.savedCharts.slice(State.savedScrollIdx, State.savedScrollIdx + 4);
+  visible.forEach(chart => {
+    const sun    = chart.planets?.sun?.sign    || '?';
+    const moon   = chart.planets?.moon?.sign   || '?';
+    const rising = chart.planets?.rising?.sign || '?';
+
+    const el = document.createElement('div');
+    el.className = 'saved-item';
+    el.innerHTML = `
+      <div class="saved-name">${chart.name || 'Chart'}</div>
+      <div class="saved-meta">${chart.date || ''} · ${chart.city || ''}</div>
+      <div class="saved-signs">${SIGNS.find(s=>s.name===sun)?.sym || '☉'} ${sun} · ${SIGNS.find(s=>s.name===moon)?.sym || '☽'} ${moon} · ↑ ${rising}</div>
+    `;
+    el.addEventListener('pointerdown', () => loadSavedChart(chart));
+    container.appendChild(el);
+  });
+}
+
+function loadSavedChart(chart) {
+  State.chartData       = chart;
+  State.dominantElement = chart.dominantElement || 'Fire';
+  State.planetFocusIdx  = 0;
+  showChartScreen();
+  ledPulse('green', 800);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MENU
+// ═══════════════════════════════════════════════════════════════════════
+
+function showMenuScreen() {
+  renderMenu();
+  showScreen('menu');
+  R1.setLED('amber');
+}
+
+function renderMenu() {
+  const items = document.querySelectorAll('.menu-item');
+  items.forEach((item, i) => item.classList.toggle('selected', i === State.menuIdx));
+}
+
+function scrollMenu(dir) {
+  State.menuIdx = (State.menuIdx + dir + MENU_ACTIONS.length) % MENU_ACTIONS.length;
+  renderMenu();
+}
+
+async function selectMenuItem() {
+  const action = MENU_ACTIONS[State.menuIdx];
+  switch (action) {
+    case 'chart':
+      if (State.chartData) { showChartScreen(); }
+      else { initSetup(false); }
+      break;
+    case 'transit':
+      await loadTransits();
+      break;
+    case 'compat':
+      await startCompatibility();
+      break;
+    case 'explore':
+      showExploreScreen();
+      break;
+    case 'saved':
+      await loadSavedCharts();
+      renderSavedScreen();
+      showScreen('saved');
+      setElementLED(State.dominantElement);
+      R1.speak(`${State.savedCharts.length} saved chart${State.savedCharts.length !== 1 ? 's' : ''}.`);
+      break;
+    case 'new':
+      initSetup(false);
+      break;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  VOICE HANDLING — STT
+// ═══════════════════════════════════════════════════════════════════════
+
+window.onPluginMessage = async function(d) {
+  if (typeof d === 'string') {
+    try { d = JSON.parse(d); } catch (_) { return; }
+  }
+
+  if (d.type === 'sttEnded') {
+    hideVoice();
+    const t = (d.transcript || '').trim();
+    if (!t) { R1.speak("I didn't catch that. Try again."); return; }
+
+    const s = State.screen;
+    if (s === 'setup') {
+      await handleSetupVoice(t);
+    } else if (s === 'chart') {
+      await interpretFocusedPlanet();
+    } else if (s === 'transit') {
+      await speakFullTransitReading();
+    } else if (s === 'compat') {
+      if (State.compatData?.summary) R1.speak(State.compatData.summary);
+    } else if (s === 'explore') {
+      await handleExploreQuestion(t);
+    }
+  }
+};
+
+function startListening() {
+  if (State.thinking) return;
+  showVoice('Listening…');
+  R1.setLED('blue');
+  if (window.CreationVoiceHandler) {
+    CreationVoiceHandler.postMessage('start');
+  }
+}
+
+function stopListening() {
+  hideVoice();
+  if (window.CreationVoiceHandler) {
+    CreationVoiceHandler.postMessage('stop');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  HARDWARE EVENT HANDLERS
+// ═══════════════════════════════════════════════════════════════════════
+
+window.addEventListener('sideClick', () => {
+  if (State.thinking) return;
+  const s = State.screen;
+  if (s === 'loading') return;
+
+  // Confirm overlay active — cancel
+  if (!document.getElementById('confirm-overlay').classList.contains('hidden')) {
+    document.getElementById('confirm-overlay').classList.add('hidden');
+    State.confirmAction = null;
+    R1.speak('Cancelled.');
+    return;
+  }
+
+  // Stop listening if already active
+  if (State.listening) {
+    stopListening();
+    return;
+  }
+
+  switch (s) {
+    case 'setup':
+      startListening();
+      break;
+    case 'chart':
+      startListening();
+      break;
+    case 'transit':
+      speakFullTransitReading();
+      break;
+    case 'compat':
+      if (State.compatData?.summary) R1.speak(State.compatData.summary);
+      break;
+    case 'explore':
+      startListening();
+      break;
+    case 'menu':
+      selectMenuItem();
+      break;
+    case 'saved':
+      if (State.savedCharts.length > 0) {
+        loadSavedChart(State.savedCharts[State.savedScrollIdx] || State.savedCharts[0]);
+      } else {
+        initSetup(false);
+      }
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (State.thinking) return;
+  const s = State.screen;
+
+  // Confirm overlay active — execute
+  if (!document.getElementById('confirm-overlay').classList.contains('hidden')) {
+    const action = State.confirmAction;
+    document.getElementById('confirm-overlay').classList.add('hidden');
+    State.confirmAction = null;
+    if (action) action();
+    return;
+  }
+
+  switch (s) {
+    case 'chart':
+    case 'transit':
+    case 'compat':
+    case 'explore':
+    case 'saved':
+      showMenuScreen();
+      R1.speak('Menu.');
+      break;
+    case 'menu':
+      if (State.chartData) {
+        showChartScreen();
+        R1.speak('Back to chart.');
+      }
+      break;
+    case 'setup':
+      if (State.chartData) {
+        showMenuScreen();
+      } else {
+        showScreen('loading');
+        setTimeout(init, 200);
+      }
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (State.thinking) return;
+  const s = State.screen;
+  switch (s) {
+    case 'chart':   scrollPlanet(-1);     break;
+    case 'menu':    scrollMenu(-1);       break;
+    case 'explore': scrollExploreAnswer(-1); break;
+    case 'transit':
+      State.transitScrollIdx = Math.max(0, State.transitScrollIdx - 1);
+      scrollTransitList();
+      break;
+    case 'saved':
+      State.savedScrollIdx = Math.max(0, State.savedScrollIdx - 1);
+      renderSavedScreen();
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (State.thinking) return;
+  const s = State.screen;
+  switch (s) {
+    case 'chart':   scrollPlanet(1);     break;
+    case 'menu':    scrollMenu(1);       break;
+    case 'explore': scrollExploreAnswer(1); break;
+    case 'transit':
+      State.transitScrollIdx = Math.min(Math.max(0, State.transits.length - 4), State.transitScrollIdx + 1);
+      scrollTransitList();
+      break;
+    case 'saved':
+      State.savedScrollIdx = Math.min(Math.max(0, State.savedCharts.length - 4), State.savedScrollIdx + 1);
+      renderSavedScreen();
+      break;
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  POINTER / TOUCH — canvas planet select + menu items
+// ═══════════════════════════════════════════════════════════════════════
+
+document.querySelectorAll('.menu-item').forEach((item, i) => {
+  item.addEventListener('pointerdown', () => {
+    State.menuIdx = i;
+    renderMenu();
+    setTimeout(() => selectMenuItem(), 120);
+  });
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (State.screen !== 'chart' || !State.chartData) return;
+  const rect   = canvas.getBoundingClientRect();
+  const mx     = e.clientX - rect.left;
+  const my     = e.clientY - rect.top;
+  const cx     = 115, cy = 86;
+  const innerR = 46;
+
+  let bestIdx = -1, bestDist = 22;
+  PLANETS.forEach((p, idx) => {
+    const pd = State.chartData.planets[p.key];
+    if (!pd) return;
+    const signIdx = SIGNS.findIndex(s => s.name === pd.sign);
+    if (signIdx < 0) return;
+    const deg   = signIdx * 30 + (pd.degree || 15);
+    const angle = (deg - 90) * Math.PI / 180;
+    const px    = cx + innerR * Math.cos(angle);
+    const py    = cy + innerR * Math.sin(angle);
+    const dist  = Math.sqrt((mx - px) ** 2 + (my - py) ** 2);
+    if (dist < bestDist) { bestDist = dist; bestIdx = idx; }
+  });
+
+  if (bestIdx >= 0) {
+    State.planetFocusIdx = bestIdx;
+    updateChartDisplay();
+    const p  = PLANETS[bestIdx];
+    const pd = State.chartData.planets[p.key];
+    if (pd) R1.speak(`${p.name} in ${pd.sign}${pd.house ? ', house ' + pd.house : ''}.`);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SHAKE — re-announce / refresh
+// ═══════════════════════════════════════════════════════════════════════
+
+R1.onShake(() => {
+  if (State.thinking || State.listening) return;
+  const s = State.screen;
+  if (s === 'chart' && State.chartData) {
+    ledPulse('amber', 1000);
+    speakChartSummary();
+  } else if (s === 'transit') {
+    R1.speak('Loading a fresh transit reading.');
+    loadTransits();
+  } else if (s === 'explore') {
+    R1.speak('Explore mode. Ask me anything about astrology.');
+  }
+}, { threshold: 18, cooldownMs: 3000 });
+
+// ═══════════════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════════════
+
+async function init() {
+  showScreen('loading');
+  R1.setLED('amber');
+
+  await new Promise(r => setTimeout(r, 1200));
+
+  await loadSavedCharts();
+
+  if (State.savedCharts.length > 0) {
+    State.chartData       = State.savedCharts[0];
+    State.dominantElement = State.chartData.dominantElement || 'Fire';
+    State.planetFocusIdx  = 0;
+    setElementLED(State.dominantElement);
+    showChartScreen();
+    showToast('Chart loaded · Hold PTT for menu');
+  } else {
+    R1.setLED('green');
+    initSetup(false);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
+
+

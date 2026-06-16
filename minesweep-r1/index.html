@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minesweep R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── SCREENS ── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+/* ── SHARED HEADER ── */
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+/* ── SHARED HINT BAR ── */
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+/* ── HOME SCREEN ── */
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+/* ── DIFFICULTY SCREEN ── */
+#screen-difficulty {
+  background: #0d0608;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+#diff-header {
+  padding: 8px 10px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+}
+
+#diff-list {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 15px;
+}
+
+.diff-item {
+  width: 100%;
+  max-width: 160px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1a0d12;
+  border: 1px solid #2a1820;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.diff-item.selected {
+  background: #3a2028;
+  border-color: #5a4050;
+  color: #e8ddd4;
+}
+
+.diff-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6a4a55;
+  letter-spacing: 0.06em;
+}
+
+.diff-item.selected .diff-name {
+  color: #e8ddd4;
+}
+
+.diff-desc {
+  font-size: 9px;
+  color: #3a2028;
+  margin-top: 2px;
+}
+
+.diff-item.selected .diff-desc {
+  color: #5a4a55;
+}
+
+/* ── BOARD SCREEN ── */
+#screen-board {
+  background: #0d0608;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+#board-header {
+  padding: 6px 10px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+}
+
+#board-timer {
+  font-size: 10px;
+  color: #4a2a35;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#board-flags {
+  font-size: 10px;
+  color: #4a2a35;
+  font-weight: 600;
+}
+
+#board-grid {
+  flex: 1;
+  padding: 4px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.board-row {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cell {
+  flex: 1;
+  aspect-ratio: 1;
+  background: #1a0d12;
+  border: 1px solid #2a1820;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: #6a4a55;
+  cursor: pointer;
+  user-select: none;
+  min-width: 20px;
+  transition: background 0.05s, border-color 0.05s;
+}
+
+.cell.revealed {
+  background: #0a0605;
+  border-color: #1a1015;
+  color: #3a2028;
+}
+
+.cell.flagged {
+  background: #2a1820;
+  border-color: #5a4050;
+  color: #c8705a;
+}
+
+.cell.mine-hit {
+  background: #E24B4A;
+  border-color: #8B2C2C;
+  color: #fff;
+}
+
+.cell.cursor {
+  border: 2px solid #639922;
+  box-shadow: inset 0 0 3px #639922;
+}
+
+.cell.empty {
+  color: transparent;
+}
+
+/* ── RESULT SCREEN ── */
+#screen-result {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+#result-icon {
+  font-size: 40px;
+}
+
+#result-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #c8705a;
+  text-align: center;
+}
+
+#result-time {
+  font-size: 12px;
+  color: #6a4a55;
+}
+
+#result-stats {
+  font-size: 10px;
+  color: #3a2028;
+  text-align: center;
+  margin-top: 8px;
+}
+
+#result-best {
+  font-size: 10px;
+  color: #4a2a35;
+  font-weight: 600;
+  margin-top: 6px;
+  letter-spacing: 0.06em;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ HOME SCREEN ══ -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Minesweep R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">💣</div>
+    <div id="home-title">Minesweep R1</div>
+    <div id="home-subtitle">
+      Scroll to move. PTT to reveal. Long-press to flag. Beat your best time.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start · hold = tip jar</div>
+</div>
+
+<!-- ══ DIFFICULTY SELECT ══ -->
+<div id="screen-difficulty" class="screen">
+  <div id="diff-header">
+    <div class="hdr-title">Select Difficulty</div>
+  </div>
+
+  <div id="diff-list">
+    <div class="diff-item" data-mines="10">
+      <div class="diff-name">Easy</div>
+      <div class="diff-desc">10 mines</div>
+    </div>
+    <div class="diff-item" data-mines="20">
+      <div class="diff-name">Medium</div>
+      <div class="diff-desc">20 mines</div>
+    </div>
+    <div class="diff-item" data-mines="30">
+      <div class="diff-name">Hard</div>
+      <div class="diff-desc">30 mines</div>
+    </div>
+  </div>
+
+  <div class="hint">Scroll · PTT to play</div>
+</div>
+
+<!-- ══ BOARD SCREEN ══ -->
+<div id="screen-board" class="screen">
+  <div id="board-header">
+    <div id="board-timer">0:00</div>
+    <div class="hdr-title">Minesweep</div>
+    <div id="board-flags">🚩 0</div>
+  </div>
+
+  <div id="board-grid"></div>
+
+  <div class="hint">Scroll: move · PTT: reveal · hold: flag</div>
+</div>
+
+<!-- ══ RESULT SCREEN ══ -->
+<div id="screen-result" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Minesweep R1</div>
+    <div class="hdr-badge">Done</div>
+  </div>
+
+  <div id="result-icon">🏆</div>
+  <div id="result-title">You Won!</div>
+  <div id="result-time">Time: 1:23</div>
+  <div id="result-stats">Difficulty: Easy</div>
+  <div id="result-best">Best: 1:10</div>
+
+  <div class="hint">PTT = play again · hold = tip jar</div>
+</div>
+
+</body>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SCRIPTS — STANDARD LIBRARY ══════════════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+// Set up stats for this app
+window.R1StatsConfig = {
+  appName: "Minesweep R1",
+  appIcon: "💣"
+};
+
+// ════════════════════════════════════════════════════════
+// CONSTANTS & STATE
+// ════════════════════════════════════════════════════════
+
+const ROWS = 10;
+const COLS = 8;
+const DIFFICULTIES = [
+  { name: "Easy",   mines: 10 },
+  { name: "Medium", mines: 20 },
+  { name: "Hard",   mines: 30 },
+];
+
+const S = {
+  screen: 'home',
+  board: [],
+  revealed: new Set(),
+  flagged: new Set(),
+  cursorRow: 0,
+  cursorCol: 0,
+  mineCount: 10,
+  difficultyIdx: 0,
+  gameActive: false,
+  startTime: 0,
+  timerHandle: null,
+  bestTimes: {}, // "10" -> seconds, "20" -> seconds, etc.
+  longActive: false,
+};
+
+// ════════════════════════════════════════════════════════
+// UTILITIES
+// ════════════════════════════════════════════════════════
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.R1?.setLED(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+function cellKey(r, c) {
+  return `${r},${c}`;
+}
+
+function parseCellKey(key) {
+  const [r, c] = key.split(',').map(Number);
+  return [r, c];
+}
+
+// ════════════════════════════════════════════════════════
+// BOARD GENERATION & LOGIC
+// ════════════════════════════════════════════════════════
+
+function initBoard() {
+  S.board = Array(ROWS).fill(null).map(() => Array(COLS).fill(0));
+  S.revealed.clear();
+  S.flagged.clear();
+  S.cursorRow = 0;
+  S.cursorCol = 0;
+  S.gameActive = true;
+
+  // Place mines randomly
+  let placed = 0;
+  while (placed < S.mineCount) {
+    const r = Math.floor(Math.random() * ROWS);
+    const c = Math.floor(Math.random() * COLS);
+    if (S.board[r][c] !== 9) {
+      S.board[r][c] = 9;
+      placed++;
+    }
+  }
+
+  // Count adjacent mines
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (S.board[r][c] === 9) continue;
+      let count = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && S.board[nr][nc] === 9) count++;
+        }
+      }
+      S.board[r][c] = count;
+    }
+  }
+}
+
+function revealCell(r, c) {
+  const key = cellKey(r, c);
+  if (S.revealed.has(key) || S.flagged.has(key)) return;
+
+  S.revealed.add(key);
+
+  if (S.board[r][c] === 9) {
+    // Hit a mine
+    S.gameActive = false;
+    led('red');
+    return false;
+  }
+
+  // Cascade reveal if 0 adjacent mines
+  if (S.board[r][c] === 0) {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+          revealCell(nr, nc);
+        }
+      }
+    }
+  }
+
+  return true;
+}
+
+function toggleFlag(r, c) {
+  const key = cellKey(r, c);
+  if (S.revealed.has(key)) return;
+
+  if (S.flagged.has(key)) {
+    S.flagged.delete(key);
+  } else if (S.flagged.size < S.mineCount) {
+    S.flagged.add(key);
+  }
+}
+
+function checkWin() {
+  if (!S.gameActive) return false;
+  let revealedCount = S.revealed.size;
+  let totalCells = ROWS * COLS;
+  return revealedCount === totalCells - S.mineCount;
+}
+
+// ════════════════════════════════════════════════════════
+// RENDERING
+// ════════════════════════════════════════════════════════
+
+function renderBoard() {
+  const grid = $('board-grid');
+  grid.innerHTML = '';
+
+  for (let r = 0; r < ROWS; r++) {
+    const row = document.createElement('div');
+    row.className = 'board-row';
+
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = `cell-${r}-${c}`;
+
+      const key = cellKey(r, c);
+      const isRevealed = S.revealed.has(key);
+      const isFlagged = S.flagged.has(key);
+      const isCursor = r === S.cursorRow && c === S.cursorCol;
+
+      if (isRevealed) {
+        cell.classList.add('revealed');
+        const val = S.board[r][c];
+        if (val === 9) {
+          cell.textContent = '💣';
+          cell.classList.add('mine-hit');
+        } else if (val > 0) {
+          cell.textContent = val;
+        } else {
+          cell.classList.add('empty');
+        }
+      } else if (isFlagged) {
+        cell.classList.add('flagged');
+        cell.textContent = '🚩';
+      }
+
+      if (isCursor && !isRevealed) {
+        cell.classList.add('cursor');
+      }
+
+      row.appendChild(cell);
+    }
+
+    grid.appendChild(row);
+  }
+
+  $('board-flags').textContent = `🚩 ${S.flagged.size}`;
+}
+
+function updateTimer() {
+  if (!S.startTime) return;
+  const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+  const mins = Math.floor(elapsed / 60);
+  const secs = elapsed % 60;
+  $('board-timer').textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+// ════════════════════════════════════════════════════════
+// GAME FLOW
+// ════════════════════════════════════════════════════════
+
+async function startGame() {
+  showScreen('board');
+  initBoard();
+  renderBoard();
+  S.startTime = Date.now();
+  led('green');
+  speak('Game started.');
+
+  // Timer tick every second
+  if (S.timerHandle) clearInterval(S.timerHandle);
+  S.timerHandle = setInterval(updateTimer, 100);
+}
+
+async function endGame(won) {
+  S.gameActive = false;
+  clearInterval(S.timerHandle);
+
+  const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+  const difficulty = DIFFICULTIES[S.difficultyIdx];
+
+  showScreen('result');
+
+  if (won) {
+    $('result-icon').textContent = '🏆';
+    $('result-title').textContent = 'You Won!';
+    led('green');
+    speak('You cleared all safe cells!');
+
+    // Check best time
+    const key = difficulty.mines.toString();
+    const oldBest = S.bestTimes[key];
+    if (!oldBest || elapsed < oldBest) {
+      S.bestTimes[key] = elapsed;
+      $('result-best').textContent = `New Best: ${formatTime(elapsed)}`;
+      speak('New personal best!');
+    } else {
+      $('result-best').textContent = `Best: ${formatTime(oldBest)}`;
+    }
+  } else {
+    $('result-icon').textContent = '💣';
+    $('result-title').textContent = 'Game Over';
+    led('red');
+    speak('You hit a mine.');
+    $('result-best').textContent = '';
+  }
+
+  const mins = Math.floor(elapsed / 60);
+  const secs = elapsed % 60;
+  $('result-time').textContent = `Time: ${mins}:${secs.toString().padStart(2, '0')}`;
+  $('result-stats').textContent = `Difficulty: ${difficulty.name}`;
+
+  await saveBestTimes();
+}
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// ════════════════════════════════════════════════════════
+// STORAGE
+// ════════════════════════════════════════════════════════
+
+async function loadBestTimes() {
+  try {
+    const stored = await window.R1?.storageGet('minesweep:best-times');
+    if (stored && typeof stored === 'object') {
+      S.bestTimes = stored;
+    }
+  } catch (_) {}
+}
+
+async function saveBestTimes() {
+  try {
+    await window.R1?.storageSet('minesweep:best-times', S.bestTimes);
+  } catch (_) {}
+}
+
+// ════════════════════════════════════════════════════════
+// INPUT HANDLING
+// ════════════════════════════════════════════════════════
+
+window.addEventListener('sideClick', async () => {
+  switch (S.screen) {
+    case 'home':
+      showScreen('difficulty');
+      led('blue');
+      speak('Choose a difficulty.');
+      break;
+
+    case 'difficulty':
+      S.difficultyIdx = Math.min(2, Math.max(0, S.difficultyIdx));
+      S.mineCount = DIFFICULTIES[S.difficultyIdx].mines;
+      await startGame();
+      break;
+
+    case 'board':
+      if (S.gameActive) {
+        const ok = revealCell(S.cursorRow, S.cursorCol);
+        renderBoard();
+        if (!ok) {
+          await endGame(false);
+        } else if (checkWin()) {
+          await endGame(true);
+        }
+      }
+      break;
+
+    case 'result':
+      showScreen('difficulty');
+      led('blue');
+      speak('Choose a difficulty.');
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'difficulty') {
+    S.difficultyIdx = Math.max(0, S.difficultyIdx - 1);
+    renderDifficultySelect();
+  } else if (S.screen === 'board' && S.gameActive) {
+    S.cursorRow = Math.max(0, S.cursorRow - 1);
+    renderBoard();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'difficulty') {
+    S.difficultyIdx = Math.min(2, S.difficultyIdx + 1);
+    renderDifficultySelect();
+  } else if (S.screen === 'board' && S.gameActive) {
+    S.cursorRow = Math.min(ROWS - 1, S.cursorRow + 1);
+    renderBoard();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  S.longActive = true;
+  if (S.screen === 'board' && S.gameActive) {
+    toggleFlag(S.cursorRow, S.cursorCol);
+    renderBoard();
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  S.longActive = false;
+});
+
+function renderDifficultySelect() {
+  document.querySelectorAll('.diff-item').forEach((el, idx) => {
+    el.classList.toggle('selected', idx === S.difficultyIdx);
+  });
+  speak(DIFFICULTIES[S.difficultyIdx].name);
+}
+
+document.querySelectorAll('.diff-item').forEach((el, idx) => {
+  el.addEventListener('pointerdown', () => {
+    S.difficultyIdx = idx;
+    renderDifficultySelect();
+  });
+});
+
+// ════════════════════════════════════════════════════════
+// INITIALIZATION
+// ════════════════════════════════════════════════════════
+
+async function init() {
+  await loadBestTimes();
+  renderDifficultySelect();
+  showScreen('home');
+  led('off');
+  speak('Minesweep R1 ready. Press PTT to start.');
+}
+
+init();
+</script>
+
+</html>

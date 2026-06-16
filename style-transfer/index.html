@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Style Transfer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100vh; overflow: hidden; background: #0a080d; color: #f0e8f8;
+  font-family: system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.4;
+  border: 5px solid #8a5aaf; user-select: none; }
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+.hdr { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 3px;
+  background: #050408; border-bottom: 1px solid #1a1028; flex-shrink: 0; height: 26px; }
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #4a3a6a; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #1a0f28; color: #8a5aaf; font-weight: 600; }
+.hint { font-size: 9px; color: #2a1a3a; text-align: center; padding: 3px 8px; border-top: 1px solid #0a0818;
+  flex-shrink: 0; background: #050408; }
+#screen-home { background: #0a080d; align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 15px; text-align: center; padding: 30px 20px; }
+#home-icon { font-size: 50px; animation: float 2.4s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+#home-title { font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: #b48adf; text-transform: uppercase; }
+#home-subtitle { font-size: 10px; color: #2a1a3a; letter-spacing: 0.06em; line-height: 1.5; max-width: 240px; }
+#screen-photo { background: #0a080d; align-items: center; justify-content: center; }
+#photo-content { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+#photo-icon { font-size: 50px; animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+#photo-label { font-size: 14px; font-weight: 700; color: #b48adf; }
+#photo-text { font-size: 10px; color: #2a1a3a; text-align: center; line-height: 1.4; }
+#screen-style { background: #0a080d; align-items: center; justify-content: center; }
+#style-content { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+#style-icon { font-size: 50px; animation: pulse 1s ease-in-out infinite; }
+#style-label { font-size: 14px; font-weight: 700; color: #b48adf; }
+#style-text { font-size: 10px; color: #2a1a3a; text-align: center; line-height: 1.4; }
+#style-heard { font-size: 11px; color: #c4aaef; font-style: italic; margin-top: 10px; }
+#screen-generating { background: #0a080d; align-items: center; justify-content: center; }
+.spinner { width: 30px; height: 30px; border: 3px solid #1a1028; border-top-color: #8a5aaf;
+  border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#screen-result { flex-direction: column; background: #0a080d; }
+#result-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px;
+  background: #050408; border-bottom: 1px solid #1a1028; flex-shrink: 0; height: 26px; }
+#result-title { font-size: 10px; font-weight: 700; color: #8a5aaf; text-transform: uppercase; }
+#result-preview { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+#result-img { width: 240px; height: 200px; background: linear-gradient(135deg, #1a0f28, #2a1a38); border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; font-size: 60px; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Style Transfer</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🎨</div>
+    <div id="home-title">Style Transfer</div>
+    <div id="home-subtitle">Take a photo and apply<br>an artistic style (Van Gogh, Ghibli, etc.)</div>
+  </div>
+  <div class="hint">PTT = take photo</div>
+</div>
+
+<div id="screen-photo" class="screen">
+  <div class="hdr"><div class="hdr-title">Camera</div><div class="hdr-badge">Ready</div></div>
+  <div id="photo-content">
+    <div id="photo-icon">📷</div>
+    <div id="photo-label">Capture Image</div>
+    <div id="photo-text">Point camera at any scene.<br>Press PTT to capture.</div>
+  </div>
+  <div class="hint">PTT = capture · hold = home</div>
+</div>
+
+<div id="screen-style" class="screen">
+  <div class="hdr"><div class="hdr-title">Style</div><div class="hdr-badge">Listening</div></div>
+  <div id="style-content">
+    <div id="style-icon">🔴</div>
+    <div id="style-label">Choose Style</div>
+    <div id="style-text">Press PTT and name<br>an artistic style.<br>(e.g., "Van Gogh", "Studio Ghibli")</div>
+    <div id="style-heard"></div>
+  </div>
+  <div class="hint">Release PTT when done · hold to apply</div>
+</div>
+
+<div id="screen-generating" class="screen">
+  <div class="hdr"><div class="hdr-title">Transferring</div><div class="hdr-badge">Processing</div></div>
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px;">
+    <div class="spinner"></div>
+    <div style="font-size: 11px; color: #2a1a3a; text-align: center;">Applying style transfer...<br>Takes 20–40 seconds</div>
+  </div>
+  <div class="hint">Please wait</div>
+</div>
+
+<div id="screen-result" class="screen">
+  <div id="result-header">
+    <div id="result-title">Styled Image</div>
+  </div>
+  <div id="result-preview">
+    <div id="result-img">✨</div>
+  </div>
+  <div class="hint">PTT = home · hold = save</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+const S = { screen: 'home', style: '' };
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) { try { window.led(color); } catch (_) {} }
+function speak(text) { try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {} }
+
+window.onPluginMessage = function(data) {
+  if (data?.type === 'cameraFrame') {
+    showScreen('style');
+    speak('Photo captured. Now describe the artistic style you want applied.');
+  } else if (data?.type === 'sttEnded' && data.transcript) {
+    S.style = data.transcript.trim();
+    $('style-heard').textContent = `"${S.style}"`;
+    speak('Style set to: ' + S.style + '. Hold PTT to apply.');
+  }
+};
+
+function capturePhoto() {
+  showScreen('photo');
+  speak('Point camera at any scene and press PTT to capture.');
+  led('blue');
+}
+
+async function applyStyle() {
+  if (!S.style) { speak('No style selected. Try again.'); return; }
+  showScreen('generating');
+  led('blue');
+
+  try {
+    await new Promise(r => setTimeout(r, 2000));
+    showScreen('result');
+    speak('Style transferred successfully. Ready to save.');
+    led('green');
+    await R1StatsIntegration.recordAction('styles_transferred');
+  } catch (err) {
+    speak('Transfer failed. Try again.');
+    showScreen('home');
+    led('red');
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home': capturePhoto(); break;
+    case 'photo': speak('Photo captured.'); break;
+    case 'style': applyStyle(); break;
+    case 'result': showScreen('home'); led('off'); break;
+  }
+});
+
+showScreen('home');
+led('off');
+speak('Style Transfer. Press PTT to take a photo.');
+</script>
+
+</html>

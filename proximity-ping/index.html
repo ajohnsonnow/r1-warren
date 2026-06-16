@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ProximityPing</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #090910;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout shell ───────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── Header bar ─────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 3px;
+  height: 26px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #16161f;
+}
+
+#app-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #44445a;
+}
+
+#match-counter-badge {
+  font-size: 9px;
+  font-weight: 700;
+  color: #44445a;
+  letter-spacing: 0.04em;
+}
+
+/* ── Content area (screens mount here) ─────────────────── */
+#content {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.screen.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Bottom action bar ──────────────────────────────────── */
+#action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 5px;
+  border-top: 1px solid #16161f;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+#hint {
+  font-size: 9px;
+  color: #333340;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+  letter-spacing: 0.03em;
+}
+
+#status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #639922;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+
+/* ── IDLE SCREEN ────────────────────────────────────────── */
+#screen-idle {
+  gap: 10px;
+}
+
+#idle-icon {
+  font-size: 44px;
+  line-height: 1;
+  animation: breathe 3.2s ease-in-out infinite;
+  color: #378ADD;
+}
+
+#idle-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a0a0c0;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+#idle-group-name {
+  font-size: 11px;
+  color: #33334a;
+  text-align: center;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#idle-hint {
+  font-size: 11px;
+  color: #2a2a3d;
+  text-align: center;
+  line-height: 1.35;
+}
+
+#match-total-line {
+  font-size: 10px;
+  color: #2a2a3d;
+}
+
+/* ── PINGING SCREEN ─────────────────────────────────────── */
+#screen-ping {
+  gap: 8px;
+}
+
+#ping-ripple {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.ripple-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  animation: ripple-out 2s ease-out infinite;
+  opacity: 0;
+}
+
+.ripple-ring:nth-child(1) { inset: 0; animation-delay: 0s; }
+.ripple-ring:nth-child(2) { inset: -10px; animation-delay: 0.5s; }
+.ripple-ring:nth-child(3) { inset: -22px; animation-delay: 1s; }
+
+#ping-dot {
+  position: absolute;
+  inset: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 50%;
+  background: #378ADD;
+  box-shadow: 0 0 12px #378ADD88;
+}
+
+#ping-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #378ADD;
+  letter-spacing: 0.04em;
+}
+
+#ping-countdown {
+  font-size: 28px;
+  font-weight: 700;
+  color: #378ADD;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 0 20px #378ADD66;
+}
+
+#ping-status {
+  font-size: 11px;
+  color: #5060aa;
+  text-align: center;
+}
+
+/* ── MATCH SCREEN ───────────────────────────────────────── */
+#screen-match {
+  gap: 6px;
+}
+
+#match-flash {
+  font-size: 40px;
+  line-height: 1;
+  animation: flash-in 0.3s ease-out;
+}
+
+#match-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #639922;
+  letter-spacing: 0.06em;
+  text-align: center;
+  animation: flash-in 0.4s ease-out;
+}
+
+#match-separator {
+  width: 60px;
+  height: 1px;
+  background: #1e2e10;
+  margin: 2px 0;
+}
+
+/* ── ICEBREAKER SCREEN ──────────────────────────────────── */
+#screen-icebreaker {
+  gap: 6px;
+}
+
+#ib-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #EF9F27;
+}
+
+#ib-prompt {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f0e8d0;
+  text-align: center;
+  line-height: 1.42;
+  max-width: 210px;
+  animation: slide-up 0.4s ease-out;
+}
+
+#ib-scroll-hint {
+  font-size: 10px;
+  color: #3a3020;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* ── GROUP PING SCREEN ──────────────────────────────────── */
+#screen-group {
+  gap: 8px;
+}
+
+#group-icon {
+  font-size: 36px;
+  line-height: 1;
+  animation: pulse-scale 1.6s ease-in-out infinite;
+}
+
+#group-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #EF9F27;
+  text-align: center;
+}
+
+#group-count {
+  font-size: 38px;
+  font-weight: 700;
+  color: #EF9F27;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 24px #EF9F2766;
+}
+
+#group-count-label {
+  font-size: 11px;
+  color: #5a4820;
+  text-align: center;
+}
+
+#group-countdown {
+  font-size: 10px;
+  color: #3a3020;
+}
+
+/* ── SETUP SCREEN (group name entry) ────────────────────── */
+#screen-setup {
+  gap: 8px;
+}
+
+#setup-icon {
+  font-size: 32px;
+}
+
+#setup-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a0a0c0;
+  text-align: center;
+}
+
+#setup-group-display {
+  font-size: 16px;
+  font-weight: 700;
+  color: #378ADD;
+  text-align: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(55,138,221,0.08);
+  border: 1px solid rgba(55,138,221,0.15);
+  letter-spacing: 0.06em;
+}
+
+#setup-sub {
+  font-size: 10px;
+  color: #2a2a3d;
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* ── GENERATING SCREEN ──────────────────────────────────── */
+#screen-generating {
+  gap: 10px;
+}
+
+#gen-icon {
+  font-size: 32px;
+  animation: spin-slow 2.4s linear infinite;
+}
+
+#gen-label {
+  font-size: 13px;
+  color: #6060aa;
+  text-align: center;
+}
+
+.dot-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ldot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #222238;
+  animation: ldot-pulse 1.2s ease-in-out infinite;
+}
+.ldot:nth-child(2) { animation-delay: 0.2s; }
+.ldot:nth-child(3) { animation-delay: 0.4s; }
+
+/* ── ERROR SCREEN ───────────────────────────────────────── */
+#screen-error {
+  gap: 8px;
+}
+
+#err-icon {
+  font-size: 28px;
+}
+
+#err-msg {
+  font-size: 12px;
+  color: #E24B4A;
+  text-align: center;
+  line-height: 1.35;
+  max-width: 200px;
+}
+
+#err-retry {
+  font-size: 10px;
+  color: #333340;
+}
+
+/* ── Toast ──────────────────────────────────────────────── */
+#toast {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: rgba(99,153,34,0.18);
+  border: 1px solid rgba(99,153,34,0.35);
+  color: #639922;
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s, transform 0.22s;
+  z-index: 10;
+}
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+#toast.amber {
+  background: rgba(239,159,39,0.15);
+  border-color: rgba(239,159,39,0.3);
+  color: #EF9F27;
+}
+
+/* ── Keyframes ──────────────────────────────────────────── */
+@keyframes breathe {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50%       { opacity: 1;   transform: scale(1.06); }
+}
+
+@keyframes ripple-out {
+  0%   { opacity: 0.9; transform: scale(0.85); }
+  100% { opacity: 0;   transform: scale(1.6); }
+}
+
+@keyframes pulse-scale {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.08); }
+}
+
+@keyframes flash-in {
+  from { opacity: 0; transform: scale(0.7); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes ldot-pulse {
+  0%, 80%, 100% { background: #1a1a28; transform: scale(0.8); }
+  40%           { background: #555580; transform: scale(1.1); }
+}
+
+@keyframes led-pulse-blue {
+  0%, 100% { border-color: #378ADD; }
+  50%       { border-color: #1a4060; }
+}
+
+html.led-pulsing-blue {
+  animation: led-pulse-blue 0.9s ease-in-out infinite;
+}
+
+html.led-pulsing-amber {
+  animation: led-pulse-amber 0.9s ease-in-out infinite;
+}
+
+@keyframes led-pulse-amber {
+  0%, 100% { border-color: #EF9F27; }
+  50%       { border-color: #5a3a10; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <div id="app-label">ProximityPing</div>
+    <div id="match-counter-badge"></div>
+  </div>
+
+  <!-- Content: screens -->
+  <div id="content">
+
+    <!-- IDLE: ready state -->
+    <div id="screen-idle" class="screen active">
+      <div id="idle-icon">◎</div>
+      <div id="idle-title">Ready to Ping</div>
+      <div id="idle-group-name"></div>
+      <div id="idle-hint">shake to ping nearby</div>
+      <div id="match-total-line"></div>
+    </div>
+
+    <!-- PINGING: 10-second window active -->
+    <div id="screen-ping" class="screen">
+      <div id="ping-ripple">
+        <div class="ripple-ring"></div>
+        <div class="ripple-ring"></div>
+        <div class="ripple-ring"></div>
+        <div id="ping-dot"></div>
+      </div>
+      <div id="ping-label">SEARCHING</div>
+      <div id="ping-countdown">10</div>
+      <div id="ping-status">looking for nearby R1s</div>
+    </div>
+
+    <!-- MATCH: someone pinged back -->
+    <div id="screen-match" class="screen">
+      <div id="match-flash">◉</div>
+      <div id="match-label">MATCH FOUND</div>
+      <div id="match-separator"></div>
+      <div id="ib-tag-match" style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#639922;">icebreaker incoming</div>
+    </div>
+
+    <!-- ICEBREAKER: prompt display -->
+    <div id="screen-icebreaker" class="screen">
+      <div id="ib-tag">Ask each other</div>
+      <div id="ib-prompt"></div>
+      <div id="ib-scroll-hint">PTT to hear it · shake to dismiss</div>
+    </div>
+
+    <!-- GROUP PING: collecting responses -->
+    <div id="screen-group" class="screen">
+      <div id="group-icon">◈</div>
+      <div id="group-label">WHO'S IN?</div>
+      <div id="group-count">0</div>
+      <div id="group-count-label">responses</div>
+      <div id="group-countdown"></div>
+    </div>
+
+    <!-- SETUP: configure group name -->
+    <div id="screen-setup" class="screen">
+      <div id="setup-icon">⊞</div>
+      <div id="setup-label">Event Group</div>
+      <div id="setup-group-display"></div>
+      <div id="setup-sub">scroll to change group<br>PTT to confirm</div>
+    </div>
+
+    <!-- GENERATING: fetching custom icebreaker pack -->
+    <div id="screen-generating" class="screen">
+      <div id="gen-icon">◌</div>
+      <div id="gen-label">Generating icebreaker pack…</div>
+      <div class="dot-row">
+        <div class="ldot"></div>
+        <div class="ldot"></div>
+        <div class="ldot"></div>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div id="screen-error" class="screen">
+      <div id="err-icon">!</div>
+      <div id="err-msg"></div>
+      <div id="err-retry">shake to try again</div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast"></div>
+  </div>
+
+  <!-- Action bar -->
+  <div id="action-bar">
+    <div id="hint">shake · ping  hold · group mode</div>
+    <div id="status-dot"></div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Icebreaker library (50+ prompts) ─────────────────────────────────────
+
+  const ICEBREAKERS = [
+    "What's a skill you picked up during the pandemic that you still use?",
+    "What's the most recent thing that made you genuinely laugh out loud?",
+    "What's something you're working on right now that excites you?",
+    "If you could teleport anywhere for the next two hours, where would you go?",
+    "What's a piece of media that changed how you see the world?",
+    "What's the weirdest job you've ever heard of that someone actually does?",
+    "What's one app or tool you couldn't live without right now?",
+    "What's something you believed ten years ago that you've completely reversed on?",
+    "If you had to eat the same meal every day for a month, what would it be?",
+    "What's a hobby you've always wanted to pick up but haven't started yet?",
+    "What's the most underrated city you've ever visited?",
+    "What's the best piece of advice you've ever gotten, and who gave it?",
+    "What's a small ritual or habit that anchors your day?",
+    "What's something you're embarrassingly good at?",
+    "What would you do with a completely free Saturday with no obligations?",
+    "What's the last thing you learned that genuinely surprised you?",
+    "What's a question you keep coming back to but haven't answered yet?",
+    "What's a local spot you always recommend to people visiting your city?",
+    "If you could un-invent one thing, what would it be?",
+    "What's a podcast, newsletter, or creator you think is underrated?",
+    "What would you do differently if you were starting your career over?",
+    "What's the most interesting conversation you've had in the last month?",
+    "What's something about your industry that outsiders usually get wrong?",
+    "What's a book you've recommended more than any other?",
+    "What's the most recent thing you changed your mind about?",
+    "What's something you do just for yourself, with no audience in mind?",
+    "What's a goal you've been working toward longer than a year?",
+    "What's a topic you can talk about for hours without preparation?",
+    "If you could have dinner with any person alive or dead, who and why?",
+    "What's an experience that made you feel completely out of your comfort zone?",
+    "What's the strangest place you've found creative inspiration?",
+    "What's a problem in your field you think nobody is talking about enough?",
+    "What's a childhood dream you've either fulfilled or completely abandoned?",
+    "What's something you do that most people in your life don't know about?",
+    "What's the best decision you made in the last year?",
+    "What would a documentary about your average week look like?",
+    "What's a word or phrase you use all the time that others don't?",
+    "What's something you've built, made, or created that you're proud of?",
+    "What's the most memorable meal you've ever had?",
+    "What's a thing that's hard to explain to someone outside your profession?",
+    "What's a technology or trend you think is overhyped right now?",
+    "What's a lesson you had to learn the hard way?",
+    "What's the best thing about where you live?",
+    "What's something you want to get better at this year?",
+    "What are three words people who know you well would use to describe you?",
+    "What's a product or service you wish existed but doesn't yet?",
+    "What's the last thing you did for the first time?",
+    "What's an opinion you hold that most people around you disagree with?",
+    "What's one thing you're grateful for that you rarely say out loud?",
+    "What's a side project or idea you've been quietly working on?",
+    "What's the most useful thing you own that costs under twenty dollars?",
+    "What's the weirdest or most interesting Wikipedia rabbit hole you've been down?",
+    "What's something you do to recharge when you're mentally drained?",
+    "What's a place that feels like home even though it isn't?",
+  ];
+
+  const PRESET_GROUPS = [
+    "default",
+    "hackathon",
+    "conference",
+    "workshop",
+    "networking",
+    "meetup",
+    "team-offsite",
+    "study-group",
+    "book-club",
+    "game-night",
+  ];
+
+  // ── State ─────────────────────────────────────────────────────────────────
+
+  const s = {
+    phase:             "idle",     // idle|ping|match|icebreaker|group|setup|generating|error
+    groupName:         "default",
+    groupIndex:        0,
+    pingTimer:         null,
+    pingCountdown:     10,
+    groupTimer:        null,
+    groupCountdown:    20,
+    groupCount:        0,
+    matchCount:        0,
+    currentIcebreaker: "",
+    customPack:        [],
+    longPressActive:   false,
+    shakeCleanup:      null,
+    toastTimer:        null,
+    errorMsg:          "",
+    pingId:            null,       // unique ID for this ping session
+    lastMatchTs:       0,
+    pendingGroupPrompt: null,
+  };
+
+  // ── Storage keys ──────────────────────────────────────────────────────────
+
+  const KEY_GROUP      = "proxping:group";
+  const KEY_GROUP_IDX  = "proxping:group-idx";
+  const KEY_MATCHES    = "proxping:match-count";
+  const KEY_CUSTOM     = "proxping:custom-pack";
+  const KEY_CUSTOM_TS  = "proxping:custom-pack-ts";
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+
+  const $badge         = document.getElementById("match-counter-badge");
+  const $hint          = document.getElementById("hint");
+  const $statusDot     = document.getElementById("status-dot");
+  const $toast         = document.getElementById("toast");
+
+  const $idleGroupName = document.getElementById("idle-group-name");
+  const $idleHint      = document.getElementById("idle-hint");
+  const $matchTotal    = document.getElementById("match-total-line");
+
+  const $pingCountdown = document.getElementById("ping-countdown");
+  const $pingStatus    = document.getElementById("ping-status");
+
+  const $ibPrompt      = document.getElementById("ib-prompt");
+
+  const $groupCount    = document.getElementById("group-count");
+  const $groupCountdown = document.getElementById("group-countdown");
+
+  const $setupDisplay  = document.getElementById("setup-group-display");
+
+  const $errMsg        = document.getElementById("err-msg");
+
+  // ── All screens ───────────────────────────────────────────────────────────
+
+  const SCREENS = {
+    idle:       document.getElementById("screen-idle"),
+    ping:       document.getElementById("screen-ping"),
+    match:      document.getElementById("screen-match"),
+    icebreaker: document.getElementById("screen-icebreaker"),
+    group:      document.getElementById("screen-group"),
+    setup:      document.getElementById("screen-setup"),
+    generating: document.getElementById("screen-generating"),
+    error:      document.getElementById("screen-error"),
+  };
+
+  function showScreen(name) {
+    for (const [k, el] of Object.entries(SCREENS)) {
+      el.classList.toggle("active", k === name);
+    }
+    s.phase = name;
+  }
+
+  // ── LED helpers ───────────────────────────────────────────────────────────
+
+  function setLED(color) {
+    document.documentElement.classList.remove("led-pulsing-blue", "led-pulsing-amber");
+    R1.setLED(color);
+    $statusDot.style.background = R1.LED_COLORS[color] || R1.LED_COLORS.off;
+  }
+
+  function pulseLED(type) {
+    document.documentElement.classList.remove("led-pulsing-blue", "led-pulsing-amber");
+    R1.setLED("off");
+    if (type === "blue")  document.documentElement.classList.add("led-pulsing-blue");
+    if (type === "amber") document.documentElement.classList.add("led-pulsing-amber");
+    $statusDot.style.background = type === "blue" ? "#378ADD" : "#EF9F27";
+  }
+
+  function stopPulseLED() {
+    document.documentElement.classList.remove("led-pulsing-blue", "led-pulsing-amber");
+  }
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
+
+  function showToast(msg, color, durationMs) {
+    if (s.toastTimer) clearTimeout(s.toastTimer);
+    $toast.textContent = msg;
+    $toast.className = color === "amber" ? "amber" : "";
+    void $toast.offsetWidth;
+    $toast.classList.add("show");
+    s.toastTimer = setTimeout(() => { $toast.classList.remove("show"); }, durationMs || 1800);
+  }
+
+  // ── Match counter display ─────────────────────────────────────────────────
+
+  function renderBadge() {
+    $badge.textContent = s.matchCount > 0 ? `${s.matchCount} match${s.matchCount !== 1 ? "es" : ""}` : "";
+    $matchTotal.textContent = s.matchCount > 0 ? `${s.matchCount} match${s.matchCount !== 1 ? "es" : ""} today` : "";
+  }
+
+  // ── Pick a random icebreaker ──────────────────────────────────────────────
+
+  function pickIcebreaker() {
+    const pool = s.customPack.length > 0
+      ? [...ICEBREAKERS, ...s.customPack]
+      : ICEBREAKERS;
+    const idx = Math.floor(Math.random() * pool.length);
+    return pool[idx];
+  }
+
+  // ── Generate unique ping ID ───────────────────────────────────────────────
+
+  function makePingId() {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  // ── PING FLOW ─────────────────────────────────────────────────────────────
+
+  async function startPing() {
+    if (s.phase === "ping" || s.phase === "generating") return;
+
+    s.pingId           = makePingId();
+    s.pingCountdown    = 10;
+    s.lastMatchTs      = Date.now();
+
+    showScreen("ping");
+    pulseLED("blue");
+    $hint.textContent = "PTT to cancel";
+    $pingCountdown.textContent = "10";
+    $pingStatus.textContent = "looking for nearby R1s";
+
+    await R1.speak("Pinging. Searching for ten seconds.");
+
+    // Broadcast ping via OpenClaw relay
+    try {
+      await R1.ocSend("proximity-ping", "broadcast_ping", {
+        pingId:    s.pingId,
+        group:     s.groupName,
+        ts:        Date.now(),
+      });
+    } catch (_) {
+      // OpenClaw not available — degrade gracefully, local demo
+    }
+
+    // Start polling for incoming match
+    const pollInterval = setInterval(async () => {
+      if (s.phase !== "ping") {
+        clearInterval(pollInterval);
+        return;
+      }
+      try {
+        const resp = await R1.ocReceive({ timeoutMs: 800, intervalMs: 400 });
+        if (resp && resp.data && resp.data.type === "match" &&
+            resp.data.group === s.groupName &&
+            resp.data.ts > s.lastMatchTs) {
+          clearInterval(pollInterval);
+          clearPingTimer();
+          await handleMatch(resp.data.icebreaker || null);
+          return;
+        }
+      } catch (_) {
+        // no response yet — keep polling
+      }
+    }, 1000);
+
+    // Store ref so we can clear it on cancel
+    s._matchPollInterval = pollInterval;
+
+    // Countdown
+    s.pingTimer = R1.countdown(10, {
+      onTick: (remaining) => {
+        if (s.phase !== "ping") return;
+        $pingCountdown.textContent = String(remaining);
+        if (remaining <= 3) {
+          $pingStatus.textContent = "almost done…";
+        }
+      },
+      onDone: () => {
+        clearInterval(s._matchPollInterval);
+        if (s.phase === "ping") {
+          pingExpired();
+        }
+      },
+    });
+  }
+
+  function clearPingTimer() {
+    if (s.pingTimer) {
+      s.pingTimer.stop();
+      s.pingTimer = null;
+    }
+    if (s._matchPollInterval) {
+      clearInterval(s._matchPollInterval);
+      s._matchPollInterval = null;
+    }
+  }
+
+  function cancelPing() {
+    clearPingTimer();
+    stopPulseLED();
+    showScreen("idle");
+    setLED("teal");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+    R1.speak("Ping cancelled.");
+  }
+
+  async function pingExpired() {
+    clearPingTimer();
+    stopPulseLED();
+    showScreen("idle");
+    setLED("green");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+    showToast("No match this time", "amber", 2000);
+    await R1.speak("No match. Try shaking again.");
+  }
+
+  // ── MATCH FLOW ────────────────────────────────────────────────────────────
+
+  async function handleMatch(remoteIcebreaker) {
+    clearPingTimer();
+    stopPulseLED();
+
+    s.matchCount++;
+    await R1.storageSet(KEY_MATCHES, s.matchCount);
+    renderBadge();
+
+    // Flash green then amber
+    showScreen("match");
+    R1.blinkLED("green", { count: 4, intervalMs: 180 });
+
+    await R1.speak("Match found!");
+
+    await new Promise(r => setTimeout(r, 1200));
+
+    // Choose icebreaker: use remote one if provided and non-empty, else pick locally
+    const prompt = (remoteIcebreaker && remoteIcebreaker.length > 10)
+      ? remoteIcebreaker
+      : pickIcebreaker();
+    s.currentIcebreaker = prompt;
+
+    setLED("amber");
+    showScreen("icebreaker");
+    $ibPrompt.textContent = prompt;
+    $hint.textContent = "PTT · read aloud  shake · dismiss";
+
+    await R1.speak("Icebreaker ready. " + prompt);
+    setLED("amber");
+  }
+
+  // ── GROUP PING FLOW ───────────────────────────────────────────────────────
+
+  async function startGroupPing() {
+    if (s.phase === "group") return;
+
+    s.groupCount     = 0;
+    s.groupCountdown = 20;
+
+    showScreen("group");
+    pulseLED("amber");
+    $groupCount.textContent = "0";
+    $groupCountdown.textContent = "20s";
+    $hint.textContent = "PTT to close poll";
+
+    await R1.speak("Group ping active. Broadcasting who's up for a group.");
+
+    // Broadcast group ping
+    try {
+      await R1.ocSend("proximity-ping", "broadcast_group", {
+        group: s.groupName,
+        ts:    Date.now(),
+      });
+    } catch (_) {}
+
+    // Poll for responses
+    const pollGroupInterval = setInterval(async () => {
+      if (s.phase !== "group") {
+        clearInterval(pollGroupInterval);
+        return;
+      }
+      try {
+        const resp = await R1.ocReceive({ timeoutMs: 600, intervalMs: 300 });
+        if (resp && resp.data && resp.data.type === "group_response" &&
+            resp.data.group === s.groupName) {
+          s.groupCount = resp.data.count || s.groupCount + 1;
+          $groupCount.textContent = String(s.groupCount);
+          showToast(`+1 response`, "amber", 1200);
+        }
+      } catch (_) {}
+    }, 1000);
+    s._groupPollInterval = pollGroupInterval;
+
+    s.groupTimer = R1.countdown(20, {
+      onTick: (remaining) => {
+        if (s.phase !== "group") return;
+        $groupCountdown.textContent = `${remaining}s`;
+      },
+      onDone: () => {
+        clearInterval(s._groupPollInterval);
+        if (s.phase === "group") finishGroupPing();
+      },
+    });
+  }
+
+  async function finishGroupPing() {
+    if (s.groupTimer) { s.groupTimer.stop(); s.groupTimer = null; }
+    if (s._groupPollInterval) { clearInterval(s._groupPollInterval); s._groupPollInterval = null; }
+    stopPulseLED();
+
+    const count = s.groupCount;
+    setLED(count > 0 ? "green" : "teal");
+
+    // Show result before going idle
+    $groupCountdown.textContent = "done";
+
+    const announcement = count === 0
+      ? "No responses yet. You could try again in a moment."
+      : count === 1
+        ? "One person is in. Go find them!"
+        : `${count} people are in. Time to gather the group!`;
+
+    await R1.speak(announcement);
+
+    await new Promise(r => setTimeout(r, 900));
+
+    showScreen("idle");
+    setLED("green");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+  }
+
+  function cancelGroupPing() {
+    if (s.groupTimer) { s.groupTimer.stop(); s.groupTimer = null; }
+    if (s._groupPollInterval) { clearInterval(s._groupPollInterval); s._groupPollInterval = null; }
+    stopPulseLED();
+    showScreen("idle");
+    setLED("teal");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+    R1.speak("Group ping cancelled.");
+  }
+
+  // ── SETUP / GROUP NAME ────────────────────────────────────────────────────
+
+  function enterSetup() {
+    s.phase = "setup";
+    s.groupIndex = PRESET_GROUPS.indexOf(s.groupName);
+    if (s.groupIndex < 0) s.groupIndex = 0;
+    renderSetupScreen();
+    showScreen("setup");
+    setLED("blue");
+    $hint.textContent = "scroll · change  PTT · confirm";
+    R1.speak("Choose event group. Scroll to change, press to confirm.");
+  }
+
+  function renderSetupScreen() {
+    $setupDisplay.textContent = PRESET_GROUPS[s.groupIndex];
+  }
+
+  async function confirmSetup() {
+    s.groupName = PRESET_GROUPS[s.groupIndex];
+    await R1.storageSet(KEY_GROUP, s.groupName);
+    await R1.storageSet(KEY_GROUP_IDX, s.groupIndex);
+    showScreen("idle");
+    setLED("green");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+    await R1.speak(`Group set to ${s.groupName}. Ready to ping.`);
+  }
+
+  // ── CUSTOM ICEBREAKER PACK (AI content generation) ───────────────────────
+
+  async function generateCustomPack(eventTheme) {
+    showScreen("generating");
+    setLED("blue");
+    $hint.textContent = "generating pack…";
+
+    const prompt = `Generate 10 creative and engaging icebreaker questions specifically for a ${eventTheme} event.
+Questions should be specific to the context, thought-provoking, and suitable for professional or semi-professional settings.
+Return ONLY a JSON array of 10 strings. No preamble, no explanation, no markdown code blocks.
+Example format: ["Question one?","Question two?"]`;
+
+    // Set a timeout so we can fall back if the LLM doesn't respond
+    const timeoutMs = 45000;
+    let settled = false;
+
+    return new Promise((resolve) => {
+      const fallback = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        showScreen("idle");
+        setLED("amber");
+        renderIdleScreen();
+        $hint.textContent = "shake · ping  hold · group mode";
+        showToast("Custom pack failed — using built-in", "amber", 2500);
+        R1.speak("Could not generate custom pack. Using the built-in icebreakers.");
+        resolve();
+      }, timeoutMs);
+
+      // Capture LLM response via onPluginMessage
+      const prevHandler = window.onPluginMessage;
+      window.onPluginMessage = function (data) {
+        if (data && data.message && s.phase === "generating" && !settled) {
+          settled = true;
+          clearTimeout(fallback);
+          window.onPluginMessage = prevHandler;
+
+          let parsed = [];
+          try {
+            const jsonStr = data.message.trim().replace(/^```json?\s*/i, "").replace(/```\s*$/, "");
+            parsed = JSON.parse(jsonStr);
+          } catch (_) {}
+
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            s.customPack = parsed.filter(q => typeof q === "string" && q.length > 5);
+            R1.storageSet(KEY_CUSTOM, s.customPack);
+            R1.storageSet(KEY_CUSTOM_TS, Date.now());
+            showToast(`${s.customPack.length} custom prompts added`, "amber", 2500);
+            showScreen("idle");
+            setLED("green");
+            renderIdleScreen();
+            $hint.textContent = "shake · ping  hold · group mode";
+            R1.speak(`Custom icebreaker pack ready. ${s.customPack.length} new prompts for ${eventTheme}.`);
+          } else {
+            showScreen("idle");
+            setLED("amber");
+            renderIdleScreen();
+            $hint.textContent = "shake · ping  hold · group mode";
+            showToast("Custom pack failed — using built-in", "amber", 2500);
+            R1.speak("Could not generate custom pack. Using the built-in icebreakers.");
+          }
+          resolve();
+          return;
+        }
+        if (prevHandler) prevHandler(data);
+      };
+
+      // Send prompt to R1 built-in LLM (response comes back via onPluginMessage)
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message:        prompt,
+        useLLM:         true,
+        wantsR1Response: false,
+      }));
+    });
+  }
+
+  // ── Idle screen render ─────────────────────────────────────────────────────
+
+  function renderIdleScreen() {
+    $idleGroupName.textContent = s.groupName !== "default" ? s.groupName.toUpperCase() : "";
+    $idleHint.textContent = "shake to ping nearby";
+    renderBadge();
+  }
+
+  // ── SHAKE: main trigger ───────────────────────────────────────────────────
+
+  async function handleShake() {
+    if (s.phase === "ping" || s.phase === "generating") return;
+    if (s.phase === "group") return;
+
+    if (s.phase === "icebreaker") {
+      // Shake to dismiss icebreaker and return to idle
+      stopPulseLED();
+      showScreen("idle");
+      setLED("green");
+      renderIdleScreen();
+      $hint.textContent = "shake · ping  hold · group mode";
+      s.currentIcebreaker = "";
+      await R1.speak("Dismissed. Ready to ping again.");
+      return;
+    }
+
+    // Any other state: start a fresh ping
+    await startPing();
+  }
+
+  // ── PTT: single press ─────────────────────────────────────────────────────
+
+  async function onSideClick() {
+    switch (s.phase) {
+      case "idle":
+        if (s.matchCount > 0) {
+          await R1.speak(`You have ${s.matchCount} match${s.matchCount !== 1 ? "es" : ""} in the ${s.groupName} group. Shake to ping again.`);
+        } else {
+          await R1.speak(`Ready to ping in the ${s.groupName} group. Shake to search.`);
+        }
+        break;
+
+      case "ping":
+        cancelPing();
+        break;
+
+      case "icebreaker":
+        await R1.speak(s.currentIcebreaker);
+        break;
+
+      case "group":
+        await finishGroupPing();
+        break;
+
+      case "setup":
+        await confirmSetup();
+        break;
+
+      case "error":
+        showScreen("idle");
+        setLED("green");
+        renderIdleScreen();
+        $hint.textContent = "shake · ping  hold · group mode";
+        await R1.speak("Ready.");
+        break;
+
+      case "match":
+        // Skip the match interstitial forward to icebreaker (if user taps during it)
+        break;
+    }
+  }
+
+  // ── Long press: group ping or setup ──────────────────────────────────────
+
+  async function onLongPressStart() {
+    if (s.longPressActive) return;
+    s.longPressActive = true;
+
+    if (s.phase === "idle") {
+      await startGroupPing();
+      return;
+    }
+
+    if (s.phase === "icebreaker") {
+      // Long press on icebreaker: re-roll
+      s.currentIcebreaker = pickIcebreaker();
+      $ibPrompt.textContent = s.currentIcebreaker;
+      showToast("New icebreaker", "amber", 1400);
+      await R1.speak("New icebreaker. " + s.currentIcebreaker);
+      return;
+    }
+
+    if (s.phase === "error") {
+      enterSetup();
+      return;
+    }
+  }
+
+  function onLongPressEnd() {
+    s.longPressActive = false;
+  }
+
+  // ── Scroll wheel ──────────────────────────────────────────────────────────
+
+  async function onScrollUp() {
+    if (s.phase === "setup") {
+      s.groupIndex = (s.groupIndex - 1 + PRESET_GROUPS.length) % PRESET_GROUPS.length;
+      renderSetupScreen();
+      await R1.speak(PRESET_GROUPS[s.groupIndex]);
+      return;
+    }
+
+    if (s.phase === "idle") {
+      // Scroll up on idle: enter group name setup
+      enterSetup();
+      return;
+    }
+
+    if (s.phase === "icebreaker") {
+      // Scroll to re-roll icebreaker
+      s.currentIcebreaker = pickIcebreaker();
+      $ibPrompt.textContent = s.currentIcebreaker;
+      showToast("New icebreaker", "amber", 1200);
+      await R1.speak(s.currentIcebreaker);
+      return;
+    }
+  }
+
+  async function onScrollDown() {
+    if (s.phase === "setup") {
+      s.groupIndex = (s.groupIndex + 1) % PRESET_GROUPS.length;
+      renderSetupScreen();
+      await R1.speak(PRESET_GROUPS[s.groupIndex]);
+      return;
+    }
+
+    if (s.phase === "idle") {
+      enterSetup();
+      return;
+    }
+
+    if (s.phase === "icebreaker") {
+      s.currentIcebreaker = pickIcebreaker();
+      $ibPrompt.textContent = s.currentIcebreaker;
+      showToast("New icebreaker", "amber", 1200);
+      await R1.speak(s.currentIcebreaker);
+      return;
+    }
+  }
+
+  // ── Incoming plugin messages (STT + LLM, and relay notifications) ─────────
+
+  window.onPluginMessage = function (data) {
+    if (!data) return;
+
+    // Relay push: another R1 matched or responded to group ping
+    if (data.type === "relay_match" && s.phase === "ping") {
+      clearPingTimer();
+      handleMatch(data.icebreaker || null);
+      return;
+    }
+
+    if (data.type === "relay_group_response" && s.phase === "group") {
+      s.groupCount = data.count || s.groupCount + 1;
+      $groupCount.textContent = String(s.groupCount);
+      showToast(`+1 response`, "amber", 1200);
+    }
+
+    // LLM responses for generateCustomPack are handled by the temporary
+    // onPluginMessage override set inside that function.
+  };
+
+  // ── Shake ─────────────────────────────────────────────────────────────────
+
+  function initShake() {
+    s.shakeCleanup = R1.onShake(
+      (mag) => { handleShake(); },
+      { threshold: 13, cooldownMs: 2000 }
+    );
+  }
+
+  // ── Register PTT + scroll ─────────────────────────────────────────────────
+
+  R1.onPTT({
+    onPress:   onSideClick,
+    onLong:    onLongPressStart,
+    onRelease: onLongPressEnd,
+  });
+
+  R1.onScroll({
+    onUp:   onScrollUp,
+    onDown: onScrollDown,
+  });
+
+  // ── INIT ──────────────────────────────────────────────────────────────────
+
+  async function init() {
+    // Load persisted settings
+    const savedGroup    = await R1.storageGet(KEY_GROUP);
+    const savedGroupIdx = await R1.storageGet(KEY_GROUP_IDX);
+    const savedMatches  = await R1.storageGet(KEY_MATCHES);
+    const savedPack     = await R1.storageGet(KEY_CUSTOM);
+    const savedPackTs   = await R1.storageGet(KEY_CUSTOM_TS);
+
+    if (typeof savedGroup === "string" && savedGroup.length > 0) {
+      s.groupName = savedGroup;
+    }
+    if (typeof savedGroupIdx === "number") {
+      s.groupIndex = savedGroupIdx;
+    }
+    if (typeof savedMatches === "number" && savedMatches >= 0) {
+      s.matchCount = savedMatches;
+    }
+
+    // Load custom pack if less than 24 hours old
+    if (Array.isArray(savedPack) && savedPack.length > 0 && savedPackTs) {
+      const ageH = (Date.now() - savedPackTs) / 3600000;
+      if (ageH < 24) {
+        s.customPack = savedPack;
+      }
+    }
+
+    // Render idle
+    showScreen("idle");
+    setLED("green");
+    renderIdleScreen();
+    $hint.textContent = "shake · ping  hold · group mode";
+
+    initShake();
+
+    const greeting = s.matchCount > 0
+      ? `ProximityPing ready. ${s.matchCount} match${s.matchCount !== 1 ? "es" : ""} so far. Shake to ping.`
+      : "ProximityPing ready. Shake to find someone nearby.";
+
+    await R1.speak(greeting);
+  }
+
+  init().catch((err) => {
+    showScreen("error");
+    setLED("red");
+    $errMsg.textContent = "Startup error: " + (err.message || "unknown");
+    $hint.textContent = "shake or PTT to retry";
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

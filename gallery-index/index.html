@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gallery Index</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100vh; overflow: hidden; background: #0a0a0f; color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.4;
+  border: 5px solid #4a4a6a; user-select: none; }
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+.hdr { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 3px;
+  background: #050508; border-bottom: 1px solid #1a1a28; flex-shrink: 0; height: 26px; }
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #3a3a5a; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #0a0a18; color: #4a4a6a; font-weight: 600; }
+.hint { font-size: 9px; color: #2a2a3a; text-align: center; padding: 3px 8px; border-top: 1px solid #0a0a18;
+  flex-shrink: 0; background: #050508; }
+#screen-home { background: #0a0a0f; flex-direction: column; }
+#gallery-header { flex-shrink: 0; padding: 12px; background: #050508; border-bottom: 1px solid #1a1a28; }
+#gallery-title { font-size: 13px; font-weight: 700; color: #7a7aaa; }
+#gallery-count { font-size: 9px; color: #3a3a5a; margin-top: 3px; }
+#gallery-body { flex: 1; overflow-y: auto; padding: 10px; scrollbar-width: none; }
+#gallery-body::-webkit-scrollbar { display: none; }
+.category { margin-bottom: 12px; }
+.cat-title { font-size: 9px; font-weight: 700; color: #4a4a6a; text-transform: uppercase;
+  letter-spacing: 0.08em; padding: 4px 8px; background: #0f0f18; border-radius: 3px; }
+.app-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  background: #0f0f18; border-left: 2px solid #4a4a6a; border-radius: 3px; margin-top: 4px;
+  cursor: pointer; transition: opacity 0.2s; }
+.app-item:active { opacity: 0.7; }
+.app-icon { font-size: 16px; flex-shrink: 0; }
+.app-name { font-size: 10px; color: #7a7aaa; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-status { font-size: 8px; color: #3a3a5a; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Gallery Index</div>
+    <div class="hdr-badge">Hub</div>
+  </div>
+
+  <div id="gallery-header">
+    <div id="gallery-title">📚 All Creations</div>
+    <div id="gallery-count">Loading...</div>
+  </div>
+
+  <div id="gallery-body">
+    <!-- Apps populated here -->
+  </div>
+
+  <div class="hint">PTT = select app · ↕ = scroll</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+const CREATIONS = {
+  'Image Generation': [
+    { name: 'image-creator', icon: '🖼️', desc: 'Voice → image with FLUX' },
+    { name: 'avatar-forge', icon: '🎨', desc: 'Stylized portrait variants' },
+    { name: 'storyboard-gen', icon: '🎬', desc: '4-beat story panels' },
+    { name: 'logo-voice', icon: '🎨', desc: 'Brand → logo concepts' },
+    { name: 'daily-wallpaper', icon: '🖼️', desc: 'Mood → wallpaper' },
+    { name: 'concept-art', icon: '🎭', desc: '1024×1024 render' },
+    { name: 'style-transfer', icon: '✨', desc: 'Photo + style' },
+    { name: 'product-mockup', icon: '📦', desc: 'Product shot' },
+  ],
+  'Utilities': [
+    { name: 'pitch-to-deck', icon: '📊', desc: 'Startup pitch → slides' },
+    { name: 'clawhound-trophy-room', icon: '🏆', desc: 'XP aggregator' },
+    { name: 'gallery-index', icon: '📚', desc: 'You are here' },
+    { name: 'menu-decoder', icon: '🍽️', desc: 'Decode menu terms' },
+    { name: 'outfit-check', icon: '👔', desc: 'Outfit picker' },
+    { name: 'accel-test', icon: '🔧', desc: 'accel test' },
+    { name: 'ai-sommelier', icon: '🔧', desc: 'ai sommelier' },
+    { name: 'ambient-iq', icon: '🔧', desc: 'ambient iq' },
+    { name: 'battle-buddy', icon: '🔧', desc: 'battle buddy' },
+    { name: 'body-double', icon: '🔧', desc: 'body double' },
+    { name: 'caption-mirror', icon: '🔧', desc: 'caption mirror' },
+    { name: 'chess-coach', icon: '🔧', desc: 'VOICE-POWERED CHESS ASSISTANT' },
+    { name: 'color-poet', icon: '🔧', desc: 'Scroll to choose · PTT to confirm' },
+    { name: 'context-bridge', icon: '🔧', desc: 'context bridge' },
+    { name: 'contract-scan', icon: '🔧', desc: 'contract scan' },
+    { name: 'doom-r1', icon: '🔧', desc: 'doom r1' },
+    { name: 'dream-logger', icon: '🔧', desc: 'dream logger' },
+    { name: 'dungeons', icon: '🔧', desc: '${race' },
+    { name: 'echo-mirror', icon: '🔧', desc: 'echo mirror' },
+    { name: 'email-triage', icon: '🔧', desc: 'email triage' },
+    { name: 'fact-checker', icon: '🔧', desc: 'Real-time claim verification' },
+    { name: 'flash-card', icon: '🔧', desc: 'flash card' },
+    { name: 'focus-flow', icon: '🔧', desc: 'focus flow' },
+    { name: 'focus-mode', icon: '🔧', desc: 'focus mode' },
+    { name: 'fractal-cam', icon: '🔧', desc: 'fractal cam' },
+    { name: 'game-bridge', icon: '🔧', desc: 'game bridge' },
+    { name: 'gig-tracker', icon: '🔧', desc: 'gig tracker' },
+    { name: 'gratitude-loop', icon: '🔧', desc: 'gratitude loop' },
+    { name: 'idea-vault', icon: '🔧', desc: 'idea vault' },
+    { name: 'lang-spark', icon: '🔧', desc: 'Choose your language & level' },
+    { name: 'live-debrief', icon: '🔧', desc: 'What was the plan' },
+    { name: 'local-lore', icon: '🔧', desc: 'local lore' },
+    { name: 'mantra-flow', icon: '🔧', desc: 'mantra flow' },
+    { name: 'meeting-mind', icon: '🔧', desc: 'meeting mind' },
+    { name: 'motion-painter', icon: '🔧', desc: 'motion painter' },
+    { name: 'move-snap', icon: '🔧', desc: 'move snap' },
+    { name: 'myth-buster', icon: '🔧', desc: 'myth buster' },
+    { name: 'pocket-shrink', icon: '🔧', desc: 'pocket shrink' },
+    { name: 'print-monitor', icon: '🔧', desc: 'print monitor' },
+    { name: 'serendipity', icon: '🔧', desc: 'serendipity' },
+    { name: 'shadow-box', icon: '🔧', desc: 'shadow box' },
+    { name: 'shop-scout', icon: '🔧', desc: 'shop scout' },
+    { name: 'social-coach', icon: '🔧', desc: 'social coach' },
+    { name: 'survival-kit', icon: '🔧', desc: 'survival kit' },
+    { name: 'trigger-log', icon: '🔧', desc: 'trigger log' },
+    { name: 'walk-cast', icon: '🔧', desc: 'walk cast' },
+  ],
+  'Wellness': [
+    { name: 'breath-coach', icon: '🫁', desc: 'Breathing exercises' },
+    { name: 'posture-guard', icon: '🧘', desc: 'Posture reminders' },
+    { name: 'sleep-door', icon: '🌙', desc: 'Sleep hygiene' },
+    { name: 'hydro-nudge', icon: '💧', desc: 'Water intake tracking' },
+    { name: 'habit-snap', icon: '✅', desc: 'Habit tracker' },
+    { name: 'sleep-mixer', icon: '😴', desc: 'Sleep sound mixer' },
+  ],
+  'Creativity': [
+    { name: 'ghost-writer', icon: '✍️', desc: 'AI writing partner' },
+    { name: 'mood-map', icon: '🎨', desc: 'Emotion visualization' },
+    { name: 'story-oracle', icon: '📖', desc: 'Story idea generator' },
+    { name: 'vocab-quiz', icon: '🔤', desc: 'Vocabulary quiz' },
+  ],
+  'Audio & Music': [
+    { name: 'voice-poem', icon: '🎵', desc: 'Voice → poem' },
+    { name: 'chord-whisper', icon: '🎸', desc: 'Chord finder' },
+    { name: 'rhythm-battle', icon: '🥁', desc: 'Rhythm game' },
+    { name: 'string-tuner', icon: '🎻', desc: 'Instrument tuner' },
+    { name: 'interval-trainer', icon: '🎼', desc: 'Ear interval trainer' },
+    { name: 'tap-tempo', icon: '👆', desc: 'Tap BPM finder' },
+    { name: 'tone-gen', icon: '🎚️', desc: 'Tone generator' },
+    { name: 'finger-drum', icon: '🥁', desc: 'Finger drum pads' },
+    { name: 'drum-machine', icon: '🔧', desc: 'drum machine' },
+    { name: 'fractal-dj', icon: '🔧', desc: 'MUSIC → FRACTAL' },
+    { name: 'minstrel-dj', icon: '🔧', desc: 'minstrel dj' },
+    { name: 'music-bass-rhythm', icon: '🎸', desc: 'Four bass notes fall (C, F, G, D)' },
+    { name: 'music-chord-progression', icon: '🎹', desc: 'Web Audio plays a chord…' },
+    { name: 'music-drum-beat-maker', icon: '🥣', desc: '2×2 grid of drum pads' },
+    { name: 'music-frequency-match', icon: '🎵', desc: 'Web Audio plays reference tone' },
+    { name: 'music-name-that-note', icon: '🎼', desc: 'Web Audio synthesizes a random…' },
+    { name: 'pitch-perfect', icon: '🔧', desc: 'pitch perfect' },
+    { name: 'rhythm-pattern-master', icon: '⏯️', desc: 'JS plays a rhythm pattern' },
+    { name: 'rhythm-tap-game', icon: '🥁', desc: 'Canvas displays falling note…' },
+    { name: 'secure-note', icon: '🔧', desc: 'secure note' },
+    { name: 'sonic-bomb', icon: '🔧', desc: 'sonic bomb' },
+    { name: 'sound-id', icon: '🔧', desc: 'sound id' },
+    { name: 'sound-scape', icon: '🔧', desc: 'sound scape' },
+    { name: 'sound-wall', icon: '🔧', desc: 'sound wall' },
+  ],
+  'Tools': [
+    { name: 'voice-calc', icon: '🧮', desc: 'Voice calculator' },
+    { name: 'world-clock', icon: '🌍', desc: 'Multi-timezone clock' },
+    { name: 'time-audit', icon: '⏱️', desc: 'Time tracking' },
+    { name: 'unit-scale', icon: '📏', desc: 'Unit converter' },
+    { name: 'decision-coin', icon: '🪙', desc: 'Coin-flip decider' },
+    { name: 'repair-vision', icon: '🔧', desc: 'Repair helper' },
+    { name: 'label-lens', icon: '🏷️', desc: 'Label reader' },
+    { name: 'split-check', icon: '🧾', desc: 'Bill splitter' },
+    { name: 'tally-counter', icon: '🔢', desc: 'Tally counter' },
+    { name: 'spin-picker', icon: '🎡', desc: 'Random picker' },
+    { name: 'chore-roulette', icon: '🧹', desc: 'Chore randomizer' },
+    { name: 'plug-guide', icon: '🔧', desc: 'Plug Guide' },
+    { name: 'team-shuffle', icon: '🔧', desc: 'Team Shuffle' },
+    { name: 'tip-jar', icon: '🔧', desc: 'Tip Jar' },
+    { name: 'water-target', icon: '🔧', desc: 'Water Target' },
+    { name: 'qr-studio', icon: '🔧', desc: 'Qr Studio' },
+    { name: 'compass-r1', icon: '🔧', desc: 'Compass R1' },
+    { name: 'countdown-timer-pro', icon: '🔧', desc: 'Countdown Timer Pro' },
+    { name: 'interval-timer-r1', icon: '🔧', desc: 'Interval Timer R1' },
+    { name: 'meditation-bell-r1', icon: '🔧', desc: 'Meditation Bell R1' },
+    { name: 'metronome-pro-r1', icon: '🔧', desc: 'Metronome Pro R1' },
+    { name: 'one-switch-typer', icon: '🔧', desc: 'One Switch Typer' },
+    { name: 'pomodoro-r1', icon: '🔧', desc: 'Pomodoro R1' },
+    { name: 'spectograph-r1', icon: '🔧', desc: 'Spectograph R1' },
+    { name: 'tap-tempo-r1', icon: '🔧', desc: 'Tap Tempo R1' },
+    { name: 'tremor-filter-typer', icon: '🔧', desc: 'Tremor Filter Typer' },
+    { name: 'uuid-generator-r1', icon: '🔧', desc: 'Uuid Generator R1' },
+    { name: 'visual-alarm', icon: '🔧', desc: 'Visual Alarm' },
+  ],
+  'Games': [
+    { name: 'tilt-dodge', icon: '🎮', desc: 'Tilt dodge game' },
+    { name: 'number-span', icon: '🧠', desc: 'Digit-span memory' },
+    { name: 'minesweep-r1', icon: '💣', desc: 'Minesweeper' },
+    { name: 'color-quest', icon: '🎨', desc: 'Color-match game' },
+    { name: 'balance-beam', icon: '⚖️', desc: 'Tilt balance test' },
+    { name: 'spin-catch', icon: '🌀', desc: 'Spin & catch' },
+    { name: 'reflex-tap', icon: '⚡', desc: 'Reflex test' },
+    { name: 'shake-shake', icon: '📳', desc: 'Shake challenge' },
+    { name: 'buncho', icon: '🐰', desc: 'A pocket starter creature you…' },
+    { name: 'carrot-defense', icon: '🥕', desc: 'Tower-defense game on the…' },
+    { name: 'desk-cow', icon: '🐄', desc: 'An idle desk-pet: a cow that…' },
+    { name: 'dice-blackjack-duo', icon: '🎰', desc: 'Dice blackjack: roll two dice…' },
+    { name: 'dice-tower', icon: '🔧', desc: 'Dice Tower' },
+    { name: 'escape-artist', icon: '🔧', desc: 'Sees what you see' },
+    { name: 'hobby-knot-tying', icon: '🪢', desc: 'Canvas animates one of 10…' },
+    { name: 'horse-racing-sim', icon: '🐴', desc: 'Canvas animates 4 horses racing' },
+    { name: 'loan-tracker', icon: '🤝', desc: 'Track items you have lent out' },
+    { name: 'never-have-i', icon: '🔧', desc: 'Never Have I' },
+    { name: 'party-dare-roulette', icon: '🎯', desc: 'Spin the wheel of bundled dares…' },
+    { name: 'party-spin-wheel', icon: '🎡', desc: 'Customizable wheel' },
+    { name: 'pong-spin-battle', icon: '🏓', desc: 'Two-player Pong where both…' },
+    { name: 'quantum-dice', icon: '🔧', desc: 'quantum dice' },
+    { name: 'r1-detective', icon: '🔧', desc: 'Your AI partner' },
+    { name: 'r1-legend', icon: '🔧', desc: 'R1 Legend' },
+    { name: 'r1-rogue-cards', icon: '🃏', desc: 'Single-player…' },
+    { name: 'rabbitemon', icon: '🔧', desc: 'Rabbitemon' },
+    { name: 'truth-or-dare', icon: '🔧', desc: 'truth or dare' },
+    { name: 'whisper-quiz', icon: '🔧', desc: 'whisper quiz' },
+    { name: 'wishlist-keeper', icon: '⭐', desc: 'A cross-category want-list' },
+    { name: 'would-you-rather', icon: '🔧', desc: 'Would You Rather' },
+    { name: 'burrow-knight', icon: '🔧', desc: 'Burrow Knight' },
+    { name: 'hop-kart', icon: '🔧', desc: 'Hop Kart' },
+    { name: 'warren-keep', icon: '🔧', desc: 'Warren Keep' },
+    { name: '2048-r1', icon: '🔧', desc: '2048 R1' },
+    { name: 'asteroids-r1', icon: '🔧', desc: 'Asteroids R1' },
+    { name: 'battleship-r1', icon: '🔧', desc: 'Battleship R1' },
+    { name: 'breakout-r1', icon: '🔧', desc: 'Breakout / Arkanoid' },
+    { name: 'centipede-r1', icon: '🔧', desc: 'Centipede R1' },
+    { name: 'checkers-r1', icon: '🔧', desc: 'Checkers R1' },
+    { name: 'connect-four-r1', icon: '🔧', desc: 'Connect Four R1' },
+    { name: 'dodger-r1', icon: '🔧', desc: 'Dodger R1' },
+    { name: 'flappy-r1', icon: '🔧', desc: 'Flappy Bird clone' },
+    { name: 'frogger-r1', icon: '🔧', desc: 'Frogger R1' },
+    { name: 'hot-potato-timer', icon: '🔧', desc: 'Digital hot potato' },
+    { name: 'infinite-runner-r1', icon: '🔧', desc: 'Infinite Runner R1' },
+    { name: 'lunar-lander-r1', icon: '🔧', desc: 'Lunar Lander R1' },
+    { name: 'memory-match-r1', icon: '🔧', desc: 'Memory Match R1' },
+    { name: 'minesweeper-r1', icon: '🔧', desc: 'Minesweeper R1' },
+    { name: 'missile-command-r1', icon: '🔧', desc: 'Missile Command R1' },
+    { name: 'simon-says-r1', icon: '🔧', desc: 'Pattern memory game' },
+    { name: 'snake-r1', icon: '🔧', desc: 'Classic Snake' },
+    { name: 'space-invaders-r1', icon: '🔧', desc: 'Space Invaders R1' },
+    { name: 'spin-the-wheel', icon: '🔧', desc: 'Fully customizable wheel you…' },
+    { name: 'tetris-r1', icon: '🔧', desc: 'Tetris R1' },
+    { name: 'tower-stacker-r1', icon: '🔧', desc: 'Tower Stacker R1' },
+    { name: 'whack-a-mole-r1', icon: '🔧', desc: 'Moles appear across the 240×282…' },
+  ],
+  'Outdoors': [
+    { name: 'pocket-compass', icon: '🧭', desc: 'Magnetic compass' },
+    { name: 'knot-guide', icon: '🪢', desc: 'Knot-tying guide' },
+    { name: 'golden-light', icon: '🌅', desc: 'Golden-hour timer' },
+    { name: 'peak-log', icon: '⛰️', desc: 'Summit log' },
+    { name: 'camp-notes', icon: '🏕️', desc: 'Camp notes' },
+    { name: 'traveler-kit', icon: '🧳', desc: 'Travel toolkit' },
+    { name: 'astral-chart', icon: '🔧', desc: 'Ask any astrology question' },
+    { name: 'barometer-pressure-guide', icon: '🌡️', desc: 'Input barometric pressure…' },
+    { name: 'birthstone-finder', icon: '💎', desc: 'Input birth month (scroll)' },
+    { name: 'daylight-hours-tracker', icon: '🌅', desc: 'Show hours of daylight for next…' },
+    { name: 'desert-lookup', icon: '🏜️', desc: 'Scroll through ~20 major deserts' },
+    { name: 'frost-checker', icon: '🔧', desc: 'Frost Checker' },
+    { name: 'frost-date-calculator', icon: '❄️', desc: 'Input location (scroll ~100 US…' },
+    { name: 'glow-worm-bioluminescence', icon: '🌌', desc: 'Show civil/nautical/astronomical…' },
+    { name: 'humidex-calculator', icon: '😰', desc: 'Input temperature and humidity…' },
+    { name: 'moon-phase-calendar', icon: '🌙', desc: 'Scroll through 30-day calendar' },
+    { name: 'mountain-elevation-ref', icon: '⛰️', desc: 'Scroll through ~50 tallest peaks…' },
+    { name: 'night-sky', icon: '🔧', desc: 'night sky' },
+    { name: 'night-watch', icon: '🔧', desc: 'passive security monitor' },
+    { name: 'ocean-depth-chart', icon: '🌊', desc: 'Scroll through major oceans and…' },
+    { name: 'river-length-rank', icon: '🏞️', desc: 'Scroll ~30 major rivers' },
+    { name: 'sky-read', icon: '🔧', desc: 'sky read' },
+    { name: 'tide-time-reference', icon: '🌊', desc: 'Scroll to select coastal…' },
+    { name: 'uv-index-reference', icon: '☀️', desc: 'Input UV index value (scroll…' },
+    { name: 'sun-tracker-r1', icon: '🔧', desc: 'Sun Tracker R1' },
+    { name: 'iss-tracker', icon: '🔧', desc: 'Iss Tracker' },
+    { name: 'planet-finder-r1', icon: '🔧', desc: 'Planet Finder R1' },
+  ],
+  'Kitchen & Food': [
+    { name: 'brew-ratio', icon: '☕', desc: 'Coffee brew ratios' },
+    { name: 'bake-converter', icon: '🧁', desc: 'Baking unit converter' },
+    { name: 'serve-scaler', icon: '🍽️', desc: 'Recipe portion scaler' },
+    { name: 'rice-ratio', icon: '🍚', desc: 'Water-to-rice ratios' },
+  ],
+  'Fitness': [
+    { name: 'plank-timer', icon: '💪', desc: 'Plank hold timer' },
+    { name: 'pushup-counter', icon: '🏋️', desc: 'Shake-to-count reps' },
+    { name: 'stretch-flow', icon: '🧘', desc: 'Guided stretch routine' },
+    { name: 'wall-sit-timer', icon: '🧗', desc: 'Wall-sit timer' },
+    { name: 'fitness-leg-lift-counter', icon: '🦵', desc: 'Accelerometer detects leg-raise…' },
+    { name: 'fitness-situp-counter', icon: '🤸', desc: 'Accelerometer detects…' },
+    { name: 'fitness-stand-timer', icon: '📍', desc: 'Enforced standing break timer' },
+    { name: 'pace-runner', icon: '🔧', desc: 'Configure your session' },
+    { name: 'sport-archery-aim', icon: '🏹', desc: 'Canvas shows target' },
+    { name: 'sport-basketball-shot', icon: '🏀', desc: 'Basketball hoop on canvas' },
+    { name: 'sport-dart-throw', icon: '🎯', desc: 'Dartboard on canvas' },
+    { name: 'sport-golf-swing', icon: '⛳', desc: 'Accelerometer controls golf…' },
+    { name: 'sport-tennis-serve', icon: '🎾', desc: 'Tilt device to angle serve; PTT…' },
+  ],
+  'Brain & Learning': [
+    { name: 'morse-code-trainer', icon: '📡', desc: 'Morse code drills' },
+    { name: 'nato-phonetic', icon: '🎙️', desc: 'NATO phonetic trainer' },
+    { name: 'times-table', icon: '🧮', desc: 'Multiplication drills' },
+    { name: 'reaction-race', icon: '⚡', desc: 'Color sequence memory' },
+    { name: 'brain-guess-age-photo', icon: '👴', desc: 'your gateway generates scenarios…' },
+    { name: 'brain-logic-gates', icon: '⚙️', desc: 'Canvas shows logic puzzle…' },
+    { name: 'brain-number-cracker', icon: '🔓', desc: 'Guess a 4-digit number' },
+    { name: 'brain-riddle-vault', icon: '🔑', desc: 'your gateway generates a riddle' },
+    { name: 'brain-word-scramble', icon: '🔤', desc: 'Canvas shows a scrambled word…' },
+    { name: 'card-flip-memory', icon: '🃏', desc: '6×4 grid of face-down card pairs' },
+    { name: 'memory-pal', icon: '🔧', desc: 'memory pal' },
+    { name: 'puzzle-block-rotation', icon: '🧱', desc: 'Falling blocks rotate via PTT…' },
+    { name: 'puzzle-light-switch', icon: '💡', desc: 'Grid of lights (on/off)' },
+    { name: 'puzzle-match-trio', icon: '🎮', desc: '3×4 grid of mixed tiles' },
+    { name: 'puzzle-pipe-connect', icon: '🔧', desc: 'Grid of pipe segments' },
+    { name: 'puzzle-sequence-logic', icon: '🔢', desc: 'Canvas shows number/shape…' },
+    { name: 'puzzle-slider-shift', icon: '🧩', desc: '15-tile sliding puzzle' },
+    { name: 'shape-sort-puzzle', icon: '🟰', desc: 'Geometric shapes fall; you tilt…' },
+    { name: 'tilt-maze', icon: '🔧', desc: 'tilt maze' },
+    { name: 'riddle-master-r1', icon: '🔧', desc: 'Riddle Master R1' },
+    { name: 'trivia-quiz', icon: '🔧', desc: 'Trivia Quiz' },
+  ],
+  'Home & DIY': [
+    { name: 'paint-area', icon: '🎨', desc: 'Room paint calculator' },
+    { name: 'tile-counter', icon: '🧱', desc: 'Flooring tile estimator' },
+    { name: 'wallpaper-calc', icon: '🎨', desc: 'Wallpaper roll calculator' },
+    { name: 'concrete-mixer', icon: '🏗️', desc: 'Concrete bag estimator' },
+  ],
+  'Money & Shopping': [
+    { name: 'price-per-unit', icon: '🏷️', desc: 'Cheaper-size finder' },
+    { name: 'discount-calc', icon: '🎁', desc: 'Sale price calculator' },
+    { name: 'tax-total', icon: '🛒', desc: 'Add sales tax' },
+    { name: 'deal-checker', icon: '💰', desc: 'Is it a deal?' },
+  ],
+  'Dates & Time': [
+    { name: 'countdown-days', icon: '⏳', desc: 'Days until a date' },
+    { name: 'age-calculator', icon: '🎂', desc: 'Exact age calculator' },
+    { name: 'days-between', icon: '📏', desc: 'Days between dates' },
+    { name: 'week-number', icon: '📆', desc: 'Week-of-year finder' },
+    { name: 'age-in-months', icon: '🎂', desc: 'Input birth date (scroll…' },
+    { name: 'calendar-aura', icon: '🔧', desc: 'calendar aura' },
+    { name: 'daily-calendar-view', icon: '📆', desc: 'Scroll through date picker' },
+    { name: 'gregorian-julian-converter', icon: '⛪', desc: 'Input date in one calendar…' },
+    { name: 'jet-lag-timer', icon: '🔧', desc: 'Jet Lag Timer' },
+    { name: 'leap-year-checker', icon: '📅', desc: 'Input any year (scroll)' },
+    { name: 'seasonal-event-calendar', icon: '🎉', desc: 'Scroll through 100+ holidays…' },
+    { name: 'time-capsule', icon: '🔧', desc: 'time capsule' },
+    { name: 'time-until-event', icon: '⏳', desc: 'Voice or scroll event date' },
+    { name: 'timezone-business-hours', icon: '⏰', desc: 'Voice two cities (scroll to…' },
+    { name: 'timezone-offset-chart', icon: '🌏', desc: 'Voice your current time or…' },
+    { name: 'work-day-counter', icon: '📊', desc: 'Input start date and target date…' },
+  ],
+  'Pets & Plants': [
+    { name: 'watering-log', icon: '🌱', desc: 'Plant watering tracker' },
+    { name: 'pet-weight-calc', icon: '🐾', desc: 'Pet feeding portions' },
+    { name: 'dog-years', icon: '🐕', desc: 'Pet age in human years' },
+    { name: 'aqua-dose', icon: '🐠', desc: 'Aquarium dose calc' },
+    { name: 'compost-mixer', icon: '🔧', desc: 'Compost Mixer' },
+    { name: 'crisis-companion', icon: '🔧', desc: 'crisis companion' },
+    { name: 'garden-guide', icon: '🔧', desc: 'garden guide' },
+    { name: 'hobby-plant-grow-game', icon: '🌻', desc: 'Seed grows on canvas over days' },
+    { name: 'pet-butterfly-garden', icon: '🦋', desc: 'Butterflies flutter across canvas' },
+    { name: 'pet-hamster-wheel', icon: '🐹', desc: 'A hamster on a wheel' },
+    { name: 'pet-rock-evolve', icon: '🪨', desc: 'A rock sits on canvas' },
+    { name: 'pet-tiny-companion', icon: '👽', desc: 'Cute pixel creature on canvas' },
+    { name: 'pet-translator', icon: '🔧', desc: 'pet translator' },
+    { name: 'pet-virtual-fish', icon: '🐠', desc: 'A pixel fish swims on canvas in…' },
+    { name: 'pet-watch', icon: '🔧', desc: 'pet watch' },
+    { name: 'pixel-pet', icon: '🔧', desc: 'scroll to browse · PTT to confirm' },
+    { name: 'plant-calendar', icon: '🔧', desc: 'Plant Calendar' },
+    { name: 'plant-doctor', icon: '🔧', desc: 'plant doctor' },
+    { name: 'plant-hardiness-zone', icon: '🌿', desc: 'Scroll ~50 plant species' },
+    { name: 'seed-spacing', icon: '🔧', desc: 'Seed Spacing' },
+    { name: 'vet-vault', icon: '🔧', desc: 'vet vault' },
+    { name: 'ambient-oracle', icon: '🔧', desc: 'Pick up device (accelerometer…' },
+    { name: 'crab-rave', icon: '🔧', desc: 'Crab' },
+    { name: 'desk-chicken', icon: '🔧', desc: 'A small pixel chicken sits on…' },
+    { name: 'digital-cat', icon: '🔧', desc: 'A cat lives on your screen' },
+    { name: 'slime-pet', icon: '🔧', desc: 'A googly-eyed slime blob on screen' },
+    { name: 'tamagotchi-r1', icon: '🔧', desc: 'Full Tamagotchi clone' },
+    { name: 'anxiety-hamster', icon: '🐹', desc: 'A hamster on a wheel' },
+    { name: 'cat-translator-r1', icon: '🐱', desc: 'Meow into the device' },
+    { name: 'digital-plant', icon: '🌱', desc: 'A virtual plant on screen' },
+    { name: 'rock-pet', icon: '🔧', desc: 'A pet rock' },
+  ],
+  'Car & Commute': [
+    { name: 'fuel-calc', icon: '⛽', desc: 'Trip fuel-cost estimate' },
+    { name: 'mpg-meter', icon: '📊', desc: 'Fuel economy calculator' },
+    { name: 'tire-check', icon: '🛞', desc: 'Tire pressure log' },
+    { name: 'park-timer', icon: '🅿️', desc: 'Parking timer & tracker' },
+  ],
+  'Weather': [
+    { name: 'wind-chill-calc', icon: '❄️', desc: 'Wind-chill feels-like' },
+    { name: 'heat-index-calc', icon: '🌡️', desc: 'Heat-index feels-like' },
+    { name: 'dew-point-calc', icon: '💧', desc: 'Dew-point calculator' },
+    { name: 'uv-timer', icon: '☀️', desc: 'Safe sun-time timer' },
+    { name: 'weather-now-r1', icon: '🔧', desc: 'Weather Now R1' },
+  ],
+  'Office & Focus': [
+    { name: 'reading-timer', icon: '📖', desc: 'Reading-time estimator' },
+    { name: 'focus-interval-counter', icon: '🍅', desc: 'Pomodoro session logger' },
+    { name: 'priority-matrix', icon: '⚔️', desc: 'Eisenhower task sorter' },
+    { name: 'typing-speed-test', icon: '⌨️', desc: 'WPM typing test' },
+  ],
+  'Electronics & Math': [
+    { name: 'resistor-decoder', icon: '🎛️', desc: '4-band resistor color-code decoder' },
+    { name: 'ohms-law', icon: '⚡', desc: 'Ohm\'s law / power solver' },
+    { name: 'led-resistor', icon: '💡', desc: 'LED series-resistor calculator' },
+    { name: 'capacitor-code', icon: '🔋', desc: '3-digit ceramic capacitor code…' },
+    { name: 'wire-gauge', icon: '🔌', desc: 'AWG wire-gauge reference &…' },
+    { name: 'triangle-solver', icon: '📐', desc: 'Right-triangle solver' },
+    { name: 'circle-calc', icon: '⭕', desc: 'Circle calculator' },
+    { name: 'base-converter', icon: '🔢', desc: 'Number base converter between…' },
+    { name: 'roman-numeral', icon: '🏛️', desc: 'Arabic <-> Roman numeral…' },
+    { name: 'percent-calc', icon: '％', desc: 'Percentage toolkit: X% of Y…' },
+    { name: 'gcd-lcm-finder', icon: '🔢', desc: 'GCD & LCM of two numbers' },
+    { name: 'isbn-check-digit', icon: '📖', desc: 'ISBN-10/13 check-digit validator' },
+    { name: 'mental-math-flash', icon: '🧮', desc: 'Canvas shows a math problem…' },
+    { name: 'quick-math', icon: '🔧', desc: 'Mental Math Trainer' },
+  ],
+  'Converters': [
+    { name: 'shoe-size-convert', icon: '👟', desc: 'Shoe size converter US/UK/EU' },
+    { name: 'pace-calculator', icon: '🏃', desc: 'Running pace calculator' },
+    { name: 'metric-imperial-matrix', icon: '📏', desc: 'Comprehensive unit converter' },
+    { name: 'hex-color-harmony', icon: '🌈', desc: 'Hex color harmony picker' },
+    { name: 'bra-size-converter', icon: '👙', desc: 'Input band size and cup (scroll)' },
+    { name: 'currency-glance', icon: '🔧', desc: 'Currency Glance' },
+    { name: 'decimal-to-fraction', icon: '⅓', desc: 'Input decimal (scroll or voice)' },
+    { name: 'exchange-rate-snapshot', icon: '💱', desc: 'Bundled snapshot of ~100…' },
+    { name: 'fabric-yardage-converter', icon: '📏', desc: 'Input yardage (scroll)' },
+    { name: 'hexadecimal-color-names', icon: '🎨', desc: 'Input hex code (scroll…' },
+    { name: 'paper-size-calculator', icon: '📄', desc: 'Scroll through A-series…' },
+    { name: 'ratio-simplifier', icon: '📊', desc: 'Input two numbers (scroll)' },
+    { name: 'ring-size-converter', icon: '💍', desc: 'Input ring size in one system…' },
+    { name: 'scientific-notation-converter', icon: '🔬', desc: 'Input large or small number…' },
+    { name: 'unit-weight-converter', icon: '⚖️', desc: 'Input weight in any unit…' },
+  ],
+  'Music & Sound': [
+    { name: 'bpm-detector', icon: '🎵', desc: 'PTT tap along to a beat' },
+    { name: 'harmonic-chord-finder', icon: '🎸', desc: 'Root note → chord finder' },
+    { name: 'decibel-reference', icon: '🔊', desc: 'Common dB level reference' },
+    { name: 'guitar-string-note', icon: '🎶', desc: 'Standard + alt tunings' },
+    { name: 'morse-encoder-decoder', icon: '📡', desc: 'ASCII <-> Morse code' },
+  ],
+  'Reference & Lookup': [
+    { name: 'pantone-hex-lookup', icon: '🎨', desc: '~200 Pantone swatches' },
+    { name: 'clothing-care-decoder', icon: '👔', desc: '30 fabric care symbols' },
+    { name: 'star-magnitude-scale', icon: '⭐', desc: 'Apparent magnitude chart' },
+    { name: 'knot-quick-ref', icon: '🪢', desc: '15 essential knots' },
+    { name: 'periodic-quick-lookup', icon: '⚛️', desc: 'All 118 elements' },
+    { name: 'olympic-records', icon: '🏅', desc: 'Track & swimming records' },
+    { name: 'sun-angle-almanac', icon: '☀️', desc: 'Solar elevation & azimuth' },
+    { name: 'iso-film-speed', icon: '📷', desc: 'ISO film-speed reference' },
+    { name: 'time-zone-grid', icon: '🌍', desc: 'World time-zone grid' },
+    { name: 'plant-light-guide', icon: '🌱', desc: '~30 houseplant light needs' },
+    { name: 'geography-capitals', icon: '🗺️', desc: 'Scroll to search ~195 countries' },
+    { name: 'news-brief-r1', icon: '🔧', desc: 'News Brief R1' },
+    { name: 'word-lookup', icon: '🔧', desc: 'Word Lookup' },
+  ],
+  'Health & Wellness': [
+    { name: 'calories-burned-estimate', icon: '🔥', desc: 'Activity calorie estimator' },
+    { name: 'breathing-pattern-timer', icon: '💨', desc: '4-7-8 & box breathing' },
+    { name: 'cocktail-strength-calc', icon: '🥃', desc: 'Drink ABV estimator' },
+    { name: 'meditation-timer-simple', icon: '🕉️', desc: 'Set a meditation timer' },
+    { name: 'water-intake-log', icon: '💧', desc: 'Daily water tracker' },
+    { name: 'yoga-pose-sequence', icon: '🧘', desc: '3 bundled flows' },
+    { name: 'drink-mixer', icon: '🍹', desc: '~50 cocktail recipes' },
+    { name: 'baking-ratio-scale', icon: '🥖', desc: 'Baker\'s ratio scaler' },
+  ],
+  'Games & Puzzles': [
+    { name: 'poker-hand-ranker', icon: '🎰', desc: '5-card poker hand ranker' },
+    { name: 'dice-roller-advanced', icon: '🎲', desc: 'd4–d20 dice roller' },
+    { name: 'sudoku-daily', icon: '9️⃣', desc: 'Bundled sudoku puzzles' },
+    { name: 'word-ladder-solver', icon: '🔗', desc: '4-letter word ladders' },
+    { name: 'hangman-offline', icon: '🪤', desc: 'Offline hangman' },
+    { name: 'emoji-memory-game', icon: '😄', desc: '4×4 emoji memory match' },
+    { name: 'anagram-finder', icon: '🔤', desc: 'Find anagrams of a word' },
+    { name: 'cryptogram-solver-helper', icon: '🔓', desc: 'Substitution cipher helper' },
+    { name: 'memory-strength-test', icon: '🧠', desc: 'Sequence memory test' },
+    { name: 'letter-frequency-analyzer', icon: '🔠', desc: 'Letter frequency counter' },
+  ],
+  'Productivity': [
+    { name: 'password-strength-meter', icon: '🔐', desc: 'Password strength check' },
+    { name: 'tv-episode-tracker', icon: '📺', desc: 'Track watched episodes' },
+    { name: 'todo-speech-logger', icon: '✅', desc: 'PTT voice task logger' },
+  ],
+  'Science & Units': [
+    { name: 'temperature-converter', icon: '🌡️', desc: 'Convert between Celsius…' },
+    { name: 'unit-density', icon: '🧪', desc: 'Scroll through ~40 common…' },
+    { name: 'volume-scaler', icon: '🥘', desc: 'Input recipe yield size…' },
+    { name: 'water-hardness-scale', icon: '💧', desc: 'Scroll through hardness levels…' },
+    { name: 'boiling-point-altitude', icon: '⛰️', desc: 'Input altitude (feet or meters)' },
+    { name: 'latitude-longitude-calc', icon: '🧭', desc: 'Convert between decimal (40' },
+    { name: 'distance-on-map', icon: '🗺️', desc: 'Scroll through ~100 major city…' },
+    { name: 'shipping-weight-calc', icon: '📦', desc: 'Input package dimensions and…' },
+  ],
+  'Health & Body': [
+    { name: 'bmi-interactive', icon: '⚖️', desc: 'Input height and weight via…' },
+    { name: 'vitamin-d-calculator', icon: '☀️', desc: 'Scroll through sun exposure…' },
+    { name: 'sodium-intake-log', icon: '🧂', desc: 'Log meals via PTT (bundled meal…' },
+    { name: 'caffeine-calculator', icon: '☕', desc: 'Input coffee/tea quantity and time' },
+    { name: 'blood-pressure-log', icon: '💓', desc: 'Log systolic/diastolic (scroll…' },
+    { name: 'calorie-deficit-plan', icon: '📉', desc: 'Input TDEE, target weekly loss (0' },
+    { name: 'macro-split-builder', icon: '🥗', desc: 'Input daily calorie goal and…' },
+    { name: 'height-reach-calc', icon: '📐', desc: 'Input your height (scroll)' },
+    { name: 'wedding-age-calc', icon: '💒', desc: 'Enter marriage date (scroll…' },
+    { name: 'bmi-calc', icon: '🔧', desc: 'Bmi Calc' },
+    { name: 'body-fat-est', icon: '🔧', desc: 'Body Fat Est' },
+    { name: 'calm-engine', icon: '🔧', desc: 'calm engine' },
+    { name: 'community-pulse', icon: '🔧', desc: 'community pulse' },
+    { name: 'health-breathing-lock', icon: '💨', desc: 'Canvas shows breathing guide…' },
+    { name: 'health-drink-quest', icon: '🥤', desc: 'Daily quest: log 8 drinks via…' },
+    { name: 'heart-sense', icon: '🔧', desc: 'heart sense' },
+    { name: 'life-pulse', icon: '🔧', desc: 'Syncing your world…' },
+    { name: 'medication-guard', icon: '🔧', desc: 'medication guard' },
+    { name: 'presence-pulse', icon: '🔧', desc: 'Score your charisma' },
+    { name: 'steady-mode', icon: '🔧', desc: 'steady mode' },
+    { name: 'stressometer', icon: '🔧', desc: 'stressometer' },
+    { name: 'tdee-calc', icon: '🔧', desc: 'Tdee Calc' },
+    { name: 'breath-metronome-biofeedback', icon: '🔧', desc: 'Accelerometer detects chest…' },
+    { name: 'breath-trainer', icon: '🔧', desc: 'Breath Trainer' },
+    { name: 'heartbeat-counter', icon: '🔧', desc: 'Heartbeat Counter' },
+    { name: 'hydration-reminder-r1', icon: '🔧', desc: 'Hydration Reminder R1' },
+    { name: 'emergency-card', icon: '🔧', desc: 'Blood type, allergies, contacts…' },
+    { name: 'sober-tracker', icon: '🔧', desc: 'Daily PTT check-in + streak…' },
+    { name: 'vent-box', icon: '🔧', desc: 'PTT vent for 60 seconds, audio…' },
+  ],
+  'Money & Finance': [
+    { name: 'loan-calculator', icon: '💳', desc: 'Input principal, APR, years…' },
+    { name: 'compound-interest', icon: '📈', desc: 'Input principal, annual rate…' },
+    { name: 'expense-splitting', icon: '🧾', desc: 'PTT to add expenses with payer…' },
+    { name: 'tip-calculator-advanced', icon: '💵', desc: 'Input bill amount (scroll)' },
+    { name: 'investment-timeline', icon: '📊', desc: 'Input current age, retirement…' },
+    { name: 'rental-yield-calc', icon: '🏠', desc: 'Input property price, monthly…' },
+    { name: 'periodic-pricing', icon: '💰', desc: 'Scroll through precious metals…' },
+    { name: 'crypto-ticker-r1', icon: '🔧', desc: 'Crypto Ticker R1' },
+    { name: 'currency-live', icon: '🔧', desc: 'Currency Live' },
+  ],
+  'Car, Home & Time': [
+    { name: 'tire-pressure-calc', icon: '🚗', desc: 'Scroll through vehicle types…' },
+    { name: 'tire-tread-depth', icon: '📏', desc: 'Enter penny depth measurement…' },
+    { name: 'fuel-efficiency-tracker', icon: '⛽', desc: 'Log fill-ups: miles driven…' },
+    { name: 'clothing-size-chart', icon: '👕', desc: 'Scroll through men\'s/women\'s…' },
+    { name: 'food-storage-timer', icon: '🧊', desc: 'PTT to log food item + storage…' },
+    { name: 'lighting-lumen-guide', icon: '💡', desc: 'Scroll room type…' },
+    { name: 'battery-life-chart', icon: '🔋', desc: 'Scroll through battery types…' },
+    { name: 'sunrise-sunset-calendar', icon: '📅', desc: 'Show sunrise/sunset for next 30…' },
+  ],
+  'Music & Color': [
+    { name: 'music-key-finder', icon: '🎹', desc: 'Scroll to input root note and…' },
+    { name: 'guitar-chord-voicings', icon: '🎸', desc: 'Scroll root note, then chord…' },
+    { name: 'color-contrast-checker', icon: '🎨', desc: 'Input foreground and background…' },
+    { name: 'rgb-to-hsv', icon: '🌈', desc: 'Input RGB value (scroll)' },
+    { name: 'pantone-number-lookup', icon: '🎭', desc: 'Scroll through ~100 Pantone…' },
+    { name: 'audio-frequency-chart', icon: '🎵', desc: 'Scroll through musical notes (A0…' },
+    { name: 'sound-pressure-level', icon: '🔊', desc: 'Scroll through sound sources…' },
+    { name: 'color-temperature-ref', icon: '🌡️', desc: 'Scroll through light sources…' },
+  ],
+  'Tech & Data': [
+    { name: 'encryption-strength', icon: '🔐', desc: 'Input password length and…' },
+    { name: 'hash-collision-risk', icon: '🎯', desc: 'Input dataset size' },
+    { name: 'uptime-percentage-calc', icon: '⏱️', desc: 'Input desired uptime % (99/99' },
+    { name: 'database-size-estimate', icon: '🗄️', desc: 'Input row count, average row…' },
+    { name: 'api-rate-limit-planner', icon: '🚀', desc: 'Input QPS needed and concurrent…' },
+    { name: 'latency-converter', icon: '⚡', desc: 'Input latency in ms, µs, or ns' },
+    { name: 'screen-ppi-calculator', icon: '📱', desc: 'Input screen diagonal (inches)…' },
+  ],
+  'Crafts & Maker': [
+    { name: 'knit-calculator', icon: '🧶', desc: 'Input yarn weight, gauge…' },
+    { name: 'fabric-shrinkage-calc', icon: '👗', desc: 'Scroll through common fabrics' },
+    { name: 'vinyl-cut-measurer', icon: '✂️', desc: 'Input desired design width and…' },
+    { name: 'sewing-seam-allowance', icon: '🪡', desc: 'Scroll through garment types…' },
+    { name: 'embroidery-floss-calc', icon: '🌺', desc: 'Input design dimensions (in…' },
+    { name: 'upholstery-yardage', icon: '🛋️', desc: 'Input furniture piece (scroll…' },
+    { name: 'bead-pattern-scaler', icon: '💠', desc: 'Input original beadwork…' },
+    { name: 'macrame-cord-estimate', icon: '🔗', desc: 'Scroll cord type (cotton, jute…' },
+    { name: 'candle-wax-calc', icon: '🕯️', desc: 'Input container diameter and…' },
+    { name: 'soap-lye-calculator', icon: '🧼', desc: 'Input oil weights (scroll to add…' },
+    { name: 'resin-mixing-guide', icon: '💎', desc: 'Select resin type (scroll…' },
+    { name: 'mosaic-tile-counter', icon: '🔲', desc: 'Input surface dimensions and…' },
+    { name: 'glaze-ceramic-mixer', icon: '🍶', desc: 'Select ceramic glaze type…' },
+    { name: 'jewelry-metal-calc', icon: '💍', desc: 'Select metal type (scroll: gold…' },
+    { name: 'wire-gauge-jewelry', icon: '✨', desc: 'Scroll through jewelry wire…' },
+    { name: 'eyelet-spacing-calc', icon: '👁️', desc: 'Input garment width and desired…' },
+    { name: 'tie-dye-pattern', icon: '🎨', desc: 'Scroll through tie-dye patterns…' },
+    { name: 'polymer-clay-scale', icon: '🎭', desc: 'Input color hex and desired…' },
+    { name: 'fabric-dye-calc', icon: '🧵', desc: 'Select fabric type (scroll) and…' },
+    { name: 'leather-care-timer', icon: '👜', desc: 'Input leather type (scroll…' },
+    { name: 'wood-finishing-guide', icon: '🪵', desc: 'Scroll through wood…' },
+    { name: 'spice-rack-matcher', icon: '🌶️', desc: 'Scroll through ~100 spices bundled' },
+  ],
+  'Food & Garden': [
+    { name: 'cocktail-fallback', icon: '🍸', desc: 'Voice or scroll an ingredient…' },
+    { name: 'book-pages-tracker', icon: '📚', desc: 'Log pages read via PTT (\'page…' },
+    { name: 'garden-spacing-guide', icon: '🌿', desc: 'Scroll to select vegetable/flower' },
+    { name: 'herb-curing-timer', icon: '🌾', desc: 'Scroll through herbs (basil…' },
+    { name: 'beer-og-abv-calc', icon: '🍺', desc: 'Input original gravity and final…' },
+    { name: 'bread-baker-formula', icon: '🥐', desc: 'Scroll to select bread type…' },
+    { name: 'paint-mix-converter', icon: '🎨', desc: 'Input color hex code (scroll…' },
+    { name: 'hobby-recipe-jumble', icon: '🍳', desc: 'Bundled 50 recipes shuffled' },
+    { name: 'recipe-assist', icon: '🍳', desc: 'recipe assist' },
+    { name: 'meal-planner', icon: '🔧', desc: 'Voice dietary preferences +…' },
+    { name: 'recipe-scaler', icon: '🔧', desc: 'Voice recipe + target servings →…' },
+  ],
+  '3D Printing': [
+    { name: 'filament-weight-check', icon: '🧵', desc: 'Input spool weight and material…' },
+    { name: 'print-bed-adhesion', icon: '📋', desc: 'Select printer type (scroll…' },
+    { name: 'nozzle-size-impact', icon: '💧', desc: 'Input nozzle diameter (0' },
+    { name: 'layer-height-calc', icon: '📐', desc: 'Input desired quality…' },
+    { name: 'resin-exposure-chart', icon: '⏱️', desc: 'Select resin type (scroll) and…' },
+    { name: 'miniature-scale-conv', icon: '📏', desc: 'Select miniature scale (1/12…' },
+  ],
+  'Photo & Video': [
+    { name: 'frame-matting-calc', icon: '🖼️', desc: 'Input frame and artwork dimensions' },
+    { name: 'photo-print-scale', icon: '📷', desc: 'Input original dimensions and DPI' },
+    { name: 'f-stop-aperture-calc', icon: '📸', desc: 'Scroll through f-stop values (1' },
+    { name: 'shutter-speed-blur', icon: '🚴', desc: 'Input subject speed and distance…' },
+    { name: 'exposure-triangle', icon: '⚖️', desc: 'Input aperture, shutter speed, ISO' },
+    { name: 'video-fps-duration', icon: '🎬', desc: 'Input video frame count and FPS…' },
+    { name: 'slow-mo-frame-calc', icon: '🎞️', desc: 'Input playback FPS and slow-mo…' },
+    { name: 'stop-motion-sequence', icon: '📹', desc: 'Input desired video duration…' },
+    { name: 'animation-frame-chart', icon: '🎥', desc: 'Input duration (scroll) and FPS…' },
+    { name: 'audio-trim-calc', icon: '🎙️', desc: 'Input audio file duration and…' },
+    { name: 'compression-ratio-test', icon: '📊', desc: 'Input original size and format…' },
+    { name: 'broadcast-color-check', icon: '📺', desc: 'Input RGB value (scroll)' },
+    { name: 'closed-caption-timing', icon: '📝', desc: 'Input caption text length and…' },
+    { name: 'production-budget-item', icon: '💰', desc: 'Scroll to select production…' },
+    { name: 'video-bitrate-calculator', icon: '🎬', desc: 'Input resolution, frame rate…' },
+    { name: 'image-compression-math', icon: '🖼️', desc: 'Input image dimensions and…' },
+    { name: 'aspect-ratio-scaler', icon: '📺', desc: 'Input width and height' },
+  ],
+  'Language & Words': [
+    { name: 'alliteration-builder', icon: '🎭', desc: 'Choose a consonant (scroll)' },
+    { name: 'haiku-duel', icon: '🔧', desc: 'Choose your opponent\'s personality' },
+    { name: 'language-etymology', icon: '📚', desc: 'Scroll to search ~500 words…' },
+    { name: 'language-phrase-book', icon: '🌐', desc: 'Scroll through 50 common phrases…' },
+    { name: 'letter-blast-word', icon: '💣', desc: 'Canvas displays random letters…' },
+    { name: 'pangram-builder', icon: '📝', desc: 'Voice words or scroll to select' },
+    { name: 'phonetic-alphabet', icon: '🎙️', desc: 'Scroll through A-Z' },
+    { name: 'phrasebook', icon: '🔧', desc: 'Phrasebook' },
+    { name: 'rhyme-finder-advanced', icon: '🎵', desc: 'Input a word (scroll or voice)' },
+    { name: 'scrabble-word-checker', icon: '🎲', desc: 'Type or scroll a word' },
+    { name: 'synonym-finder', icon: '🔄', desc: 'Type or voice a word' },
+    { name: 'verlan-french-translator', icon: '🇫🇷', desc: 'French slang converter' },
+    { name: 'sign-language-speller', icon: '🔧', desc: 'Sign Language Speller' },
+    { name: 'vocabulary-daily', icon: '🔧', desc: 'Daily rare word + usage examples…' },
+  ],
+  'Collector & Vision': [
+    { name: 'boardgame-shelf', icon: '🎲', desc: 'Boardgame Shelf' },
+    { name: 'book-catalog', icon: '📚', desc: 'Book Catalog' },
+    { name: 'card-binder', icon: '🃏', desc: 'Card Binder' },
+    { name: 'coin-tray', icon: '🪙', desc: 'Coin Tray' },
+    { name: 'collection-value', icon: '💰', desc: 'Collection Value' },
+    { name: 'collector', icon: '🗃️', desc: 'Collector' },
+    { name: 'comic-longbox', icon: '📖', desc: 'Comic Longbox' },
+    { name: 'doc-scanner', icon: '📄', desc: 'Doc Scanner' },
+    { name: 'dupe-finder', icon: '🔍', desc: 'Dupe Finder' },
+    { name: 'figure-archive', icon: '🎎', desc: 'Figure Archive' },
+    { name: 'funko-vault', icon: '🧸', desc: 'Funko Vault' },
+    { name: 'handwriting-notes', icon: '✍️', desc: 'Handwriting Notes' },
+    { name: 'lego-library', icon: '🧱', desc: 'Lego Library' },
+    { name: 'pantry-keeper', icon: '🥫', desc: 'Pantry Keeper' },
+    { name: 'photo-journal', icon: '📔', desc: 'Photo Journal' },
+    { name: 'receipt-keeper', icon: '🧾', desc: 'Receipt Keeper' },
+    { name: 'serial-keeper', icon: '🏷️', desc: 'Serial Keeper' },
+    { name: 'sneaker-rack', icon: '👟', desc: 'Sneaker Rack' },
+    { name: 'stamp-album', icon: '✉️', desc: 'Stamp Album' },
+    { name: 'upc-lookup', icon: '📷', desc: 'Upc Lookup' },
+    { name: 'vinyl-vault', icon: '💿', desc: 'Vinyl Vault' },
+    { name: 'wine-cellar', icon: '🍷', desc: 'Wine Cellar' },
+  ],
+  'Security & Tactical': [
+    { name: 'field-medic', icon: '🔧', desc: 'field medic' },
+    { name: 'net-recon', icon: '🔧', desc: 'net recon' },
+    { name: 'op-sec-check', icon: '🔧', desc: 'op sec check' },
+    { name: 'prism-beacon', icon: '🔧', desc: 'prism beacon' },
+    { name: 'proximity-ping', icon: '🔧', desc: 'proximity ping' },
+    { name: 'range-sidearm', icon: '🔧', desc: 'range sidearm' },
+    { name: 'safe-zone', icon: '🔧', desc: 'safe zone' },
+    { name: 'sat-beacon', icon: '🔧', desc: 'sat beacon' },
+    { name: 'signal-tap', icon: '🔧', desc: 'signal tap' },
+    { name: 'swarm-node', icon: '🔧', desc: 'swarm node' },
+    { name: 'threat-scope', icon: '🔧', desc: 'threat scope' },
+  ],
+  'Travel & Personal': [
+    { name: 'flight-plan', icon: '🔧', desc: 'flight plan' },
+    { name: 'glove-size-reference', icon: '🧤', desc: 'Input hand circumference…' },
+    { name: 'hat-size-lookup', icon: '🎩', desc: 'Input head circumference (scroll)' },
+    { name: 'journey-log', icon: '🔧', desc: 'journey log' },
+    { name: 'passport-validity-check', icon: '📕', desc: 'Input passport issue/expiry…' },
+    { name: 'road-trip', icon: '🔧', desc: '${g' },
+    { name: 'shoe-lace-length', icon: '👞', desc: 'Input shoe size and number of…' },
+    { name: 'suitcase-dimension-check', icon: '🧳', desc: 'Scroll to select airline (Delta…' },
+    { name: 'travel-kit', icon: '🔧', desc: 'travel kit' },
+    { name: 'visa-validity-tracker', icon: '🛂', desc: 'Input visa date received (scroll)' },
+    { name: 'jet-lag-optimizer', icon: '🔧', desc: 'Voice flight schedule → your…' },
+  ],
+  'Voice & Writing': [
+    { name: 'interview-pilot', icon: '🔧', desc: 'interview pilot' },
+    { name: 'negotiation-coach', icon: '🔧', desc: 'Scroll through tactics during…' },
+    { name: 'pocket-debater', icon: '🔧', desc: 'Steel-man practice' },
+    { name: 'script-reader', icon: '🔧', desc: 'Teleprompter for speeches…' },
+    { name: 'speech-coach', icon: '🔧', desc: 'scroll to select · PTT to start' },
+    { name: 'standup-bot', icon: '🔧', desc: 'standup bot' },
+    { name: 'voice-aac', icon: '🔧', desc: 'voice aac' },
+    { name: 'voice-commit', icon: '🔧', desc: 'voice commit' },
+    { name: 'voice-draft', icon: '🔧', desc: 'voice draft' },
+    { name: 'voice-guide', icon: '🔧', desc: 'voice guide' },
+    { name: 'voice-novel', icon: '🔧', desc: 'voice novel' },
+    { name: 'word-gun', icon: '🔧', desc: 'rapid-fire word association' },
+  ],
+  'Soundboards': [
+    { name: 'airhorn', icon: '🔧', desc: 'You know what this is' },
+    { name: 'big-red-button', icon: '🔧', desc: 'There is a single enormous red…' },
+    { name: 'boss-button', icon: '🔧', desc: 'PTT: screen instantly switches…' },
+    { name: 'crowd-control', icon: '🔧', desc: 'Five crowd reactions: cheering…' },
+    { name: 'drama-button', icon: '🔧', desc: 'Instant dramatic orchestral sting' },
+    { name: 'inception-bwaaah', icon: '🔧', desc: 'The Inception horn' },
+    { name: 'rim-shot', icon: '🔧', desc: 'Ba dum tss' },
+    { name: 'sad-trombone', icon: '🔧', desc: 'Womp womp' },
+    { name: 'vine-boom', icon: '🔧', desc: 'The Vine boom sound effect' },
+    { name: 'windows-xp-startup', icon: '🔧', desc: 'The Windows XP startup sound plays' },
+    { name: 'fart-suite', icon: '🔧', desc: 'A curated collection of 20…' },
+  ],
+  'Fun & Comedy': [
+    { name: 'complain-o-meter', icon: '🔧', desc: 'Voice a complaint, your gateway…' },
+    { name: 'compliment-machine', icon: '🔧', desc: 'PTT for an extremely specific…' },
+    { name: 'conspiracy-generator', icon: '🔧', desc: 'Voice two unrelated things' },
+    { name: 'dad-joke-engine', icon: '🔧', desc: 'Unlimited supply' },
+    { name: 'excuse-factory', icon: '🔧', desc: 'PTT the situation (late to…' },
+    { name: 'hot-take-machine', icon: '🔧', desc: 'PTT your topic' },
+    { name: 'lore-master', icon: '🔧', desc: 'Voice any object in the room' },
+    { name: 'skill-issue-detector', icon: '🔧', desc: 'Voice any problem' },
+    { name: 'superhero-origin', icon: '🔧', desc: 'Voice your name + an incident' },
+    { name: 'superpower-assigner', icon: '🔧', desc: 'PTT your name' },
+    { name: 'vibe-checker', icon: '🔧', desc: 'Voice your current situation' },
+    { name: 'villain-monologue-writer', icon: '🔧', desc: 'Voice your nemesis and your evil…' },
+    { name: 'excuse-grader', icon: '🔧', desc: 'Voice your excuse for being late…' },
+    { name: 'participation-trophy', icon: '🔧', desc: 'PTT to describe your…' },
+    { name: 'procrastination-coach', icon: '🔧', desc: 'Voice what you should be doing' },
+    { name: 'rizz-rater', icon: '🔧', desc: 'Voice your pickup line or…' },
+    { name: 'the-algorithm', icon: '🔧', desc: 'Announces, with absolute…' },
+    { name: 'tiny-violin', icon: '🔧', desc: 'Scroll wheel deploys the world\'s…' },
+    { name: 'nap-permission-slip', icon: '🔧', desc: 'Generates an official…' },
+    { name: 'apology-generator', icon: '🔧', desc: 'Apology Generator' },
+    { name: 'argument-settler', icon: '🔧', desc: 'Argument Settler' },
+    { name: 'breakup-text-grader', icon: '🔧', desc: 'Breakup Text Grader' },
+    { name: 'conspiracy-fact-checker', icon: '🔧', desc: 'Conspiracy Fact Checker' },
+    { name: 'existential-life-coach', icon: '🔧', desc: 'Existential Life Coach' },
+    { name: 'magic-8ball-deluxe', icon: '🔧', desc: 'Magic 8ball Deluxe' },
+    { name: 'overconfidence-coach-r1', icon: '🔧', desc: 'Overconfidence Coach R1' },
+    { name: 'passive-aggressive-ai', icon: '🔧', desc: 'Passive Aggressive Ai' },
+    { name: 'fortune-cookie-factory', icon: '🔧', desc: 'Shake the R1 for a fortune' },
+    { name: 'retroactive-story-generator', icon: '🔧', desc: 'Voice your name and age, your…' },
+    { name: 'touch-grass-reminder', icon: '🔧', desc: 'A persistent and increasingly…' },
+    { name: 'cursed-advice-column', icon: '🔮', desc: 'Voice your problem' },
+    { name: 'insult-shakespeare', icon: '🎭', desc: 'Voice a target, your gateway…' },
+    { name: 'local-cryptid-finder', icon: '👹', desc: 'Voice your location' },
+    { name: 'npc-dialogue-box', icon: '🎮', desc: 'Press PTT anywhere in a…' },
+    { name: 'retroactive-resolution-tracker', icon: '🏅', desc: 'Set resolutions for things…' },
+    { name: 'sentient-fridge', icon: '🧊', desc: 'Your fridge is sentient and has…' },
+    { name: 'air-guitar-judge', icon: '🔧', desc: 'Shake the R1 like you\'re…' },
+    { name: 'bureaucracy-sim', icon: '🔧', desc: 'You must obtain a permit for…' },
+    { name: 'burp-rater', icon: '🔧', desc: 'Same energy, different orifice' },
+    { name: 'error-404-motivation', icon: '🔧', desc: 'A creation that honestly and…' },
+    { name: 'evil-laugh-trainer', icon: '🔧', desc: 'Record your villain laugh, your…' },
+    { name: 'interdimensional-menu', icon: '🔧', desc: 'You are at a restaurant from…' },
+    { name: 'main-character-mode', icon: '🔧', desc: 'For 60 seconds, your gateway…' },
+    { name: 'npc-life-sim', icon: '🔧', desc: 'For the next hour, your gateway…' },
+    { name: 'scream-rater', icon: '🔧', desc: 'PTT, scream your lungs out, your…' },
+  ],
+  'Experimental': [
+    { name: 'morse-chat', icon: '🔧', desc: 'PTT in morse code, decoded and…' },
+    { name: 'orientation-keyboard', icon: '🔧', desc: '4 orientations × scroll = 8…' },
+    { name: 'posture-alarm', icon: '🔧', desc: 'Accelerometer monitors tilt…' },
+    { name: 'reverse-alarm', icon: '🔧', desc: 'Scroll wheel to set wake time…' },
+    { name: 'tilt-keyboard', icon: '🔧', desc: 'Letters assigned to rotate +…' },
+  ],
+  'Creative': [
+    { name: 'photo-haiku', icon: '🔧', desc: 'Photo Haiku' },
+    { name: 'plot-twist-generator', icon: '🌀', desc: 'Voice any situation' },
+  ],
+  'Developer Tools': [
+    { name: 'regex-builder', icon: '🔧', desc: 'Voice pattern description → your…' },
+    { name: 'schema-to-type', icon: '🔧', desc: 'Voice a data structure → your…' },
+    { name: 'sql-drafter', icon: '🔧', desc: 'Voice query intent → your…' },
+    { name: 'api-tester-r1', icon: '🔧', desc: 'Voice endpoint + method → fetch…' },
+    { name: 'git-status-pocket', icon: '🔧', desc: 'Poll GitHub API for branch/CI…' },
+    { name: 'ci-fire-alarm', icon: '🔧', desc: 'Ci Fire Alarm' },
+  ],
+  'Business': [
+    { name: 'client-brief-r1', icon: '🔧', desc: 'Voice client name + meeting…' },
+    { name: 'cold-emailer', icon: '🔧', desc: 'Voice target + value prop → your…' },
+    { name: 'lead-scorer', icon: '🔧', desc: 'Voice 5 qualifying facts → your…' },
+    { name: 'pitch-deck-outliner', icon: '🔧', desc: 'Voice startup idea → your…' },
+    { name: 'proposal-drafter', icon: '🔧', desc: 'Voice project scope + key points…' },
+    { name: 'sop-builder', icon: '🔧', desc: 'Walk through a process verbally…' },
+    { name: 'unit-economics', icon: '🔧', desc: 'Voice your pricing assumptions →…' },
+  ],
+  'Education': [
+    { name: 'essay-critic', icon: '🔧', desc: 'Voice thesis + argument → your…' },
+    { name: 'flashcard-factory', icon: '🔧', desc: 'Voice any topic → your gateway…' },
+    { name: 'socratic-tutor', icon: '🔧', desc: 'Voice a topic → your gateway…' },
+    { name: 'debate-sparring', icon: '🔧', desc: 'Voice a position → your…' },
+    { name: 'language-immersion', icon: '🔧', desc: 'Voice in English → your gateway…' },
+  ],
+  'Party & Social': [
+    { name: 'icebreaker-cannon-r1', icon: '🔧', desc: 'Icebreaker Cannon R1' },
+    { name: 'improv-prompt-r1', icon: '🔧', desc: '"You are a time-traveling…' },
+    { name: 'two-truths-one-lie-ai', icon: '🔧', desc: 'your gateway generates two…' },
+    { name: 'random-persona-generator', icon: '🎭', desc: 'PTT for a new persona to inhabit…' },
+  ],
+  'Vision & Camera': [
+    { name: 'art-appraiser', icon: '🔧', desc: 'Point at artwork, your gateway…' },
+    { name: 'bug-id', icon: '🔧', desc: 'Bug Id' },
+    { name: 'food-macro-cam', icon: '🔧', desc: 'Photograph a plate, your gateway…' },
+    { name: 'landmark-id', icon: '🔧', desc: 'Landmark Id' },
+    { name: 'math-lens', icon: '🔧', desc: 'Photograph a math problem, get…' },
+    { name: 'outfit-rater', icon: '🔧', desc: 'Outfit Rater' },
+    { name: 'pill-id', icon: '🔧', desc: 'Photograph an unidentified pill…' },
+    { name: 'plant-id-pro', icon: '🔧', desc: 'Identify any plant species + get…' },
+    { name: 'receipt-scanner', icon: '🔧', desc: 'Receipt Scanner' },
+    { name: 'rock-id', icon: '🔧', desc: 'Rock Id' },
+    { name: 'sign-translator', icon: '🔧', desc: 'Sign Translator' },
+    { name: 'text-extractor-pro', icon: '🔧', desc: 'Point at any text in the world…' },
+    { name: 'whiteboard-reader', icon: '🔧', desc: 'Photograph whiteboard, your…' },
+    { name: 'wine-label', icon: '🔧', desc: 'Wine Label' },
+  ],
+};
+
+const $ = (id) => document.getElementById(id);
+let selectedApp = null;
+
+function renderGallery() {
+  const body = $('gallery-body');
+  let totalApps = 0;
+  let html = '';
+
+  for (const [category, apps] of Object.entries(CREATIONS)) {
+    totalApps += apps.length;
+    html += `<div class="category">
+      <div class="cat-title">${category} (${apps.length})</div>
+      ${apps.map(app => `
+        <div class="app-item" data-app="${app.name}">
+          <span class="app-icon">${app.icon}</span>
+          <span class="app-name">${app.name.replace(/-/g, ' ')}</span>
+        </div>
+      `).join('')}
+    </div>`;
+  }
+
+  body.innerHTML = html;
+  $('gallery-count').textContent = `${totalApps} creations available`;
+
+  // Wire up app selection
+  document.querySelectorAll('.app-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const appName = el.getAttribute('data-app');
+      selectApp(appName);
+    });
+  });
+}
+
+function selectApp(appName) {
+  selectedApp = appName;
+  document.querySelectorAll('.app-item').forEach(el => {
+    el.style.opacity = el.getAttribute('data-app') === appName ? '1' : '0.5';
+  });
+}
+
+function led(color) { try { window.led(color); } catch (_) {} }
+function speak(text) { try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {} }
+
+window.addEventListener('sideClick', () => {
+  if (selectedApp) {
+    // In a real R1 app, this would launch the selected creation
+    speak(`Opening ${selectedApp.replace(/-/g, ' ')}.`);
+    // Simulated launch
+    setTimeout(() => {
+      speak(`${selectedApp.replace(/-/g, ' ')} loaded.`);
+    }, 800);
+  } else {
+    speak('Select an app first. Scroll to browse.');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  $('gallery-body').scrollBy(0, -40);
+});
+
+window.addEventListener('scrollDown', () => {
+  $('gallery-body').scrollBy(0, 40);
+});
+
+renderGallery();
+led('off');
+speak('Gallery Index. Browse all creations. Scroll to select an app.');
+</script>
+
+</html>

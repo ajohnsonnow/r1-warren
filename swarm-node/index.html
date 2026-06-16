@@ -1,0 +1,2483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwarmNode</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #080c10;
+  color: #d0dae8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── App shell ──────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ─────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  background: #0c1018;
+  border-bottom: 1px solid #1a2030;
+  flex-shrink: 0;
+}
+
+#app-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #4a8fd4;
+}
+
+#status-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 3px;
+  transition: background 0.2s, color 0.2s;
+}
+
+#status-badge.idle       { background: #0e1420; color: #3a5070; }
+#status-badge.listening  { background: #0a1828; color: #4a9eff; }
+#status-badge.routing    { background: #181400; color: #d4a820; }
+#status-badge.dispatched { background: #0a1828; color: #4a9eff; }
+#status-badge.working    { background: #1a1400; color: #d4a820; }
+#status-badge.done       { background: #0a1e0a; color: #5ec44a; }
+#status-badge.parallel   { background: #1a0e20; color: #a070e0; }
+#status-badge.error      { background: #1e0808; color: #e06060; }
+#status-badge.registry   { background: #0e1420; color: #608090; }
+#status-badge.override   { background: #1e1000; color: #c09040; }
+
+/* ── Agent selector strip (manual override) ─────────── */
+#agent-strip {
+  height: 22px;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  background: #0a0e14;
+  border-bottom: 1px solid #14202e;
+  flex-shrink: 0;
+  gap: 3px;
+  overflow: hidden;
+}
+
+#strip-label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #2a3848;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.agent-chip {
+  font-size: 8px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 2px;
+  border: 1px solid #1a2838;
+  color: #2a3848;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  cursor: default;
+}
+
+.agent-chip.selected {
+  background: #0f2040;
+  color: #5ab0ff;
+  border-color: #2a5090;
+}
+
+.agent-chip.auto {
+  background: #101828;
+  color: #4080b0;
+  border-color: #1a3050;
+}
+
+/* ── Main content area ───────────────────────────────── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Idle / ready panel ──────────────────────────────── */
+#panel-idle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.idle-node-icon {
+  position: relative;
+  width: 52px;
+  height: 52px;
+}
+
+.node-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #1e3050;
+  animation: nodeBreath 3s ease-in-out infinite;
+}
+
+.node-ring:nth-child(2) {
+  inset: 8px;
+  border-color: #2a4870;
+  animation-delay: 0.5s;
+}
+
+.node-dot {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  background: #1e3858;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.node-dot-inner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3a6090;
+  animation: nodePulse 2.5s ease-in-out infinite;
+}
+
+@keyframes nodeBreath {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%       { opacity: 0.8; transform: scale(1.04); }
+}
+
+@keyframes nodePulse {
+  0%, 100% { background: #3a6090; }
+  50%       { background: #5ab0ff; }
+}
+
+.idle-hint {
+  font-size: 11px;
+  color: #304050;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.idle-hint strong {
+  color: #4a7090;
+}
+
+.idle-swarm-count {
+  font-size: 10px;
+  color: #1e3040;
+  text-align: center;
+}
+
+.idle-swarm-count span {
+  color: #3a6080;
+  font-weight: 700;
+}
+
+/* ── Listening panel ─────────────────────────────────── */
+#panel-listen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+#listen-wave {
+  width: 190px;
+  height: 36px;
+  position: relative;
+  overflow: hidden;
+}
+
+.wave-bar {
+  position: absolute;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #3a80d0;
+  animation: waveAnim 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes waveAnim {
+  from { height: 3px; opacity: 0.3; }
+  to   { height: var(--h); opacity: 0.9; }
+}
+
+#listen-target {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #2a5080;
+  text-align: center;
+}
+
+#listen-transcript {
+  font-size: 10px;
+  color: #2a4060;
+  text-align: center;
+  width: 210px;
+  max-height: 34px;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+#listen-hint {
+  font-size: 10px;
+  color: #1a3048;
+  text-align: center;
+}
+
+/* ── Routing panel ───────────────────────────────────── */
+#panel-route {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.route-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #1a2800;
+  border-top-color: #c08010;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#route-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #c09030;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#route-task {
+  font-size: 10px;
+  color: #806020;
+  text-align: center;
+  width: 210px;
+  max-height: 32px;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+#route-candidates {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 220px;
+}
+
+.route-cand {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: #1a1400;
+  color: #806020;
+  border: 1px solid #2a2000;
+  letter-spacing: 0.04em;
+}
+
+.route-cand.selected {
+  background: #201a00;
+  color: #d4a820;
+  border-color: #605010;
+}
+
+/* ── Working panel ───────────────────────────────────── */
+#panel-work {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#work-agent-name {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #4a9eff;
+  padding: 8px 10px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+#work-task-line {
+  font-size: 10px;
+  color: #2a4060;
+  padding: 0 10px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+#work-divider {
+  height: 1px;
+  background: #1a2838;
+  flex-shrink: 0;
+  margin: 0 10px;
+}
+
+#work-progress {
+  padding: 4px 10px;
+  flex-shrink: 0;
+}
+
+#work-progress-bar-bg {
+  height: 3px;
+  background: #0e1828;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#work-progress-bar-fill {
+  height: 3px;
+  background: #3a80d0;
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.4s ease;
+}
+
+#work-parallel-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  flex-shrink: 0;
+  min-height: 16px;
+}
+
+.parallel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.parallel-dot.busy   { background: #d4a820; animation: dotPulse 1.2s ease-in-out infinite; }
+.parallel-dot.done   { background: #5ec44a; }
+.parallel-dot.error  { background: #e06060; }
+.parallel-dot.queued { background: #2a3848; }
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 0.5; }
+  50%       { opacity: 1; }
+}
+
+.parallel-name {
+  font-size: 9px;
+  color: #2a4060;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#work-result-preview {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 10px 4px;
+  font-size: 11px;
+  color: #304860;
+  line-height: 1.5;
+}
+
+#work-result-preview::-webkit-scrollbar { display: none; }
+
+#work-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  background: #0a0e14;
+  border-top: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+.work-hint {
+  font-size: 9px;
+  color: #1e3040;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.work-hint span {
+  color: #3a6080;
+}
+
+/* ── Result panel ────────────────────────────────────── */
+#panel-result {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: #0a1018;
+  border-bottom: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+#result-agent-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5ec44a;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#result-elapsed {
+  font-size: 9px;
+  color: #2a4030;
+  font-variant-numeric: tabular-nums;
+}
+
+#result-body {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #90aac0;
+  line-height: 1.6;
+}
+
+#result-body::-webkit-scrollbar { display: none; }
+
+#result-scroll-ind {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: #3a6080;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+#result-scroll-ind.vis { opacity: 0.5; }
+
+#result-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  background: #0a0e14;
+  border-top: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+/* ── Swarm registry panel ────────────────────────────── */
+#panel-registry {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#reg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 24px;
+}
+
+#reg-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3a5870;
+}
+
+#reg-counts {
+  font-size: 9px;
+  color: #2a3848;
+}
+
+#reg-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+#reg-list::-webkit-scrollbar { display: none; }
+
+.reg-item {
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-bottom: 1px solid #0e1620;
+  gap: 7px;
+}
+
+.reg-item.selected {
+  background: #0e1828;
+}
+
+.reg-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.reg-status-dot.idle   { background: #2a4858; }
+.reg-status-dot.busy   { background: #c09030; animation: dotPulse 1s ease-in-out infinite; }
+.reg-status-dot.error  { background: #a03030; }
+.reg-status-dot.off    { background: #1a2030; }
+
+.reg-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.reg-item-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a7090;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reg-item.selected .reg-item-name {
+  color: #6ab0e0;
+}
+
+.reg-item-task {
+  font-size: 9px;
+  color: #1e3040;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.reg-item-status {
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.reg-item-status.idle  { color: #2a3848; }
+.reg-item-status.busy  { color: #a08020; }
+.reg-item-status.error { color: #803030; }
+.reg-item-status.off   { color: #1a2030; }
+
+/* ── History panel ───────────────────────────────────── */
+#panel-history {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#hist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 24px;
+}
+
+#hist-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3a5870;
+}
+
+#hist-count {
+  font-size: 9px;
+  color: #2a3848;
+}
+
+#hist-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+#hist-list::-webkit-scrollbar { display: none; }
+
+.hist-item {
+  padding: 5px 10px;
+  border-bottom: 1px solid #0e1620;
+}
+
+.hist-item.selected {
+  background: #0e1828;
+}
+
+.hist-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.hist-agent {
+  font-size: 10px;
+  font-weight: 700;
+  color: #3a6080;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hist-time {
+  font-size: 9px;
+  color: #1e3040;
+}
+
+.hist-task {
+  font-size: 10px;
+  color: #2a4060;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hist-result-snippet {
+  font-size: 9px;
+  color: #1e3040;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* ── Error panel ─────────────────────────────────────── */
+#panel-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+}
+
+#error-icon {
+  font-size: 26px;
+}
+
+#error-msg {
+  font-size: 11px;
+  color: #c04040;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#error-sub {
+  font-size: 10px;
+  color: #3a2020;
+  text-align: center;
+}
+
+/* ── Override select overlay ─────────────────────────── */
+#override-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 272px;
+  background: rgba(8, 12, 16, 0.97);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 50;
+}
+
+#override-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid #1a2838;
+  flex-shrink: 0;
+}
+
+#override-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c08030;
+}
+
+#override-hint {
+  font-size: 9px;
+  color: #2a3848;
+}
+
+#override-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 0;
+}
+
+#override-list::-webkit-scrollbar { display: none; }
+
+.override-item {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid #0e1620;
+  gap: 8px;
+  cursor: default;
+}
+
+.override-item.selected {
+  background: #0e1828;
+}
+
+.override-item-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  width: 18px;
+  text-align: center;
+}
+
+.override-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.override-item-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a7090;
+  white-space: nowrap;
+}
+
+.override-item.selected .override-item-name {
+  color: #6ab0e0;
+}
+
+.override-item-desc {
+  font-size: 9px;
+  color: #1e3040;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.override-check {
+  font-size: 12px;
+  color: #2a5080;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.override-item.active .override-check { opacity: 1; }
+
+#override-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: #0a0e14;
+  border-top: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 24px;
+}
+
+.ov-foot-hint {
+  font-size: 9px;
+  color: #1e3040;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.ov-foot-hint span {
+  color: #3a6080;
+}
+
+/* ── Parallel result overlay ─────────────────────────── */
+#parallel-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 230px; height: 272px;
+  background: #080c10;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 40;
+}
+
+#par-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-bottom: 1px solid #1a2030;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+#par-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8050c0;
+}
+
+#par-count {
+  font-size: 9px;
+  color: #2a2040;
+}
+
+#par-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+#par-list::-webkit-scrollbar { display: none; }
+
+.par-result-item {
+  padding: 5px 10px;
+  border-bottom: 1px solid #0e1218;
+}
+
+.par-result-item.selected {
+  background: #0e1020;
+}
+
+.par-result-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.par-result-agent {
+  font-size: 10px;
+  font-weight: 700;
+  color: #5040a0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.par-status-chip {
+  font-size: 8px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.par-status-chip.working { background: #1a1400; color: #a08020; }
+.par-status-chip.done    { background: #0a1e0a; color: #4aa030; }
+.par-status-chip.error   { background: #1e0808; color: #a04040; }
+
+.par-result-text {
+  font-size: 10px;
+  color: #2a3450;
+  line-height: 1.5;
+  max-height: 32px;
+  overflow: hidden;
+}
+
+#par-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  background: #0a0e14;
+  border-top: 1px solid #14202e;
+  flex-shrink: 0;
+  height: 22px;
+}
+
+/* ── Scroll indicator (shared) ───────────────────────── */
+.scroll-ind {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: #3a6080;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.scroll-ind.vis { opacity: 0.45; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Header ── -->
+  <div id="header">
+    <div id="app-name">SwarmNode</div>
+    <div id="status-badge" class="idle">IDLE</div>
+  </div>
+
+  <!-- ── Agent selector strip ── -->
+  <div id="agent-strip">
+    <div id="strip-label">Route</div>
+    <!-- chips rendered by JS -->
+  </div>
+
+  <!-- ── Main area ── -->
+  <div id="main">
+
+    <!-- Idle -->
+    <div id="panel-idle">
+      <div class="idle-node-icon">
+        <div class="node-ring"></div>
+        <div class="node-ring"></div>
+        <div class="node-dot"><div class="node-dot-inner"></div></div>
+      </div>
+      <div class="idle-hint">
+        <strong>PTT</strong> — speak any task<br>
+        <strong>Scroll</strong> — browse agents<br>
+        <strong>Long-press</strong> — override routing
+      </div>
+      <div class="idle-swarm-count">Swarm: <span id="idle-agent-count">0</span> agents online</div>
+    </div>
+
+    <!-- Listening -->
+    <div id="panel-listen" style="display:none">
+      <div id="listen-wave"></div>
+      <div id="listen-target">Auto-routing</div>
+      <div id="listen-transcript"></div>
+      <div id="listen-hint">Release PTT to dispatch</div>
+    </div>
+
+    <!-- Routing -->
+    <div id="panel-route" style="display:none">
+      <div class="route-spinner"></div>
+      <div id="route-label">Routing...</div>
+      <div id="route-task"></div>
+      <div id="route-candidates"></div>
+    </div>
+
+    <!-- Working (single agent) -->
+    <div id="panel-work" style="display:none">
+      <div id="work-agent-name">VoiceCommit</div>
+      <div id="work-task-line">Summarizing GitHub notifications</div>
+      <div id="work-divider"></div>
+      <div id="work-progress"><div id="work-progress-bar-bg"><div id="work-progress-bar-fill"></div></div></div>
+      <div id="work-parallel-row"></div>
+      <div id="work-result-preview"></div>
+      <div id="work-footer">
+        <div class="work-hint"><span>PTT</span> Cancel</div>
+        <div class="work-hint" id="work-timer">0s</div>
+        <div class="work-hint"><span>Scroll</span> Registry</div>
+      </div>
+    </div>
+
+    <!-- Result (single agent) -->
+    <div id="panel-result" style="display:none">
+      <div id="result-header">
+        <div id="result-agent-name">VoiceCommit</div>
+        <div id="result-elapsed">0.0s</div>
+      </div>
+      <div id="result-body"></div>
+      <div class="scroll-ind" id="result-scroll-ind"></div>
+      <div id="result-footer">
+        <div class="work-hint"><span>PTT</span> New task</div>
+        <div class="work-hint"><span>Long</span> Re-route</div>
+        <div class="work-hint"><span>Scroll</span> Read</div>
+      </div>
+    </div>
+
+    <!-- Swarm registry -->
+    <div id="panel-registry" style="display:none">
+      <div id="reg-header">
+        <div id="reg-title">Swarm Registry</div>
+        <div id="reg-counts"></div>
+      </div>
+      <div id="reg-list" style="position:relative">
+        <!-- items rendered by JS -->
+        <div class="scroll-ind" id="reg-scroll-ind"></div>
+      </div>
+    </div>
+
+    <!-- Task history -->
+    <div id="panel-history" style="display:none">
+      <div id="hist-header">
+        <div id="hist-title">Task History</div>
+        <div id="hist-count"></div>
+      </div>
+      <div id="hist-list" style="position:relative">
+        <!-- items rendered by JS -->
+        <div class="scroll-ind" id="hist-scroll-ind"></div>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="panel-error" style="display:none">
+      <div id="error-icon">&#9888;</div>
+      <div id="error-msg"></div>
+      <div id="error-sub">PTT to try again &bull; Scroll for registry</div>
+    </div>
+
+  </div><!-- /main -->
+
+</div><!-- /app -->
+
+<!-- Override routing overlay -->
+<div id="override-overlay" style="display:none">
+  <div id="override-header">
+    <div id="override-title">Manual Route</div>
+    <div id="override-hint">Scroll to select</div>
+  </div>
+  <div id="override-list"></div>
+  <div id="override-footer">
+    <div class="ov-foot-hint"><span>PTT</span> Confirm</div>
+    <div class="ov-foot-hint"><span>Scroll</span> Navigate</div>
+    <div class="ov-foot-hint"><span>Long</span> Auto</div>
+  </div>
+</div>
+
+<!-- Parallel results overlay -->
+<div id="parallel-overlay" style="display:none">
+  <div id="par-header">
+    <div id="par-title">Parallel Dispatch</div>
+    <div id="par-count"></div>
+  </div>
+  <div id="par-list" style="position:relative">
+    <div class="scroll-ind" id="par-scroll-ind"></div>
+  </div>
+  <div id="par-footer">
+    <div class="work-hint"><span>PTT</span> Read best</div>
+    <div class="work-hint"><span>Scroll</span> Browse</div>
+    <div class="work-hint"><span>Long</span> New task</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ═══════════════════════════════════════════════════
+     AGENT REGISTRY
+  ═══════════════════════════════════════════════════ */
+
+  const AGENTS = [
+    {
+      id:       'auto',
+      label:    'AUTO',
+      name:     'Auto-Router',
+      icon:     '&#9762;',
+      desc:     'Smart routing to best agent',
+      keywords: [],
+      skill:    null
+    },
+    {
+      id:       'voice-commit',
+      label:    'COMMIT',
+      name:     'VoiceCommit',
+      icon:     '&#127760;',
+      desc:     'Git, CI, GitHub, PRs',
+      keywords: ['git','commit','push','pr','pull request','branch','merge','diff','test','deploy','ci','github','notification','code'],
+      skill:    'voice-commit'
+    },
+    {
+      id:       'clawhound',
+      label:    'CLAW',
+      name:     'ClawHound',
+      icon:     '&#128737;',
+      desc:     'Security scan, skill audit',
+      keywords: ['scan','security','skill','audit','malware','threat','claw','hound','safe','check','vulnerability'],
+      skill:    'clawhound'
+    },
+    {
+      id:       'life-pulse',
+      label:    'PULSE',
+      name:     'LifePulse',
+      icon:     '&#128149;',
+      desc:     'Daily brief, reminders, health',
+      keywords: ['morning','brief','day','reminder','health','pulse','schedule','calendar','today','status'],
+      skill:    'life-pulse'
+    },
+    {
+      id:       'threat-scope',
+      label:    'THREAT',
+      name:     'ThreatScope',
+      icon:     '&#128269;',
+      desc:     'Security news, threat intel',
+      keywords: ['security','news','threat','intel','attack','breach','cve','exploit','vulnerability','hack'],
+      skill:    'threat-scope'
+    },
+    {
+      id:       'ghost-writer',
+      label:    'GHOST',
+      name:     'GhostWriter',
+      icon:     '&#9997;',
+      desc:     'Drafts, posts, writing',
+      keywords: ['write','draft','post','essay','blog','email','letter','content','article','copy','text'],
+      skill:    'ghost-writer'
+    },
+    {
+      id:       'meeting-mind',
+      label:    'MEET',
+      name:     'MeetingMind',
+      icon:     '&#128203;',
+      desc:     'Meeting notes, summaries',
+      keywords: ['meeting','notes','summary','minutes','action','recap','agenda','standup'],
+      skill:    'meeting-mind'
+    },
+    {
+      id:       'standup-bot',
+      label:    'STAND',
+      name:     'StandupBot',
+      icon:     '&#128100;',
+      desc:     'Daily standup, blockers',
+      keywords: ['standup','blocker','yesterday','today','progress','team'],
+      skill:    'standup-bot'
+    },
+    {
+      id:       'email-triage',
+      label:    'EMAIL',
+      name:     'EmailTriage',
+      icon:     '&#9993;',
+      desc:     'Email, inbox, triage',
+      keywords: ['email','inbox','mail','message','reply','triage','unread','send'],
+      skill:    'email-triage'
+    },
+    {
+      id:       'net-recon',
+      label:    'RECON',
+      name:     'NetRecon',
+      icon:     '&#128246;',
+      desc:     'Network, IP, DNS recon',
+      keywords: ['network','recon','ip','dns','port','scan','ping','nmap','whois'],
+      skill:    'net-recon'
+    },
+    {
+      id:       'ai-creative',
+      label:    'AI',
+      name:     'AI Creative',
+      icon:     '&#127761;',
+      desc:     'Generative art, story, music',
+      keywords: ['generate','create','art','story','music','image','creative','poem','fiction','design'],
+      skill:    null
+    }
+  ];
+
+  // Routing rules: if transcript contains pattern, add agent to candidates
+  const ROUTING_RULES = [
+    { pattern: /\b(git|commit|push|pr|pull request|branch|diff|test|deploy|ci|github|notification)\b/i, agentId: 'voice-commit', weight: 3 },
+    { pattern: /\b(scan|skill|audit|malware|clawhound)\b/i,                                             agentId: 'clawhound',     weight: 4 },
+    { pattern: /\b(morning brief|daily brief|today|schedule|reminder)\b/i,                             agentId: 'life-pulse',    weight: 3 },
+    { pattern: /\b(security news|threat|intel|breach|cve|exploit|hack)\b/i,                           agentId: 'threat-scope',  weight: 3 },
+    { pattern: /\b(write|draft|post|essay|blog|article|content|copy)\b/i,                             agentId: 'ghost-writer',  weight: 3 },
+    { pattern: /\b(meeting|notes|recap|agenda|minutes)\b/i,                                           agentId: 'meeting-mind',  weight: 3 },
+    { pattern: /\b(standup|blocker|yesterday|progress)\b/i,                                           agentId: 'standup-bot',   weight: 3 },
+    { pattern: /\b(email|inbox|mail|reply|triage|unread)\b/i,                                         agentId: 'email-triage',  weight: 3 },
+    { pattern: /\b(network|recon|ip|dns|port|ping|nmap)\b/i,                                         agentId: 'net-recon',     weight: 3 },
+    { pattern: /\b(generate|create|art|story|music|poem|fiction|creative)\b/i,                       agentId: 'ai-creative', weight: 3 },
+    // keyword-weight boosters
+    { pattern: /\bgithub notifications\b/i,  agentId: 'voice-commit',      weight: 2 },
+    { pattern: /\bmy skills\b/i,             agentId: 'clawhound',         weight: 2 },
+    { pattern: /\bwhat's the security\b/i,   agentId: 'threat-scope',      weight: 2 },
+    { pattern: /\bwrite a draft\b/i,         agentId: 'ghost-writer',      weight: 2 },
+  ];
+
+  /* ═══════════════════════════════════════════════════
+     STATE
+  ═══════════════════════════════════════════════════ */
+
+  const STATE = {
+    IDLE:      'idle',
+    LISTEN:    'listen',
+    ROUTING:   'routing',
+    WORKING:   'working',
+    PARALLEL:  'parallel',
+    RESULT:    'result',
+    REGISTRY:  'registry',
+    HISTORY:   'history',
+    OVERRIDE:  'override',
+    ERROR:     'error'
+  };
+
+  let appState       = STATE.IDLE;
+  let overrideAgent  = null;    // null = auto, or AGENTS[i].id
+  let currentTask    = '';      // most-recent transcript
+  let activeAgents   = [];      // [{agentId, status:'working'|'done'|'error', result:'', startMs}]
+  let selectedAgentIdx = 0;     // index in AGENTS for manual override
+  let regScrollIdx   = 0;
+  let histScrollIdx  = 0;
+  let parScrollIdx   = 0;
+  let resultScrollPx = 0;
+  let taskHistory    = [];      // [{ts, agentId, task, result, elapsedMs}]
+  let agentStatus    = {};      // agentId → 'idle'|'busy'|'error'|'off'
+  let agentCurrent   = {};      // agentId → current task string
+  let isSttActive    = false;
+  let liveTranscript = '';
+  let dispatchTs     = 0;
+  let workTimerHandle = null;
+  let workElapsed    = 0;
+  let workProgressHandle = null;
+  let workProgressVal = 0;
+  let prevState      = STATE.IDLE;
+
+  const STORAGE_HISTORY_KEY = 'sn:history';
+  const STORAGE_STATUS_KEY  = 'sn:agentstatus';
+  const STORAGE_RULES_KEY   = 'sn:rules';
+  const MAX_HISTORY         = 30;
+
+  // Initialize agent status map
+  AGENTS.forEach(a => {
+    if (a.id !== 'auto') {
+      agentStatus[a.id]  = 'idle';
+      agentCurrent[a.id] = '';
+    }
+  });
+
+  /* ═══════════════════════════════════════════════════
+     DOM REFS
+  ═══════════════════════════════════════════════════ */
+
+  const statusBadge     = document.getElementById('status-badge');
+  const agentStrip      = document.getElementById('agent-strip');
+  const idleAgentCount  = document.getElementById('idle-agent-count');
+  const listenWave      = document.getElementById('listen-wave');
+  const listenTarget    = document.getElementById('listen-target');
+  const listenTranscript= document.getElementById('listen-transcript');
+  const routeLabel      = document.getElementById('route-label');
+  const routeTask       = document.getElementById('route-task');
+  const routeCands      = document.getElementById('route-candidates');
+  const workAgentName   = document.getElementById('work-agent-name');
+  const workTaskLine    = document.getElementById('work-task-line');
+  const workParallel    = document.getElementById('work-parallel-row');
+  const workResultPrev  = document.getElementById('work-result-preview');
+  const workTimer       = document.getElementById('work-timer');
+  const workProgressFill= document.getElementById('work-progress-bar-fill');
+  const resultAgentName = document.getElementById('result-agent-name');
+  const resultElapsed   = document.getElementById('result-elapsed');
+  const resultBody      = document.getElementById('result-body');
+  const resultScrollInd = document.getElementById('result-scroll-ind');
+  const regList         = document.getElementById('reg-list');
+  const regCounts       = document.getElementById('reg-counts');
+  const histList        = document.getElementById('hist-list');
+  const histCount       = document.getElementById('hist-count');
+  const errorMsg        = document.getElementById('error-msg');
+  const overrideOverlay = document.getElementById('override-overlay');
+  const overrideList    = document.getElementById('override-list');
+  const parallelOverlay = document.getElementById('parallel-overlay');
+  const parList         = document.getElementById('par-list');
+  const parCount        = document.getElementById('par-count');
+
+  /* ═══════════════════════════════════════════════════
+     LED
+  ═══════════════════════════════════════════════════ */
+
+  function setLED(color) {
+    const colors = {
+      green: '#639922', blue: '#378ADD', amber: '#EF9F27',
+      red: '#E24B4A', teal: '#1D9E75', purple: '#8040c0', off: 'transparent'
+    };
+    document.body.style.borderColor = colors[color] || colors.off;
+    document.documentElement.style.borderColor = colors[color] || colors.off;
+  }
+
+  /* ═══════════════════════════════════════════════════
+     BADGE
+  ═══════════════════════════════════════════════════ */
+
+  function setBadge(text, cls) {
+    statusBadge.textContent = text;
+    statusBadge.className   = cls;
+  }
+
+  /* ═══════════════════════════════════════════════════
+     PANELS
+  ═══════════════════════════════════════════════════ */
+
+  const ALL_PANELS = [
+    'panel-idle','panel-listen','panel-route','panel-work',
+    'panel-result','panel-registry','panel-history','panel-error'
+  ];
+
+  function showPanel(id) {
+    ALL_PANELS.forEach(pid => {
+      document.getElementById(pid).style.display = pid === id ? '' : 'none';
+    });
+    overrideOverlay.style.display = 'none';
+    parallelOverlay.style.display = 'none';
+  }
+
+  /* ═══════════════════════════════════════════════════
+     STATE MACHINE
+  ═══════════════════════════════════════════════════ */
+
+  function enterState(state, opts = {}) {
+    prevState = appState;
+    appState  = state;
+
+    switch (state) {
+
+      case STATE.IDLE:
+        showPanel('panel-idle');
+        setBadge('IDLE', 'idle');
+        setLED('green');
+        stopWorkTimer();
+        idleAgentCount.textContent = countOnlineAgents();
+        speak('Swarm ready. Press PTT to dispatch a task.');
+        break;
+
+      case STATE.LISTEN:
+        showPanel('panel-listen');
+        setBadge('LISTEN', 'listening');
+        setLED('blue');
+        liveTranscript = '';
+        listenTranscript.textContent = '';
+        buildWaveBars();
+        updateListenTarget();
+        startSTT();
+        break;
+
+      case STATE.ROUTING:
+        showPanel('panel-route');
+        setBadge('ROUTING', 'routing');
+        setLED('amber');
+        stopSTT();
+        routeTask.textContent = truncate(currentTask, 60);
+        const targets = computeRoutes(currentTask);
+        renderRouteCandidates(targets);
+        dispatchToTargets(targets);
+        break;
+
+      case STATE.WORKING: {
+        showPanel('panel-work');
+        const primary = activeAgents[0];
+        const agent   = agentById(primary ? primary.agentId : '');
+        const name    = agent ? agent.name : 'Unknown';
+        workAgentName.textContent = name;
+        workTaskLine.textContent  = truncate(currentTask, 40);
+        workResultPrev.textContent = '';
+        workProgressVal = 0;
+        workProgressFill.style.width = '0%';
+        setBadge('WORKING', 'working');
+        setLED('amber');
+        dispatchTs = Date.now();
+        startWorkTimer();
+        startProgressSim();
+        renderParallelRow();
+        speak('Routing to ' + name + '. Working on: ' + truncate(currentTask, 30));
+        break;
+      }
+
+      case STATE.PARALLEL: {
+        parallelOverlay.style.display = 'flex';
+        parScrollIdx = 0;
+        setBadge('PARALLEL', 'parallel');
+        setLED('purple');
+        dispatchTs = Date.now();
+        startWorkTimer();
+        speak('Dispatching to ' + activeAgents.length + ' agents in parallel.');
+        renderParallelOverlay();
+        break;
+      }
+
+      case STATE.RESULT: {
+        showPanel('panel-result');
+        const r = activeAgents[0];
+        const a = agentById(r ? r.agentId : '');
+        resultAgentName.textContent = a ? a.name.toUpperCase() : 'RESULT';
+        const elapsed = r ? ((Date.now() - r.startMs) / 1000).toFixed(1) : '?';
+        resultElapsed.textContent   = elapsed + 's';
+        resultBody.textContent      = r && r.result ? r.result : 'No response received.';
+        resultBody.scrollTop        = 0;
+        resultScrollPx              = 0;
+        setBadge('DONE', 'done');
+        setLED('green');
+        stopWorkTimer();
+        updateResultScrollInd();
+        if (r && r.result) {
+          speak(truncate(r.result, 80));
+        }
+        saveToHistory();
+        break;
+      }
+
+      case STATE.REGISTRY:
+        showPanel('panel-registry');
+        regScrollIdx = 0;
+        setBadge('REGISTRY', 'registry');
+        setLED('teal');
+        renderRegistry();
+        speak('Swarm registry. ' + countOnlineAgents() + ' agents online. Scroll to browse.');
+        break;
+
+      case STATE.HISTORY:
+        showPanel('panel-history');
+        histScrollIdx = 0;
+        setBadge('HISTORY', 'registry');
+        setLED('teal');
+        renderHistory();
+        speak('Task history. ' + taskHistory.length + ' entries. Scroll to browse.');
+        break;
+
+      case STATE.OVERRIDE:
+        overrideOverlay.style.display = 'flex';
+        setBadge('OVERRIDE', 'override');
+        setLED('amber');
+        renderOverrideList();
+        speak('Manual routing. Scroll to select agent. PTT to confirm.');
+        break;
+
+      case STATE.ERROR:
+        showPanel('panel-error');
+        setBadge('ERROR', 'error');
+        setLED('red');
+        stopWorkTimer();
+        errorMsg.textContent = opts.message || 'Agent unreachable.';
+        speak('Error. ' + (opts.message || 'Agent unreachable.') + ' Press PTT to retry.');
+        break;
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     AGENT STRIP (chip row)
+  ═══════════════════════════════════════════════════ */
+
+  function buildAgentStrip() {
+    // Show auto + first 6 real agents (skip 'auto' from AGENTS[0], it's slot 0)
+    const chipAgents = AGENTS.slice(0, 8); // auto + 7 agents
+    agentStrip.innerHTML = '<div id="strip-label">Route</div>';
+    chipAgents.forEach((a, i) => {
+      const chip = document.createElement('div');
+      chip.className  = 'agent-chip' + (i === 0 ? ' auto' : '');
+      chip.textContent = a.label;
+      chip.dataset.idx = i;
+      chip.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (appState === STATE.LISTEN || appState === STATE.ROUTING || appState === STATE.WORKING) return;
+        selectOverrideByIdx(AGENTS.indexOf(a));
+        updateStripHighlight();
+        speak(a.name + ' selected' + (i === 0 ? '. Auto routing.' : '.'));
+      });
+      agentStrip.appendChild(chip);
+    });
+  }
+
+  function updateStripHighlight() {
+    const chips = agentStrip.querySelectorAll('.agent-chip');
+    chips.forEach((chip, i) => {
+      const agentIdx = parseInt(chip.dataset.idx, 10);
+      const a = AGENTS[agentIdx];
+      if (!a) return;
+      chip.classList.remove('selected','auto');
+      if (overrideAgent === null && a.id === 'auto') {
+        chip.classList.add('auto');
+      } else if (overrideAgent === a.id) {
+        chip.classList.add('selected');
+      }
+    });
+  }
+
+  function selectOverrideByIdx(agentsArrayIdx) {
+    if (agentsArrayIdx < 0 || agentsArrayIdx >= AGENTS.length) return;
+    const a = AGENTS[agentsArrayIdx];
+    overrideAgent = a.id === 'auto' ? null : a.id;
+    selectedAgentIdx = agentsArrayIdx;
+    updateStripHighlight();
+  }
+
+  /* ═══════════════════════════════════════════════════
+     ROUTE COMPUTING
+  ═══════════════════════════════════════════════════ */
+
+  function computeRoutes(transcript) {
+    if (overrideAgent && overrideAgent !== 'auto') {
+      const a = agentById(overrideAgent);
+      return a ? [{ agentId: a.id, weight: 10, reason: 'Manual override' }] : [];
+    }
+
+    const scores = {};
+    ROUTING_RULES.forEach(rule => {
+      if (rule.pattern.test(transcript)) {
+        scores[rule.agentId] = (scores[rule.agentId] || 0) + rule.weight;
+      }
+    });
+
+    // Keyword scan fallback
+    const lower = transcript.toLowerCase();
+    AGENTS.forEach(a => {
+      if (a.id === 'auto') return;
+      a.keywords.forEach(kw => {
+        if (lower.includes(kw)) {
+          scores[a.id] = (scores[a.id] || 0) + 1;
+        }
+      });
+    });
+
+    const candidates = Object.entries(scores)
+      .filter(([, w]) => w > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([agentId, weight]) => ({ agentId, weight }));
+
+    if (candidates.length === 0) {
+      // AI content generation — no keyword match, use AI Creative as generative fallback
+      return [{ agentId: 'ai-creative', weight: 1, reason: 'No match — generative fallback' }];
+    }
+
+    // If top two scores are within 1 of each other and both > 2, dispatch parallel
+    if (candidates.length >= 2 && candidates[0].weight - candidates[1].weight <= 1 && candidates[0].weight >= 3) {
+      return candidates.slice(0, 2);
+    }
+
+    return [candidates[0]];
+  }
+
+  function renderRouteCandidates(targets) {
+    routeCands.innerHTML = '';
+    targets.forEach((t, i) => {
+      const a    = agentById(t.agentId);
+      const chip = document.createElement('div');
+      chip.className  = 'route-cand' + (i === 0 ? ' selected' : '');
+      chip.textContent = a ? a.name : t.agentId;
+      routeCands.appendChild(chip);
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════
+     DISPATCH
+  ═══════════════════════════════════════════════════ */
+
+  async function dispatchToTargets(targets) {
+    if (targets.length === 0) {
+      enterState(STATE.ERROR, { message: 'No matching agent for this task.' });
+      return;
+    }
+
+    activeAgents = targets.map(t => ({
+      agentId: t.agentId,
+      status:  'working',
+      result:  '',
+      startMs: Date.now()
+    }));
+
+    targets.forEach(t => {
+      agentStatus[t.agentId]  = 'busy';
+      agentCurrent[t.agentId] = currentTask;
+    });
+
+    if (targets.length >= 2) {
+      // Brief routing display, then parallel
+      setTimeout(() => {
+        if (appState === STATE.ROUTING) enterState(STATE.PARALLEL);
+      }, 800);
+      // Dispatch all
+      targets.forEach(t => dispatchSingle(t.agentId));
+    } else {
+      setTimeout(() => {
+        if (appState === STATE.ROUTING) enterState(STATE.WORKING);
+      }, 600);
+      dispatchSingle(targets[0].agentId);
+    }
+  }
+
+  async function dispatchSingle(agentId) {
+    const agent = agentById(agentId);
+    if (!agent) {
+      markAgentResult(agentId, null, 'Agent not found in registry.');
+      return;
+    }
+
+    if (agentId === 'ai-creative') {
+      // AI content generation — use R1 built-in LLM directly
+      dispatchViaLLM('ai-creative');
+      return;
+    }
+
+    if (agentId === 'clawhound') {
+      await dispatchOpenClaw('clawhound', 'scan', { source: 'swarmnode', task: currentTask });
+      return;
+    }
+
+    // All other agents go through openclaw with their skill id
+    const skillName = agent.skill || agentId;
+    await dispatchOpenClaw(skillName, 'voice-task', {
+      task:      currentTask,
+      source:    'swarmnode',
+      timestamp: Date.now()
+    });
+  }
+
+  async function dispatchOpenClaw(skill, command, params) {
+    try {
+      await window.creationStorage.plain.setItem('openclaw:cmd', btoa(JSON.stringify({
+        ts:      Date.now(),
+        skill,
+        command,
+        params,
+        status:  'pending'
+      })));
+
+      const result = await pollOpenClaw(skill, 30000);
+      const text   = result && result.data && (result.data.output || result.data.summary || result.data.text || JSON.stringify(result.data));
+      markAgentResult(skill, result, text || 'Task completed.');
+
+    } catch (err) {
+      // OpenClaw not connected — use LLM fallback for the task
+      dispatchViaLLM(skill);
+    }
+  }
+
+  async function pollOpenClaw(skill, timeoutMs) {
+    const start = Date.now();
+    return new Promise((resolve, reject) => {
+      const interval = setInterval(async () => {
+        try {
+          const raw = await window.creationStorage.plain.getItem('openclaw:resp');
+          if (raw) {
+            const r = JSON.parse(atob(raw));
+            if (r && r.status === 'done' && r.ts > start) {
+              clearInterval(interval);
+              resolve(r);
+              return;
+            }
+          }
+        } catch (_) {}
+        if (Date.now() - start > timeoutMs) {
+          clearInterval(interval);
+          reject(new Error('timeout'));
+        }
+      }, 600);
+    });
+  }
+
+  function dispatchViaLLM(agentId) {
+    const agent = agentById(agentId);
+    const persona = agent
+      ? 'You are ' + agent.name + ', a specialized AI agent. ' + agent.desc + '.'
+      : 'You are a specialized AI assistant.';
+
+    const prompt = persona + '\n\nUser task: ' + currentTask + '\n\nRespond concisely (3-5 sentences). Focus on the most actionable information.';
+
+    llmPending = agentId;
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message:        prompt,
+        useLLM:         true,
+        wantsR1Response: false
+      }));
+    } catch (e) {
+      markAgentResult(agentId, null, 'Agent unavailable. OpenClaw not running and LLM bridge failed.');
+    }
+  }
+
+  let llmPending = null;
+
+  window.onPluginMessage = function (data) {
+    if (data.type === 'sttEnded' && data.transcript) {
+      liveTranscript = (liveTranscript + ' ' + data.transcript).trim();
+      if (appState === STATE.LISTEN) {
+        listenTranscript.textContent = truncate(liveTranscript, 55);
+      }
+      return;
+    }
+
+    if (data.message && llmPending) {
+      const agentId = llmPending;
+      llmPending = null;
+      const text = (data.message || '').trim();
+      markAgentResult(agentId, { data: { output: text } }, text || 'No response.');
+    }
+  };
+
+  function markAgentResult(agentId, rawResp, text) {
+    const entry = activeAgents.find(a => a.agentId === agentId);
+    if (entry) {
+      entry.status  = rawResp === null ? 'error' : 'done';
+      entry.result  = text || '';
+      entry.elapsedMs = Date.now() - entry.startMs;
+    }
+    agentStatus[agentId]  = rawResp === null ? 'error' : 'idle';
+    agentCurrent[agentId] = '';
+
+    // Check if all dispatched agents are done
+    const allDone = activeAgents.every(a => a.status === 'done' || a.status === 'error');
+    if (allDone) {
+      stopWorkTimer();
+      clearProgressSim();
+      workProgressFill.style.width = '100%';
+
+      if (activeAgents.length >= 2) {
+        // Parallel: update overlay
+        if (appState === STATE.PARALLEL) {
+          renderParallelOverlay();
+          setBadge('DONE', 'done');
+          setLED('green');
+          speak('All agents responded. Scroll to browse results. PTT to hear best answer.');
+        }
+      } else {
+        enterState(STATE.RESULT);
+      }
+    } else if (appState === STATE.PARALLEL) {
+      renderParallelOverlay();
+    } else if (appState === STATE.WORKING) {
+      renderParallelRow();
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     RENDER HELPERS
+  ═══════════════════════════════════════════════════ */
+
+  function renderParallelRow() {
+    workParallel.innerHTML = '';
+    activeAgents.forEach(a => {
+      const agent = agentById(a.agentId);
+      const dot   = document.createElement('div');
+      dot.className = 'parallel-dot ' + a.status;
+      const name  = document.createElement('div');
+      name.className  = 'parallel-name';
+      name.textContent = agent ? agent.name : a.agentId;
+      workParallel.appendChild(dot);
+      workParallel.appendChild(name);
+      if (activeAgents.indexOf(a) < activeAgents.length - 1) {
+        const sep = document.createElement('div');
+        sep.className = 'parallel-name';
+        sep.textContent = ' / ';
+        sep.style.color = '#1a2838';
+        workParallel.appendChild(sep);
+      }
+    });
+  }
+
+  function renderParallelOverlay() {
+    const doneCount    = activeAgents.filter(a => a.status === 'done').length;
+    const workingCount = activeAgents.filter(a => a.status === 'working').length;
+    parCount.textContent = doneCount + '/' + activeAgents.length + ' done';
+
+    parList.innerHTML = '';
+    activeAgents.forEach((a, i) => {
+      const agent = agentById(a.agentId);
+      const item  = document.createElement('div');
+      item.className = 'par-result-item' + (i === parScrollIdx ? ' selected' : '');
+
+      const meta   = document.createElement('div');
+      meta.className = 'par-result-meta';
+
+      const nameEl = document.createElement('div');
+      nameEl.className  = 'par-result-agent';
+      nameEl.textContent = agent ? agent.name : a.agentId;
+
+      const chip = document.createElement('div');
+      chip.className  = 'par-status-chip ' + a.status;
+      chip.textContent = a.status === 'working' ? 'WORKING' : a.status === 'done' ? 'DONE' : 'ERR';
+
+      meta.appendChild(nameEl);
+      meta.appendChild(chip);
+
+      const textEl = document.createElement('div');
+      textEl.className  = 'par-result-text';
+      textEl.textContent = a.result ? truncate(a.result, 90) : (a.status === 'working' ? 'Processing...' : '');
+
+      item.appendChild(meta);
+      item.appendChild(textEl);
+      parList.appendChild(item);
+    });
+
+    const scrollInd = document.getElementById('par-scroll-ind');
+    updateScrollIndicator(parList, scrollInd);
+  }
+
+  function renderRegistry() {
+    const online  = AGENTS.filter(a => a.id !== 'auto');
+    const busyC   = online.filter(a => agentStatus[a.id] === 'busy').length;
+    const errorC  = online.filter(a => agentStatus[a.id] === 'error').length;
+    regCounts.textContent = busyC + ' busy · ' + errorC + ' err';
+
+    regList.innerHTML = '';
+    online.forEach((a, i) => {
+      const st   = agentStatus[a.id] || 'idle';
+      const item = document.createElement('div');
+      item.className = 'reg-item' + (i === regScrollIdx ? ' selected' : '');
+
+      const dot  = document.createElement('div');
+      dot.className = 'reg-status-dot ' + st;
+
+      const info = document.createElement('div');
+      info.className = 'reg-item-info';
+
+      const nameEl = document.createElement('div');
+      nameEl.className  = 'reg-item-name';
+      nameEl.textContent = a.name;
+
+      const taskEl = document.createElement('div');
+      taskEl.className  = 'reg-item-task';
+      taskEl.textContent = agentCurrent[a.id] ? truncate(agentCurrent[a.id], 28) : a.desc;
+
+      info.appendChild(nameEl);
+      info.appendChild(taskEl);
+
+      const stLabel = document.createElement('div');
+      stLabel.className  = 'reg-item-status ' + st;
+      stLabel.textContent = st.toUpperCase();
+
+      item.appendChild(dot);
+      item.appendChild(info);
+      item.appendChild(stLabel);
+      regList.appendChild(item);
+    });
+
+    const scrollInd = document.getElementById('reg-scroll-ind');
+    updateScrollIndicator(regList, scrollInd);
+  }
+
+  function renderHistory() {
+    histCount.textContent = taskHistory.length + ' tasks';
+    histList.innerHTML = '';
+    taskHistory.forEach((h, i) => {
+      const item = document.createElement('div');
+      item.className = 'hist-item' + (i === histScrollIdx ? ' selected' : '');
+
+      const meta = document.createElement('div');
+      meta.className = 'hist-meta';
+
+      const agentEl = document.createElement('div');
+      agentEl.className  = 'hist-agent';
+      const a = agentById(h.agentId);
+      agentEl.textContent = a ? a.label : h.agentId;
+
+      const timeEl = document.createElement('div');
+      timeEl.className  = 'hist-time';
+      timeEl.textContent = formatRelTime(h.ts);
+
+      meta.appendChild(agentEl);
+      meta.appendChild(timeEl);
+
+      const taskEl = document.createElement('div');
+      taskEl.className  = 'hist-task';
+      taskEl.textContent = truncate(h.task, 30);
+
+      const snippetEl = document.createElement('div');
+      snippetEl.className  = 'hist-result-snippet';
+      snippetEl.textContent = h.result ? truncate(h.result, 35) : '—';
+
+      item.appendChild(meta);
+      item.appendChild(taskEl);
+      item.appendChild(snippetEl);
+      histList.appendChild(item);
+    });
+
+    const scrollInd = document.getElementById('hist-scroll-ind');
+    updateScrollIndicator(histList, scrollInd);
+  }
+
+  function renderOverrideList() {
+    overrideList.innerHTML = '';
+    AGENTS.forEach((a, i) => {
+      const isActive = overrideAgent === null ? a.id === 'auto' : overrideAgent === a.id;
+
+      const item = document.createElement('div');
+      item.className = 'override-item'
+        + (i === selectedAgentIdx ? ' selected' : '')
+        + (isActive ? ' active' : '');
+
+      const icon = document.createElement('div');
+      icon.className = 'override-item-icon';
+      icon.innerHTML = a.icon;
+
+      const info = document.createElement('div');
+      info.className = 'override-item-info';
+
+      const nameEl = document.createElement('div');
+      nameEl.className  = 'override-item-name';
+      nameEl.textContent = a.name;
+
+      const descEl = document.createElement('div');
+      descEl.className  = 'override-item-desc';
+      descEl.textContent = a.desc;
+
+      info.appendChild(nameEl);
+      info.appendChild(descEl);
+
+      const check = document.createElement('div');
+      check.className  = 'override-check';
+      check.textContent = '&#10003;';
+      check.innerHTML  = '&#10003;';
+
+      item.appendChild(icon);
+      item.appendChild(info);
+      item.appendChild(check);
+      overrideList.appendChild(item);
+    });
+  }
+
+  function updateScrollIndicator(container, indEl) {
+    if (!indEl) return;
+    const max = container.scrollHeight - container.clientHeight;
+    if (max <= 0) { indEl.classList.remove('vis'); return; }
+    indEl.classList.add('vis');
+    const ratio = container.scrollTop / max;
+    const ch    = container.clientHeight;
+    const sh    = container.scrollHeight;
+    const thumbH = Math.max(14, ch * (ch / sh));
+    const top    = ratio * (ch - thumbH);
+    indEl.style.height = thumbH + 'px';
+    indEl.style.top    = top + 'px';
+  }
+
+  function updateResultScrollInd() {
+    const el  = resultBody;
+    const max = el.scrollHeight - el.clientHeight;
+    if (max <= 0) { resultScrollInd.classList.remove('vis'); return; }
+    resultScrollInd.classList.add('vis');
+    const ratio  = el.scrollTop / max;
+    const thumbH = Math.max(14, el.clientHeight * (el.clientHeight / el.scrollHeight));
+    const top    = ratio * (el.clientHeight - thumbH);
+    resultScrollInd.style.height = thumbH + 'px';
+    resultScrollInd.style.top    = top + 'px';
+  }
+
+  /* ═══════════════════════════════════════════════════
+     WORK TIMER & PROGRESS
+  ═══════════════════════════════════════════════════ */
+
+  function startWorkTimer() {
+    workElapsed = 0;
+    workTimer.textContent = '0s';
+    stopWorkTimer();
+    workTimerHandle = setInterval(() => {
+      workElapsed++;
+      workTimer.textContent = workElapsed + 's';
+    }, 1000);
+  }
+
+  function stopWorkTimer() {
+    if (workTimerHandle) { clearInterval(workTimerHandle); workTimerHandle = null; }
+  }
+
+  function startProgressSim() {
+    clearProgressSim();
+    workProgressHandle = setInterval(() => {
+      if (workProgressVal < 85) {
+        workProgressVal += (85 - workProgressVal) * 0.04;
+        workProgressFill.style.width = workProgressVal.toFixed(1) + '%';
+      }
+    }, 200);
+  }
+
+  function clearProgressSim() {
+    if (workProgressHandle) { clearInterval(workProgressHandle); workProgressHandle = null; }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     STT
+  ═══════════════════════════════════════════════════ */
+
+  function startSTT() {
+    if (isSttActive) return;
+    isSttActive = true;
+    try { CreationVoiceHandler.postMessage('start'); } catch (_) { isSttActive = false; }
+  }
+
+  function stopSTT() {
+    if (!isSttActive) return;
+    isSttActive = false;
+    try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+  }
+
+  /* ═══════════════════════════════════════════════════
+     TTS
+  ═══════════════════════════════════════════════════ */
+
+  function speak(text) {
+    try {
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message: text, useLLM: false, wantsR1Response: true
+      }));
+    } catch (_) {}
+  }
+
+  /* ═══════════════════════════════════════════════════
+     STORAGE
+  ═══════════════════════════════════════════════════ */
+
+  async function loadHistory() {
+    try {
+      const raw = await window.creationStorage.plain.getItem(STORAGE_HISTORY_KEY);
+      taskHistory = raw ? JSON.parse(atob(raw)) : [];
+    } catch (_) { taskHistory = []; }
+  }
+
+  async function saveToHistory() {
+    const entry = activeAgents[0];
+    if (!entry) return;
+    taskHistory.unshift({
+      ts:        Date.now(),
+      agentId:   entry.agentId,
+      task:      currentTask,
+      result:    entry.result || '',
+      elapsedMs: entry.elapsedMs || 0
+    });
+    if (taskHistory.length > MAX_HISTORY) taskHistory.splice(MAX_HISTORY);
+    try {
+      await window.creationStorage.plain.setItem(STORAGE_HISTORY_KEY, btoa(JSON.stringify(taskHistory)));
+    } catch (_) {}
+  }
+
+  async function loadAgentStatus() {
+    try {
+      const raw = await window.creationStorage.plain.getItem(STORAGE_STATUS_KEY);
+      if (raw) {
+        const saved = JSON.parse(atob(raw));
+        Object.assign(agentStatus, saved);
+      }
+    } catch (_) {}
+  }
+
+  /* ═══════════════════════════════════════════════════
+     SCROLL HELPERS
+  ═══════════════════════════════════════════════════ */
+
+  function scrollListBy(container, indEl, direction) {
+    container.scrollTop += direction === 'down' ? 36 : -36;
+    updateScrollIndicator(container, indEl);
+  }
+
+  /* ═══════════════════════════════════════════════════
+     UTILS
+  ═══════════════════════════════════════════════════ */
+
+  function agentById(id) {
+    return AGENTS.find(a => a.id === id) || null;
+  }
+
+  function countOnlineAgents() {
+    return AGENTS.filter(a => a.id !== 'auto').length;
+  }
+
+  function truncate(str, max) {
+    if (!str) return '';
+    return str.length > max ? str.slice(0, max - 1) + '…' : str;
+  }
+
+  function formatRelTime(ts) {
+    const diff = Date.now() - ts;
+    if (diff < 60000)   return Math.floor(diff / 1000) + 's ago';
+    if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+    return Math.floor(diff / 3600000) + 'h ago';
+  }
+
+  function updateListenTarget() {
+    if (overrideAgent && overrideAgent !== 'auto') {
+      const a = agentById(overrideAgent);
+      listenTarget.textContent = a ? a.name : overrideAgent;
+    } else {
+      listenTarget.textContent = 'Auto-routing';
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     WAVE BARS
+  ═══════════════════════════════════════════════════ */
+
+  function buildWaveBars() {
+    listenWave.innerHTML = '';
+    const count   = 48;
+    const spacing = 190 / count;
+    for (let i = 0; i < count; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'wave-bar';
+      const h = 4 + Math.random() * 28;
+      bar.style.setProperty('--h', h + 'px');
+      bar.style.left              = (i * spacing) + 'px';
+      bar.style.animationDelay    = (Math.random() * 0.8).toFixed(2) + 's';
+      bar.style.animationDuration = (0.5 + Math.random() * 0.7).toFixed(2) + 's';
+      listenWave.appendChild(bar);
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     PTT BUTTON HANDLERS
+  ═══════════════════════════════════════════════════ */
+
+  let longActive    = false;
+  let longHoldTimer = null;
+
+  window.addEventListener('sideClick', handleTap);
+  window.addEventListener('longPressStart', () => {
+    longActive = true;
+    handleHoldStart();
+  });
+  window.addEventListener('longPressEnd', () => {
+    const was = longActive;
+    longActive = false;
+    clearTimeout(longHoldTimer);
+    longHoldTimer = null;
+    if (was) handleHoldEnd();
+  });
+
+  function handleTap() {
+    switch (appState) {
+
+      case STATE.IDLE:
+        enterState(STATE.LISTEN);
+        break;
+
+      case STATE.LISTEN:
+        // Stop listening, dispatch task
+        if (liveTranscript.trim()) {
+          currentTask = liveTranscript.trim();
+          enterState(STATE.ROUTING);
+        } else {
+          stopSTT();
+          enterState(STATE.IDLE);
+        }
+        break;
+
+      case STATE.WORKING:
+        // Cancel
+        stopWorkTimer();
+        clearProgressSim();
+        activeAgents.forEach(a => { agentStatus[a.agentId] = 'idle'; agentCurrent[a.agentId] = ''; });
+        activeAgents = [];
+        speak('Task cancelled.');
+        enterState(STATE.IDLE);
+        break;
+
+      case STATE.RESULT:
+        // New task
+        activeAgents = [];
+        enterState(STATE.IDLE);
+        break;
+
+      case STATE.REGISTRY:
+        // Select highlighted agent for override
+        {
+          const online = AGENTS.filter(a => a.id !== 'auto');
+          const a      = online[regScrollIdx];
+          if (a) {
+            overrideAgent = a.id;
+            selectedAgentIdx = AGENTS.indexOf(a);
+            updateStripHighlight();
+            speak(a.name + ' selected as manual target.');
+          }
+          enterState(STATE.IDLE);
+        }
+        break;
+
+      case STATE.HISTORY:
+        // Replay selected history item
+        {
+          const h = taskHistory[histScrollIdx];
+          if (h) {
+            speak('Replaying: ' + truncate(h.task, 30));
+            currentTask = h.task;
+            const targets = computeRoutes(currentTask);
+            activeAgents = [];
+            enterState(STATE.ROUTING);
+          } else {
+            enterState(STATE.IDLE);
+          }
+        }
+        break;
+
+      case STATE.OVERRIDE:
+        // Confirm selected agent
+        {
+          const a = AGENTS[selectedAgentIdx];
+          if (a) {
+            overrideAgent = a.id === 'auto' ? null : a.id;
+            updateStripHighlight();
+            speak((a.id === 'auto' ? 'Auto routing restored.' : a.name + ' set as manual target.'));
+          }
+          overrideOverlay.style.display = 'none';
+          enterState(STATE.IDLE);
+        }
+        break;
+
+      case STATE.PARALLEL:
+        // Read out the best (done) result
+        {
+          const best = activeAgents.find(a => a.status === 'done');
+          if (best) {
+            const a = agentById(best.agentId);
+            speak((a ? a.name + ': ' : '') + truncate(best.result, 100));
+          }
+        }
+        break;
+
+      case STATE.ERROR:
+        // Retry
+        if (currentTask) {
+          const targets = computeRoutes(currentTask);
+          activeAgents = [];
+          enterState(STATE.ROUTING);
+        } else {
+          enterState(STATE.IDLE);
+        }
+        break;
+    }
+  }
+
+  function handleHoldStart() {
+    switch (appState) {
+
+      case STATE.IDLE:
+        // Open manual override picker
+        enterState(STATE.OVERRIDE);
+        break;
+
+      case STATE.LISTEN:
+        // Hold-end while listening = force end & dispatch
+        stopSTT();
+        if (liveTranscript.trim()) {
+          currentTask = liveTranscript.trim();
+          enterState(STATE.ROUTING);
+        } else {
+          enterState(STATE.IDLE);
+        }
+        break;
+
+      case STATE.RESULT:
+        // Re-route: open override picker
+        enterState(STATE.OVERRIDE);
+        break;
+
+      case STATE.PARALLEL:
+        // Exit parallel view, go idle for new task
+        parallelOverlay.style.display = 'none';
+        activeAgents = [];
+        speak('Ready for new task.');
+        enterState(STATE.IDLE);
+        break;
+
+      case STATE.OVERRIDE:
+        // Long-press in override = restore auto
+        selectedAgentIdx = 0;
+        overrideAgent    = null;
+        updateStripHighlight();
+        renderOverrideList();
+        speak('Auto routing restored.');
+        overrideOverlay.style.display = 'none';
+        enterState(STATE.IDLE);
+        break;
+
+      case STATE.REGISTRY:
+      case STATE.HISTORY:
+        // Long-press = go back to idle
+        enterState(STATE.IDLE);
+        break;
+    }
+  }
+
+  function handleHoldEnd() {
+    // Most hold actions trigger on holdStart; nothing needed here currently
+  }
+
+  /* ═══════════════════════════════════════════════════
+     SCROLL WHEEL
+  ═══════════════════════════════════════════════════ */
+
+  window.addEventListener('scrollUp',   () => handleScroll('up'));
+  window.addEventListener('scrollDown', () => handleScroll('down'));
+
+  function handleScroll(dir) {
+    const step = dir === 'down' ? 1 : -1;
+
+    switch (appState) {
+
+      case STATE.IDLE:
+        // Scroll: cycle through view modes (registry → history)
+        if (dir === 'down') {
+          enterState(STATE.REGISTRY);
+        } else {
+          enterState(STATE.HISTORY);
+        }
+        break;
+
+      case STATE.RESULT:
+        // Scroll result body
+        resultBody.scrollTop += step * 36;
+        updateResultScrollInd();
+        break;
+
+      case STATE.REGISTRY: {
+        const online = AGENTS.filter(a => a.id !== 'auto');
+        regScrollIdx = Math.max(0, Math.min(online.length - 1, regScrollIdx + step));
+        regList.children[regScrollIdx]?.scrollIntoView({ block: 'nearest' });
+        updateScrollIndicator(regList, document.getElementById('reg-scroll-ind'));
+        renderRegistry();
+        const a = online[regScrollIdx];
+        if (a) speak(a.name + ', ' + (agentStatus[a.id] || 'idle') + '.');
+        break;
+      }
+
+      case STATE.HISTORY:
+        histScrollIdx = Math.max(0, Math.min(taskHistory.length - 1, histScrollIdx + step));
+        histList.children[histScrollIdx]?.scrollIntoView({ block: 'nearest' });
+        updateScrollIndicator(histList, document.getElementById('hist-scroll-ind'));
+        renderHistory();
+        if (taskHistory[histScrollIdx]) {
+          speak(truncate(taskHistory[histScrollIdx].task, 30));
+        }
+        break;
+
+      case STATE.OVERRIDE: {
+        selectedAgentIdx = Math.max(0, Math.min(AGENTS.length - 1, selectedAgentIdx + step));
+        overrideList.children[selectedAgentIdx]?.scrollIntoView({ block: 'nearest' });
+        renderOverrideList();
+        const a = AGENTS[selectedAgentIdx];
+        if (a) speak(a.name);
+        break;
+      }
+
+      case STATE.WORKING:
+        // Go to registry while working
+        enterState(STATE.REGISTRY);
+        break;
+
+      case STATE.PARALLEL: {
+        parScrollIdx = Math.max(0, Math.min(activeAgents.length - 1, parScrollIdx + step));
+        parList.children[parScrollIdx]?.scrollIntoView({ block: 'nearest' });
+        updateScrollIndicator(parList, document.getElementById('par-scroll-ind'));
+        renderParallelOverlay();
+        const pa = activeAgents[parScrollIdx];
+        if (pa) {
+          const ag = agentById(pa.agentId);
+          speak((ag ? ag.name + ': ' : '') + (pa.result ? truncate(pa.result, 50) : pa.status));
+        }
+        break;
+      }
+
+      case STATE.LISTEN:
+        // Scroll during listen: toggle between auto and override
+        if (overrideAgent === null) {
+          // Pick first non-auto agent
+          selectedAgentIdx = dir === 'down' ? 1 : AGENTS.length - 1;
+          overrideAgent    = AGENTS[selectedAgentIdx].id;
+        } else {
+          const curr = selectedAgentIdx;
+          const next = Math.max(1, Math.min(AGENTS.length - 1, curr + step));
+          selectedAgentIdx = next;
+          overrideAgent    = AGENTS[next].id;
+          if (next === 0) overrideAgent = null;
+        }
+        updateStripHighlight();
+        updateListenTarget();
+        const ao = overrideAgent ? agentById(overrideAgent) : null;
+        speak(ao ? 'Routing to ' + ao.name : 'Auto routing');
+        break;
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     RESULT BODY SCROLL SYNC
+  ═══════════════════════════════════════════════════ */
+
+  resultBody.addEventListener('scroll', () => {
+    updateResultScrollInd();
+  }, { passive: true });
+
+  /* ═══════════════════════════════════════════════════
+     INIT
+  ═══════════════════════════════════════════════════ */
+
+  async function init() {
+    await loadHistory();
+    await loadAgentStatus();
+    buildAgentStrip();
+    updateStripHighlight();
+    enterState(STATE.IDLE);
+  }
+
+  init().catch(() => enterState(STATE.IDLE));
+
+  function flushState() {
+    if (!taskHistory.length) return;
+    try {
+      window.creationStorage.plain.setItem(STORAGE_HISTORY_KEY, btoa(JSON.stringify(taskHistory)));
+    } catch (_) {}
+  }
+
+  window.addEventListener('backHome', function() {
+    // Flush state when user navigates away
+    try { flushState(); } catch(_) {}
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

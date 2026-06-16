@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Receipt Scanner</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 25px 20px;
+}
+
+#home-icon {
+  font-size: 48px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#home-total {
+  font-size: 11px;
+  color: #5a7a4a;
+  margin-top: 6px;
+  padding: 4px 10px;
+  background: rgba(90, 122, 74, 0.15);
+  border-radius: 3px;
+}
+
+#home-history {
+  font-size: 9px;
+  color: #4a5a5a;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+#screen-capture {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#capture-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#capture-icon {
+  font-size: 40px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+#capture-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6a3a4a;
+  text-align: center;
+}
+
+#capture-sub {
+  font-size: 10px;
+  color: #3a2028;
+  text-align: center;
+  line-height: 1.4;
+}
+
+#capture-error {
+  font-size: 10px;
+  color: #c8705a;
+  text-align: center;
+  line-height: 1.3;
+  max-width: 200px;
+  background: rgba(200, 112, 90, 0.1);
+  padding: 6px;
+  border-radius: 3px;
+  display: none;
+}
+
+#screen-result {
+  background: #0d0608;
+  flex-direction: column;
+}
+
+#result-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+}
+#result-scroll::-webkit-scrollbar { display: none; }
+
+.receipt-header {
+  border-bottom: 1px solid #1a0d12;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+#result-merchant {
+  font-size: 13px;
+  font-weight: 800;
+  color: #c8705a;
+  margin-bottom: 2px;
+}
+
+#result-date {
+  font-size: 9px;
+  color: #4a2a35;
+}
+
+#result-items {
+  flex: 1;
+  margin-bottom: 8px;
+}
+
+.receipt-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 10px;
+  color: #5a4a50;
+  line-height: 1.3;
+  padding: 2px 0;
+  border-bottom: 1px solid #120810;
+}
+
+.receipt-item-name {
+  flex: 1;
+  margin-right: 6px;
+  word-break: break-word;
+}
+
+.receipt-item-price {
+  flex-shrink: 0;
+  color: #7a6a70;
+  text-align: right;
+}
+
+#result-totals {
+  border-top: 1px solid #1a0d12;
+  padding-top: 6px;
+  font-size: 10px;
+}
+
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: #6a5a60;
+}
+
+.total-row.grand {
+  font-weight: 800;
+  color: #c8705a;
+  font-size: 11px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #1a0d12;
+}
+
+#screen-history {
+  background: #0d0608;
+}
+
+#history-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#history-scroll::-webkit-scrollbar { display: none; }
+
+.history-item {
+  padding: 8px;
+  border: 1px solid #1a0d12;
+  border-radius: 3px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  background: #0a0708;
+}
+
+.history-item:active {
+  background: #150a10;
+}
+
+.history-item-merchant {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c8705a;
+}
+
+.history-item-date {
+  font-size: 8px;
+  color: #4a2a35;
+}
+
+.history-item-total {
+  font-size: 10px;
+  color: #7a6a70;
+  margin-top: 2px;
+}
+
+#error-fallback {
+  background: rgba(200, 112, 90, 0.1);
+  border: 1px solid rgba(200, 112, 90, 0.3);
+  border-radius: 3px;
+  padding: 6px;
+  font-size: 9px;
+  color: #8a5a6a;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Receipt Scanner</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="home-content">
+    <div id="home-icon">🧾</div>
+    <div id="home-title">Receipt Scanner</div>
+    <div id="home-subtitle">
+      Photograph a receipt to itemize expenses. Track and browse scanned receipts.
+    </div>
+    <div id="home-total">Total: $0.00</div>
+    <div id="home-history">Browse (0)</div>
+  </div>
+  <div class="hint">PTT = capture · scroll = history · hold = tip jar</div>
+</div>
+
+<!-- CAPTURE SCREEN -->
+<div id="screen-capture" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">SCANNING</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="capture-content">
+    <div id="capture-icon">📸</div>
+    <div id="capture-msg">Reading receipt...</div>
+    <div id="capture-sub">Focus on the receipt clearly.</div>
+    <div id="capture-error"></div>
+  </div>
+  <div class="hint">Processing...</div>
+</div>
+
+<!-- RESULT SCREEN -->
+<div id="screen-result" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">RECEIPT</div>
+    <div class="hdr-badge">💰</div>
+  </div>
+  <div id="result-scroll">
+    <div class="receipt-header">
+      <div id="result-merchant">Merchant</div>
+      <div id="result-date">Date</div>
+    </div>
+    <div id="result-items"></div>
+    <div id="result-totals">
+      <div class="total-row"><span>Subtotal:</span> <span id="result-subtotal">$0.00</span></div>
+      <div class="total-row"><span>Tax:</span> <span id="result-tax">$0.00</span></div>
+      <div class="total-row grand"><span>Total:</span> <span id="result-total">$0.00</span></div>
+    </div>
+  </div>
+  <div class="hint">PTT = save · scroll = itemize · hold = retake</div>
+</div>
+
+<!-- HISTORY SCREEN -->
+<div id="screen-history" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">HISTORY</div>
+    <div class="hdr-badge">📜</div>
+  </div>
+  <div id="history-scroll"></div>
+  <div class="hint">Tap item · hold = home</div>
+</div>
+
+</body>
+
+<!-- SCRIPTS — STANDARD LIBRARY -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Receipt Scanner',
+  appIcon: '🧾'
+};
+
+const S = {
+  screen: 'home',
+  currentPhoto: null,
+  currentResult: null,
+  receipts: []
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseLLMJson(raw) {
+  const cleaned = raw.trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+async function loadReceipts() {
+  try {
+    const raw = await R1.storageGet('receipts');
+    S.receipts = raw ? JSON.parse(raw) : [];
+  } catch (_) {
+    S.receipts = [];
+  }
+}
+
+async function saveReceipts() {
+  await R1.storageSet('receipts', JSON.stringify(S.receipts));
+}
+
+function updateHomeDisplay() {
+  const total = S.receipts.reduce((sum, r) => sum + (r.total || 0), 0);
+  $('home-total').textContent = `Total: $${total.toFixed(2)}`;
+  $('home-history').textContent = `Browse (${S.receipts.length})`;
+}
+
+async function captureAndAnalyze() {
+  showScreen('capture');
+  led('blue');
+
+  try {
+    const imgBlob = await window.creation.captureImage();
+    const reader = new FileReader();
+
+    reader.onload = async function(e) {
+      const dataUrl = e.target.result;
+      S.currentPhoto = dataUrl;
+
+      try {
+        const prompt = `Analyze this receipt image. Extract and respond with ONLY valid JSON:
+{
+  "merchant": "Store or restaurant name",
+  "date": "Date from receipt (YYYY-MM-DD or best guess)",
+  "items": [
+    {"name": "Item description", "price": 10.99},
+    {"name": "Another item", "price": 5.50}
+  ],
+  "subtotal": 16.49,
+  "tax": 1.32,
+  "total": 17.81
+}
+
+If unable to read clearly, provide best estimates. All prices must be numbers, not strings.`;
+
+        const response = await window.creation.sendMessage({
+          type: 'llm',
+          image: dataUrl,
+          prompt,
+        });
+
+        const text = response?.text || response || '';
+        let result = {
+          merchant: 'Unknown Store',
+          date: new Date().toISOString().split('T')[0],
+          items: [],
+          subtotal: 0,
+          tax: 0,
+          total: 0
+        };
+
+        try {
+          result = parseLLMJson(text);
+          if (!Array.isArray(result.items)) result.items = [];
+          result.subtotal = Number(result.subtotal) || 0;
+          result.tax = Number(result.tax) || 0;
+          result.total = Number(result.total) || 0;
+        } catch (parseErr) {
+          $('capture-error').textContent = `Parse error: ${parseErr.message}. Raw: ${text.substring(0, 100)}`;
+          $('capture-error').style.display = 'block';
+          $('capture-msg').textContent = 'Could not parse receipt.';
+          led('red');
+          setTimeout(() => showScreen('home'), 3000);
+          return;
+        }
+
+        S.currentResult = result;
+        showResult();
+
+      } catch (llmErr) {
+        $('capture-msg').textContent = 'Analysis failed.';
+        $('capture-error').textContent = `Error: ${llmErr.message}`;
+        $('capture-error').style.display = 'block';
+        led('red');
+        setTimeout(() => showScreen('home'), 3000);
+      }
+    };
+
+    reader.readAsDataURL(imgBlob);
+
+  } catch (err) {
+    $('capture-msg').textContent = 'Camera error.';
+    $('capture-error').textContent = `Error: ${err.message}`;
+    $('capture-error').style.display = 'block';
+    led('red');
+    setTimeout(() => showScreen('home'), 3000);
+  }
+}
+
+function showResult() {
+  showScreen('result');
+  led('green');
+
+  const r = S.currentResult;
+
+  $('result-merchant').textContent = escHtml(r.merchant || 'Store');
+  $('result-date').textContent = escHtml(r.date || '');
+
+  const itemsContainer = $('result-items');
+  itemsContainer.innerHTML = '';
+
+  if (r.items && r.items.length > 0) {
+    r.items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'receipt-item';
+      const name = document.createElement('div');
+      name.className = 'receipt-item-name';
+      name.textContent = escHtml(item.name || 'Item');
+      const price = document.createElement('div');
+      price.className = 'receipt-item-price';
+      price.textContent = `$${(Number(item.price) || 0).toFixed(2)}`;
+      div.appendChild(name);
+      div.appendChild(price);
+      itemsContainer.appendChild(div);
+    });
+  }
+
+  $('result-subtotal').textContent = `$${(r.subtotal || 0).toFixed(2)}`;
+  $('result-tax').textContent = `$${(r.tax || 0).toFixed(2)}`;
+  $('result-total').textContent = `$${(r.total || 0).toFixed(2)}`;
+
+  speak(`Receipt total: ${(r.total || 0).toFixed(2)} dollars.`);
+}
+
+function showHistory() {
+  showScreen('history');
+  led('off');
+
+  const scroll = $('history-scroll');
+  scroll.innerHTML = '';
+
+  const sorted = [...S.receipts].reverse();
+  if (sorted.length === 0) {
+    scroll.textContent = 'No receipts yet.';
+    return;
+  }
+
+  sorted.forEach((receipt, idx) => {
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    div.innerHTML = `
+      <div class="history-item-merchant">${escHtml(receipt.merchant || 'Store')}</div>
+      <div class="history-item-date">${escHtml(receipt.date || '')}</div>
+      <div class="history-item-total">Total: $${(receipt.total || 0).toFixed(2)}</div>
+    `;
+    div.addEventListener('pointerdown', () => {
+      S.currentResult = receipt;
+      showResult();
+    });
+    scroll.appendChild(div);
+  });
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      captureAndAnalyze();
+      break;
+    case 'result':
+      S.receipts.unshift(S.currentResult);
+      saveReceipts();
+      updateHomeDisplay();
+      speak('Receipt saved.');
+      showScreen('home');
+      break;
+    case 'history':
+      showScreen('home');
+      break;
+  }
+});
+
+window.addEventListener('longPress', () => {
+  switch (S.screen) {
+    case 'result':
+      captureAndAnalyze();
+      break;
+    case 'history':
+      showScreen('home');
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'home') {
+    showHistory();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'home') {
+    showHistory();
+  }
+});
+
+(async () => {
+  await loadReceipts();
+  updateHomeDisplay();
+  showScreen('home');
+  led('off');
+  speak('Receipt Scanner ready. Press PTT to capture a receipt.');
+})();
+</script>
+
+</html>

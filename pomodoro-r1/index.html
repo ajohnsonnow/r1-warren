@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pomodoro R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-timer {
+  background: #0d0608;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#timer-canvas {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background-color: #080305;
+  position: relative;
+}
+
+#timer-label {
+  font-size: 14px;
+  color: #c8705a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#timer-time {
+  font-size: 28px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Pomodoro R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🍅</div>
+    <div id="home-title">Pomodoro R1</div>
+    <div id="home-subtitle">
+      Focus for 25 minutes, then break for 5 minutes.
+      Scroll to adjust session length.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start/pause · scroll = adjust</div>
+</div>
+
+<!-- TIMER SCREEN -->
+<div id="screen-timer" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Timer</div>
+    <div class="hdr-badge" id="timer-badge">🍅</div>
+  </div>
+
+  <canvas id="timer-canvas"></canvas>
+  <div id="timer-label">Focus</div>
+  <div id="timer-time">25:00</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Pomodoro R1', appIcon: '🍅' };
+
+const S = {
+  screen: 'home',
+  workTime: 25 * 60,
+  breakTime: 5 * 60,
+  sessionLength: 25 * 60,
+  isRunning: false,
+  startTime: null,
+  elapsedTime: 0,
+  dailyCount: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateTimerDisplay() {
+  const timeLeft = Math.max(0, S.sessionLength - S.elapsedTime);
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+  $('timer-time').textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function drawArc(ctx, progress) {
+  ctx.clearRect(0, 0, 200, 200);
+  ctx.beginPath();
+  ctx.arc(100, 100, 95, -Math.PI / 2, (progress * Math.PI * 2) - Math.PI / 2);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = progress < 0.5 ? '#ff6347' : '#32cd32';
+  ctx.stroke();
+}
+
+async function saveDailyCount() {
+  try {
+    await R1.storageSet('pomodoro_daily_count', S.dailyCount);
+  } catch (_) {}
+}
+
+async function loadDailyCount() {
+  try {
+    const count = await R1.storageGet('pomodoro_daily_count');
+    if (count) {
+      S.dailyCount = count;
+    }
+  } catch (_) {}
+}
+
+function startTimer() {
+  S.isRunning = true;
+  S.startTime = Date.now();
+  updateTimerDisplay();
+  led(S.sessionLength > S.elapsedTime ? 'red' : 'green');
+  speak('Pomodoro started. Focus for 25 minutes.');
+}
+
+function pauseTimer() {
+  S.isRunning = false;
+  S.elapsedTime += (Date.now() - S.startTime) / 1000;
+  updateTimerDisplay();
+  led('off');
+  speak('Pomodoro paused.');
+}
+
+async function resetTimer() {
+  S.sessionLength = 25 * 60;
+  S.isRunning = false;
+  S.elapsedTime = 0;
+  updateTimerDisplay();
+  await saveDailyCount();
+  loadDailyCount();
+  speak('Pomodoro reset. Ready to start.');
+}
+
+function toggleTimer() {
+  if (S.isRunning) {
+    pauseTimer();
+  } else {
+    startTimer();
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('timer');
+    resetTimer();
+  } else if (S.screen === 'timer') {
+    toggleTimer();
+  }
+});
+
+window.addEventListener('scrollUp', async () => {
+  if (S.screen === 'timer') {
+    S.sessionLength = Math.max(5 * 60, S.sessionLength - 5 * 60);
+    updateTimerDisplay();
+    await saveDailyCount();
+    speak(`Session length set to ${Math.floor(S.sessionLength / 60)} minutes.`);
+  }
+});
+
+window.addEventListener('scrollDown', async () => {
+  if (S.screen === 'timer') {
+    S.sessionLength = Math.min(120 * 60, S.sessionLength + 5 * 60);
+    updateTimerDisplay();
+    await saveDailyCount();
+    speak(`Session length set to ${Math.floor(S.sessionLength / 60)} minutes.`);
+  }
+});
+
+window.addEventListener('longPressStart', async () => {
+  if (S.screen === 'timer') {
+    resetTimer();
+    speak('Pomodoro reset. Ready to start.');
+  }
+});
+
+setInterval(() => {
+  if (S.isRunning) {
+    S.elapsedTime = (Date.now() - S.startTime) / 1000;
+    updateTimerDisplay();
+    const progress = S.sessionLength > 0 ? S.elapsedTime / S.sessionLength : 0;
+    drawArc($('timer-canvas').getContext('2d'), progress);
+    if (S.elapsedTime >= S.sessionLength) {
+      pauseTimer();
+      S.dailyCount++;
+      saveDailyCount();
+      speak('Pomodoro completed. Take a break for 5 minutes.');
+      setTimeout(() => {
+        S.sessionLength = 5 * 60;
+        startTimer();
+        speak('Break time is over. Focus for 25 minutes.');
+      }, 1000);
+    }
+  }
+}, 1000);
+
+led('off');
+speak('Pomodoro R1 ready. Press PTT to start.');
+loadDailyCount();
+</script>
+
+</html>

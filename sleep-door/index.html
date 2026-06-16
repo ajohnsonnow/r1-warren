@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SleepDoor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0a0f;
+  color: #fff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid transparent;
+  user-select: none;
+}
+
+.screen {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0; left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 10px 6px;
+}
+.screen.hidden { display: none; }
+
+/* ── STANDBY SCREEN ── */
+#standby-screen {
+  justify-content: center;
+  gap: 4px;
+}
+
+#standby-icon {
+  font-size: 40px;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+#standby-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #ddd;
+  letter-spacing: -0.03em;
+}
+
+#standby-sub {
+  font-size: 12px;
+  color: #3a3a4a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#standby-tap-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 0; right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: #252535;
+  line-height: 1.6;
+}
+
+/* ── CONFIRM SCREEN (double-tap guard) ── */
+#confirm-screen {
+  justify-content: center;
+  gap: 10px;
+}
+
+#confirm-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #aaa;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+#confirm-icon {
+  font-size: 36px;
+}
+
+#confirm-body {
+  font-size: 13px;
+  color: #555;
+  text-align: center;
+  line-height: 1.5;
+}
+
+#confirm-timer-ring {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+
+#confirm-ring-svg {
+  width: 72px;
+  height: 72px;
+  transform: rotate(-90deg);
+}
+
+#confirm-ring-fill {
+  fill: none;
+  stroke: #1D9E75;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 201;
+  stroke-dashoffset: 201;
+  transition: stroke-dashoffset 1s linear;
+}
+
+#confirm-ring-bg {
+  fill: none;
+  stroke: #1a1a2a;
+  stroke-width: 5;
+}
+
+#confirm-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+  color: #1D9E75;
+}
+
+#confirm-hint {
+  font-size: 11px;
+  color: #2a2a3a;
+  text-align: center;
+}
+
+/* ── MONITORING SCREEN ── */
+#monitoring-screen {
+  justify-content: flex-start;
+  padding-top: 6px;
+}
+
+#mon-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+#mon-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #1D9E75;
+  background: #051410;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+#mon-time {
+  font-size: 10px;
+  color: #2a2a3a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mini waveform — live vibration visualization */
+#waveform-wrap {
+  width: 210px;
+  height: 46px;
+  background: #0d0d18;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+#waveform-canvas {
+  width: 210px;
+  height: 46px;
+  display: block;
+}
+
+/* Event counter row */
+#event-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
+.evt-box {
+  background: #0d0d18;
+  border-radius: 5px;
+  padding: 4px 2px;
+  text-align: center;
+}
+
+.evt-val {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ddd;
+}
+
+.evt-lbl {
+  font-size: 9px;
+  color: #2a2a3a;
+  margin-top: 1px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Timeline dots */
+#timeline-wrap {
+  width: 100%;
+  flex: 1;
+  background: #0d0d18;
+  border-radius: 6px;
+  padding: 4px 6px;
+  overflow: hidden;
+  position: relative;
+}
+
+#timeline-label {
+  font-size: 9px;
+  color: #2a2a3a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+#timeline-canvas {
+  width: 198px;
+  height: 28px;
+  display: block;
+}
+
+#mon-hint {
+  font-size: 10px;
+  color: #1a1a28;
+  text-align: center;
+  margin-top: 2px;
+}
+
+/* ── REPORT SCREEN ── */
+#report-screen {
+  justify-content: flex-start;
+}
+
+#report-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+#report-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #EF9F27;
+  background: #1a1200;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+#report-date {
+  font-size: 10px;
+  color: #333;
+}
+
+#score-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+#score-circle {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+}
+
+#score-ring-svg {
+  width: 72px;
+  height: 72px;
+  transform: rotate(-90deg);
+}
+
+#score-ring-bg {
+  fill: none;
+  stroke: #1a1a2a;
+  stroke-width: 6;
+}
+
+#score-ring-fill {
+  fill: none;
+  stroke: #639922;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 201;
+  stroke-dashoffset: 201;
+  transition: stroke-dashoffset 1.2s ease-out, stroke 0.5s;
+}
+
+#score-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#score-num {
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+}
+
+#score-lbl {
+  font-size: 8px;
+  color: #444;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#report-stats {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rstat {
+  display: flex;
+  flex-direction: column;
+}
+
+.rstat-lbl {
+  font-size: 9px;
+  color: #333;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rstat-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ccc;
+  line-height: 1.2;
+}
+
+/* Event timeline graph */
+#report-timeline-wrap {
+  width: 100%;
+  background: #0d0d18;
+  border-radius: 6px;
+  padding: 5px 6px;
+  margin-bottom: 4px;
+}
+
+#rt-label {
+  font-size: 9px;
+  color: #2a2a3a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+#report-timeline-canvas {
+  width: 198px;
+  height: 42px;
+  display: block;
+}
+
+.report-divider {
+  width: 100%;
+  height: 1px;
+  background: #111120;
+  margin: 3px 0;
+}
+
+#report-disclaimer {
+  font-size: 9px;
+  color: #1e1e2e;
+  text-align: center;
+  width: 100%;
+}
+
+#report-hint {
+  font-size: 10px;
+  color: #1e1e2e;
+  text-align: center;
+  margin-top: auto;
+}
+
+/* ── WEEKLY TREND SCREEN ── */
+#weekly-screen {
+  justify-content: flex-start;
+}
+
+#weekly-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+#weekly-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #378ADD;
+  background: #001322;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+#weekly-title-sub {
+  font-size: 10px;
+  color: #333;
+}
+
+#weekly-avg-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.wavg-box {
+  background: #0d0d18;
+  border-radius: 5px;
+  padding: 5px 6px;
+  text-align: center;
+  flex: 1;
+  margin: 0 2px;
+}
+
+.wavg-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ddd;
+  line-height: 1;
+}
+
+.wavg-lbl {
+  font-size: 9px;
+  color: #2a2a3a;
+  margin-top: 2px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#weekly-chart-wrap {
+  width: 100%;
+  background: #0d0d18;
+  border-radius: 6px;
+  padding: 6px 6px 4px;
+  flex: 1;
+}
+
+#weekly-chart-label {
+  font-size: 9px;
+  color: #2a2a3a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+#weekly-chart-canvas {
+  width: 198px;
+  height: 110px;
+  display: block;
+}
+
+#weekly-hint {
+  font-size: 10px;
+  color: #1a1a28;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* ── MANUAL EVENT OVERLAY ── */
+#manual-event-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 15, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#manual-event-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#mev-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #666;
+  text-transform: uppercase;
+}
+
+#mev-icon { font-size: 32px; }
+
+#mev-selected {
+  font-size: 16px;
+  font-weight: 700;
+  color: #E24B4A;
+  text-align: center;
+}
+
+#mev-hint {
+  font-size: 11px;
+  color: #2a2a3a;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── TOAST ── */
+#toast {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #141420;
+  border: 1px solid #252535;
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #bbb;
+  white-space: nowrap;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#toast.visible { opacity: 1; }
+
+/* ── ANIMATIONS ── */
+@keyframes gentlePulse {
+  0%, 100% { opacity: 0.6; }
+  50%       { opacity: 1; }
+}
+
+#mon-badge {
+  animation: gentlePulse 4s ease-in-out infinite;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in {
+  animation: fadeUp 0.35s ease-out forwards;
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ── STANDBY SCREEN ── -->
+<div id="standby-screen" class="screen">
+  <div id="standby-icon">🌙</div>
+  <div id="standby-title">SleepDoor</div>
+  <div id="standby-sub">Passive sleep quality monitor<br><br>Place face-up on nightstand<br>before sleep</div>
+  <div id="standby-tap-hint">
+    double-tap PTT = start monitoring<br>
+    PTT (if data) = morning report<br>
+    scroll = weekly trend<br>
+    <span style="color:#1a1a28">— estimates only, not medical advice —</span>
+  </div>
+</div>
+
+<!-- ── CONFIRM SCREEN ── -->
+<div id="confirm-screen" class="screen hidden">
+  <div id="confirm-title">START MONITORING?</div>
+  <div id="confirm-timer-ring">
+    <svg id="confirm-ring-svg" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+      <circle id="confirm-ring-bg" cx="36" cy="36" r="32"/>
+      <circle id="confirm-ring-fill" cx="36" cy="36" r="32"/>
+    </svg>
+    <div id="confirm-count">3</div>
+  </div>
+  <div id="confirm-body">Tap PTT again to confirm<br>or wait to cancel</div>
+  <div id="confirm-hint">long-press PTT = cancel</div>
+</div>
+
+<!-- ── MONITORING SCREEN ── -->
+<div id="monitoring-screen" class="screen hidden">
+  <div id="mon-header">
+    <div id="mon-badge">MONITORING</div>
+    <div id="mon-time">0h 0m</div>
+  </div>
+
+  <div id="waveform-wrap">
+    <canvas id="waveform-canvas" width="210" height="46"></canvas>
+  </div>
+
+  <div id="event-row">
+    <div class="evt-box">
+      <div class="evt-val" id="evt-turns">0</div>
+      <div class="evt-lbl">turns</div>
+    </div>
+    <div class="evt-box">
+      <div class="evt-val" id="evt-restless">0</div>
+      <div class="evt-lbl">restless</div>
+    </div>
+    <div class="evt-box">
+      <div class="evt-val" id="evt-manual">0</div>
+      <div class="evt-lbl">marked</div>
+    </div>
+  </div>
+
+  <div id="timeline-wrap">
+    <div id="timeline-label">disturbance timeline</div>
+    <canvas id="timeline-canvas" width="198" height="28"></canvas>
+  </div>
+
+  <div id="mon-hint">hold PTT = mark event · scroll = stop &amp; report</div>
+</div>
+
+<!-- ── REPORT SCREEN ── -->
+<div id="report-screen" class="screen hidden">
+  <div id="report-header">
+    <div id="report-badge">MORNING REPORT</div>
+    <div id="report-date">—</div>
+  </div>
+
+  <div id="score-row">
+    <div id="score-circle">
+      <svg id="score-ring-svg" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+        <circle id="score-ring-bg" cx="36" cy="36" r="32"/>
+        <circle id="score-ring-fill" cx="36" cy="36" r="32"/>
+      </svg>
+      <div id="score-center">
+        <div id="score-num">—</div>
+        <div id="score-lbl">quality</div>
+      </div>
+    </div>
+
+    <div id="report-stats">
+      <div class="rstat">
+        <span class="rstat-lbl">logged</span>
+        <span class="rstat-val" id="rstat-duration">—</span>
+      </div>
+      <div class="rstat">
+        <span class="rstat-lbl">disturbances</span>
+        <span class="rstat-val" id="rstat-events">—</span>
+      </div>
+      <div class="rstat">
+        <span class="rstat-lbl">deepest period</span>
+        <span class="rstat-val" id="rstat-deep">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="report-timeline-wrap">
+    <div id="rt-label">disturbance timeline</div>
+    <canvas id="report-timeline-canvas" width="198" height="42"></canvas>
+  </div>
+
+  <div id="report-disclaimer">estimates only · not medical advice</div>
+
+  <div id="report-hint">PTT = hear report · scroll = weekly trend</div>
+</div>
+
+<!-- ── WEEKLY TREND SCREEN ── -->
+<div id="weekly-screen" class="screen hidden">
+  <div id="weekly-header">
+    <div id="weekly-badge">7-DAY TREND</div>
+    <div id="weekly-title-sub">sleep quality</div>
+  </div>
+
+  <div id="weekly-avg-row">
+    <div class="wavg-box">
+      <div class="wavg-val" id="wavg-score">—</div>
+      <div class="wavg-lbl">avg score</div>
+    </div>
+    <div class="wavg-box">
+      <div class="wavg-val" id="wavg-duration">—</div>
+      <div class="wavg-lbl">avg hours</div>
+    </div>
+    <div class="wavg-box">
+      <div class="wavg-val" id="wavg-nights">0</div>
+      <div class="wavg-lbl">nights</div>
+    </div>
+  </div>
+
+  <div id="weekly-chart-wrap">
+    <div id="weekly-chart-label">score by night</div>
+    <canvas id="weekly-chart-canvas" width="198" height="110"></canvas>
+  </div>
+
+  <div id="weekly-hint">scroll = back · PTT = hear summary</div>
+</div>
+
+<!-- ── MANUAL EVENT OVERLAY ── -->
+<div id="manual-event-overlay">
+  <div id="mev-title">mark event</div>
+  <div id="mev-icon">📍</div>
+  <div id="mev-selected" id="mev-type-display">Noise event</div>
+  <div id="mev-hint">scroll = change type<br>PTT = confirm · long-press = cancel</div>
+</div>
+
+<!-- ── TOAST ── -->
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script type="module">
+
+// ─── Constants ─────────────────────────────────────────────────────────────────
+
+const CONFIRM_TIMEOUT_MS   = 4000;
+const CONFIRM_RING_CIRCUM  = 201;  // 2π × 32 ≈ 201
+
+const ACCEL_HZ             = 1;    // 1 Hz for passive monitoring (power efficient)
+const TURN_THRESHOLD       = 0.35; // normalized accel magnitude to classify turn-over
+const RESTLESS_THRESHOLD   = 0.18; // medium vibration = restless movement
+const SNORE_THRESHOLD      = 0.06; // low-level persistent vibration proxy
+const DISTURBANCE_COOLDOWN = 30000; // 30s cooldown between registering same event type
+const MON_TICK_MS          = 60000; // update elapsed time display every minute
+const WAVEFORM_BINS        = 105;  // number of history samples to keep for waveform
+
+const EVENT_TYPES = ['Noise event', 'Bathroom trip', 'Woke up', 'Partner disturb', 'Other'];
+
+const SK = {
+  nightPrefix:  'sd:night:',
+  weekHistory:  'sd:week',
+};
+
+// Quality scoring weights
+const QUALITY_BASE         = 100;
+const DURATION_TARGET_MS   = 8 * 60 * 60 * 1000; // 8 hours ideal
+const DURATION_MIN_MS      = 4 * 60 * 60 * 1000;  // below 4h = very poor
+const PENALTY_PER_TURN     = 3;
+const PENALTY_PER_RESTLESS = 5;
+const PENALTY_PER_MANUAL   = 4;
+const DURATION_WEIGHT      = 40;
+
+// Score ring
+const SCORE_RING_CIRCUM = 201;
+
+// ─── State ─────────────────────────────────────────────────────────────────────
+
+// Modes: 'standby' | 'confirming' | 'monitoring' | 'report' | 'weekly'
+let appMode          = 'standby';
+
+// Confirm flow
+let confirmTimer     = null;
+let confirmCount     = 3;
+let confirmRingTimer = null;
+let firstTapTime     = 0;
+
+// Monitoring
+let monStartMs       = 0;
+let monTickTimer     = null;
+let accelHandler     = null;
+let waveformBuf      = new Float32Array(WAVEFORM_BINS); // ring buffer of magnitude samples
+let waveformIdx      = 0;
+let lastTurnTime     = 0;
+let lastRestlessTime = 0;
+let turnCount        = 0;
+let restlessCount    = 0;
+let manualEventCount = 0;
+let disturbanceLog   = []; // [{ts, type, magnitude}]
+let quietWindowStart = 0;  // tracks start of longest quiet stretch
+let deepestStart     = 0;
+let deepestEnd       = 0;
+let deepestDuration  = 0;
+let lastDisturbTs    = 0;
+
+// Manual event overlay
+let mevTypeIdx       = 0;
+let mevActive        = false;
+
+// Report state
+let reportData       = null; // the last loaded/generated night
+
+// Toast
+let toastTimer       = null;
+
+// Weekly
+let weekData         = [];
+
+// ─── DOM refs ──────────────────────────────────────────────────────────────────
+
+const standbyScreen    = document.getElementById('standby-screen');
+const confirmScreen    = document.getElementById('confirm-screen');
+const monitoringScreen = document.getElementById('monitoring-screen');
+const reportScreen     = document.getElementById('report-screen');
+const weeklyScreen     = document.getElementById('weekly-screen');
+const mevOverlay       = document.getElementById('manual-event-overlay');
+
+const confirmRingFill  = document.getElementById('confirm-ring-fill');
+const confirmCountEl   = document.getElementById('confirm-count');
+
+const monTimeEl        = document.getElementById('mon-time');
+const evtTurnsEl       = document.getElementById('evt-turns');
+const evtRestlessEl    = document.getElementById('evt-restless');
+const evtManualEl      = document.getElementById('evt-manual');
+
+const waveCanvas       = document.getElementById('waveform-canvas');
+const waveCtx          = waveCanvas.getContext('2d');
+const timelineCanvas   = document.getElementById('timeline-canvas');
+const tlCtx            = timelineCanvas.getContext('2d');
+
+const scoreNumEl       = document.getElementById('score-num');
+const scoreRingFill    = document.getElementById('score-ring-fill');
+const rstatDuration    = document.getElementById('rstat-duration');
+const rstatEvents      = document.getElementById('rstat-events');
+const rstatDeep        = document.getElementById('rstat-deep');
+const reportDate       = document.getElementById('report-date');
+const rTimelineCanvas  = document.getElementById('report-timeline-canvas');
+const rtCtx            = rTimelineCanvas.getContext('2d');
+
+const wavgScore        = document.getElementById('wavg-score');
+const wavgDuration     = document.getElementById('wavg-duration');
+const wavgNights       = document.getElementById('wavg-nights');
+const weeklyCanvas     = document.getElementById('weekly-chart-canvas');
+const weeklyCtx        = weeklyCanvas.getContext('2d');
+
+const mevTypeDisplay   = document.getElementById('mev-selected');
+const toastEl          = document.getElementById('toast');
+
+// ─── Utilities ─────────────────────────────────────────────────────────────────
+
+function showScreen(name) {
+  standbyScreen.classList.toggle   ('hidden', name !== 'standby');
+  confirmScreen.classList.toggle   ('hidden', name !== 'confirming');
+  monitoringScreen.classList.toggle('hidden', name !== 'monitoring');
+  reportScreen.classList.toggle    ('hidden', name !== 'report');
+  weeklyScreen.classList.toggle    ('hidden', name !== 'weekly');
+}
+
+function showToast(msg, ms = 2200) {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), ms);
+}
+
+function fmtHoursMin(ms) {
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+function fmtHoursMinSpoken(ms) {
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m} minutes`;
+  if (m === 0) return `${h} hour${h === 1 ? '' : 's'}`;
+  return `${h} hour${h === 1 ? '' : 's'} and ${m} minute${m === 1 ? '' : 's'}`;
+}
+
+function fmtTimeOfDay(ms) {
+  const d = new Date(ms);
+  let h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, '0');
+  const ampm = h >= 12 ? 'pm' : 'am';
+  h = h % 12 || 12;
+  return `${h}:${m}${ampm}`;
+}
+
+function fmtTimeOfDaySpoken(ms) {
+  const d = new Date(ms);
+  let h = d.getHours();
+  const m = d.getMinutes();
+  const ampm = h >= 12 ? 'pm' : 'am';
+  h = h % 12 || 12;
+  const mStr = m === 0 ? '' : ` ${m}`;
+  return `${h}${mStr} ${ampm}`;
+}
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function clampScore(v) {
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+// ─── Quality scoring ───────────────────────────────────────────────────────────
+
+function computeQualityScore(durationMs, turns, restless, manual, deepMs) {
+  // Duration component: 40 points for >= 8h, scales linearly down to 0 at 4h
+  const durationRatio = Math.max(0, Math.min(1, (durationMs - DURATION_MIN_MS) / (DURATION_TARGET_MS - DURATION_MIN_MS)));
+  const durationPoints = durationRatio * DURATION_WEIGHT;
+
+  // Disturbance penalty: starts from 60 remaining points
+  const rawPenalty = (turns * PENALTY_PER_TURN) + (restless * PENALTY_PER_RESTLESS) + (manual * PENALTY_PER_MANUAL);
+  const disturbancePoints = Math.max(0, 60 - rawPenalty);
+
+  // Bonus for having a long deep-sleep window (up to 5 points)
+  const deepBonus = deepMs > 0 ? Math.min(5, Math.round(deepMs / (30 * 60 * 1000))) : 0;
+
+  return clampScore(durationPoints + disturbancePoints + deepBonus);
+}
+
+function scoreToColor(score) {
+  if (score >= 80) return '#639922'; // green
+  if (score >= 60) return '#EF9F27'; // amber
+  return '#E24B4A';                  // red
+}
+
+function scoreToLabel(score) {
+  if (score >= 85) return 'Excellent';
+  if (score >= 70) return 'Good';
+  if (score >= 55) return 'Fair';
+  if (score >= 40) return 'Poor';
+  return 'Very poor';
+}
+
+// ─── Canvas drawing ────────────────────────────────────────────────────────────
+
+function drawWaveform() {
+  const w = 210, h = 46;
+  waveCtx.clearRect(0, 0, w, h);
+  waveCtx.fillStyle = '#0d0d18';
+  waveCtx.fillRect(0, 0, w, h);
+
+  const mid = h / 2;
+  const binW = w / WAVEFORM_BINS;
+
+  waveCtx.strokeStyle = '#1D9E75';
+  waveCtx.lineWidth = 1;
+  waveCtx.shadowColor = '#1D9E75';
+  waveCtx.shadowBlur = 3;
+  waveCtx.beginPath();
+
+  for (let i = 0; i < WAVEFORM_BINS; i++) {
+    const dataIdx = (waveformIdx + i) % WAVEFORM_BINS;
+    const val = waveformBuf[dataIdx];
+    const amp = Math.min(mid - 2, val * 120);
+    const x = i * binW + binW / 2;
+    if (i === 0) {
+      waveCtx.moveTo(x, mid);
+    } else {
+      waveCtx.lineTo(x, mid - amp);
+    }
+  }
+  waveCtx.stroke();
+  waveCtx.shadowBlur = 0;
+
+  // Baseline
+  waveCtx.strokeStyle = '#151525';
+  waveCtx.lineWidth = 1;
+  waveCtx.beginPath();
+  waveCtx.moveTo(0, mid);
+  waveCtx.lineTo(w, mid);
+  waveCtx.stroke();
+}
+
+function drawTimeline(ctx, canvasW, canvasH, log, startMs, durationMs) {
+  ctx.clearRect(0, 0, canvasW, canvasH);
+  ctx.fillStyle = '#0d0d18';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  if (durationMs <= 0) return;
+
+  // Draw hour ticks
+  const totalHours = Math.ceil(durationMs / 3600000);
+  ctx.strokeStyle = '#151525';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < totalHours; i++) {
+    const x = Math.round((i / totalHours) * canvasW);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvasH);
+    ctx.stroke();
+  }
+
+  // Draw events
+  for (const evt of log) {
+    const pct = (evt.ts - startMs) / durationMs;
+    if (pct < 0 || pct > 1) continue;
+    const x = Math.round(pct * canvasW);
+    const isManual = evt.type === 'manual';
+
+    let color;
+    if (isManual) {
+      color = '#E24B4A';
+    } else if (evt.magnitude >= TURN_THRESHOLD) {
+      color = '#EF9F27';
+    } else {
+      color = '#378ADD';
+    }
+
+    ctx.fillStyle = color;
+    const barH = isManual ? canvasH : Math.round(2 + (evt.magnitude / TURN_THRESHOLD) * (canvasH - 6));
+    ctx.fillRect(Math.max(0, x - 1), canvasH - barH, 2, barH);
+  }
+
+  // Deepest sleep highlight
+  if (deepestStart > 0 && deepestEnd > deepestStart) {
+    const x1 = Math.round(((deepestStart - startMs) / durationMs) * canvasW);
+    const x2 = Math.round(((deepestEnd   - startMs) / durationMs) * canvasW);
+    ctx.fillStyle = 'rgba(29, 158, 117, 0.12)';
+    ctx.fillRect(x1, 0, Math.max(2, x2 - x1), canvasH);
+  }
+}
+
+function drawWeeklyChart(data) {
+  const w = 198, h = 110;
+  weeklyCtx.clearRect(0, 0, w, h);
+  weeklyCtx.fillStyle = '#0d0d18';
+  weeklyCtx.fillRect(0, 0, w, h);
+
+  if (data.length === 0) {
+    weeklyCtx.fillStyle = '#2a2a3a';
+    weeklyCtx.font = '12px system-ui';
+    weeklyCtx.textAlign = 'center';
+    weeklyCtx.fillText('No data yet', w / 2, h / 2);
+    return;
+  }
+
+  const padL = 24, padR = 4, padT = 8, padB = 20;
+  const chartW = w - padL - padR;
+  const chartH = h - padT - padB;
+  const n = 7;
+  const barW = Math.floor(chartW / n) - 4;
+
+  // Grid lines at 25, 50, 75, 100
+  weeklyCtx.strokeStyle = '#151525';
+  weeklyCtx.lineWidth = 1;
+  weeklyCtx.fillStyle = '#2a2a3a';
+  weeklyCtx.font = '8px system-ui';
+  weeklyCtx.textAlign = 'right';
+  for (const y of [25, 50, 75, 100]) {
+    const yPx = padT + chartH - (y / 100) * chartH;
+    weeklyCtx.beginPath();
+    weeklyCtx.moveTo(padL, yPx);
+    weeklyCtx.lineTo(padL + chartW, yPx);
+    weeklyCtx.stroke();
+    weeklyCtx.fillText(String(y), padL - 3, yPx + 3);
+  }
+
+  // Bars — right to left = most recent on right
+  const dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  for (let i = 0; i < n; i++) {
+    const entry = data[i]; // data[0] = 6 nights ago, data[6] = last night
+    const x = padL + i * (chartW / n) + 2;
+    const dayOfWeek = entry
+      ? new Date(entry.date + 'T12:00:00').getDay()
+      : (new Date().getDay() - (n - 1 - i) + 7) % 7;
+
+    // Day label
+    weeklyCtx.fillStyle = '#2a2a3a';
+    weeklyCtx.font = '8px system-ui';
+    weeklyCtx.textAlign = 'center';
+    weeklyCtx.fillText(dayLabels[dayOfWeek], x + barW / 2, h - 4);
+
+    if (!entry) {
+      // No data placeholder
+      weeklyCtx.fillStyle = '#151525';
+      weeklyCtx.fillRect(x, padT + chartH - 4, barW, 4);
+      continue;
+    }
+
+    const score = entry.score;
+    const barH = Math.max(3, (score / 100) * chartH);
+    const y = padT + chartH - barH;
+
+    weeklyCtx.fillStyle = scoreToColor(score);
+    weeklyCtx.fillRect(x, y, barW, barH);
+
+    // Score label on top of bar
+    if (barH > 16) {
+      weeklyCtx.fillStyle = 'rgba(0,0,0,0.6)';
+      weeklyCtx.font = '8px system-ui';
+      weeklyCtx.textAlign = 'center';
+      weeklyCtx.fillText(String(score), x + barW / 2, y + 10);
+    }
+  }
+}
+
+// ─── Confirm flow ──────────────────────────────────────────────────────────────
+
+function startConfirmFlow() {
+  if (appMode === 'confirming') {
+    // Second tap — confirm
+    confirmToStartMonitoring();
+    return;
+  }
+
+  if (appMode !== 'standby') return;
+
+  appMode = 'confirming';
+  firstTapTime = Date.now();
+  confirmCount = 3;
+  confirmCountEl.textContent = '3';
+  confirmRingFill.style.strokeDashoffset = String(CONFIRM_RING_CIRCUM);
+
+  showScreen('confirming');
+  R1.setLED('teal', { pulseMs: 500 });
+
+  // Animate countdown ring
+  let elapsed = 0;
+  const step = 100;
+  confirmRingTimer = setInterval(() => {
+    elapsed += step;
+    const pct = elapsed / CONFIRM_TIMEOUT_MS;
+    const offset = CONFIRM_RING_CIRCUM * pct;
+    confirmRingFill.style.strokeDashoffset = String(CONFIRM_RING_CIRCUM - offset);
+    const remaining = Math.ceil((CONFIRM_TIMEOUT_MS - elapsed) / 1000);
+    if (remaining !== confirmCount) {
+      confirmCount = remaining;
+      confirmCountEl.textContent = String(Math.max(0, confirmCount));
+    }
+    if (elapsed >= CONFIRM_TIMEOUT_MS) {
+      cancelConfirm();
+    }
+  }, step);
+}
+
+function cancelConfirm() {
+  if (confirmRingTimer) { clearInterval(confirmRingTimer); confirmRingTimer = null; }
+  appMode = 'standby';
+  showScreen('standby');
+  R1.setLED('off');
+}
+
+function confirmToStartMonitoring() {
+  if (confirmRingTimer) { clearInterval(confirmRingTimer); confirmRingTimer = null; }
+  startMonitoring();
+}
+
+// ─── Monitoring ────────────────────────────────────────────────────────────────
+
+function startMonitoring() {
+  appMode        = 'monitoring';
+  monStartMs     = Date.now();
+  turnCount      = 0;
+  restlessCount  = 0;
+  manualEventCount = 0;
+  disturbanceLog = [];
+  waveformBuf    = new Float32Array(WAVEFORM_BINS);
+  waveformIdx    = 0;
+  lastTurnTime   = 0;
+  lastRestlessTime = 0;
+  lastDisturbTs  = 0;
+  quietWindowStart = monStartMs;
+  deepestStart   = 0;
+  deepestEnd     = 0;
+  deepestDuration = 0;
+
+  showScreen('monitoring');
+  R1.setLED('off'); // dark for sleep
+
+  evtTurnsEl.textContent   = '0';
+  evtRestlessEl.textContent = '0';
+  evtManualEl.textContent  = '0';
+  monTimeEl.textContent    = '0h 0m';
+
+  // Brief green pulse to confirm started
+  R1.blinkLED('green', { count: 2, intervalMs: 300 });
+
+  // Start accelerometer at 1 Hz
+  accelHandler = ({ x, y, z }) => onAccelSample(x, y, z);
+  R1.startAccel(accelHandler, { frequencyHz: ACCEL_HZ });
+
+  // Update elapsed time every minute
+  monTickTimer = setInterval(updateMonDisplay, MON_TICK_MS);
+  updateMonDisplay();
+
+  R1.speak('Sleep monitoring started. Good night.');
+}
+
+function onAccelSample(x, y, z) {
+  const mag = Math.sqrt(x * x + y * y + z * z);
+
+  // Feed waveform ring buffer
+  waveformBuf[waveformIdx] = mag;
+  waveformIdx = (waveformIdx + 1) % WAVEFORM_BINS;
+  drawWaveform();
+
+  const now = Date.now();
+
+  if (mag >= TURN_THRESHOLD) {
+    if (now - lastTurnTime > DISTURBANCE_COOLDOWN) {
+      lastTurnTime = now;
+      turnCount++;
+      evtTurnsEl.textContent = String(turnCount);
+      disturbanceLog.push({ ts: now, type: 'turn', magnitude: mag });
+      recordDisturbance(now);
+    }
+  } else if (mag >= RESTLESS_THRESHOLD) {
+    if (now - lastRestlessTime > DISTURBANCE_COOLDOWN) {
+      lastRestlessTime = now;
+      restlessCount++;
+      evtRestlessEl.textContent = String(restlessCount);
+      disturbanceLog.push({ ts: now, type: 'restless', magnitude: mag });
+      recordDisturbance(now);
+    }
+  }
+
+  updateMonTimeline();
+}
+
+function recordDisturbance(ts) {
+  // Track deepest sleep window (longest gap between disturbances)
+  const gapMs = ts - lastDisturbTs;
+  if (lastDisturbTs > 0 && gapMs > deepestDuration) {
+    deepestDuration = gapMs;
+    deepestStart    = lastDisturbTs;
+    deepestEnd      = ts;
+  }
+  lastDisturbTs = ts;
+}
+
+function updateMonDisplay() {
+  if (appMode !== 'monitoring') return;
+  const elapsedMs = Date.now() - monStartMs;
+  const totalMin  = Math.floor(elapsedMs / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  monTimeEl.textContent = `${h}h ${m}m`;
+}
+
+function updateMonTimeline() {
+  const elapsed = Date.now() - monStartMs;
+  drawTimeline(tlCtx, 198, 28, disturbanceLog, monStartMs, elapsed);
+}
+
+function stopMonitoring() {
+  if (accelHandler) {
+    R1.stopAccel(accelHandler);
+    accelHandler = null;
+  }
+  if (monTickTimer) {
+    clearInterval(monTickTimer);
+    monTickTimer = null;
+  }
+
+  const endMs    = Date.now();
+  const duration = endMs - monStartMs;
+
+  // Final deepest window check: if no disturbances after last one, check from last to end
+  if (lastDisturbTs > 0) {
+    const finalGap = endMs - lastDisturbTs;
+    if (finalGap > deepestDuration) {
+      deepestDuration = finalGap;
+      deepestStart    = lastDisturbTs;
+      deepestEnd      = endMs;
+    }
+  } else if (disturbanceLog.length === 0) {
+    // No disturbances at all — entire night is deepest
+    deepestStart    = monStartMs;
+    deepestEnd      = endMs;
+    deepestDuration = duration;
+  }
+
+  const totalEvents = turnCount + restlessCount + manualEventCount;
+  const score = computeQualityScore(duration, turnCount, restlessCount, manualEventCount, deepestDuration);
+
+  reportData = {
+    date:          todayKey(),
+    startMs:       monStartMs,
+    endMs,
+    durationMs:    duration,
+    score,
+    turnCount,
+    restlessCount,
+    manualEventCount,
+    totalEvents,
+    deepestStart,
+    deepestEnd,
+    deepestDuration,
+    disturbanceLog: [...disturbanceLog],
+  };
+
+  saveNightData(reportData);
+  showReport(reportData);
+}
+
+// ─── Storage ───────────────────────────────────────────────────────────────────
+
+async function saveNightData(data) {
+  await R1.storageSet(SK.nightPrefix + data.date, {
+    date:          data.date,
+    startMs:       data.startMs,
+    endMs:         data.endMs,
+    durationMs:    data.durationMs,
+    score:         data.score,
+    turnCount:     data.turnCount,
+    restlessCount: data.restlessCount,
+    manualCount:   data.manualEventCount,
+    totalEvents:   data.totalEvents,
+    deepestStart:  data.deepestStart,
+    deepestEnd:    data.deepestEnd,
+  });
+
+  // Update rolling 7-day list
+  const recent = await loadWeekData();
+  // Remove any entry with same date
+  const filtered = recent.filter(e => e.date !== data.date);
+  filtered.push({
+    date:       data.date,
+    score:      data.score,
+    durationMs: data.durationMs,
+  });
+  // Keep only last 7 unique nights
+  filtered.sort((a, b) => a.date.localeCompare(b.date));
+  const last7 = filtered.slice(-7);
+  await R1.storageSet(SK.weekHistory, last7);
+}
+
+async function loadWeekData() {
+  const data = await R1.storageGet(SK.weekHistory);
+  return Array.isArray(data) ? data : [];
+}
+
+async function loadLastNight() {
+  const today = todayKey();
+  const data  = await R1.storageGet(SK.nightPrefix + today);
+  if (data) return data;
+
+  // Try yesterday
+  const yest = new Date();
+  yest.setDate(yest.getDate() - 1);
+  const yesterdayKey = yest.toISOString().slice(0, 10);
+  return R1.storageGet(SK.nightPrefix + yesterdayKey);
+}
+
+// ─── Report ────────────────────────────────────────────────────────────────────
+
+function showReport(data) {
+  appMode = 'report';
+  showScreen('report');
+
+  R1.setLED('amber');
+
+  const color = scoreToColor(data.score);
+  scoreRingFill.style.stroke = color;
+  const offset = SCORE_RING_CIRCUM * (1 - data.score / 100);
+  scoreRingFill.style.strokeDashoffset = String(offset);
+
+  scoreNumEl.textContent   = String(data.score);
+  reportDate.textContent   = data.date || '';
+
+  rstatDuration.textContent = fmtHoursMin(data.durationMs);
+  rstatEvents.textContent   = String(data.totalEvents ?? (data.turnCount + data.restlessCount + (data.manualCount || 0)));
+
+  if (data.deepestStart && data.deepestEnd && data.deepestEnd > data.deepestStart) {
+    rstatDeep.textContent = `${fmtTimeOfDay(data.deepestStart)}–${fmtTimeOfDay(data.deepestEnd)}`;
+  } else {
+    rstatDeep.textContent = 'n/a';
+  }
+
+  // Draw timeline
+  const log = data.disturbanceLog || [];
+  drawTimeline(rtCtx, 198, 42, log, data.startMs, data.durationMs);
+
+  speakReport(data);
+}
+
+function speakReport(data) {
+  const dur      = fmtHoursMinSpoken(data.durationMs);
+  const total    = data.totalEvents ?? (data.turnCount + data.restlessCount + (data.manualCount || 0));
+  const label    = scoreToLabel(data.score);
+  let deepStr    = '';
+  if (data.deepestStart && data.deepestEnd && data.deepestEnd > data.deepestStart) {
+    deepStr = ` Deepest period: ${fmtTimeOfDaySpoken(data.deepestStart)} to ${fmtTimeOfDaySpoken(data.deepestEnd)}.`;
+  }
+
+  R1.speak(
+    `Last night: ${dur} logged. Disturbance events: ${total}. ` +
+    `Sleep quality estimate: ${data.score} out of 100. ${label}.${deepStr} ` +
+    `This is an estimate only, not medical advice.`
+  );
+}
+
+// ─── Manual event overlay ──────────────────────────────────────────────────────
+
+function openManualEvent() {
+  if (appMode !== 'monitoring') return;
+  mevActive   = true;
+  mevTypeIdx  = 0;
+  mevTypeDisplay.textContent = EVENT_TYPES[mevTypeIdx];
+  mevOverlay.classList.add('visible');
+  R1.setLED('red');
+}
+
+function cycleManualEventType(dir) {
+  mevTypeIdx = (mevTypeIdx + dir + EVENT_TYPES.length) % EVENT_TYPES.length;
+  mevTypeDisplay.textContent = EVENT_TYPES[mevTypeIdx];
+}
+
+function confirmManualEvent() {
+  const type = EVENT_TYPES[mevTypeIdx];
+  const now  = Date.now();
+  disturbanceLog.push({ ts: now, type: 'manual', magnitude: 1.0, label: type });
+  manualEventCount++;
+  evtManualEl.textContent = String(manualEventCount);
+  recordDisturbance(now);
+  updateMonTimeline();
+  closeManualEvent();
+  showToast(`Marked: ${type}`);
+  R1.speak(`Marked: ${type}.`);
+}
+
+function closeManualEvent() {
+  mevActive = false;
+  mevOverlay.classList.remove('visible');
+  R1.setLED('off');
+}
+
+// ─── Weekly screen ─────────────────────────────────────────────────────────────
+
+async function openWeekly() {
+  appMode = 'weekly';
+  showScreen('weekly');
+  R1.setLED('blue');
+
+  weekData = await loadWeekData();
+
+  // Pad to always show 7 slots (most recent on right)
+  const today = todayKey();
+  const slots = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    const entry = weekData.find(e => e.date === key) || null;
+    slots.push(entry ? { ...entry } : null);
+  }
+
+  // Compute averages from non-null entries
+  const valid = slots.filter(Boolean);
+  if (valid.length > 0) {
+    const avgScore = Math.round(valid.reduce((s, e) => s + e.score, 0) / valid.length);
+    const avgDurMs = valid.reduce((s, e) => s + e.durationMs, 0) / valid.length;
+    wavgScore.textContent    = String(avgScore);
+    wavgDuration.textContent = (avgDurMs / 3600000).toFixed(1) + 'h';
+  } else {
+    wavgScore.textContent    = '—';
+    wavgDuration.textContent = '—';
+  }
+  wavgNights.textContent = String(valid.length);
+
+  drawWeeklyChart(slots);
+
+  if (valid.length === 0) {
+    R1.speak('No sleep data yet. Start monitoring tonight.');
+  } else {
+    const avgScore = Math.round(valid.reduce((s, e) => s + e.score, 0) / valid.length);
+    R1.speak(`7-day trend: ${valid.length} night${valid.length === 1 ? '' : 's'} tracked. Average score ${avgScore} out of 100.`);
+  }
+}
+
+// ─── PTT handlers ──────────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick', () => {
+  if (mevActive) {
+    confirmManualEvent();
+    return;
+  }
+
+  switch (appMode) {
+    case 'standby':
+      startConfirmFlow();
+      break;
+
+    case 'confirming':
+      // Second tap = confirm start
+      confirmToStartMonitoring();
+      break;
+
+    case 'monitoring':
+      // Single tap while monitoring = do nothing (don't want to accidentally stop)
+      showToast('Hold PTT to mark event');
+      break;
+
+    case 'report':
+      speakReport(reportData);
+      break;
+
+    case 'weekly':
+      // Re-read weekly summary
+      {
+        const valid = weekData.filter(Boolean);
+        if (valid.length === 0) {
+          R1.speak('No sleep data yet.');
+        } else {
+          const avgScore = Math.round(valid.reduce((s, e) => s + e.score, 0) / valid.length);
+          R1.speak(`7 night average: ${avgScore} out of 100. ${valid.length} nights logged.`);
+        }
+      }
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (mevActive) {
+    closeManualEvent();
+    R1.speak('Event cancelled.');
+    return;
+  }
+
+  switch (appMode) {
+    case 'confirming':
+      cancelConfirm();
+      R1.speak('Cancelled.');
+      break;
+
+    case 'monitoring':
+      openManualEvent();
+      R1.speak('Mark an event. Scroll to change type, tap PTT to confirm.');
+      break;
+
+    case 'report':
+      // Long press from report → back to standby
+      appMode = 'standby';
+      reportData = null;
+      showScreen('standby');
+      R1.setLED('off');
+      R1.speak('Returning to standby.');
+      break;
+
+    case 'weekly':
+      appMode = 'standby';
+      showScreen('standby');
+      R1.setLED('off');
+      R1.speak('Returning to standby.');
+      break;
+
+    case 'standby':
+      // Long press with no data → speak help
+      R1.speak('SleepDoor. Double-tap PTT to start monitoring. Place device face-up on your nightstand. Estimates only, not medical advice.');
+      break;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  // intentionally empty
+});
+
+// ─── Scroll handlers ───────────────────────────────────────────────────────────
+
+window.addEventListener('scrollUp', () => {
+  if (mevActive) {
+    cycleManualEventType(+1);
+    return;
+  }
+
+  switch (appMode) {
+    case 'standby':
+    case 'report':
+      openWeekly();
+      break;
+
+    case 'monitoring':
+      // Scroll while monitoring = stop and generate report
+      stopMonitoring();
+      break;
+
+    case 'weekly':
+      // Already on weekly, nothing above
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (mevActive) {
+    cycleManualEventType(-1);
+    return;
+  }
+
+  switch (appMode) {
+    case 'weekly':
+      // Scroll down from weekly → back to report if data exists, else standby
+      if (reportData) {
+        appMode = 'report';
+        showScreen('report');
+        R1.setLED('amber');
+      } else {
+        appMode = 'standby';
+        showScreen('standby');
+        R1.setLED('off');
+      }
+      break;
+
+    case 'monitoring':
+      stopMonitoring();
+      break;
+
+    case 'report':
+      // Scroll down from report → standby
+      appMode = 'standby';
+      reportData = null;
+      showScreen('standby');
+      R1.setLED('off');
+      break;
+  }
+});
+
+// ─── Init ──────────────────────────────────────────────────────────────────────
+
+R1.setLED('off');
+showScreen('standby');
+
+// Check if there's a saved night from last night or today
+const savedNight = await loadLastNight();
+if (savedNight && savedNight.durationMs > 0) {
+  reportData = {
+    ...savedNight,
+    totalEvents: savedNight.totalEvents ?? (
+      (savedNight.turnCount || 0) + (savedNight.restlessCount || 0) + (savedNight.manualCount || 0)
+    ),
+    manualEventCount: savedNight.manualCount || 0,
+    disturbanceLog:   [],
+  };
+
+  // Update standby hint to show data is available
+  const hint = document.getElementById('standby-tap-hint');
+  hint.innerHTML =
+    `double-tap PTT = start monitoring<br>` +
+    `<span style="color:#EF9F27">PTT = read last night's report</span><br>` +
+    `scroll = weekly trend<br>` +
+    `<span style="color:#1a1a28">— estimates only, not medical advice —</span>`;
+
+  R1.setLED('amber');
+  setTimeout(() => R1.setLED('off'), 2000);
+}
+
+</script>
+</body>
+</html>
+
+

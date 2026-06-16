@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sun Tracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #2a4a7a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a5a7a;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a6a8a;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a3a5a;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px 20px;
+}
+
+#home-icon {
+  font-size: 48px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #5a8ad4;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a5a7a;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  max-width: 220px;
+}
+
+.home-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: rgba(90, 138, 212, 0.08);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  width: 180px;
+}
+
+.entry-label {
+  font-size: 9px;
+  color: #4a5a7a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.entry-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #5a8ad4;
+}
+
+#screen-listening {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#listening-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#listening-icon {
+  font-size: 40px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+#listening-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a6a8a;
+  text-align: center;
+}
+
+#screen-loading {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+#loading-icon {
+  font-size: 40px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+#loading-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a6a8a;
+  text-align: center;
+}
+
+#screen-sun {
+  background: #0d0608;
+}
+
+#sun-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#sun-scroll::-webkit-scrollbar { display: none; }
+
+.sun-info {
+  padding: 12px 10px;
+  background: rgba(90, 138, 212, 0.1);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+.info-row {
+  font-size: 11px;
+  color: #5a8ad4;
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+
+.info-label {
+  color: #4a5a7a;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
+#sun-canvas {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  margin: 0 auto 8px;
+  background: rgba(13, 6, 8, 0.5);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+}
+
+.golden-hour {
+  padding: 12px 10px;
+  background: rgba(255, 200, 100, 0.08);
+  border: 1px solid rgba(255, 200, 100, 0.2);
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+.golden-label {
+  font-size: 9px;
+  color: #ffc864;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.golden-time {
+  font-size: 11px;
+  color: #ffc864;
+  line-height: 1.5;
+}
+
+#screen-city-info {
+  background: #0d0608;
+}
+
+#city-info-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+}
+#city-info-scroll::-webkit-scrollbar { display: none; }
+
+.city-display {
+  padding: 12px 10px;
+  background: rgba(90, 138, 212, 0.1);
+  border: 1px solid rgba(90, 138, 212, 0.2);
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+.city-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5a8ad4;
+  margin-bottom: 4px;
+}
+
+.city-coord {
+  font-size: 10px;
+  color: #4a5a7a;
+  line-height: 1.5;
+}
+
+#screen-error {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+  text-align: center;
+}
+
+#error-icon {
+  font-size: 40px;
+}
+
+#error-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a85a5a;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Sun Tracker</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="home-content">
+    <div id="home-icon">🌅</div>
+    <div id="home-title">Sun Tracker</div>
+    <div id="home-subtitle">
+      Track sunrise, sunset & golden hour.
+    </div>
+    <div class="home-entry">
+      <div class="entry-label">Current City</div>
+      <div id="home-city" class="entry-value">—</div>
+    </div>
+  </div>
+  <div class="hint">PTT = set city · scroll = view</div>
+</div>
+
+<!-- LISTENING SCREEN -->
+<div id="screen-listening" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Listening</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="listening-content">
+    <div id="listening-icon">🎤</div>
+    <div id="listening-msg">Say a city name...</div>
+  </div>
+  <div class="hint">Speaking...</div>
+</div>
+
+<!-- LOADING SCREEN -->
+<div id="screen-loading" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Loading</div>
+    <div class="hdr-badge">...</div>
+  </div>
+  <div id="loading-content">
+    <div id="loading-icon">☀️</div>
+    <div id="loading-msg">Fetching sun data...</div>
+  </div>
+  <div class="hint">Please wait...</div>
+</div>
+
+<!-- SUN DATA SCREEN -->
+<div id="screen-sun" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Sun Data</div>
+    <div id="sun-badge" class="hdr-badge">1</div>
+  </div>
+  <div id="sun-scroll">
+    <div class="city-display">
+      <div id="sun-city" class="city-name">—</div>
+      <div id="sun-coord" class="city-coord">—</div>
+    </div>
+    <canvas id="sun-canvas" width="220" height="120"></canvas>
+    <div class="sun-info">
+      <div class="info-row"><span class="info-label">Sunrise</span><span id="sun-sunrise">—</span></div>
+      <div class="info-row"><span class="info-label">Sunset</span><span id="sun-sunset">—</span></div>
+      <div class="info-row"><span class="info-label">Day Length</span><span id="sun-daylen">—</span></div>
+    </div>
+    <div class="golden-hour">
+      <div class="golden-label">Golden Hour</div>
+      <div class="golden-time" id="sun-golden">—</div>
+    </div>
+  </div>
+  <div class="hint">PTT = new city · scroll = info</div>
+</div>
+
+<!-- CITY INFO SCREEN -->
+<div id="screen-city-info" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">City Info</div>
+    <div class="hdr-badge">✓</div>
+  </div>
+  <div id="city-info-scroll">
+    <div class="city-display">
+      <div id="city-info-name" class="city-name">—</div>
+      <div id="city-info-coord" class="city-coord">—</div>
+    </div>
+  </div>
+  <div class="hint">PTT = fetch · scroll = back</div>
+</div>
+
+<!-- ERROR SCREEN -->
+<div id="screen-error" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Error</div>
+    <div class="hdr-badge">!</div>
+  </div>
+  <div id="error-content">
+    <div id="error-icon">⚠️</div>
+    <div id="error-msg">Could not fetch data. Try again.</div>
+  </div>
+  <div class="hint">hold = home</div>
+</div>
+
+</body>
+
+<!-- SCRIPTS — STANDARD LIBRARY -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Sun Tracker',
+  appIcon: '🌅'
+};
+
+const S = {
+  screen: 'home',
+  city: null,
+  lat: null,
+  lon: null,
+  sunrise: null,
+  sunset: null,
+  daylen: null,
+  currentTime: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  R1.setLED(color);
+}
+
+function speak(text) {
+  R1.speak(text).catch(() => {});
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function loadLastCity() {
+  try {
+    const stored = await R1.storageGet('suncity');
+    return stored ? JSON.parse(stored) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function saveLastCity(cityObj) {
+  try {
+    await R1.storageSet('suncity', JSON.stringify(cityObj));
+  } catch (_) {}
+}
+
+function formatTime(isoStr) {
+  try {
+    const d = new Date(isoStr);
+    const h = String(d.getUTCHours()).padStart(2, '0');
+    const m = String(d.getUTCMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
+  } catch (_) {
+    return '—';
+  }
+}
+
+function parseTimeHM(isoStr) {
+  try {
+    const d = new Date(isoStr);
+    return { h: d.getUTCHours(), m: d.getUTCMinutes() };
+  } catch (_) {
+    return { h: 0, m: 0 };
+  }
+}
+
+function drawSunArc(canvas, sunrise, sunset, currentTime) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const sunriseTime = parseTimeHM(sunrise);
+  const sunsetTime = parseTimeHM(sunset);
+  const sunriseMinutes = sunriseTime.h * 60 + sunriseTime.m;
+  const sunsetMinutes = sunsetTime.h * 60 + sunsetTime.m;
+  const totalMinutes = sunsetMinutes - sunriseMinutes;
+
+  const cx = canvas.width / 2;
+  const cy = canvas.height * 0.8;
+  const radius = Math.min(cx - 10, 80);
+
+  ctx.strokeStyle = '#5a8ad4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, Math.PI, 0, false);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 200, 100, 0.2)';
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, cy);
+  ctx.arc(cx, cy, radius, Math.PI, 0, false);
+  ctx.lineTo(cx + radius, cy);
+  ctx.fill();
+
+  const now = new Date(currentTime);
+  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+
+  if (currentMinutes >= sunriseMinutes && currentMinutes <= sunsetMinutes && totalMinutes > 0) {
+    const progress = (currentMinutes - sunriseMinutes) / totalMinutes;
+    const angle = Math.PI + progress * Math.PI;
+    const px = cx + Math.cos(angle) * radius;
+    const py = cy + Math.sin(angle) * radius;
+
+    ctx.fillStyle = '#ffc864';
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, 2 * Math.PI);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffc864';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#4a5a7a';
+  ctx.font = '9px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('Sunrise', cx - radius - 20, cy + 15);
+  ctx.fillText('Sunset', cx + radius + 20, cy + 15);
+}
+
+function computeGoldenHour(sunrise, sunset) {
+  const srTime = parseTimeHM(sunrise);
+  const ssTime = parseTimeHM(sunset);
+
+  const srMinutes = srTime.h * 60 + srTime.m;
+  const ssMinutes = ssTime.h * 60 + ssTime.m;
+
+  const afterSrH = srTime.h + Math.floor((srTime.m + 60) / 60);
+  const afterSrM = (srTime.m + 60) % 60;
+
+  const beforeSsH = ssTime.h - 1;
+  const beforeSsM = ssTime.m;
+
+  return {
+    afterSunrise: `${String(afterSrH).padStart(2, '0')}:${String(afterSrM).padStart(2, '0')}`,
+    beforeSunset: `${String(beforeSsH).padStart(2, '0')}:${String(beforeSsM).padStart(2, '0')}`
+  };
+}
+
+function formatDayLength(dayLengthHours) {
+  const h = Math.floor(dayLengthHours);
+  const m = Math.round((dayLengthHours - h) * 60);
+  return `${h}h ${m}m`;
+}
+
+async function geocodeCity(cityName) {
+  try {
+    const res = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(cityName) + '&count=1');
+    if (!res.ok) {
+      return null;
+    }
+    const data = await res.json();
+    if (!data.results || data.results.length === 0) {
+      return null;
+    }
+    const result = data.results[0];
+    return {
+      name: result.name,
+      country: result.country || '',
+      lat: result.latitude,
+      lon: result.longitude
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchSunData(lat, lon) {
+  try {
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&daily=sunrise,sunset,daylight_duration&forecast_days=1&timezone=auto');
+    if (!res.ok) {
+      return null;
+    }
+    const data = await res.json();
+    if (!data.daily || !data.daily.sunrise || !data.daily.sunset) {
+      return null;
+    }
+    return {
+      sunrise: data.daily.sunrise[0],
+      sunset: data.daily.sunset[0],
+      daylight_duration: data.daily.daylight_duration[0]
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function startListening() {
+  showScreen('listening');
+  led('blue');
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (_) {}
+}
+
+function stopListening() {
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (_) {}
+}
+
+window.onPluginMessage = function (data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && data.transcript) {
+    const heard = data.transcript.trim();
+    if (heard.length > 0) {
+      loadCityAndData(heard);
+    } else {
+      showScreen('home');
+      led('off');
+    }
+  }
+};
+
+async function loadCityAndData(cityName) {
+  showScreen('loading');
+  led('blue');
+
+  const geoResult = await geocodeCity(cityName);
+  if (!geoResult) {
+    showError();
+    return;
+  }
+
+  const sunResult = await fetchSunData(geoResult.lat, geoResult.lon);
+  if (!sunResult) {
+    showError();
+    return;
+  }
+
+  S.city = geoResult.name;
+  S.lat = geoResult.lat;
+  S.lon = geoResult.lon;
+  S.sunrise = sunResult.sunrise;
+  S.sunset = sunResult.sunset;
+  S.daylen = sunResult.daylight_duration;
+  S.currentTime = new Date().toISOString();
+
+  const cityObj = {
+    name: geoResult.name,
+    country: geoResult.country,
+    lat: geoResult.lat,
+    lon: geoResult.lon
+  };
+  await saveLastCity(cityObj);
+
+  updateHomeCity();
+  showSunScreen();
+  led('green');
+
+  speak(`${S.city}. Sunrise at ${formatTime(S.sunrise)}, sunset at ${formatTime(S.sunset)}.`);
+}
+
+function updateHomeCity() {
+  $('home-city').textContent = S.city || '—';
+}
+
+function showSunScreen() {
+  showScreen('sun');
+
+  $('sun-city').textContent = escHtml(S.city || '—');
+  $('sun-coord').textContent = `${S.lat?.toFixed(2) || '—'}, ${S.lon?.toFixed(2) || '—'}`;
+  $('sun-sunrise').textContent = formatTime(S.sunrise);
+  $('sun-sunset').textContent = formatTime(S.sunset);
+  $('sun-daylen').textContent = formatDayLength(S.daylen);
+
+  const canvas = $('sun-canvas');
+  drawSunArc(canvas, S.sunrise, S.sunset, S.currentTime);
+
+  const golden = computeGoldenHour(S.sunrise, S.sunset);
+  $('sun-golden').innerHTML = `After sunrise: <strong>${golden.afterSunrise}</strong><br>Before sunset: <strong>${golden.beforeSunset}</strong>`;
+}
+
+function showCityInfoScreen() {
+  showScreen('city-info');
+  $('city-info-name').textContent = escHtml(S.city || '—');
+  $('city-info-coord').textContent = `${S.lat?.toFixed(4) || '—'}, ${S.lon?.toFixed(4) || '—'}`;
+}
+
+function showError() {
+  showScreen('error');
+  led('red');
+  setTimeout(() => {
+    showScreen('home');
+    led('off');
+  }, 3000);
+}
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      if (S.city) {
+        showSunScreen();
+      }
+      break;
+    case 'sun':
+      showCityInfoScreen();
+      break;
+    case 'city-info':
+      showSunScreen();
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch (S.screen) {
+    case 'home':
+      startListening();
+      break;
+    case 'sun':
+      startListening();
+      break;
+    case 'city-info':
+      loadCityAndData(S.city);
+      break;
+  }
+});
+
+(async () => {
+  const lastCity = await loadLastCity();
+  if (lastCity) {
+    S.city = lastCity.name;
+    S.lat = lastCity.lat;
+    S.lon = lastCity.lon;
+    updateHomeCity();
+
+    const sunResult = await fetchSunData(lastCity.lat, lastCity.lon);
+    if (sunResult) {
+      S.sunrise = sunResult.sunrise;
+      S.sunset = sunResult.sunset;
+      S.daylen = sunResult.daylight_duration;
+      S.currentTime = new Date().toISOString();
+    }
+  }
+
+  showScreen('home');
+  led('off');
+  speak('Sun Tracker ready. Press PTT to set your city.');
+})();
+</script>
+
+</html>

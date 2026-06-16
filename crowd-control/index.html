@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crowd Control</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-crowd {
+  background: #0d0608;
+  padding: 0;
+}
+
+#crowd-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#reaction-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#reaction-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#canvas {
+  width: 100%;
+  height: 150px;
+  background: #080305;
+  border: 1px solid #1e1015;
+}
+
+#crowd-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Crowd Control</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">👥</div>
+    <div id="home-title">Crowd Control</div>
+    <div id="home-subtitle">
+      Scroll to select a crowd reaction.
+      Press PTT to play the selected reaction.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = play reaction</div>
+</div>
+
+<!-- CROWD SCREEN -->
+<div id="screen-crowd" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Crowd Reaction</div>
+    <div class="hdr-badge" id="crowd-badge">👥</div>
+  </div>
+
+  <div id="crowd-content">
+    <div>
+      <div id="reaction-label">Reaction</div>
+      <div id="reaction-display">Cheering</div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="crowd-hint">Scroll to select · PTT = play reaction</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Crowd Control', appIcon: '👥' };
+
+const S = {
+  screen: 'home',
+  reactionIndex: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+const reactions = [
+  { name: 'Cheering', color: '#639922' },
+  { name: 'Booing', color: '#c04d4d' },
+  { name: 'Gasping', color: '#ffcc00' },
+  { name: 'Confused Murmuring', color: '#8a8a8a' },
+  { name: 'Ooooh', color: '#e8ddd4' }
+];
+
+function updateDisplay() {
+  const reaction = reactions[S.reactionIndex];
+  $('reaction-display').textContent = reaction.name;
+  drawCanvas(reaction.color);
+}
+
+function drawCanvas(color) {
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+async function saveReaction() {
+  try {
+    await R1.storageSet('crowd_last', S.reactionIndex);
+  } catch (_) {}
+}
+
+async function loadReaction() {
+  try {
+    const last = await R1.storageGet('crowd_last');
+    if (last !== null) {
+      S.reactionIndex = last;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('crowd');
+    speak('Select a crowd reaction.');
+  } else if (S.screen === 'crowd') {
+    playReaction();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'crowd') {
+    S.reactionIndex = Math.max(0, S.reactionIndex - 1);
+    updateDisplay();
+    speak(reactions[S.reactionIndex].name);
+    saveReaction();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'crowd') {
+    S.reactionIndex = Math.min(reactions.length - 1, S.reactionIndex + 1);
+    updateDisplay();
+    speak(reactions[S.reactionIndex].name);
+    saveReaction();
+  }
+});
+
+function playReaction() {
+  const reaction = reactions[S.reactionIndex];
+  const context = new (window.AudioContext || window.webkitAudioContext)();
+  const oscillator = context.createOscillator();
+  const noise = context.createBufferSource();
+
+  // Create white noise
+  const bufferSize = 2 * context.sampleRate;
+  const buffer = context.createBuffer(1, bufferSize, context.sampleRate);
+  const output = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    output[i] = Math.random() * 2 - 1;
+  }
+
+  noise.buffer = buffer;
+  noise.connect(context.destination);
+
+  oscillator.type = 'sine';
+  oscillator.frequency.value = 440 + Math.random() * 100; // Random frequency
+  oscillator.connect(context.destination);
+
+  oscillator.start();
+  noise.start();
+
+  oscillator.stop(context.currentTime + 2);
+  noise.stop(context.currentTime + 2);
+
+  speak(`Playing ${reaction.name}`);
+}
+
+led('off');
+speak('Crowd Control ready. Scroll to select a reaction.');
+loadReaction();
+</script>
+
+</html>

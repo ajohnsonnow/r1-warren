@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR Studio</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-gen {
+  background: #0d0608;
+  position: relative;
+  padding: 0;
+}
+
+#screen-preview {
+  background: #0d0608;
+  position: relative;
+  padding: 0;
+}
+
+#screen-library {
+  background: #0d0608;
+  position: relative;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#library-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.lib-item {
+  padding: 6px 8px;
+  margin: 2px 0;
+  background: #1a0d12;
+  border: 1px solid #2a1820;
+  border-radius: 3px;
+  font-size: 9px;
+  color: #a8d4d4;
+  cursor: pointer;
+}
+.lib-item:active {
+  background: #2a1820;
+}
+.lib-item-type {
+  color: #5a3040;
+  font-size: 8px;
+  margin-top: 2px;
+}
+
+#gen-info {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  background: rgba(13, 6, 8, 0.9);
+  padding: 12px;
+  border-radius: 4px;
+  border: 1px solid #2a1820;
+  max-width: 200px;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.gen-label {
+  color: #7a7a5a;
+  margin-bottom: 3px;
+}
+.gen-label-text {
+  color: #a8d4d4;
+  font-weight: 600;
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-gen" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">QR Studio — Gen</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <canvas id="gen-canvas"></canvas>
+  <div id="gen-info">
+    <div class="gen-label">Type: <span id="gen-type">URL</span></div>
+    <div class="gen-label-text" id="gen-label"></div>
+    <div class="gen-label">scroll = type · PTT = enter</div>
+  </div>
+  <div class="hint">Enter text via PTT or scroll to cycle type</div>
+</div>
+
+<div id="screen-preview" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">QR Studio — Preview</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <canvas id="preview-canvas"></canvas>
+  <div class="hint">scroll = close · longPress = delete</div>
+</div>
+
+<div id="screen-library" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">QR Studio — Library</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+  <div id="library-list"></div>
+  <div class="hint">scroll to select · PTT to view</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'QR Studio', appIcon: '⬛' };
+
+const S = {
+  currentType: 0,
+  types: ['URL', 'WiFi', 'vCard', 'Text'],
+  payload: '',
+  library: [],
+  selectedLibIdx: 0,
+  currentScreen: 'gen',
+};
+
+const $ = (id) => document.getElementById(id);
+
+function gf256Add(a, b) {
+  return a ^ b;
+}
+
+function gf256Mul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  let r = 0;
+  for (let i = 0; i < 8; i++) {
+    if (b & 1) r ^= a;
+    const carry = a & 0x80;
+    a = (a << 1) & 0xff;
+    if (carry) a ^= 0x1d;
+    b >>= 1;
+  }
+  return r;
+}
+
+function gf256Div(a, b) {
+  const exp = [1, 2, 4, 8, 16, 32, 64, 128, 29, 58, 116, 232, 205, 135, 19, 38, 76, 152, 45, 90, 180, 117, 234, 201, 143, 3, 6, 12, 24, 48, 96, 192, 157, 39, 78, 156, 37, 74, 148, 53, 106, 212, 181, 119, 238, 193, 159, 35, 70, 140, 5, 10, 20, 40, 80, 160, 93, 186, 105, 210, 185, 111, 222, 161, 95, 190, 97, 194, 153, 47, 94, 188, 101, 202, 137, 15, 30, 60, 120, 240, 253, 231, 195, 151, 51, 102, 204, 133, 23, 46, 92, 184, 109, 218, 169, 79, 158, 33, 66, 132, 21, 42, 84, 168, 77, 154, 41, 82, 164, 85, 170, 73, 146, 57, 114, 228, 197, 147, 59, 118, 236, 197, 151, 51, 102, 204, 133, 23, 46, 92, 184, 109, 218, 169, 79, 158, 33, 66, 132, 21, 42, 84, 168, 77, 154, 41, 82, 164, 85, 170, 73, 146, 57, 114, 228, 197, 147, 59, 118, 236, 205, 135, 19, 38, 76, 152, 45, 90, 180, 117, 234, 201, 143, 3, 6, 12, 24, 48, 96, 192, 157, 39, 78, 156, 37, 74, 148, 53, 106, 212, 181, 119, 238, 193, 159, 35, 70, 140, 5, 10, 20, 40, 80, 160, 93, 186, 105, 210, 185, 111, 222, 161, 95, 190, 97, 194, 153, 47, 94, 188, 101, 202, 137, 15, 30, 60, 120, 240, 253, 231, 195, 151, 51, 102, 204, 133, 23, 46, 92, 184, 109, 218, 169, 79, 158, 33, 66, 132, 21, 42, 84, 168, 77, 154, 41, 82, 164, 85, 170, 73, 146, 57, 114, 228, 197, 147, 59, 118, 236, 205, 135, 19, 38, 76, 152, 45, 90, 180, 117, 234, 201, 143, 3, 6, 12, 24, 48, 96, 192, 157, 39, 78, 156, 37, 74, 148, 53, 106, 212, 181, 119, 238, 193, 159, 35, 70, 140, 5, 10, 20, 40, 80, 160, 93, 186, 105, 210, 185, 111, 222, 161, 95, 190, 97, 194, 153, 47, 94, 188, 101, 202, 137, 15, 30, 60, 120, 240, 253, 231, 195, 151, 51, 102, 204, 133, 23, 46, 92, 184, 109, 218, 169, 79, 158, 33, 66, 132, 21, 42, 84, 168, 77, 154, 41, 82, 164, 85, 170, 73, 146, 57, 114, 228, 197, 147, 59, 118, 236];
+  const logA = [0, 0, 1, 25, 2, 50, 26, 166, 3, 100, 51, 161, 27, 191, 167, 106, 4, 141, 101, 163, 52, 204, 162, 29, 28, 25, 192, 166, 173, 106, 241, 7, 5, 32, 142, 239, 102, 233, 164, 53, 197, 205, 128, 163, 30, 158, 190, 7, 174, 179, 107, 73, 242, 33, 8, 93, 143, 198, 240, 119, 103, 155, 234, 151, 165, 54, 208, 206, 120, 130, 131, 164, 31, 183, 159, 141, 8, 175, 249, 180, 108, 81, 243, 40, 34, 164, 9, 181, 94, 144, 25, 199, 76, 241, 147, 120, 104, 5, 235, 201, 152, 218, 166, 55, 23, 209, 23, 207, 234, 121, 13, 132, 99, 165, 32, 147, 184, 160, 142, 25, 9, 106, 176, 250, 100, 181, 109, 35, 244, 41, 35, 165, 165, 10, 87, 182, 95, 145, 26, 200, 50, 242, 77, 76, 242, 2, 148, 121, 174, 105, 153, 6, 219, 167, 56, 120, 210, 56, 208, 234, 122, 14, 133, 221, 166, 33, 148, 185, 161, 143, 26, 10, 226, 177, 251, 101, 182, 110, 206, 245, 42, 36, 166, 166, 11, 68, 183, 96, 146, 27, 201, 51, 243, 78, 77, 243, 3, 149, 122, 175, 106, 154, 7, 220, 168, 57, 121, 211, 57, 209, 235, 123, 15, 134, 222, 167, 34, 149, 186, 162, 144, 27, 11, 83, 178, 252, 102, 183, 111, 207, 246, 43, 37, 167, 167, 12, 70, 184, 97, 147, 28, 202, 52, 244, 79, 78, 244, 4, 150, 123, 176, 107, 155, 8, 221, 169, 58, 122, 212, 58, 210, 236, 124];
+  if (b === 0) return 0;
+  const aLog = logA[a];
+  const bLog = logA[b];
+  return exp[(aLog + 256 - bLog) % 255];
+}
+
+function rsEncode(data, nsym) {
+  const msg = data.slice();
+  const gen = [1];
+  for (let i = 0; i < nsym; i++) {
+    const c = [0];
+    for (let j = 0; j <= i; j++) {
+      const idx = j < gen.length ? gen[j] : 0;
+      c[j] = gf256Mul(idx, 2);
+      if (j > 0) c[j] = gf256Add(c[j], gen[j - 1] || 0);
+    }
+    gen.length = 0;
+    for (let j = 0; j < c.length; j++) gen[j] = c[j];
+  }
+  for (let i = 0; i < data.length; i++) {
+    const coeff = msg[i];
+    if (coeff === 0) {
+      msg.splice(i, 1);
+      i--;
+    } else {
+      for (let j = 0; j < gen.length; j++) {
+        msg[i + j] = gf256Add(msg[i + j], gf256Mul(gen[j], coeff));
+      }
+    }
+  }
+  const ecc = msg.slice(data.length);
+  return data.concat(ecc);
+}
+
+function encodeQR(text, version) {
+  const eccLevel = 'M';
+  const mode = 4;
+  const charCount = text.length;
+
+  let data = [];
+  data.push((mode << 4) | ((charCount >> 8) & 0xf));
+  data.push(charCount & 0xff);
+
+  for (let i = 0; i < text.length; i++) {
+    data.push(text.charCodeAt(i));
+  }
+
+  const eccCounts = [[7, 10], [10, 16], [15, 26], [20, 36], [26, 48]];
+  const nsym = version <= 6 ? eccCounts[version - 1][eccLevel === 'M' ? 1 : 0] : 48;
+
+  const encoded = rsEncode(data, nsym);
+  return encoded;
+}
+
+function createQRMatrix(text, version) {
+  const size = 17 + version * 4;
+  const matrix = [];
+
+  for (let i = 0; i < size; i++) {
+    matrix[i] = [];
+    for (let j = 0; j < size; j++) {
+      matrix[i][j] = 0;
+    }
+  }
+
+  for (let i = 0; i < 7; i++) {
+    for (let j = 0; j < 7; j++) {
+      const dark = (i < 6 && j < 6) || (i === 6) || (j === 6);
+      matrix[i][j] = dark ? 1 : 0;
+      matrix[size - 7 + i][j] = dark ? 1 : 0;
+      matrix[i][size - 7 + j] = dark ? 1 : 0;
+    }
+  }
+
+  matrix[7][0] = 0;
+  matrix[0][7] = 0;
+  matrix[7][7] = 0;
+  matrix[7][8] = 1;
+  matrix[8][7] = 1;
+  for (let i = 0; i < 8; i++) {
+    matrix[i][8] = i < 6 ? 1 : (i === 6 ? 0 : 1);
+    matrix[8][i] = i < 6 ? 1 : (i === 6 ? 0 : 1);
+    matrix[size - 8 + i][8] = i < 2 ? 1 : 0;
+    matrix[8][size - 8 + i] = i < 2 ? 1 : 0;
+  }
+
+  for (let i = 0; i < size; i++) {
+    if ((i % 2) === 0) {
+      matrix[6][i] = 1;
+      matrix[i][6] = 1;
+    }
+  }
+
+  if (version >= 2) {
+    const coords = [[size - 11, size - 11]];
+    for (const [ay, ax] of coords) {
+      for (let i = ay - 2; i <= ay + 2; i++) {
+        for (let j = ax - 2; j <= ax + 2; j++) {
+          if (i >= 0 && i < size && j >= 0 && j < size) {
+            matrix[i][j] = Math.abs(i - ay) === 2 || Math.abs(j - ax) === 2 ? 1 : (Math.abs(i - ay) === 1 && Math.abs(j - ax) === 1 ? 0 : 1);
+          }
+        }
+      }
+    }
+  }
+
+  const data = encodeQR(text, version);
+  let bitIdx = 0;
+  const bits = [];
+  for (let i = 0; i < data.length; i++) {
+    for (let j = 7; j >= 0; j--) {
+      bits.push((data[i] >> j) & 1);
+    }
+  }
+
+  for (let i = size - 1; i > 8; i -= 2) {
+    if (i === 6) i--;
+    for (let row = size - 1; row >= 0; row--) {
+      for (let col = 0; col < 2; col++) {
+        const x = i - col;
+        if (x > 8 && !(row === 6 && x === 6)) {
+          if (bitIdx < bits.length) {
+            matrix[row][x] = bits[bitIdx];
+          }
+          bitIdx++;
+        }
+      }
+    }
+  }
+
+  let darkCount = 0;
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      if (matrix[i][j]) darkCount++;
+    }
+  }
+
+  const mask = darkCount % 2 === 0 ? 0 : 1;
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      if ((i + j) % 2 === 0) {
+        matrix[i][j] ^= mask;
+      }
+    }
+  }
+
+  return matrix;
+}
+
+function renderQRtoCanvas(canvas, matrix, moduleSize) {
+  const ctx = canvas.getContext('2d');
+  const size = matrix.length;
+  const totalSize = size * moduleSize;
+
+  canvas.width = totalSize;
+  canvas.height = totalSize;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, totalSize, totalSize);
+
+  ctx.fillStyle = '#000000';
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      if (matrix[i][j]) {
+        ctx.fillRect(j * moduleSize, i * moduleSize, moduleSize, moduleSize);
+      }
+    }
+  }
+}
+
+function getPayloadForType() {
+  const type = S.types[S.currentType];
+
+  if (type === 'URL') {
+    return S.payload || 'https://example.com';
+  } else if (type === 'WiFi') {
+    const parts = S.payload.split('|');
+    const ssid = parts[0] || 'MyNetwork';
+    const pass = parts[1] || 'password';
+    return `WIFI:T:WPA;S:${ssid};P:${pass};;`;
+  } else if (type === 'vCard') {
+    const parts = S.payload.split('|');
+    const name = parts[0] || 'John Doe';
+    const phone = parts[1] || '';
+    return `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nTEL:${phone}\nEND:VCARD`;
+  }
+
+  return S.payload || 'Hello World';
+}
+
+function getVersion(text) {
+  const len = new TextEncoder().encode(text).length;
+  if (len <= 41) return 1;
+  if (len <= 77) return 2;
+  if (len <= 127) return 3;
+  if (len <= 187) return 4;
+  if (len <= 255) return 5;
+  return 6;
+}
+
+function drawGenerator() {
+  const canvas = $('gen-canvas');
+  const type = S.types[S.currentType];
+  const payload = getPayloadForType();
+  const version = getVersion(payload);
+
+  const matrix = createQRMatrix(payload, version);
+  const moduleSize = Math.min(240, 282) / matrix.length;
+
+  renderQRtoCanvas(canvas, matrix, Math.max(1, Math.floor(moduleSize)));
+
+  $('gen-type').textContent = type;
+  let label = S.payload || '(empty)';
+  if (label.length > 30) label = label.substring(0, 27) + '...';
+  $('gen-label').textContent = label;
+}
+
+function setScreen(name) {
+  S.currentScreen = name;
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+
+  if (name === 'library') {
+    renderLibrary();
+  } else if (name === 'preview') {
+    const canvas = $('preview-canvas');
+    const type = S.types[S.currentType];
+    const payload = getPayloadForType();
+    const version = getVersion(payload);
+    const matrix = createQRMatrix(payload, version);
+    const moduleSize = Math.ceil(282 / matrix.length);
+
+    canvas.parentElement.style.overflow = 'hidden';
+    renderQRtoCanvas(canvas, matrix, moduleSize);
+  }
+}
+
+function renderLibrary() {
+  const list = $('library-list');
+  list.innerHTML = '';
+
+  if (S.library.length === 0) {
+    list.innerHTML = '<div style="padding: 12px; text-align: center; color: #5a3040;">No saved codes</div>';
+    return;
+  }
+
+  S.library.forEach((item, idx) => {
+    const div = document.createElement('div');
+    div.className = 'lib-item';
+    div.textContent = `${item.label || '(no label)'}`;
+    div.innerHTML += `<div class="lib-item-type">${item.type}</div>`;
+    div.addEventListener('click', () => {
+      S.selectedLibIdx = idx;
+      selectAndPreview();
+    });
+    list.appendChild(div);
+  });
+}
+
+function selectAndPreview() {
+  if (S.library.length === 0) return;
+
+  const item = S.library[S.selectedLibIdx];
+  S.payload = item.payload;
+  S.currentType = S.types.indexOf(item.type);
+
+  setScreen('preview');
+  speak(`${item.type}: ${item.label}`);
+}
+
+async function saveLibraryState() {
+  try {
+    await R1.storageSet('qr-studio-library', S.library);
+  } catch (_) {}
+}
+
+async function loadLibraryState() {
+  try {
+    const saved = await R1.storageGet('qr-studio-library');
+    if (saved && Array.isArray(saved)) {
+      S.library = saved;
+    }
+  } catch (_) {}
+}
+
+async function init() {
+  await loadLibraryState();
+  drawGenerator();
+
+  window.addEventListener('scrollUp', async () => {
+    if (S.currentScreen === 'gen') {
+      S.currentType = (S.currentType - 1 + S.types.length) % S.types.length;
+      S.payload = '';
+      drawGenerator();
+      speak(S.types[S.currentType]);
+    } else if (S.currentScreen === 'library') {
+      S.selectedLibIdx = Math.max(0, S.selectedLibIdx - 1);
+      renderLibrary();
+    }
+  });
+
+  window.addEventListener('scrollDown', async () => {
+    if (S.currentScreen === 'gen') {
+      S.currentType = (S.currentType + 1) % S.types.length;
+      S.payload = '';
+      drawGenerator();
+      speak(S.types[S.currentType]);
+    } else if (S.currentScreen === 'library') {
+      S.selectedLibIdx = Math.min(S.library.length - 1, S.selectedLibIdx + 1);
+      renderLibrary();
+    }
+  });
+
+  let inputBuffer = '';
+  window.addEventListener('CreationVoiceHandler', async (evt) => {
+    if (S.currentScreen === 'gen') {
+      const text = evt.detail?.transcript || evt.detail?.text || '';
+      if (text) {
+        S.payload = text;
+        drawGenerator();
+
+        const type = S.types[S.currentType];
+        S.library.push({ type: type, label: text.substring(0, 40), payload: text });
+        await saveLibraryState();
+
+        speak('Saved to library');
+        setScreen('library');
+      }
+    }
+  });
+
+  window.addEventListener('sideClick', async () => {
+    if (S.currentScreen === 'gen') {
+      if (S.payload.length === 0) {
+        speak('Enter text first');
+        return;
+      }
+      const type = S.types[S.currentType];
+      const payload = getPayloadForType();
+      S.library.push({ type: type, label: S.payload.substring(0, 40), payload: payload });
+      await saveLibraryState();
+      speak('Saved');
+      setScreen('library');
+    } else if (S.currentScreen === 'library') {
+      selectAndPreview();
+    } else if (S.currentScreen === 'preview') {
+      setScreen('library');
+    }
+  });
+
+  window.addEventListener('scrollUp', async () => {
+    if (S.currentScreen === 'preview') {
+      setScreen('library');
+    }
+  });
+
+  window.addEventListener('scrollDown', async () => {
+    if (S.currentScreen === 'preview') {
+      setScreen('library');
+    }
+  });
+
+  window.addEventListener('longPressEnd', async () => {
+    if (S.currentScreen === 'preview' && S.library.length > 0) {
+      S.library.splice(S.selectedLibIdx, 1);
+      await saveLibraryState();
+      if (S.library.length === 0) {
+        setScreen('gen');
+      } else {
+        S.selectedLibIdx = Math.min(S.selectedLibIdx, S.library.length - 1);
+        setScreen('library');
+      }
+      speak('Deleted');
+    }
+  });
+}
+
+init();
+</script>
+
+</body>
+</html>

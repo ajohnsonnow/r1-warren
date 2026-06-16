@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OpSecCheck</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0b0f14;
+  color: #e0e6ed;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Views ───────────────────────────────────────────────── */
+.view { width: 230px; height: 272px; display: none; flex-direction: column; }
+.view.active { display: flex; }
+
+/* ── BOOT VIEW ───────────────────────────────────────────── */
+#view-boot {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #0b0f14;
+}
+#boot-icon {
+  font-size: 38px;
+  line-height: 1;
+}
+#boot-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #58d68d;
+  letter-spacing: 0.06em;
+}
+#boot-sub {
+  font-size: 12px;
+  color: #6b7a8d;
+  text-align: center;
+  padding: 0 16px;
+}
+#boot-hint {
+  font-size: 11px;
+  color: #3d8bcd;
+  text-align: center;
+  padding: 0 12px;
+  line-height: 1.5;
+}
+
+/* ── AUDIT VIEW ──────────────────────────────────────────── */
+#view-audit {
+  background: #0b0f14;
+}
+
+#audit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 4px;
+  background: #131920;
+  border-bottom: 1px solid #1e2a36;
+  flex-shrink: 0;
+  min-height: 34px;
+}
+#audit-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #3d8bcd;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#audit-score-display {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e0e6ed;
+}
+
+/* Progress bar */
+#progress-track {
+  width: 100%;
+  height: 4px;
+  background: #1e2a36;
+  flex-shrink: 0;
+}
+#progress-fill {
+  height: 4px;
+  background: #3d8bcd;
+  transition: width 0.35s ease;
+  width: 0%;
+}
+
+/* Item number badge */
+#item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 2px;
+  flex-shrink: 0;
+}
+#item-num {
+  font-size: 11px;
+  color: #6b7a8d;
+  letter-spacing: 0.04em;
+}
+#auto-badge {
+  font-size: 10px;
+  background: #1a2a1a;
+  color: #58d68d;
+  border: 1px solid #2d5a2d;
+  border-radius: 3px;
+  padding: 1px 5px;
+  display: none;
+}
+#auto-badge.visible { display: inline-block; }
+
+/* Item text */
+#item-text-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+}
+#item-text {
+  font-size: 19px;
+  font-weight: 700;
+  color: #e0e6ed;
+  text-align: center;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+/* Response state indicator */
+#response-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+#response-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #1e2a36;
+  margin-right: 8px;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+#response-text {
+  font-size: 13px;
+  color: #6b7a8d;
+  font-style: italic;
+}
+#response-indicator.pass  #response-dot { background: #58d68d; }
+#response-indicator.fail  #response-dot { background: #e05252; }
+#response-indicator.skip  #response-dot { background: #c89b3c; }
+#response-indicator.pass  #response-text { color: #58d68d; font-style: normal; }
+#response-indicator.fail  #response-text { color: #e05252; font-style: normal; }
+#response-indicator.skip  #response-text { color: #c89b3c; font-style: normal; }
+
+/* Controls legend */
+#audit-controls {
+  background: #0e151d;
+  border-top: 1px solid #1e2a36;
+  padding: 5px 8px 5px;
+  flex-shrink: 0;
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: #4a5a6a;
+  margin-bottom: 2px;
+}
+.ctrl-row:last-child { margin-bottom: 0; }
+.ctrl-key {
+  background: #1e2a36;
+  border: 1px solid #2d3d4d;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 10px;
+  color: #7a9ab8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── RESULT VIEW ─────────────────────────────────────────── */
+#view-result {
+  background: #0b0f14;
+}
+
+#result-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px 6px;
+  background: #131920;
+  border-bottom: 1px solid #1e2a36;
+  flex-shrink: 0;
+}
+#result-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b7a8d;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+#score-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 10px 8px;
+  flex-shrink: 0;
+}
+#score-fraction {
+  font-size: 38px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #e0e6ed;
+}
+#score-pct {
+  font-size: 14px;
+  color: #6b7a8d;
+  margin-top: 3px;
+}
+#score-verdict {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 6px;
+  text-align: center;
+}
+
+#failed-list-wrap {
+  flex: 1;
+  overflow: hidden;
+  padding: 0 8px 4px;
+}
+#failed-list-title {
+  font-size: 10px;
+  color: #6b7a8d;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 3px;
+}
+.failed-item {
+  font-size: 12px;
+  color: #e05252;
+  padding: 2px 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  line-height: 1.3;
+}
+.failed-bullet {
+  color: #e05252;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+#result-footer {
+  border-top: 1px solid #1e2a36;
+  padding: 6px 8px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#result-hint {
+  font-size: 10px;
+  color: #3d5a7d;
+  line-height: 1.4;
+}
+#trend-mini {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 24px;
+  flex-shrink: 0;
+}
+.trend-bar {
+  width: 10px;
+  border-radius: 2px 2px 0 0;
+  min-height: 3px;
+  background: #3d8bcd;
+  transition: height 0.3s;
+}
+
+/* ── REMEDIATION VIEW ────────────────────────────────────── */
+#view-remediation {
+  background: #0b0f14;
+}
+
+#rem-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #1a0f0f;
+  border-bottom: 1px solid #3a1a1a;
+  flex-shrink: 0;
+}
+#rem-icon { font-size: 16px; }
+#rem-title { font-size: 13px; font-weight: 700; color: #e05252; }
+
+#rem-item-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e0e6ed;
+  padding: 8px 10px 4px;
+  flex-shrink: 0;
+}
+#rem-steps {
+  flex: 1;
+  overflow: hidden;
+  padding: 0 10px;
+}
+.rem-step {
+  font-size: 12px;
+  color: #b0bec8;
+  padding: 3px 0;
+  display: flex;
+  gap: 6px;
+  line-height: 1.35;
+}
+.rem-step-num {
+  color: #e07a3c;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+#rem-footer {
+  border-top: 1px solid #1e2a36;
+  padding: 7px 10px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #3d5a7d;
+  text-align: center;
+}
+
+/* ── TREND VIEW ──────────────────────────────────────────── */
+#view-trend {
+  background: #0b0f14;
+}
+
+#trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: #131920;
+  border-bottom: 1px solid #1e2a36;
+  flex-shrink: 0;
+}
+#trend-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #3d8bcd;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#trend-avg-label {
+  font-size: 12px;
+  color: #6b7a8d;
+}
+
+#trend-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 14px 4px;
+  height: 90px;
+  flex-shrink: 0;
+}
+.trend-day-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.trend-day-rect {
+  width: 22px;
+  border-radius: 3px 3px 0 0;
+  min-height: 4px;
+  transition: height 0.4s ease;
+}
+.trend-day-rect.score-high  { background: #58d68d; }
+.trend-day-rect.score-mid   { background: #c89b3c; }
+.trend-day-rect.score-low   { background: #e05252; }
+.trend-day-rect.score-none  { background: #1e2a36; }
+.trend-day-label {
+  font-size: 9px;
+  color: #4a5a6a;
+  letter-spacing: 0.02em;
+}
+
+#most-failed-section {
+  flex: 1;
+  padding: 8px 10px 0;
+  overflow: hidden;
+}
+#most-failed-title {
+  font-size: 10px;
+  color: #6b7a8d;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 5px;
+}
+.mf-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.mf-name {
+  font-size: 12px;
+  color: #b0bec8;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-bar-track {
+  width: 48px;
+  height: 6px;
+  background: #1e2a36;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.mf-bar-fill {
+  height: 6px;
+  background: #e05252;
+  border-radius: 3px;
+}
+.mf-pct {
+  font-size: 10px;
+  color: #e05252;
+  width: 26px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+#trend-footer {
+  border-top: 1px solid #1e2a36;
+  padding: 6px 10px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #3d5a7d;
+  text-align: center;
+}
+
+/* ── ADD-ITEM VIEW ───────────────────────────────────────── */
+#view-add {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #0b0f14;
+}
+#add-icon { font-size: 34px; }
+#add-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #c89b3c;
+  text-align: center;
+}
+#add-sub {
+  font-size: 12px;
+  color: #6b7a8d;
+  text-align: center;
+  padding: 0 16px;
+  line-height: 1.5;
+}
+#add-status {
+  font-size: 13px;
+  color: #3d8bcd;
+  min-height: 22px;
+  text-align: center;
+  padding: 0 12px;
+}
+#add-transcript {
+  font-size: 14px;
+  color: #e0e6ed;
+  text-align: center;
+  padding: 0 12px;
+  min-height: 20px;
+  font-style: italic;
+}
+
+/* ── CHECKING VIEW ───────────────────────────────────────── */
+#view-checking {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #0b0f14;
+}
+#checking-icon { font-size: 30px; }
+#checking-label {
+  font-size: 14px;
+  color: #3d8bcd;
+  text-align: center;
+}
+#checking-item {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e0e6ed;
+  text-align: center;
+  padding: 0 14px;
+  line-height: 1.3;
+}
+
+/* ── Pulse animation for listening ──────────────────────── */
+@keyframes pulse-ring {
+  0%   { transform: scale(0.8); opacity: 0.7; }
+  50%  { transform: scale(1.1); opacity: 1;   }
+  100% { transform: scale(0.8); opacity: 0.7; }
+}
+.pulse-anim { animation: pulse-ring 1.2s ease-in-out infinite; }
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.spin-anim { display: inline-block; animation: spin 1.4s linear infinite; }
+</style>
+</head>
+<body>
+
+<!-- ── BOOT VIEW ────────────────────────────────────────── -->
+<div id="view-boot" class="view active">
+  <div id="boot-icon">🔒</div>
+  <div id="boot-title">OPSEC CHECK</div>
+  <div id="boot-sub">Daily security audit for your digital life</div>
+  <div id="boot-hint">PTT to start audit<br>Long-press PTT for weekly trend<br>Scroll ↓ for custom items</div>
+</div>
+
+<!-- ── CHECKING (OpenClaw auto-check) VIEW ──────────────── -->
+<div id="view-checking" class="view">
+  <div id="checking-icon" class="spin-anim">⚙</div>
+  <div id="checking-label">Auto-checking via OpenClaw…</div>
+  <div id="checking-item"></div>
+</div>
+
+<!-- ── AUDIT VIEW ────────────────────────────────────────── -->
+<div id="view-audit" class="view">
+  <div id="audit-header">
+    <div id="audit-label">Security Audit</div>
+    <div id="audit-score-display">0/0</div>
+  </div>
+  <div id="progress-track"><div id="progress-fill"></div></div>
+  <div id="item-meta">
+    <div id="item-num">Item 1 of 10</div>
+    <div id="auto-badge">AUTO</div>
+  </div>
+  <div id="item-text-wrap">
+    <div id="item-text">Loading…</div>
+  </div>
+  <div id="response-indicator">
+    <div id="response-dot"></div>
+    <div id="response-text">Awaiting response…</div>
+  </div>
+  <div id="audit-controls">
+    <div class="ctrl-row">
+      <span class="ctrl-key">PTT</span><span>Yes / Pass</span>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-key">↓ Scroll</span><span>No / Fail</span>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-key">Hold PTT</span><span>N/A — skip</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── RESULT VIEW ───────────────────────────────────────── -->
+<div id="view-result" class="view">
+  <div id="result-header">
+    <div id="result-label">Audit Complete</div>
+  </div>
+  <div id="score-big">
+    <div id="score-fraction">0/10</div>
+    <div id="score-pct">0%</div>
+    <div id="score-verdict">—</div>
+  </div>
+  <div id="failed-list-wrap">
+    <div id="failed-list-title">Failed items</div>
+    <div id="failed-list"></div>
+  </div>
+  <div id="result-footer">
+    <div id="result-hint">PTT = remediate failed<br>Scroll ↓ = weekly trend</div>
+    <div id="trend-mini"></div>
+  </div>
+</div>
+
+<!-- ── REMEDIATION VIEW ──────────────────────────────────── -->
+<div id="view-remediation" class="view">
+  <div id="rem-header">
+    <div id="rem-icon">⚠</div>
+    <div id="rem-title">Fix Required</div>
+  </div>
+  <div id="rem-item-name">Item name</div>
+  <div id="rem-steps"></div>
+  <div id="rem-footer">PTT = next failed item &nbsp;·&nbsp; Scroll ↓ = back to score</div>
+</div>
+
+<!-- ── TREND VIEW ────────────────────────────────────────── -->
+<div id="view-trend" class="view">
+  <div id="trend-header">
+    <div id="trend-title">7-Day Trend</div>
+    <div id="trend-avg-label">avg <span id="trend-avg">—</span></div>
+  </div>
+  <div id="trend-chart"></div>
+  <div id="most-failed-section">
+    <div id="most-failed-title">Most missed</div>
+    <div id="most-failed-list"></div>
+  </div>
+  <div id="trend-footer">PTT = start new audit &nbsp;·&nbsp; Scroll ↓ = exit trend</div>
+</div>
+
+<!-- ── ADD-ITEM VIEW ─────────────────────────────────────── -->
+<div id="view-add" class="view">
+  <div id="add-icon">✚</div>
+  <div id="add-title">Add Custom Item</div>
+  <div id="add-sub">Hold PTT and speak the checklist item name when prompted</div>
+  <div id="add-status">Hold PTT to begin</div>
+  <div id="add-transcript"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─────────────────────────────────────────────────────────────────
+// CONSTANTS
+// ─────────────────────────────────────────────────────────────────
+
+const STORAGE_KEY_SCORES   = 'opsec:scores';      // [{date, pass, total, failed:[]}]
+const STORAGE_KEY_CUSTOM   = 'opsec:custom';       // [{id, label}]
+const STORAGE_KEY_OC_CACHE = 'opsec:oc-cache';    // {clawhound_last_scan, firewall_on, ts}
+
+const DAY_LABELS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+const DEFAULT_ITEMS = [
+  {
+    id: 'vpn',
+    label: 'VPN active',
+    autoCheck: false,
+    remediation: [
+      'Open your VPN client application.',
+      'Connect to your preferred server location.',
+      'Verify the connection indicator shows "Connected".',
+      'Check your IP at a trusted site to confirm the VPN is routing traffic.'
+    ]
+  },
+  {
+    id: '2fa',
+    label: '2FA enabled',
+    autoCheck: false,
+    remediation: [
+      'Open your primary email account settings.',
+      'Navigate to Security → Two-Factor Authentication.',
+      'Enable TOTP (authenticator app) for any account not yet protected.',
+      'Verify your password manager vault also has 2FA enabled.'
+    ]
+  },
+  {
+    id: 'clawhound',
+    label: 'ClawHound scan <24h',
+    autoCheck: true,
+    autoCheckCmd: 'last-scan-time',
+    remediation: [
+      'Open a terminal on your local machine.',
+      'Run: clawhound scan --quick',
+      'Wait for the scan to complete (typically 1-3 minutes).',
+      'Review any flagged findings before closing.'
+    ]
+  },
+  {
+    id: 'api-keys',
+    label: 'API keys current',
+    autoCheck: false,
+    remediation: [
+      'Open your secrets manager or .env file.',
+      'Identify any keys older than 90 days.',
+      'Rotate them in the respective service dashboards.',
+      'Update your local .env and any deployed environments.',
+      'Revoke the old keys once the new ones are confirmed working.'
+    ]
+  },
+  {
+    id: 'firewall',
+    label: 'Firewall on',
+    autoCheck: true,
+    autoCheckCmd: 'firewall-state',
+    remediation: [
+      'Windows: Open Settings → Windows Security → Firewall & network protection.',
+      'Ensure all three network profiles show "On".',
+      'macOS: System Settings → Network → Firewall → Turn On Firewall.',
+      'Linux: Run: sudo ufw status and enable if inactive.'
+    ]
+  },
+  {
+    id: 'password-mgr',
+    label: 'Password manager open',
+    autoCheck: false,
+    remediation: [
+      'Open your password manager (Bitwarden, 1Password, KeePass, etc.).',
+      'Verify your vault synced recently.',
+      'Check for any weak or reused passwords flagged in the health report.',
+      'Update any flagged credentials now while the vault is open.'
+    ]
+  },
+  {
+    id: 'screen-lock',
+    label: 'Screen lock set',
+    autoCheck: false,
+    remediation: [
+      'Windows: Settings → Accounts → Sign-in options → set lock timeout.',
+      'macOS: System Settings → Lock Screen → set to 1 minute.',
+      'Confirm your device requires a PIN or biometric after sleep.',
+      'Test by sleeping the screen and attempting to resume.'
+    ]
+  },
+  {
+    id: 'backups',
+    label: 'Backups current',
+    autoCheck: false,
+    remediation: [
+      'Check your backup application for the last successful backup time.',
+      'If older than 24 hours, trigger a manual backup now.',
+      'Verify at least one offsite or cloud backup exists.',
+      'Spot-check one file restores correctly from the backup.'
+    ]
+  },
+  {
+    id: 'updates',
+    label: 'Software updates reviewed',
+    autoCheck: false,
+    remediation: [
+      'Open your OS update manager and check for pending patches.',
+      'Install any security-critical updates immediately.',
+      'Run: npm outdated or pip list --outdated in your main projects.',
+      'Schedule a time today to apply any remaining updates.'
+    ]
+  },
+  {
+    id: 'shared-storage',
+    label: 'Shared storage access reviewed',
+    autoCheck: false,
+    remediation: [
+      'Open your cloud storage provider (Google Drive, Dropbox, OneDrive, etc.).',
+      'Navigate to Shared / Shared with me and review active shares.',
+      'Revoke access for anyone who no longer needs it.',
+      'Check for any publicly-accessible links and disable them if unneeded.'
+    ]
+  }
+];
+
+// ─────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────
+
+const state = {
+  view: 'boot',           // boot | checking | audit | result | remediation | trend | add
+  items: [],              // merged default + custom, current audit order
+  idx: 0,                 // current audit item index
+  responses: {},          // id → 'pass' | 'fail' | 'skip'
+  scores: [],             // stored daily score records
+  customItems: [],        // user-defined items
+  ocCache: {},            // cached OpenClaw auto-check results
+  remIdx: 0,              // index into failed items for remediation walkthrough
+  failedItems: [],        // items that got 'fail' this session
+  addMode: 'idle',        // idle | recording | saved
+  isRecordingNewItem: false,
+};
+
+// ─────────────────────────────────────────────────────────────────
+// DOM HELPERS
+// ─────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+
+function showView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  state.view = name;
+}
+
+// ─────────────────────────────────────────────────────────────────
+// STORAGE
+// ─────────────────────────────────────────────────────────────────
+
+async function loadAll() {
+  const [rawScores, rawCustom, rawOc] = await Promise.all([
+    R1.storageGet(STORAGE_KEY_SCORES),
+    R1.storageGet(STORAGE_KEY_CUSTOM),
+    R1.storageGet(STORAGE_KEY_OC_CACHE),
+  ]);
+  state.scores      = rawScores  || [];
+  state.customItems = rawCustom  || [];
+  state.ocCache     = rawOc      || {};
+}
+
+async function saveScores() {
+  await R1.storageSet(STORAGE_KEY_SCORES, state.scores, false);
+}
+
+async function saveCustom() {
+  await R1.storageSet(STORAGE_KEY_CUSTOM, state.customItems, false);
+}
+
+async function saveOcCache() {
+  await R1.storageSet(STORAGE_KEY_OC_CACHE, state.ocCache, false);
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CHECKLIST ASSEMBLY
+// ─────────────────────────────────────────────────────────────────
+
+function buildItemList() {
+  const custom = state.customItems.map(c => ({
+    id: c.id,
+    label: c.label,
+    autoCheck: false,
+    remediation: [
+      'This is a custom checklist item.',
+      'Review ' + c.label + ' manually.',
+      'Confirm it meets your current security standards.',
+      'Address any gaps before marking as complete.'
+    ]
+  }));
+  state.items = [...DEFAULT_ITEMS, ...custom];
+}
+
+// ─────────────────────────────────────────────────────────────────
+// OPENCLAW AUTO-CHECK
+// ─────────────────────────────────────────────────────────────────
+
+const OC_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+async function runAutoCheck(item) {
+  const cacheKey = item.id;
+  const now = Date.now();
+
+  // Use cached result if fresh
+  if (
+    state.ocCache[cacheKey] !== undefined &&
+    state.ocCache._ts &&
+    now - state.ocCache._ts < OC_CACHE_TTL_MS
+  ) {
+    return state.ocCache[cacheKey];
+  }
+
+  showView('checking');
+  $('checking-item').textContent = item.label;
+  R1.setLED('blue');
+
+  try {
+    await R1.ocSend('op-sec-check', item.autoCheckCmd, { itemId: item.id });
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+
+    let result = 'fail';
+    if (item.id === 'clawhound') {
+      const lastScan = resp.data && resp.data.lastScanTs;
+      const age = lastScan ? (now - lastScan) : Infinity;
+      result = age < 24 * 60 * 60 * 1000 ? 'pass' : 'fail';
+    } else if (item.id === 'firewall') {
+      result = (resp.data && resp.data.firewallOn) ? 'pass' : 'fail';
+    } else {
+      result = resp.data && resp.data.pass ? 'pass' : 'fail';
+    }
+
+    state.ocCache[cacheKey] = result;
+    state.ocCache._ts = now;
+    await saveOcCache();
+    return result;
+  } catch {
+    // OpenClaw unavailable — fall back to manual
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// AUDIT LOGIC
+// ─────────────────────────────────────────────────────────────────
+
+function startAudit() {
+  buildItemList();
+  state.idx = 0;
+  state.responses = {};
+  state.failedItems = [];
+  showView('audit');
+  R1.setLED('blue');
+  presentItem();
+}
+
+async function presentItem() {
+  const total = state.items.length;
+  const idx   = state.idx;
+
+  if (idx >= total) {
+    finishAudit();
+    return;
+  }
+
+  const item = state.items[idx];
+
+  // Update progress
+  $('progress-fill').style.width = ((idx / total) * 100) + '%';
+  $('item-num').textContent = 'Item ' + (idx + 1) + ' of ' + total;
+  $('item-text').textContent = item.label;
+
+  // Score display
+  const passCount = Object.values(state.responses).filter(r => r === 'pass').length;
+  const doneCount = Object.keys(state.responses).length;
+  $('audit-score-display').textContent = passCount + '/' + doneCount;
+
+  // Clear response indicator
+  const ri = $('response-indicator');
+  ri.className = '';
+  $('response-dot').style.background = '#1e2a36';
+  $('response-text').textContent = 'Awaiting response…';
+
+  // Auto-check badge
+  const autoBadge = $('auto-badge');
+  autoBadge.classList.toggle('visible', !!item.autoCheck);
+
+  // Handle auto-checkable items
+  if (item.autoCheck) {
+    R1.setLED('blue');
+    const autoResult = await runAutoCheck(item);
+    showView('audit');
+    R1.setLED('blue');
+
+    if (autoResult !== null) {
+      // Auto-resolve this item
+      state.responses[item.id] = autoResult;
+      if (autoResult === 'fail') state.failedItems.push(item);
+
+      const ri2 = $('response-indicator');
+      ri2.className = autoResult;
+      $('response-text').textContent = autoResult === 'pass' ? 'Auto: Passed' : 'Auto: Flagged';
+
+      const msg = autoResult === 'pass'
+        ? 'Good. ' + item.label + ', confirmed automatically.'
+        : 'Flagging: ' + item.label + '. Auto-check detected an issue.';
+      await R1.speak(msg);
+
+      // Brief pause then advance
+      await pause(900);
+      state.idx++;
+      presentItem();
+      return;
+    }
+    // Fallback — keep LED blue, speak manually
+  }
+
+  // Announce the item
+  R1.setLED('blue');
+  await R1.speak(item.label + '. Press PTT for yes, scroll down for no, or hold PTT to skip.');
+}
+
+async function recordResponse(resp) {
+  const item = state.items[state.idx];
+  if (!item) return;
+
+  state.responses[item.id] = resp;
+  if (resp === 'fail') state.failedItems.push(item);
+
+  // Update response indicator
+  const ri = $('response-indicator');
+  ri.className = resp;
+  const labels = { pass: 'Pass ✓', fail: 'Fail ✗', skip: 'Skipped —' };
+  $('response-text').textContent = labels[resp];
+
+  // LED flash
+  const ledMap = { pass: 'green', fail: 'red', skip: 'amber' };
+  R1.setLED(ledMap[resp]);
+
+  // Update score display
+  const passCount = Object.values(state.responses).filter(r => r === 'pass').length;
+  const doneCount = Object.keys(state.responses).length;
+  $('audit-score-display').textContent = passCount + '/' + doneCount;
+
+  // Speak confirmation
+  let msg;
+  if (resp === 'pass') {
+    msg = 'Good. ' + item.label + '.';
+  } else if (resp === 'fail') {
+    msg = 'Flagging: ' + item.label + ' not verified.';
+  } else {
+    msg = item.label + ' skipped for today.';
+  }
+  await R1.speak(msg);
+
+  await pause(700);
+
+  state.idx++;
+  R1.setLED('blue');
+  presentItem();
+}
+
+async function finishAudit() {
+  const total   = state.items.length;
+  const passed  = Object.values(state.responses).filter(r => r === 'pass').length;
+  const failed  = state.failedItems.length;
+  const pct     = Math.round((passed / total) * 100);
+
+  // Save daily score
+  const today = todayStr();
+  state.scores = state.scores.filter(s => s.date !== today); // replace today's if re-run
+  state.scores.push({
+    date: today,
+    pass: passed,
+    total,
+    failed: state.failedItems.map(i => i.id),
+  });
+  // Keep only last 30 days
+  state.scores = state.scores.slice(-30);
+  await saveScores();
+
+  // LED by score
+  if (pct === 100) {
+    R1.setLED('green');
+  } else if (pct >= 70) {
+    R1.setLED('amber');
+  } else {
+    R1.setLED('red');
+  }
+
+  // Build result view
+  renderResultView(passed, total, pct);
+  showView('result');
+
+  // Speak summary
+  let verdict;
+  if (pct === 100) {
+    verdict = 'All clear. Perfect score.';
+  } else if (pct >= 80) {
+    verdict = 'Good posture. A few items need attention.';
+  } else if (pct >= 60) {
+    verdict = 'Moderate risk. Several items flagged.';
+  } else {
+    verdict = 'Critical gaps detected. Immediate action required.';
+  }
+
+  const failedNames = state.failedItems.map(i => i.label).join(', ');
+  let summary = 'Audit complete. You passed ' + passed + ' out of ' + total + ' checks. ' + verdict;
+  if (failed > 0) {
+    summary += ' Failed: ' + failedNames + '.';
+  }
+  await R1.speak(summary);
+}
+
+function renderResultView(passed, total, pct) {
+  $('score-fraction').textContent = passed + '/' + total;
+  $('score-pct').textContent = pct + '%';
+
+  let verdict, color;
+  if (pct === 100)      { verdict = 'All Clear';        color = '#58d68d'; }
+  else if (pct >= 80)   { verdict = 'Good Posture';     color = '#7ec86e'; }
+  else if (pct >= 60)   { verdict = 'Needs Attention';  color = '#c89b3c'; }
+  else if (pct >= 40)   { verdict = 'At Risk';          color = '#e07a3c'; }
+  else                  { verdict = 'Critical';          color = '#e05252'; }
+
+  const vEl = $('score-verdict');
+  vEl.textContent = verdict;
+  vEl.style.color = color;
+
+  // Failed list
+  const fl = $('failed-list');
+  fl.innerHTML = '';
+  if (state.failedItems.length === 0) {
+    fl.innerHTML = '<div style="font-size:12px;color:#58d68d;padding:4px 0;">No failures. Excellent.</div>';
+  } else {
+    state.failedItems.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'failed-item';
+      row.innerHTML = '<span class="failed-bullet">▸</span><span>' + item.label + '</span>';
+      fl.appendChild(row);
+    });
+  }
+
+  // Mini trend sparkline
+  renderMiniTrend();
+}
+
+function renderMiniTrend() {
+  const tm = $('trend-mini');
+  tm.innerHTML = '';
+  const last7 = getLast7Scores();
+  const maxScore = last7.reduce((m, s) => Math.max(m, s.total || 1), 1);
+  last7.forEach(s => {
+    const bar = document.createElement('div');
+    bar.className = 'trend-bar';
+    if (s.total === 0) {
+      bar.style.height = '3px';
+      bar.style.background = '#1e2a36';
+    } else {
+      const h = Math.max(4, Math.round((s.pass / (s.total || 1)) * 24));
+      bar.style.height = h + 'px';
+      const pct = s.total > 0 ? s.pass / s.total : 0;
+      bar.style.background = pct >= 0.8 ? '#58d68d' : pct >= 0.6 ? '#c89b3c' : '#e05252';
+    }
+    tm.appendChild(bar);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REMEDIATION
+// ─────────────────────────────────────────────────────────────────
+
+function startRemediation() {
+  if (state.failedItems.length === 0) {
+    R1.speak('No failed items to remediate. Great work.');
+    return;
+  }
+  state.remIdx = 0;
+  showRemediationItem();
+}
+
+async function showRemediationItem() {
+  if (state.remIdx >= state.failedItems.length) {
+    // Cycle back to result
+    showView('result');
+    R1.setLED('amber');
+    await R1.speak('End of remediation steps. Audit score shown.');
+    return;
+  }
+
+  const item = state.failedItems[state.remIdx];
+  showView('remediation');
+  R1.setLED('red');
+
+  $('rem-item-name').textContent = item.label;
+  const stepsEl = $('rem-steps');
+  stepsEl.innerHTML = '';
+  item.remediation.forEach((step, i) => {
+    const row = document.createElement('div');
+    row.className = 'rem-step';
+    row.innerHTML = '<span class="rem-step-num">' + (i + 1) + '.</span><span>' + step + '</span>';
+    stepsEl.appendChild(row);
+  });
+
+  // Speak the remediation
+  const intro = 'Remediation for ' + item.label + '. ';
+  const steps = item.remediation.join(' ');
+  await R1.speak(intro + steps);
+}
+
+// ─────────────────────────────────────────────────────────────────
+// TREND VIEW
+// ─────────────────────────────────────────────────────────────────
+
+function getLast7Scores() {
+  const result = [];
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const key = dateStr(d);
+    const found = state.scores.find(s => s.date === key);
+    result.push(found || { date: key, pass: 0, total: 0, failed: [] });
+  }
+  return result;
+}
+
+function showTrendView() {
+  showView('trend');
+  R1.setLED('teal');
+
+  const last7 = getLast7Scores();
+  const validDays = last7.filter(s => s.total > 0);
+  const avgPct = validDays.length > 0
+    ? Math.round(validDays.reduce((s, d) => s + d.pass / d.total, 0) / validDays.length * 100)
+    : 0;
+
+  $('trend-avg').textContent = validDays.length > 0 ? avgPct + '%' : '—';
+
+  // Bar chart
+  const chart = $('trend-chart');
+  chart.innerHTML = '';
+  const maxH = 62; // px available for bars
+  last7.forEach(s => {
+    const wrap = document.createElement('div');
+    wrap.className = 'trend-day-bar';
+
+    const bar = document.createElement('div');
+    bar.className = 'trend-day-rect';
+    if (s.total === 0) {
+      bar.style.height = '4px';
+      bar.classList.add('score-none');
+    } else {
+      const pct = s.pass / s.total;
+      const h = Math.max(5, Math.round(pct * maxH));
+      bar.style.height = h + 'px';
+      if (pct >= 0.8) bar.classList.add('score-high');
+      else if (pct >= 0.5) bar.classList.add('score-mid');
+      else bar.classList.add('score-low');
+    }
+
+    const lbl = document.createElement('div');
+    lbl.className = 'trend-day-label';
+    const d = new Date(s.date + 'T12:00:00');
+    lbl.textContent = DAY_LABELS[d.getDay()].slice(0, 2);
+
+    wrap.appendChild(bar);
+    wrap.appendChild(lbl);
+    chart.appendChild(wrap);
+  });
+
+  // Most failed
+  renderMostFailed();
+
+  // Speak trend summary
+  const trendMsg = validDays.length === 0
+    ? 'No audit history yet. Complete your first audit to build trend data.'
+    : 'Seven day trend: average score ' + avgPct + '%. ' + (avgPct >= 80 ? 'Strong security posture.' : 'Room for improvement.');
+  R1.speak(trendMsg);
+}
+
+function renderMostFailed() {
+  // Aggregate failure counts across all stored scores
+  const failCounts = {};
+  const allItems = [...DEFAULT_ITEMS, ...state.customItems.map(c => ({ id: c.id, label: c.label }))];
+
+  state.scores.forEach(s => {
+    (s.failed || []).forEach(id => {
+      failCounts[id] = (failCounts[id] || 0) + 1;
+    });
+  });
+
+  const sorted = Object.entries(failCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
+
+  const maxCount = sorted.length > 0 ? sorted[0][1] : 1;
+  const mfl = $('most-failed-list');
+  mfl.innerHTML = '';
+
+  if (sorted.length === 0) {
+    mfl.innerHTML = '<div style="font-size:12px;color:#6b7a8d;">No failures recorded yet.</div>';
+    return;
+  }
+
+  sorted.forEach(([id, count]) => {
+    const itemDef = allItems.find(i => i.id === id);
+    const name = itemDef ? itemDef.label : id;
+    const pct = Math.round((count / Math.max(state.scores.length, 1)) * 100);
+
+    const row = document.createElement('div');
+    row.className = 'mf-item';
+    row.innerHTML =
+      '<div class="mf-name">' + name + '</div>' +
+      '<div class="mf-bar-track"><div class="mf-bar-fill" style="width:' +
+      Math.round((count / maxCount) * 100) + '%"></div></div>' +
+      '<div class="mf-pct">' + pct + '%</div>';
+    mfl.appendChild(row);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ADD CUSTOM ITEM (voice dictation)
+// ─────────────────────────────────────────────────────────────────
+
+function showAddView() {
+  state.addMode = 'idle';
+  state.isRecordingNewItem = false;
+  showView('add');
+  R1.setLED('amber');
+  $('add-status').textContent = 'Hold PTT to begin';
+  $('add-transcript').textContent = '';
+  R1.speak('Add a custom checklist item. Hold PTT and speak the item name when the prompt sounds.');
+}
+
+function startAddRecording() {
+  if (state.addMode === 'recording') return;
+  state.addMode = 'recording';
+  state.isRecordingNewItem = true;
+  $('add-status').textContent = 'Listening…';
+  $('add-transcript').textContent = '';
+  R1.setLED('blue');
+  CreationVoiceHandler.postMessage('start');
+}
+
+function stopAddRecording() {
+  if (state.addMode !== 'recording') return;
+  CreationVoiceHandler.postMessage('stop');
+  $('add-status').textContent = 'Processing…';
+}
+
+async function saveNewItem(transcript) {
+  state.isRecordingNewItem = false;
+  if (!transcript || transcript.trim().length < 2) {
+    $('add-status').textContent = 'Nothing heard. Try again.';
+    state.addMode = 'idle';
+    R1.setLED('amber');
+    await R1.speak('Nothing captured. Hold PTT and try again.');
+    return;
+  }
+
+  const label = transcript.trim()
+    .replace(/[.?!]+$/, '')
+    .slice(0, 60);
+
+  const newItem = {
+    id: 'custom-' + Date.now(),
+    label,
+  };
+
+  state.customItems.push(newItem);
+  await saveCustom();
+
+  state.addMode = 'saved';
+  $('add-status').textContent = 'Saved!';
+  $('add-transcript').textContent = '"' + label + '"';
+  R1.setLED('green');
+  await R1.speak('Custom item added: ' + label + '. It will appear in your next audit.');
+
+  await pause(1800);
+  showView('boot');
+  R1.setLED('green');
+}
+
+// ─────────────────────────────────────────────────────────────────
+// VOICE MESSAGE HANDLER
+// ─────────────────────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim();
+    if (state.isRecordingNewItem) {
+      saveNewItem(transcript);
+    }
+  }
+  // LLM responses (not used in this app — all TTS is direct)
+};
+
+// ─────────────────────────────────────────────────────────────────
+// PTT + SCROLL EVENT ROUTING
+// ─────────────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    startAudit();
+    return;
+  }
+  if (v === 'audit') {
+    recordResponse('pass');
+    return;
+  }
+  if (v === 'result') {
+    startRemediation();
+    return;
+  }
+  if (v === 'remediation') {
+    state.remIdx++;
+    showRemediationItem();
+    return;
+  }
+  if (v === 'trend') {
+    startAudit();
+    return;
+  }
+  if (v === 'add') {
+    // PTT single-click in add mode — no action (hold is used)
+    return;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    // Long-press on boot → weekly trend
+    showTrendView();
+    return;
+  }
+  if (v === 'audit') {
+    // Long-press during audit → skip (N/A)
+    recordResponse('skip');
+    return;
+  }
+  if (v === 'add') {
+    startAddRecording();
+    return;
+  }
+  if (v === 'result') {
+    // Long-press on result → trend view
+    showTrendView();
+    return;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (state.view === 'add' && state.addMode === 'recording') {
+    stopAddRecording();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  const v = state.view;
+
+  if (v === 'boot') {
+    // Scroll down on boot → add custom item
+    showAddView();
+    return;
+  }
+  if (v === 'audit') {
+    // Scroll down during audit → fail
+    recordResponse('fail');
+    return;
+  }
+  if (v === 'result') {
+    // Scroll down on result → weekly trend
+    showTrendView();
+    return;
+  }
+  if (v === 'remediation') {
+    // Scroll down in remediation → back to result
+    showView('result');
+    R1.setLED(scoreToLED());
+    R1.speak('Returning to audit score.');
+    return;
+  }
+  if (v === 'trend') {
+    // Scroll down in trend → back to boot or result
+    if (state.failedItems.length > 0 || Object.keys(state.responses).length > 0) {
+      showView('result');
+      R1.setLED(scoreToLED());
+    } else {
+      showView('boot');
+      R1.setLED('green');
+    }
+    return;
+  }
+  if (v === 'add') {
+    // Scroll down in add → cancel, back to boot
+    state.addMode = 'idle';
+    state.isRecordingNewItem = false;
+    CreationVoiceHandler.postMessage('stop');
+    showView('boot');
+    R1.setLED('green');
+    return;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  // Scroll up goes to previous item during audit — future enhancement
+  // For now, treat as no-op to keep controls simple
+});
+
+// ─────────────────────────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────────────────────────
+
+function pause(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function todayStr() {
+  return dateStr(new Date());
+}
+
+function dateStr(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function scoreToLED() {
+  const total = state.items.length || 10;
+  const passed = Object.values(state.responses).filter(r => r === 'pass').length;
+  const pct = total > 0 ? passed / total : 1;
+  if (pct === 1) return 'green';
+  if (pct >= 0.7) return 'amber';
+  return 'red';
+}
+
+// ─────────────────────────────────────────────────────────────────
+// BOOT SEQUENCE
+// ─────────────────────────────────────────────────────────────────
+
+(async function init() {
+  R1.setLED('teal');
+  await loadAll();
+  buildItemList();
+
+  // Check if audit was already run today
+  const today = todayStr();
+  const todayScore = state.scores.find(s => s.date === today);
+  if (todayScore) {
+    // Re-hydrate result view from today's stored score for convenience
+    state.failedItems = state.items.filter(i => todayScore.failed.includes(i.id));
+    state.responses = {};
+    state.items.forEach(item => {
+      if (todayScore.failed.includes(item.id)) {
+        state.responses[item.id] = 'fail';
+      } else {
+        state.responses[item.id] = 'pass';
+      }
+    });
+  }
+
+  showView('boot');
+  R1.setLED('green');
+
+  // Delayed welcome announcement
+  await pause(400);
+  const customCount = state.customItems.length;
+  const totalItems = DEFAULT_ITEMS.length + customCount;
+  const todayNote = todayScore
+    ? 'You already ran today\'s audit. Score was ' + todayScore.pass + ' of ' + todayScore.total + '.'
+    : 'Ready to run ' + totalItems + ' security checks.';
+  await R1.speak('OpSec Check ready. ' + todayNote + ' Press PTT to start.');
+})();
+</script>
+</body>
+</html>
+
+

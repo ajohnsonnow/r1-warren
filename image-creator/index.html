@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Image Creator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #060812;
+  color: #dde4f4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Screens ── */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.active { display: flex; }
+
+/* ── Shared header ── */
+.hdr {
+  flex-shrink: 0;
+  height: 26px;
+  background: #04060e;
+  border-bottom: 1px solid #0e1428;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 8px;
+}
+.hdr-title {
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: #7c6cf8;
+}
+.hdr-badge { font-size: 10px; color: #3d4a6a; }
+
+/* ── IDLE ── */
+#screen-idle .body {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 16px;
+}
+.icon-ring {
+  width: 68px; height: 68px; border-radius: 50%;
+  border: 2px solid #7c6cf8;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px;
+}
+.idle-prompt { font-size: 12px; text-align: center; color: #a0aac8; line-height: 1.5; }
+.idle-last {
+  font-size: 10px; color: #3d4a6a; text-align: center; max-width: 180px;
+  overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.hint-row { font-size: 10px; color: #2a3550; }
+
+/* ── LISTENING ── */
+#screen-listen .body {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px;
+}
+.wave { display: flex; gap: 4px; align-items: center; height: 48px; }
+.bar {
+  width: 5px; border-radius: 3px; background: #7c6cf8;
+  animation: wa 0.9s ease-in-out infinite;
+}
+.bar:nth-child(1) { animation-delay: 0.00s; }
+.bar:nth-child(2) { animation-delay: 0.12s; }
+.bar:nth-child(3) { animation-delay: 0.24s; }
+.bar:nth-child(4) { animation-delay: 0.36s; }
+.bar:nth-child(5) { animation-delay: 0.12s; }
+.bar:nth-child(6) { animation-delay: 0.00s; }
+@keyframes wa {
+  0%, 100% { height: 6px; opacity: 0.35; }
+  50%       { height: 40px; opacity: 1; }
+}
+.listen-label {
+  font-size: 11px; color: #7c6cf8;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+#transcript-preview {
+  font-size: 11px; color: #8090b0;
+  text-align: center; padding: 0 20px;
+  min-height: 30px; max-width: 210px;
+}
+.listen-hint { font-size: 10px; color: #2a3550; }
+
+/* ── GENERATING ── */
+#screen-gen .body {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 16px;
+}
+.gen-label {
+  font-size: 11px; color: #7c6cf8;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+#gen-pct { font-size: 28px; font-weight: 700; color: #dde4f4; }
+.progress-track {
+  width: 180px; height: 6px;
+  background: #0e1428; border-radius: 3px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7c6cf8, #a78bfa);
+  border-radius: 3px; transition: width 0.5s ease; width: 0%;
+}
+#gen-prompt-preview {
+  font-size: 10px; color: #3d4a6a; text-align: center; max-width: 190px;
+  overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+#gen-eta { font-size: 10px; color: #2a3550; }
+
+/* ── RESULT ── */
+#screen-result { overflow: hidden; }
+#result-img {
+  width: 100%; height: calc(100% - 36px);
+  object-fit: cover; display: block;
+}
+.result-bar {
+  height: 36px; background: #04060e;
+  border-top: 1px solid #0e1428;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 8px;
+}
+.result-caption {
+  font-size: 10px; color: #3d4a6a;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  max-width: 155px;
+}
+.result-new { font-size: 10px; color: #7c6cf8; flex-shrink: 0; }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: -64px; left: 8px; right: 8px;
+  background: #140d38; border: 1px solid #7c6cf8;
+  border-radius: 8px; padding: 8px 10px;
+  font-size: 11px; color: #c8b8ff;
+  transition: bottom 0.35s ease; z-index: 200; text-align: center;
+}
+#toast.show { bottom: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ── IDLE ─────────────────────────────────── -->
+<div id="screen-idle" class="screen active">
+  <div class="hdr">
+    <span class="hdr-title">Image Creator</span>
+    <span class="hdr-badge" id="idle-count">0 images</span>
+  </div>
+  <div class="body">
+    <div class="icon-ring">🎨</div>
+    <div class="idle-prompt">Press PTT and describe the image you want</div>
+    <div class="idle-last" id="idle-last" style="display:none"></div>
+    <div class="hint-row">↕ scroll for stats</div>
+  </div>
+</div>
+
+<!-- ── LISTENING ─────────────────────────────── -->
+<div id="screen-listen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">Image Creator</span>
+    <span class="hdr-badge" style="color:#7c6cf8">Listening…</span>
+  </div>
+  <div class="body">
+    <div class="wave">
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    </div>
+    <div class="listen-label">Describe your image</div>
+    <div id="transcript-preview"></div>
+    <div class="listen-hint">Release PTT to generate</div>
+  </div>
+</div>
+
+<!-- ── GENERATING ────────────────────────────── -->
+<div id="screen-gen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">Image Creator</span>
+    <span class="hdr-badge" style="color:#7c6cf8">Generating…</span>
+  </div>
+  <div class="body">
+    <div class="gen-label">Creating</div>
+    <div id="gen-pct">0%</div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+    <div id="gen-prompt-preview"></div>
+    <div id="gen-eta"></div>
+  </div>
+</div>
+
+<!-- ── RESULT ────────────────────────────────── -->
+<div id="screen-result" class="screen">
+  <img id="result-img" src="" alt="">
+  <div class="result-bar">
+    <span class="result-caption" id="result-caption"></span>
+    <span class="result-new">PTT: new</span>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── CONFIG — fill these in before deploying ───────────────────────────────────
+const CONFIG = {
+  GATEWAY_URL:        'https://YOUR_GATEWAY.yourdomain.com',
+  REGISTRATION_TOKEN: 'YOUR_REGISTRATION_TOKEN',
+};
+
+// ── STATS ─────────────────────────────────────────────────────────────────────
+const STATS_CONFIG = {
+  appName:      'image-creator',
+  appLabel:     'Image Creator',
+  xpPerSession: 5,
+  achievements: [
+    { id: 'first_image',  label: 'First Creation',  desc: 'Generate your first image',  xp: 25,  check: s => (s.totalImages || 0) >= 1  },
+    { id: 'ten_images',   label: 'Prolific Artist', desc: 'Generate 10 images',          xp: 75,  check: s => (s.totalImages || 0) >= 10 },
+    { id: 'fifty_images', label: 'Gallery Master',  desc: 'Generate 50 images',          xp: 200, check: s => (s.totalImages || 0) >= 50 },
+  ],
+  statsDisplay: [
+    { key: 'totalImages',   label: 'Images Made'  },
+    { key: 'totalSessions', label: 'Sessions'      },
+  ],
+};
+
+// ── APP STATE ─────────────────────────────────────────────────────────────────
+let screen        = 'idle';
+let isListening   = false;
+let currentPrompt = '';
+let gateway       = null;
+let stats         = null;
+let genStart      = 0;
+
+// ── BOOT ──────────────────────────────────────────────────────────────────────
+async function boot() {
+  stats = new R1Stats(STATS_CONFIG);
+  await stats.load();
+  await stats.recordSession();
+
+  const newAch = await stats.checkAchievements();
+  newAch.forEach(a => toast(`🏆 ${a.label}: ${a.desc}`));
+
+  const n = stats.data.totalImages || 0;
+  document.getElementById('idle-count').textContent = `${n} image${n !== 1 ? 's' : ''}`;
+
+  if (stats.data.lastPrompt) {
+    const el = document.getElementById('idle-last');
+    el.textContent = `Last: "${stats.data.lastPrompt}"`;
+    el.style.display = '';
+  }
+
+  gateway = new R1BackendClient({
+    baseUrl:           CONFIG.GATEWAY_URL,
+    registrationToken: CONFIG.REGISTRATION_TOKEN,
+    pollIntervalMs:    2000,
+  });
+  try { await gateway.init(); } catch (e) { console.warn('Gateway init:', e.message); }
+
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('keyup',   onKeyUp);
+  document.addEventListener('wheel',   onWheel);
+}
+
+// ── SCREEN ────────────────────────────────────────────────────────────────────
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${name}`)?.classList.add('active');
+  screen = name;
+}
+
+// ── INPUT ─────────────────────────────────────────────────────────────────────
+function onKeyDown(e) {
+  if (e.keyCode !== 26) return;
+  e.preventDefault();
+  if (stats.isPanelOpen) { stats.hidePanel(); return; }
+  if (screen === 'idle' || screen === 'result') startListening();
+}
+
+function onKeyUp(e) {
+  if (e.keyCode !== 26) return;
+  e.preventDefault();
+  if (stats.isPanelOpen) return;
+  if (screen === 'listen' && isListening) stopListening();
+}
+
+function onWheel(e) {
+  if (stats.isPanelOpen) return;
+  if (screen === 'idle') stats.showPanel();
+}
+
+// ── VOICE ─────────────────────────────────────────────────────────────────────
+let listenTimer = null;
+
+function startListening() {
+  isListening   = true;
+  currentPrompt = '';
+  document.getElementById('transcript-preview').textContent = '';
+  showScreen('listen');
+
+  try {
+    window.PluginMessageHandler?.postMessage(JSON.stringify({
+      pluginId: 'creation-voice',
+      action:   'startListening',
+    }));
+  } catch (_) {}
+
+  // Force-stop after 20s
+  listenTimer = setTimeout(() => { if (isListening) stopListening(); }, 20000);
+}
+
+function stopListening() {
+  clearTimeout(listenTimer);
+  isListening = false;
+
+  try {
+    window.PluginMessageHandler?.postMessage(JSON.stringify({
+      pluginId: 'creation-voice',
+      action:   'stopListening',
+    }));
+  } catch (_) {}
+
+  if (currentPrompt.trim().length < 3) {
+    showScreen('idle');
+    return;
+  }
+
+  startGeneration(currentPrompt.trim());
+}
+
+// R1 sends transcriptions here
+window.onPluginMessage = function(raw) {
+  try {
+    const msg = JSON.parse(raw);
+    if (msg.type === 'voiceTranscription' || msg.type === 'partialTranscription') {
+      currentPrompt = msg.message || '';
+      document.getElementById('transcript-preview').textContent = currentPrompt;
+    }
+    if (msg.type === 'voiceTranscriptionFinal') {
+      currentPrompt = msg.message || currentPrompt;
+      if (isListening) stopListening();
+    }
+  } catch (_) {}
+};
+
+// ── GENERATION ────────────────────────────────────────────────────────────────
+async function startGeneration(prompt) {
+  genStart = Date.now();
+  document.getElementById('gen-prompt-preview').textContent = `"${prompt}"`;
+  document.getElementById('gen-pct').textContent = '0%';
+  document.getElementById('gen-eta').textContent = '';
+  setProgress(0);
+  showScreen('gen');
+
+  try {
+    const { task_id } = await gateway.post('/api/image/generate', {
+      prompt,
+      width:  512,
+      height: 512,
+      steps:  25,
+    });
+
+    const result = await backend.waitForTask(task_id, {
+      onProgress: (pct) => {
+        setProgress(pct);
+        const elapsed   = (Date.now() - genStart) / 1000;
+        const remaining = pct > 1 ? Math.round(elapsed / pct * (100 - pct)) : null;
+        document.getElementById('gen-eta').textContent =
+          remaining !== null ? `~${remaining}s remaining` : '';
+      },
+      timeoutMs: 360000,
+    });
+
+    setProgress(100);
+    await showResult(prompt, result);
+
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+    showScreen('idle');
+  }
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-fill').style.width = `${pct}%`;
+  document.getElementById('gen-pct').textContent       = `${Math.round(pct)}%`;
+}
+
+async function showResult(prompt, result) {
+  if (!result?.image_b64) { showScreen('idle'); return; }
+
+  document.getElementById('result-img').src     = `data:image/jpeg;base64,${result.image_b64}`;
+  document.getElementById('result-caption').textContent = prompt;
+  showScreen('result');
+
+  await stats.increment('totalImages');
+  await stats.update('lastPrompt', prompt);
+
+  const n = stats.data.totalImages;
+  document.getElementById('idle-count').textContent = `${n} image${n !== 1 ? 's' : ''}`;
+  const el = document.getElementById('idle-last');
+  el.textContent = `Last: "${prompt}"`;
+  el.style.display = '';
+
+  const newAch = await stats.checkAchievements();
+  newAch.forEach(a => toast(`🏆 ${a.label}: ${a.desc}`));
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────────
+let toastTimer = null;
+function toast(msg) {
+  clearTimeout(toastTimer);
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+boot().catch(console.error);
+</script>
+</body>
+</html>
+
+

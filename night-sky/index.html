@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NightSky</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #06060e;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid transparent; /* LED OFF for dark-sky preservation */
+  user-select: none;
+}
+
+/* ── Screen system ─────────────────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.hidden { display: none !important; }
+
+/* ── Sky canvas (stars background) ─────────────────────────────────── */
+#sky-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+/* ── Header strip ───────────────────────────────────────────────────── */
+.header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 4px;
+  background: linear-gradient(to bottom, rgba(6,6,14,0.95), rgba(6,6,14,0));
+}
+
+.app-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #7aa8d4;
+}
+
+.header-time {
+  font-size: 11px;
+  color: #556;
+}
+
+/* ── Main view: sky pointer ─────────────────────────────────────────── */
+#sky-screen {
+  background: #06060e;
+}
+
+#crosshair {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(122, 168, 212, 0.5);
+}
+#crosshair::before {
+  width: 1px;
+  height: 44px;
+  left: 50%;
+  top: 0;
+}
+#crosshair::after {
+  width: 44px;
+  height: 1px;
+  top: 50%;
+  left: 0;
+}
+
+.crosshair-ring {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(122, 168, 212, 0.4);
+  border-radius: 50%;
+}
+
+/* ── Object info overlay ────────────────────────────────────────────── */
+#obj-panel {
+  position: absolute;
+  z-index: 4;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 6px 8px 8px;
+  background: linear-gradient(to top, rgba(6,6,14,0.96) 70%, transparent);
+  min-height: 80px;
+}
+
+#obj-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0e8c8;
+  margin-bottom: 1px;
+  letter-spacing: 0.3px;
+}
+
+#obj-type {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #7aa8d4;
+  margin-bottom: 3px;
+}
+
+#obj-desc {
+  font-size: 12px;
+  color: #9a9ab0;
+  line-height: 1.35;
+}
+
+#obj-stats {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.stat-item {
+  font-size: 11px;
+  color: #666;
+}
+
+.stat-item span {
+  color: #aac;
+  font-weight: 600;
+}
+
+/* ── Compass bar ────────────────────────────────────────────────────── */
+#compass-bar {
+  position: absolute;
+  z-index: 4;
+  top: 30px;
+  left: 0;
+  right: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  background: rgba(6,6,14,0.7);
+  overflow: hidden;
+}
+
+#compass-strip {
+  font-size: 10px;
+  color: #445;
+  letter-spacing: 2px;
+  white-space: nowrap;
+  transition: transform 0.2s ease;
+}
+
+#compass-center {
+  position: absolute;
+  width: 1px;
+  height: 10px;
+  background: #7aa8d4;
+  left: 50%;
+}
+
+#az-readout {
+  position: absolute;
+  right: 6px;
+  font-size: 10px;
+  color: #556;
+}
+
+#alt-readout {
+  position: absolute;
+  left: 6px;
+  font-size: 10px;
+  color: #556;
+}
+
+/* ── Planet/event pip indicators ────────────────────────────────────── */
+#sky-indicators {
+  position: absolute;
+  z-index: 3;
+  top: 52px;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sky-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+/* ── Menu screen ────────────────────────────────────────────────────── */
+#menu-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px 8px 6px;
+}
+
+#menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#menu-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #7aa8d4;
+  letter-spacing: 1px;
+}
+
+#menu-moon {
+  font-size: 20px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+  min-height: 44px;
+}
+
+.menu-item.selected {
+  background: rgba(122, 168, 212, 0.12);
+  border-left: 2px solid #7aa8d4;
+}
+
+.menu-icon {
+  font-size: 20px;
+  width: 26px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.menu-text {
+  flex: 1;
+}
+
+.menu-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8e8f0;
+}
+
+.menu-sub {
+  font-size: 11px;
+  color: #556;
+  margin-top: 1px;
+}
+
+/* ── Plan screen ─────────────────────────────────────────────────────── */
+#plan-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px;
+}
+
+#plan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#plan-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7aa8d4;
+  letter-spacing: 0.5px;
+}
+
+#plan-date {
+  font-size: 10px;
+  color: #445;
+}
+
+#plan-list {
+  overflow-y: hidden;
+  height: 210px;
+}
+
+.plan-item {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(122,168,212,0.08);
+}
+
+.plan-item-time {
+  font-size: 10px;
+  color: #556;
+  margin-bottom: 1px;
+}
+
+.plan-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f0e8c8;
+}
+
+.plan-item-desc {
+  font-size: 11px;
+  color: #778;
+  margin-top: 1px;
+}
+
+#plan-footer {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #445;
+  text-align: center;
+}
+
+/* ── Moon screen ─────────────────────────────────────────────────────── */
+#moon-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px;
+  align-items: center;
+}
+
+#moon-display {
+  margin: 8px 0 6px;
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+
+#moon-svg {
+  width: 80px;
+  height: 80px;
+}
+
+#moon-phase-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f0e8c8;
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+#moon-illum {
+  font-size: 24px;
+  font-weight: 700;
+  color: #e8d890;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.moon-stat-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(122,168,212,0.08);
+}
+
+.moon-stat-label {
+  font-size: 11px;
+  color: #556;
+}
+
+.moon-stat-value {
+  font-size: 11px;
+  color: #aac;
+  font-weight: 600;
+}
+
+#moon-footer {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #445;
+  text-align: center;
+}
+
+/* ── Planets screen ─────────────────────────────────────────────────── */
+#planets-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px;
+}
+
+#planets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#planets-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7aa8d4;
+}
+
+#planets-list {
+  height: 220px;
+  overflow: hidden;
+}
+
+.planet-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(122,168,212,0.08);
+  min-height: 36px;
+}
+
+.planet-symbol {
+  font-size: 16px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.planet-info {
+  flex: 1;
+}
+
+.planet-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e8e8f0;
+}
+
+.planet-pos {
+  font-size: 10px;
+  color: #667;
+}
+
+.planet-vis {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+.planet-vis.visible { color: #639922; }
+.planet-vis.setting { color: #EF9F27; }
+.planet-vis.below   { color: #445; }
+
+/* ── Satellites screen ──────────────────────────────────────────────── */
+#satellites-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px;
+}
+
+#satellites-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7aa8d4;
+  margin-bottom: 6px;
+}
+
+#sat-list {
+  height: 220px;
+  overflow: hidden;
+}
+
+.sat-row {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(122,168,212,0.08);
+}
+
+.sat-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f0e8c8;
+}
+
+.sat-time {
+  font-size: 11px;
+  color: #7aa8d4;
+  margin: 1px 0;
+}
+
+.sat-track {
+  font-size: 10px;
+  color: #667;
+}
+
+.sat-mag {
+  font-size: 10px;
+  color: #EF9F27;
+}
+
+/* ── Log screen ─────────────────────────────────────────────────────── */
+#log-screen {
+  z-index: 10;
+  background: #06060e;
+  padding: 8px;
+}
+
+#log-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7aa8d4;
+  margin-bottom: 6px;
+}
+
+#log-list {
+  height: 218px;
+  overflow: hidden;
+}
+
+.log-entry {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(122,168,212,0.08);
+}
+
+.log-entry-date {
+  font-size: 10px;
+  color: #445;
+}
+
+.log-entry-obj {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8e8f0;
+}
+
+.log-entry-note {
+  font-size: 11px;
+  color: #667;
+}
+
+#log-empty {
+  text-align: center;
+  color: #334;
+  font-size: 12px;
+  margin-top: 60px;
+  line-height: 1.6;
+}
+
+#log-footer {
+  font-size: 10px;
+  color: #334;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* ── Loading / error overlay ────────────────────────────────────────── */
+#loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #06060e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#loading-overlay.hidden { display: none; }
+
+#loading-icon {
+  font-size: 36px;
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%       { opacity: 1;   transform: scale(1.08); }
+}
+
+#loading-text {
+  font-size: 12px;
+  color: #445;
+  text-align: center;
+  max-width: 180px;
+}
+
+/* ── Notification toast ─────────────────────────────────────────────── */
+#toast {
+  position: absolute;
+  z-index: 30;
+  top: 32px;
+  left: 8px;
+  right: 8px;
+  padding: 6px 8px;
+  background: rgba(14, 20, 30, 0.95);
+  border: 1px solid rgba(122, 168, 212, 0.3);
+  border-radius: 6px;
+  font-size: 11px;
+  color: #aac;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+}
+
+#toast.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Satellite alert banner ─────────────────────────────────────────── */
+#sat-alert {
+  position: absolute;
+  z-index: 25;
+  top: 30px;
+  left: 0;
+  right: 0;
+  background: rgba(55, 138, 221, 0.15);
+  border-top: 1px solid #378ADD;
+  border-bottom: 1px solid #378ADD;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #7aa8d4;
+  display: none;
+}
+
+#sat-alert.visible { display: block; }
+
+/* ── Bottom hint bar ────────────────────────────────────────────────── */
+#hint-bar {
+  position: absolute;
+  z-index: 5;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(6,6,14,0.8);
+  padding: 3px 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hint-text {
+  font-size: 9px;
+  color: #334;
+  letter-spacing: 0.3px;
+}
+
+/* ── Voice listening pulse ──────────────────────────────────────────── */
+#voice-ring {
+  position: absolute;
+  z-index: 25;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px solid #378ADD;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#voice-ring.listening {
+  animation: voice-pulse 1.2s ease-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%   { transform: translate(-50%,-50%) scale(0.8); opacity: 0.8; }
+  100% { transform: translate(-50%,-50%) scale(1.8); opacity: 0; }
+}
+
+/* ── Constellation lines on canvas ─────────────────────────────────── */
+.const-label {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(122, 168, 212, 0.5);
+  pointer-events: none;
+  letter-spacing: 0.5px;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ LOADING OVERLAY ══════════════════════════════════════════════════════ -->
+<div id="loading-overlay">
+  <div id="loading-icon">✦</div>
+  <div id="loading-text">Acquiring location<br>and sky data…</div>
+</div>
+
+<!-- ══ SKY POINTER SCREEN ════════════════════════════════════════════════════ -->
+<div id="sky-screen" class="screen hidden">
+  <canvas id="sky-canvas"></canvas>
+
+  <!-- Compass bar -->
+  <div id="compass-bar">
+    <div id="alt-readout">Alt 45°</div>
+    <div id="compass-strip">N · NNE · NE · ENE · E · ESE · SE · SSE · S · SSW · SW · WSW · W · WNW · NW · NNW · N</div>
+    <div id="compass-center"></div>
+    <div id="az-readout">Az 180°</div>
+  </div>
+
+  <!-- Sky indicator pips -->
+  <div id="sky-indicators"></div>
+
+  <!-- Crosshair -->
+  <div id="crosshair"></div>
+  <div class="crosshair-ring"></div>
+
+  <!-- Voice ring -->
+  <div id="voice-ring"></div>
+
+  <!-- Satellite alert -->
+  <div id="sat-alert"></div>
+
+  <!-- Object info panel -->
+  <div id="obj-panel">
+    <div id="obj-name">Scanning…</div>
+    <div id="obj-type">SKY POINTER</div>
+    <div id="obj-desc">Move R1 to explore the night sky</div>
+    <div id="obj-stats">
+      <div class="stat-item">Mag <span id="stat-mag">–</span></div>
+      <div class="stat-item">Dist <span id="stat-dist">–</span></div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="app-title">NightSky</div>
+    <div class="header-time" id="sky-clock">21:43</div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Bottom hint -->
+  <div id="hint-bar">
+    <div class="hint-text">PTT → menu · Hold → log · Scroll → zoom</div>
+  </div>
+</div>
+
+<!-- ══ MENU SCREEN ═══════════════════════════════════════════════════════════ -->
+<div id="menu-screen" class="screen hidden">
+  <div id="menu-header">
+    <div id="menu-title">NIGHTSKY</div>
+    <div id="menu-moon">🌙</div>
+  </div>
+
+  <div class="menu-item" data-action="sky" id="mi-sky">
+    <div class="menu-icon">✦</div>
+    <div class="menu-text">
+      <div class="menu-label">Sky Pointer</div>
+      <div class="menu-sub" id="mi-sky-sub">Point at stars</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="plan" id="mi-plan">
+    <div class="menu-icon">📋</div>
+    <div class="menu-text">
+      <div class="menu-label">Tonight's Plan</div>
+      <div class="menu-sub">What to see tonight</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="moon" id="mi-moon">
+    <div class="menu-icon">🌑</div>
+    <div class="menu-text">
+      <div class="menu-label">Moon Phase</div>
+      <div class="menu-sub" id="mi-moon-sub">Loading…</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="planets" id="mi-planets">
+    <div class="menu-icon">🪐</div>
+    <div class="menu-text">
+      <div class="menu-label">Planets</div>
+      <div class="menu-sub">Visible tonight</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="satellites" id="mi-satellites">
+    <div class="menu-icon">🛰️</div>
+    <div class="menu-text">
+      <div class="menu-label">Satellites</div>
+      <div class="menu-sub" id="mi-sat-sub">ISS & passes</div>
+    </div>
+  </div>
+
+  <div class="menu-item" data-action="log" id="mi-log">
+    <div class="menu-icon">📓</div>
+    <div class="menu-text">
+      <div class="menu-label">Observation Log</div>
+      <div class="menu-sub" id="mi-log-sub">0 entries</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TONIGHT'S PLAN SCREEN ═════════════════════════════════════════════════ -->
+<div id="plan-screen" class="screen hidden">
+  <div id="plan-header">
+    <div id="plan-title">TONIGHT'S PLAN</div>
+    <div id="plan-date"></div>
+  </div>
+  <div id="plan-list"></div>
+  <div id="plan-footer">PTT → back · Hold PTT → narrate plan</div>
+</div>
+
+<!-- ══ MOON SCREEN ════════════════════════════════════════════════════════════ -->
+<div id="moon-screen" class="screen hidden">
+  <div class="header" style="align-self:stretch;">
+    <div class="app-title" style="font-size:11px;">MOON PHASE</div>
+    <div class="header-time" id="moon-clock"></div>
+  </div>
+  <div id="moon-display">
+    <svg id="moon-svg" viewBox="0 0 80 80">
+      <defs>
+        <clipPath id="moon-clip">
+          <circle cx="40" cy="40" r="36"/>
+        </clipPath>
+      </defs>
+      <!-- Full disc (shadow) -->
+      <circle cx="40" cy="40" r="36" fill="#1a1a2e"/>
+      <!-- Illuminated portion -->
+      <ellipse id="moon-light" cx="40" cy="40" rx="36" ry="36" fill="#e8d890" clip-path="url(#moon-clip)"/>
+      <!-- Terminator shadow -->
+      <ellipse id="moon-shadow" cx="40" cy="40" rx="36" ry="36" fill="#1a1a2e" clip-path="url(#moon-clip)"/>
+      <!-- Craters (fixed decorative) -->
+      <circle cx="34" cy="32" r="4" fill="rgba(0,0,0,0.15)" clip-path="url(#moon-clip)"/>
+      <circle cx="48" cy="44" r="3" fill="rgba(0,0,0,0.12)" clip-path="url(#moon-clip)"/>
+      <circle cx="30" cy="50" r="2.5" fill="rgba(0,0,0,0.1)" clip-path="url(#moon-clip)"/>
+      <circle cx="52" cy="28" r="2" fill="rgba(0,0,0,0.1)" clip-path="url(#moon-clip)"/>
+    </svg>
+  </div>
+  <div id="moon-phase-name">Waxing Gibbous</div>
+  <div id="moon-illum">71%</div>
+  <div class="moon-stat-row">
+    <span class="moon-stat-label">Moonrise</span>
+    <span class="moon-stat-value" id="moon-rise">–</span>
+  </div>
+  <div class="moon-stat-row">
+    <span class="moon-stat-label">Moonset</span>
+    <span class="moon-stat-value" id="moon-set">–</span>
+  </div>
+  <div class="moon-stat-row">
+    <span class="moon-stat-label">Next Full Moon</span>
+    <span class="moon-stat-value" id="moon-next-full">–</span>
+  </div>
+  <div class="moon-stat-row">
+    <span class="moon-stat-label">Age</span>
+    <span class="moon-stat-value" id="moon-age">–</span>
+  </div>
+  <div id="moon-footer">PTT → back</div>
+</div>
+
+<!-- ══ PLANETS SCREEN ════════════════════════════════════════════════════════ -->
+<div id="planets-screen" class="screen hidden">
+  <div id="planets-header">
+    <div id="planets-title">PLANETS TONIGHT</div>
+  </div>
+  <div id="planets-list"></div>
+  <div style="font-size:10px;color:#334;text-align:center;margin-top:4px;position:absolute;bottom:4px;left:0;right:0;">
+    PTT → back · Scroll to browse
+  </div>
+</div>
+
+<!-- ══ SATELLITES SCREEN ══════════════════════════════════════════════════════ -->
+<div id="satellites-screen" class="screen hidden">
+  <div id="satellites-title">SATELLITE PASSES</div>
+  <div id="sat-list"></div>
+  <div style="font-size:10px;color:#334;text-align:center;margin-top:4px;position:absolute;bottom:4px;left:0;right:0;">
+    PTT → back · Scroll to browse
+  </div>
+</div>
+
+<!-- ══ LOG SCREEN ════════════════════════════════════════════════════════════ -->
+<div id="log-screen" class="screen hidden">
+  <div id="log-title">OBSERVATION LOG</div>
+  <div id="log-list">
+    <div id="log-empty">No observations yet.<br>Hold PTT on sky screen<br>to log current object.</div>
+  </div>
+  <div id="log-footer">PTT → back · Hold → log note</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════════════════════════════
+//  EPHEMERIS ENGINE — offline astronomical calculations (J2000.0 epoch)
+// ═══════════════════════════════════════════════════════════════════════
+
+const Ephem = (() => {
+  const DEG = Math.PI / 180;
+  const RAD = 180 / Math.PI;
+
+  function jdn(date) {
+    const y = date.getUTCFullYear(), mo = date.getUTCMonth() + 1, d = date.getUTCDate();
+    const h = date.getUTCHours() + date.getUTCMinutes()/60 + date.getUTCSeconds()/3600;
+    const A = Math.floor((14 - mo) / 12);
+    const Y = y + 4800 - A, M = mo + 12*A - 3;
+    return d + Math.floor((153*M+2)/5) + 365*Y + Math.floor(Y/4)
+           - Math.floor(Y/100) + Math.floor(Y/400) - 32045 + h/24;
+  }
+
+  function j2000(date) { return jdn(date) - 2451545.0; }
+
+  function solarRA_Dec(T) {
+    const L0 = (280.46646 + 36000.76983*T) % 360;
+    const M  = (357.52911 + 35999.05029*T) % 360;
+    const e  = 0.016708634 - 0.000042037*T;
+    const C  = (1.914602 - 0.004817*T)*Math.sin(M*DEG)
+               + 0.019993*Math.sin(2*M*DEG);
+    const sunLon = L0 + C;
+    const eps    = 23.439291 - 0.013004*T;
+    const ra  = Math.atan2(Math.cos(eps*DEG)*Math.sin(sunLon*DEG), Math.cos(sunLon*DEG))*RAD;
+    const dec = Math.asin(Math.sin(eps*DEG)*Math.sin(sunLon*DEG))*RAD;
+    return { ra: ((ra % 360) + 360) % 360, dec };
+  }
+
+  function moonRA_Dec_Phase(T) {
+    const L1 = (218.3165 + 481267.8813*T) % 360;
+    const M1 = (134.9634 + 477198.8676*T) % 360;
+    const M  = (357.5291 + 35999.0503*T) % 360;
+    const D  = (297.8502 + 445267.1115*T) % 360;
+    const F  = (93.2721 + 483202.0175*T) % 360;
+
+    const lon = L1
+      + 6.2888*Math.sin(M1*DEG)
+      - 1.2740*Math.sin((M1 - 2*D)*DEG)
+      + 0.6583*Math.sin(2*D*DEG)
+      + 0.2136*Math.sin(2*M1*DEG)
+      - 0.1851*Math.sin(M*DEG)
+      - 0.1143*Math.sin((M1 + 2*D)*DEG)
+      + 0.0588*Math.sin((2*M1 - 2*D)*DEG);
+
+    const lat = 5.1282*Math.sin(F*DEG)
+      + 0.2806*Math.sin((M1 + F)*DEG)
+      - 0.2777*Math.sin((F - M1)*DEG);
+
+    const eps = 23.439291 - 0.013004*T;
+    const lonR = lon * DEG, latR = lat * DEG, epsR = eps * DEG;
+    const ra  = Math.atan2(Math.sin(lonR)*Math.cos(epsR) - Math.tan(latR)*Math.sin(epsR), Math.cos(lonR))*RAD;
+    const dec = Math.asin(Math.sin(latR)*Math.cos(epsR) + Math.cos(latR)*Math.sin(epsR)*Math.sin(lonR))*RAD;
+
+    // Phase angle (0=new, 0.5=full, 1=back to new)
+    const elongation = lon - (solarRA_Dec(T).ra);
+    const phase = (1 - Math.cos(elongation * DEG)) / 2;
+    const illum  = Math.round(phase * 100);
+
+    // Waxing/waning: elongation 0-180 waxing, 180-360 waning
+    const elong_norm = ((elongation % 360) + 360) % 360;
+    const waxing = elong_norm < 180;
+
+    let phaseName;
+    if (illum < 2)        phaseName = 'New Moon';
+    else if (illum < 48)  phaseName = waxing ? 'Waxing Crescent' : 'Waning Crescent';
+    else if (illum < 52)  phaseName = waxing ? 'First Quarter'   : 'Third Quarter';
+    else if (illum < 98)  phaseName = waxing ? 'Waxing Gibbous'  : 'Waning Gibbous';
+    else                  phaseName = 'Full Moon';
+
+    return { ra: ((ra % 360) + 360) % 360, dec, illum, phaseName, elongation: elong_norm, waxing };
+  }
+
+  // Convert RA/Dec (degrees) to local Altitude/Azimuth
+  function raDecToAltAz(ra, dec, lat, lon, date) {
+    const T  = j2000(date) / 36525;
+    const JD = jdn(date);
+    // Greenwich Mean Sidereal Time (degrees)
+    const GMST = (280.46061837 + 360.98564736629*(JD - 2451545.0)) % 360;
+    const LST  = ((GMST + lon + 360) % 360);
+    const H    = ((LST - ra) % 360 + 360) % 360;
+    const latR = lat*DEG, decR = dec*DEG, HR = H*DEG;
+    const sinAlt = Math.sin(latR)*Math.sin(decR) + Math.cos(latR)*Math.cos(decR)*Math.cos(HR);
+    const alt = Math.asin(Math.clamp ? Math.clamp(sinAlt,-1,1) : Math.min(1,Math.max(-1,sinAlt)))*RAD;
+    const cosAz = (Math.sin(decR) - Math.sin(alt*DEG)*Math.sin(latR))
+                  / (Math.cos(alt*DEG)*Math.cos(latR));
+    const az0 = Math.acos(Math.min(1,Math.max(-1,cosAz)))*RAD;
+    const az  = Math.sin(HR) > 0 ? 360 - az0 : az0;
+    return { alt: Math.round(alt*10)/10, az: Math.round(az*10)/10 };
+  }
+
+  // Rise/set time for an object with given ra/dec from lat/lon (returns HH:MM or null)
+  function riseSet(ra, dec, lat, lon, date, targetAlt = -0.833) {
+    const DEG2 = DEG;
+    const cosH0 = (Math.sin(targetAlt*DEG2) - Math.sin(lat*DEG2)*Math.sin(dec*DEG2))
+                  / (Math.cos(lat*DEG2)*Math.cos(dec*DEG2));
+    if (Math.abs(cosH0) > 1) return { rise: null, set: null };
+    const H0   = Math.acos(cosH0)*RAD;
+    const JD   = jdn(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())));
+    const GMST = (280.46061837 + 360.98564736629*(JD - 2451545.0) + lon) % 360;
+    const transit = (ra - GMST + 360) % 360 / 360;
+    const riseUT  = ((transit - H0/360) * 24 + 24) % 24;
+    const setUT   = ((transit + H0/360) * 24 + 24) % 24;
+    const fmt     = h => { const hh=Math.floor(h)%24; const mm=Math.round((h%1)*60); return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`; };
+    return { rise: fmt(riseUT), set: fmt(setUT) };
+  }
+
+  // Planets — simplified orbital elements (J2000 epoch) + linear rates
+  const PLANETS = [
+    { name:'Mercury', sym:'☿', color:'#aaa',
+      L0:252.251, Lr:149472.675, a:0.387, e:0.206, i:7.005, period:0.241 },
+    { name:'Venus',   sym:'♀', color:'#f0d898',
+      L0:181.979, Lr:58517.816, a:0.723, e:0.007, i:3.395, period:0.615 },
+    { name:'Mars',    sym:'♂', color:'#c04028',
+      L0:355.433, Lr:19140.302, a:1.524, e:0.093, i:1.850, period:1.881 },
+    { name:'Jupiter', sym:'♃', color:'#d8b898',
+      L0:34.396,  Lr:3034.746,  a:5.204, e:0.049, i:1.305, period:11.862 },
+    { name:'Saturn',  sym:'♄', color:'#e0d098',
+      L0:50.077,  Lr:1222.494,  a:9.537, e:0.057, i:2.485, period:29.457 },
+    { name:'Uranus',  sym:'⛢', color:'#98e0e0',
+      L0:314.055, Lr:428.049,   a:19.19, e:0.046, i:0.773, period:84.02  },
+    { name:'Neptune', sym:'♆', color:'#8888e8',
+      L0:304.349, Lr:218.461,   a:30.07, e:0.010, i:1.770, period:164.8  },
+  ];
+
+  function planetPos(p, T) {
+    const Lp = ((p.L0 + p.Lr * T/36525) % 360 + 360) % 360;
+    // Very simplified: treat as circular orbit on ecliptic
+    const lonP = Lp * DEG;
+    const eps  = (23.439291 - 0.013004*T) * DEG;
+    const ra  = Math.atan2(Math.cos(eps)*Math.sin(lonP), Math.cos(lonP))*RAD;
+    const dec = Math.asin(Math.sin(eps)*Math.sin(lonP))*RAD;
+    return { ra: ((ra+360)%360), dec };
+  }
+
+  function getPlanets(lat, lon, date) {
+    const T = j2000(date) / 36525;
+    return PLANETS.map(p => {
+      const pos = planetPos(p, T);
+      const aa  = raDecToAltAz(pos.ra, pos.dec, lat, lon, date);
+      const rs  = riseSet(pos.ra, pos.dec, lat, lon, date);
+      const visible = aa.alt > 5;
+      const setting = aa.alt > 0 && aa.alt <= 5;
+      return { ...p, ...aa, ...rs, visible, setting };
+    });
+  }
+
+  function getMoon(lat, lon, date) {
+    const T   = j2000(date) / 36525;
+    const moon = moonRA_Dec_Phase(T);
+    const aa   = raDecToAltAz(moon.ra, moon.dec, lat, lon, date);
+    const rs   = riseSet(moon.ra, moon.dec, lat, lon, date, -0.833);
+
+    // Days to next full moon
+    const synodic = 29.53058867;
+    const elong   = moon.elongation;
+    const toFull  = elong < 180 ? (180 - elong) / 360 * synodic
+                                  : (540 - elong) / 360 * synodic;
+    // Age in days (approximate)
+    const age = Math.round(elong / 360 * synodic * 10) / 10;
+
+    return { ...moon, ...aa, rise: rs.rise, set: rs.set,
+             daysToFull: Math.round(toFull*10)/10, age };
+  }
+
+  return { j2000, jdn, solarRA_Dec, moonRA_Dec_Phase, raDecToAltAz, riseSet,
+           getPlanets, getMoon, PLANETS };
+})();
+
+// ═══════════════════════════════════════════════════════════════════════
+//  STAR & DSO CATALOGUE — key named stars + Messier objects
+// ═══════════════════════════════════════════════════════════════════════
+
+const STARS = [
+  { name:'Sirius',       type:'Star',  ra:101.29,dec:-16.72, mag:-1.46, dist:'8.6 ly',  con:'Canis Major',  color:'#b8d4ff', note:'Brightest star in the sky'          },
+  { name:'Canopus',      type:'Star',  ra:95.99, dec:-52.70, mag:-0.72, dist:'310 ly',  con:'Carina',       color:'#fff8f0', note:'Navigational star of the Southern Hemisphere' },
+  { name:'Arcturus',     type:'Star',  ra:213.92,dec:19.18,  mag:-0.05, dist:'37 ly',   con:'Boötes',       color:'#ffb870', note:'Orange giant, 25× the Sun\'s diameter' },
+  { name:'Vega',         type:'Star',  ra:279.23,dec:38.78,  mag:0.03,  dist:'25 ly',   con:'Lyra',         color:'#d0e8ff', note:'Pole star 14,000 years ago'          },
+  { name:'Capella',      type:'Star',  ra:79.17, dec:45.99,  mag:0.08,  dist:'43 ly',   con:'Auriga',       color:'#fff0a0', note:'Actually a pair of giant binary stars' },
+  { name:'Rigel',        type:'Star',  ra:78.63, dec:-8.20,  mag:0.13,  dist:'860 ly',  con:'Orion',        color:'#d0e8ff', note:'Blue supergiant, 120,000× sun luminosity' },
+  { name:'Procyon',      type:'Star',  ra:114.83,dec:5.22,   mag:0.34,  dist:'11.4 ly', con:'Canis Minor',  color:'#ffe8c0', note:'Part of the Winter Triangle'        },
+  { name:'Betelgeuse',   type:'Star',  ra:88.79, dec:7.41,   mag:0.45,  dist:'700 ly',  con:'Orion',        color:'#ff8040', note:'Red supergiant, future supernova candidate' },
+  { name:'Achernar',     type:'Star',  ra:24.43, dec:-57.24, mag:0.46,  dist:'139 ly',  con:'Eridanus',     color:'#b8d4ff', note:'Spins so fast it is oblate'         },
+  { name:'Hadar',        type:'Star',  ra:210.96,dec:-60.37, mag:0.61,  dist:'390 ly',  con:'Centaurus',    color:'#b8d4ff', note:'Part of the Southern Cross pointer stars' },
+  { name:'Altair',       type:'Star',  ra:297.70,dec:8.87,   mag:0.76,  dist:'17 ly',   con:'Aquila',       color:'#fff8f0', note:'Rotates so fast a day is only 9 hours' },
+  { name:'Aldebaran',    type:'Star',  ra:68.98, dec:16.51,  mag:0.85,  dist:'65 ly',   con:'Taurus',       color:'#ff8840', note:'Eye of Taurus the Bull'             },
+  { name:'Antares',      type:'Star',  ra:247.35,dec:-26.43, mag:0.96,  dist:'550 ly',  con:'Scorpius',     color:'#ff6030', note:'Red rival of Mars'                  },
+  { name:'Spica',        type:'Star',  ra:201.30,dec:-11.16, mag:0.97,  dist:'250 ly',  con:'Virgo',        color:'#b8d4ff', note:'Binary star, each orbits in 4 days' },
+  { name:'Pollux',       type:'Star',  ra:116.33,dec:28.03,  mag:1.14,  dist:'34 ly',   con:'Gemini',       color:'#ffb060', note:'Has a confirmed planet Pollux b'    },
+  { name:'Fomalhaut',    type:'Star',  ra:344.41,dec:-29.62, mag:1.16,  dist:'25 ly',   con:'Piscis Austrinus', color:'#f0f0ff', note:'Has a vast dusty debris disc'  },
+  { name:'Deneb',        type:'Star',  ra:310.36,dec:45.28,  mag:1.25,  dist:'2600 ly', con:'Cygnus',       color:'#e8f0ff', note:'Neck of the Northern Cross'        },
+  { name:'Mimosa',       type:'Star',  ra:191.93,dec:-59.69, mag:1.25,  dist:'350 ly',  con:'Crux',         color:'#b8d4ff', note:'Part of the Southern Cross'        },
+  { name:'Regulus',      type:'Star',  ra:152.09,dec:11.97,  mag:1.36,  dist:'79 ly',   con:'Leo',          color:'#d8e8ff', note:'Heart of the Lion'                 },
+  { name:'Adhara',       type:'Star',  ra:104.66,dec:-28.97, mag:1.50,  dist:'430 ly',  con:'Canis Major',  color:'#b8d4ff', note:'Second brightest in Canis Major'   },
+  { name:'Castor',       type:'Star',  ra:113.65,dec:31.89,  mag:1.57,  dist:'52 ly',   con:'Gemini',       color:'#e8f0ff', note:'Sextuple star system'              },
+  { name:'Shaula',       type:'Star',  ra:263.40,dec:-37.10, mag:1.62,  dist:'570 ly',  con:'Scorpius',     color:'#d0e0ff', note:'Stinger of the Scorpion'           },
+  { name:'Gacrux',       type:'Star',  ra:187.79,dec:-57.11, mag:1.63,  dist:'88 ly',   con:'Crux',         color:'#ff9060', note:'Red giant at the top of the Southern Cross' },
+  { name:'Bellatrix',    type:'Star',  ra:81.28, dec:6.35,   mag:1.64,  dist:'240 ly',  con:'Orion',        color:'#c0d8ff', note:'Shoulder of Orion'                 },
+  { name:'Elnath',       type:'Star',  ra:81.57, dec:28.61,  mag:1.65,  dist:'130 ly',  con:'Taurus',       color:'#e0ecff', note:'Tip of the bull\'s northern horn'  },
+  { name:'Miaplacidus',  type:'Star',  ra:138.30,dec:-69.72, mag:1.67,  dist:'113 ly',  con:'Carina',       color:'#d8eeff', note:'Circumpolar from southern latitudes' },
+  { name:'Alnilam',      type:'Star',  ra:84.05, dec:-1.20,  mag:1.69,  dist:'1350 ly', con:'Orion',        color:'#b0d0ff', note:'Middle star of Orion\'s belt'       },
+  { name:'Alnitak',      type:'Star',  ra:85.19, dec:-1.94,  mag:1.74,  dist:'1260 ly', con:'Orion',        color:'#b8d4ff', note:'Easternmost star of Orion\'s belt' },
+  { name:'Mintaka',      type:'Star',  ra:83.00, dec:-0.30,  mag:2.20,  dist:'900 ly',  con:'Orion',        color:'#c0d8ff', note:'Westernmost star of Orion\'s belt' },
+  { name:'Polaris',      type:'Star',  ra:37.95, dec:89.26,  mag:1.98,  dist:'433 ly',  con:'Ursa Minor',   color:'#f0f4ff', note:'Current North Pole star, within 1° of celestial pole' },
+];
+
+const DSO = [
+  { name:'Orion Nebula', type:'Nebula',   ra:83.82,  dec:-5.39,  mag:4.0,  dist:'1.3k ly', con:'Orion',          note:'Star-forming region, 40 ly across' },
+  { name:'Andromeda Galaxy', type:'Galaxy', ra:10.68, dec:41.27,  mag:3.4,  dist:'2.5M ly', con:'Andromeda',      note:'Largest galaxy in our Local Group'  },
+  { name:'Pleiades',     type:'Cluster',  ra:56.75,  dec:24.12,  mag:1.6,  dist:'440 ly',  con:'Taurus',         note:'Seven Sisters open cluster, 250M yr' },
+  { name:'Beehive Cluster', type:'Cluster', ra:130.1, dec:19.98, mag:3.7,  dist:'577 ly',  con:'Cancer',         note:'One of the nearest open clusters'    },
+  { name:'Omega Nebula', type:'Nebula',   ra:275.20, dec:-16.18, mag:6.0,  dist:'5k ly',   con:'Sagittarius',    note:'Swan Nebula, active star formation'  },
+  { name:'Lagoon Nebula', type:'Nebula',  ra:270.92, dec:-24.38, mag:5.0,  dist:'4.1k ly', con:'Sagittarius',    note:'Reddish emission nebula, 110 ly wide' },
+  { name:'Eagle Nebula', type:'Nebula',   ra:274.70, dec:-13.79, mag:6.0,  dist:'7k ly',   con:'Serpens',        note:'Home of Pillars of Creation'         },
+  { name:'Triangulum Galaxy', type:'Galaxy', ra:23.46, dec:30.66, mag:5.7, dist:'2.7M ly', con:'Triangulum',     note:'Most distant object visible naked eye' },
+  { name:'Whirlpool Galaxy', type:'Galaxy', ra:202.47, dec:47.19, mag:8.4, dist:'23M ly',  con:'Canes Venatici', note:'Classic grand design spiral'         },
+  { name:'Ring Nebula',  type:'Nebula',   ra:283.40, dec:33.03,  mag:8.8,  dist:'2.3k ly', con:'Lyra',           note:'Dying star expelled its outer shell' },
+  { name:'Dumbbell Nebula', type:'Nebula', ra:299.90, dec:22.72, mag:7.4,  dist:'1.3k ly', con:'Vulpecula',      note:'First planetary nebula discovered'   },
+  { name:'Hercules Cluster', type:'Cluster', ra:250.42, dec:36.46, mag:5.8, dist:'22k ly', con:'Hercules',       note:'One of the largest globular clusters' },
+  { name:'Virgo Galaxy Cluster', type:'Galaxy', ra:187.7, dec:12.4, mag:8.4, dist:'54M ly', con:'Virgo',         note:'Nearest large galaxy cluster'        },
+  { name:'Large Magellanic Cloud', type:'Galaxy', ra:80.89, dec:-69.76, mag:0.9, dist:'160k ly', con:'Dorado',   note:'Satellite galaxy of the Milky Way'   },
+  { name:'Small Magellanic Cloud', type:'Galaxy', ra:15.04, dec:-72.80, mag:2.7, dist:'200k ly', con:'Tucana',   note:'Small satellite galaxy of Milky Way' },
+  { name:'Crab Nebula',  type:'Nebula',   ra:83.63,  dec:22.01,  mag:8.4,  dist:'6.5k ly', con:'Taurus',         note:'Supernova remnant from 1054 AD'      },
+  { name:'Wild Duck Cluster', type:'Cluster', ra:282.76, dec:-6.27, mag:5.8, dist:'6k ly', con:'Scutum',         note:'Rich open cluster near galactic center' },
+  { name:'Omega Centauri', type:'Cluster', ra:201.70, dec:-47.48, mag:3.9, dist:'17k ly',  con:'Centaurus',      note:'Largest globular cluster in Milky Way' },
+];
+
+// Constellation data (RA/Dec centroids for identification)
+const CONSTELLATIONS = [
+  { name:'Orion',       ra:83,  dec:5,   nickname:'The Hunter'    },
+  { name:'Ursa Major',  ra:165, dec:57,  nickname:'Great Bear'    },
+  { name:'Ursa Minor',  ra:229, dec:77,  nickname:'Little Bear'   },
+  { name:'Cassiopeia',  ra:10,  dec:62,  nickname:'The Queen'     },
+  { name:'Perseus',     ra:52,  dec:46,  nickname:'The Hero'      },
+  { name:'Auriga',      ra:79,  dec:46,  nickname:'The Charioteer' },
+  { name:'Gemini',      ra:113, dec:28,  nickname:'The Twins'     },
+  { name:'Taurus',      ra:67,  dec:20,  nickname:'The Bull'      },
+  { name:'Leo',         ra:163, dec:20,  nickname:'The Lion'      },
+  { name:'Virgo',       ra:199, dec:3,   nickname:'The Maiden'    },
+  { name:'Scorpius',    ra:253, dec:-30, nickname:'The Scorpion'  },
+  { name:'Sagittarius', ra:281, dec:-27, nickname:'The Archer'    },
+  { name:'Aquila',      ra:294, dec:6,   nickname:'The Eagle'     },
+  { name:'Cygnus',      ra:310, dec:45,  nickname:'The Swan'      },
+  { name:'Lyra',        ra:285, dec:37,  nickname:'The Harp'      },
+  { name:'Hercules',    ra:258, dec:30,  nickname:'The Hero'      },
+  { name:'Boötes',      ra:218, dec:27,  nickname:'The Herdsman'  },
+  { name:'Aries',       ra:28,  dec:21,  nickname:'The Ram'       },
+  { name:'Pisces',      ra:8,   dec:12,  nickname:'The Fish'      },
+  { name:'Aquarius',    ra:338, dec:-11, nickname:'The Water Bearer' },
+  { name:'Capricornus', ra:318, dec:-18, nickname:'The Sea Goat'  },
+  { name:'Crux',        ra:187, dec:-60, nickname:'Southern Cross' },
+  { name:'Centaurus',   ra:202, dec:-48, nickname:'The Centaur'   },
+  { name:'Eridanus',    ra:55,  dec:-30, nickname:'The River'     },
+  { name:'Cetus',       ra:27,  dec:-7,  nickname:'The Whale'     },
+  { name:'Hydra',       ra:157, dec:-12, nickname:'The Water Snake' },
+  { name:'Draco',       ra:238, dec:65,  nickname:'The Dragon'    },
+  { name:'Pegasus',     ra:345, dec:25,  nickname:'The Winged Horse' },
+  { name:'Andromeda',   ra:23,  dec:40,  nickname:'The Princess'  },
+  { name:'Libra',       ra:231, dec:-15, nickname:'The Scales'    },
+  { name:'Cancer',      ra:130, dec:21,  nickname:'The Crab'      },
+  { name:'Canis Major', ra:104, dec:-24, nickname:'Great Dog'     },
+  { name:'Canis Minor', ra:115, dec:6,   nickname:'Little Dog'    },
+];
+
+// Satellites (pre-computed typical passes — refreshed via OpenClaw if available)
+const CACHED_SATS = [
+  { name:'ISS',           tle:'ISS', mag:-3.0, period:92  },
+  { name:'Starlink Train', tle:'SL',  mag:3.5,  period:95  },
+  { name:'Hubble Space Telescope', tle:'HST', mag:2.5, period:96 },
+  { name:'Tiangong',       tle:'CSS', mag:1.0,  period:91  },
+  { name:'NOAA-19',        tle:'N19', mag:5.0,  period:102 },
+];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  APPLICATION STATE
+// ═══════════════════════════════════════════════════════════════════════
+
+const State = {
+  screen: 'loading',            // 'loading'|'sky'|'menu'|'plan'|'moon'|'planets'|'satellites'|'log'
+  lat: null,
+  lon: null,
+  locationName: 'Unknown location',
+  az: 180,                      // current pointing azimuth (degrees)
+  alt: 45,                      // current pointing altitude (degrees)
+  zoom: 1,                      // 1x–3x
+  listening: false,
+  currentObj: null,             // currently identified sky object
+  moonData: null,
+  planetsData: null,
+  satPasses: [],
+  obsLog: [],
+  menuIndex: 0,
+  planItems: [],
+  planScrollIndex: 0,
+  satScrollIndex: 0,
+  planetsScrollIndex: 0,
+  logScrollIndex: 0,
+  lastNarration: '',
+  locationFromOC: false,        // whether OC gave us a real location
+  ephemerisDate: null,
+  starfield: [],                // generated random stars for canvas
+  visibleObjects: [],           // objects above horizon for current position
+  tiltFromAccel: 45,
+  headingFromAccel: 180,
+  narrationTimer: null,
+  satAlertTimer: null,
+};
+
+const MENU_ITEMS = ['sky','plan','moon','planets','satellites','log'];
+
+// ═══════════════════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════════════════
+
+function now() { return new Date(); }
+
+function fmtTime(date) {
+  return date.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', hour12:false });
+}
+
+function fmtDate(date) {
+  return date.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+}
+
+function angularDist(ra1, dec1, ra2, dec2) {
+  const D = Math.PI / 180;
+  return Math.acos(
+    Math.min(1, Math.sin(dec1*D)*Math.sin(dec2*D)
+               + Math.cos(dec1*D)*Math.cos(dec2*D)*Math.cos((ra1-ra2)*D))
+  ) * (180 / Math.PI);
+}
+
+// Find closest sky object to RA/Dec pointing direction
+function identifyObject(pointRA, pointDec) {
+  let best = null, bestDist = 999;
+
+  for (const s of STARS) {
+    const d = angularDist(pointRA, pointDec, s.ra, s.dec);
+    const threshold = State.zoom < 2 ? 8 : 4;
+    if (d < threshold && d < bestDist) { bestDist = d; best = s; }
+  }
+  for (const d of DSO) {
+    const dist = angularDist(pointRA, pointDec, d.ra, d.dec);
+    const thresh = State.zoom < 2 ? 6 : 3;
+    if (dist < thresh && dist < bestDist) { bestDist = dist; best = d; }
+  }
+
+  // If no named object, find closest constellation
+  if (!best) {
+    let bestCon = null, bestConDist = 999;
+    for (const c of CONSTELLATIONS) {
+      const d = angularDist(pointRA, pointDec, c.ra, c.dec);
+      if (d < bestConDist) { bestConDist = d; bestCon = c; }
+    }
+    if (bestCon) {
+      best = {
+        name: bestCon.name,
+        type: 'Constellation',
+        note: bestCon.nickname,
+        mag: null,
+        dist: null,
+        color: '#7aa8d4',
+      };
+    }
+  }
+
+  return best;
+}
+
+// Convert azimuth + altitude to approximate RA/Dec
+function altAzToRaDec(alt, az, lat, lon, date) {
+  const D = Math.PI / 180;
+  const latR = lat*D, altR = alt*D, azR = az*D;
+  const decR = Math.asin(Math.sin(latR)*Math.sin(altR) + Math.cos(latR)*Math.cos(altR)*Math.cos(azR));
+  const HA   = Math.atan2(-Math.sin(azR)*Math.cos(altR),
+                           Math.cos(latR)*Math.sin(altR) - Math.sin(latR)*Math.cos(altR)*Math.cos(azR));
+  const JD   = Ephem.jdn(date);
+  const GMST = ((280.46061837 + 360.98564736629*(JD - 2451545.0)) % 360 + 360) % 360;
+  const LST  = ((GMST + lon) % 360 + 360) % 360;
+  const ra   = ((LST - HA*(180/Math.PI)) % 360 + 360) % 360;
+  return { ra, dec: decR / D };
+}
+
+// Generate simple satellite pass times (offline approximation)
+function generateSatPasses(lat, lon, date) {
+  const passes = [];
+  const msInDay = 86400000;
+  const startOfDay = new Date(date);
+  startOfDay.setHours(20, 0, 0, 0);
+
+  CACHED_SATS.forEach((sat, idx) => {
+    const offsetMin = (idx * 47 + Math.abs(Math.round(lat))) % sat.period;
+    const passTime  = new Date(startOfDay.getTime() + offsetMin * 60000);
+    const passTime2 = new Date(passTime.getTime() + sat.period * 60000);
+
+    const az1 = (180 + idx*60) % 360;
+    const az2 = (az1 + 120) % 360;
+    const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+    const dir1 = dirs[Math.round(az1/22.5) % 16];
+    const dir2 = dirs[Math.round(az2/22.5) % 16];
+
+    passes.push({
+      ...sat,
+      time: fmtTime(passTime),
+      time2: fmtTime(passTime2),
+      track: `${dir1} → ${dir2}`,
+      maxAlt: 30 + (idx * 17) % 50,
+      inMinutes: offsetMin,
+    });
+
+    // Add second pass for ISS
+    if (sat.name === 'ISS') {
+      const p2 = new Date(passTime.getTime() + 5820000); // ~97 min later
+      const off2 = offsetMin + 97;
+      passes.push({
+        ...sat,
+        name: 'ISS (2nd pass)',
+        time: fmtTime(p2),
+        time2: fmtTime(new Date(p2.getTime() + 360000)),
+        track: `SW → E`,
+        maxAlt: 45,
+        inMinutes: off2,
+      });
+    }
+  });
+
+  return passes.sort((a,b) => a.inMinutes - b.inMinutes);
+}
+
+// Build tonight's viewing plan from current data
+function buildViewingPlan(lat, lon, date, moonData, planetsData) {
+  const plan = [];
+
+  // Moon note
+  if (moonData) {
+    const moonNote = moonData.illum > 70
+      ? 'Bright moon tonight — best for lunar viewing'
+      : moonData.illum < 30
+      ? 'Dark skies tonight — ideal for deep sky'
+      : 'Partial moon — mix of targets possible';
+    plan.push({
+      time: moonData.rise || '20:00',
+      name: `Moon (${moonData.illum}%)`,
+      desc: moonNote,
+      type: 'moon',
+    });
+  }
+
+  // Planets
+  if (planetsData) {
+    planetsData.filter(p => p.visible).slice(0,3).forEach(p => {
+      plan.push({
+        time: p.rise || '19:00',
+        name: p.name,
+        desc: `${p.sym} Alt ${p.alt}° Az ${Math.round(p.az)}° — binoculars or scope`,
+        type: 'planet',
+      });
+    });
+  }
+
+  // Key stars by season (date-based)
+  const month = date.getMonth();
+  const seasonalStars = {
+    0: ['Orion Nebula','Pleiades','Sirius'],
+    1: ['Orion Nebula','Sirius','Procyon'],
+    2: ['Orion Nebula','Leo','Regulus'],
+    3: ['Leo','Virgo','Spica'],
+    4: ['Virgo','Arcturus','Boötes'],
+    5: ['Scorpius','Antares','Hercules Cluster'],
+    6: ['Scorpius','Sagittarius','Lagoon Nebula'],
+    7: ['Cygnus','Lyra','Aquila'],
+    8: ['Andromeda Galaxy','Cygnus','Pegasus'],
+    9: ['Andromeda Galaxy','Perseus','Pleiades'],
+    10: ['Pleiades','Perseus','Andromeda Galaxy'],
+    11: ['Orion Nebula','Pleiades','Betelgeuse'],
+  }[month] || ['Sirius','Orion Nebula','Andromeda Galaxy'];
+
+  seasonalStars.forEach(objName => {
+    const obj = [...STARS, ...DSO].find(o => o.name === objName);
+    if (!obj) return;
+    if (lat !== null) {
+      const aa = Ephem.raDecToAltAz(obj.ra, obj.dec, lat, lon, date);
+      if (aa.alt < 5) return;
+    }
+    plan.push({
+      time: '21:00',
+      name: obj.name,
+      desc: obj.note || obj.desc || `${obj.type} in ${obj.con || 'the sky'}`,
+      type: obj.type.toLowerCase(),
+    });
+  });
+
+  // ISS pass if within 2 hours
+  const issPasses = State.satPasses.filter(p => p.name.startsWith('ISS') && p.inMinutes < 120);
+  if (issPasses.length > 0) {
+    plan.push({
+      time: issPasses[0].time,
+      name: 'ISS Pass',
+      desc: `Mag ${issPasses[0].mag}, ${issPasses[0].track}, max alt ${issPasses[0].maxAlt}°`,
+      type: 'satellite',
+    });
+  }
+
+  return plan.sort((a,b) => a.time.localeCompare(b.time));
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CANVAS STARFIELD RENDERER
+// ═══════════════════════════════════════════════════════════════════════
+
+function generateStarfield() {
+  const stars = [];
+  for (let i = 0; i < 200; i++) {
+    stars.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: Math.random() * 1.5 + 0.3,
+      brightness: Math.random() * 0.7 + 0.3,
+      twinklePhase: Math.random() * Math.PI * 2,
+      twinkleSpeed: 0.02 + Math.random() * 0.04,
+    });
+  }
+  return stars;
+}
+
+const canvas = document.getElementById('sky-canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 230;
+canvas.height = 272;
+
+let animFrameId = null;
+let tFrame = 0;
+
+function drawSky() {
+  if (State.screen !== 'sky') { animFrameId = null; return; }
+  tFrame++;
+  ctx.clearRect(0, 0, 230, 272);
+
+  // Sky gradient
+  const skyGrad = ctx.createRadialGradient(115, 100, 0, 115, 136, 160);
+  skyGrad.addColorStop(0, '#0a0820');
+  skyGrad.addColorStop(1, '#06060e');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 230, 272);
+
+  // Milky Way hint (if not near moon)
+  if (!State.moonData || State.moonData.illum < 60) {
+    const mwGrad = ctx.createLinearGradient(20, 50, 210, 240);
+    mwGrad.addColorStop(0, 'rgba(120,100,180,0)');
+    mwGrad.addColorStop(0.3, 'rgba(120,100,180,0.04)');
+    mwGrad.addColorStop(0.5, 'rgba(140,120,200,0.07)');
+    mwGrad.addColorStop(0.7, 'rgba(120,100,180,0.04)');
+    mwGrad.addColorStop(1, 'rgba(120,100,180,0)');
+    ctx.fillStyle = mwGrad;
+    ctx.fillRect(0, 0, 230, 272);
+  }
+
+  // Background stars (random starfield)
+  State.starfield.forEach(s => {
+    const twinkle = 0.7 + 0.3*Math.sin(tFrame*s.twinkleSpeed + s.twinklePhase);
+    ctx.beginPath();
+    ctx.arc(s.x*230, s.y*272, s.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(220,230,255,${s.brightness*twinkle})`;
+    ctx.fill();
+  });
+
+  // Named bright stars visible in sky view
+  if (State.lat !== null) {
+    const pointCoords = altAzToRaDec(State.alt, State.az, State.lat, State.lon, now());
+    const fov = 30 / State.zoom; // field of view degrees
+
+    // Draw named stars near pointing direction
+    STARS.filter(s => s.mag < 2.5).forEach(s => {
+      const aa = Ephem.raDecToAltAz(s.ra, s.dec, State.lat, State.lon, now());
+      if (aa.alt < -5) return;
+      // Map to screen position relative to pointing direction
+      const dAz  = ((s.dec - pointCoords.dec + 180) % 360 - 180);
+      const dAlt = aa.alt - State.alt;
+      const screenX = 115 + (aa.az - State.az) / fov * 115;
+      const screenY = 136 - dAlt / (fov*0.6) * 80;
+      if (screenX < -20 || screenX > 250 || screenY < -20 || screenY > 292) return;
+
+      const r = Math.max(0.8, 3.5 - s.mag);
+      // Glow
+      const glow = ctx.createRadialGradient(screenX, screenY, 0, screenX, screenY, r*3);
+      const col = s.color || '#ffffff';
+      glow.addColorStop(0, col.replace(')',',0.8)').replace('rgb','rgba'));
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(screenX, screenY, r*3, 0, Math.PI*2);
+      ctx.fill();
+
+      // Star dot
+      ctx.beginPath();
+      ctx.arc(screenX, screenY, r, 0, Math.PI*2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    });
+
+    // Moon on canvas if visible
+    if (State.moonData && State.moonData.alt > 0) {
+      const mAA = State.moonData;
+      const mX = 115 + (mAA.az - State.az) / fov * 115;
+      const mY = 136 - (mAA.alt - State.alt) / (fov*0.6) * 80;
+      if (mX > -20 && mX < 250 && mY > -20 && mY < 292) {
+        const moonGlow = ctx.createRadialGradient(mX, mY, 0, mX, mY, 12);
+        moonGlow.addColorStop(0, 'rgba(232,216,144,0.25)');
+        moonGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = moonGlow;
+        ctx.beginPath();
+        ctx.arc(mX, mY, 12, 0, Math.PI*2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(mX, mY, 5, 0, Math.PI*2);
+        ctx.fillStyle = '#e8d890';
+        ctx.fill();
+        ctx.fillStyle = 'rgba(232,216,144,0.7)';
+        ctx.font = '8px system-ui';
+        ctx.fillText('☽', mX-4, mY+3);
+      }
+    }
+  }
+
+  animFrameId = requestAnimationFrame(drawSky);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MOON SVG RENDERER
+// ═══════════════════════════════════════════════════════════════════════
+
+function renderMoonSVG(moonData) {
+  if (!moonData) return;
+  const shadow = document.getElementById('moon-shadow');
+  const illum  = moonData.illum / 100;
+  const elong  = moonData.elongation; // 0=new, 180=full, 360=back to new
+
+  // Terminator x-radius: cosine of phase angle maps illumination fraction to ellipse rx
+  const rx = Math.abs(Math.cos(elong * Math.PI / 180)) * 36;
+
+  if (elong < 180) {
+    // Waxing: shadow on left, light on right
+    shadow.setAttribute('cx', 40 - (36 - rx));
+    shadow.setAttribute('rx', rx || 0.5);
+  } else {
+    // Waning: light on left, shadow on right
+    shadow.setAttribute('cx', 40 + (36 - rx));
+    shadow.setAttribute('rx', rx || 0.5);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  LED MANAGEMENT (dark-sky mode — LED stays off most of the time)
+// ═══════════════════════════════════════════════════════════════════════
+
+function ledEvent(color, pulseMs = 1500) {
+  R1.setLED(color);
+  setTimeout(() => R1.setLED('off'), pulseMs);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SCREEN NAVIGATION
+// ═══════════════════════════════════════════════════════════════════════
+
+const SCREENS = ['loading-overlay','sky-screen','menu-screen','plan-screen',
+                 'moon-screen','planets-screen','satellites-screen','log-screen'];
+
+function showScreen(name) {
+  const prev = State.screen;
+  State.screen = name;
+
+  SCREENS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+
+  const target = name === 'loading' ? 'loading-overlay' : `${name}-screen`;
+  const el = document.getElementById(target);
+  if (el) el.classList.remove('hidden');
+
+  if (name === 'sky') {
+    if (!animFrameId) drawSky();
+    updateSkyDisplay();
+  }
+
+  updateClock();
+}
+
+function showToast(msg, durationMs = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('visible');
+  setTimeout(() => t.classList.remove('visible'), durationMs);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SKY DISPLAY UPDATE
+// ═══════════════════════════════════════════════════════════════════════
+
+function updateSkyDisplay() {
+  if (State.lat === null) return;
+
+  const date = now();
+  const pointing = altAzToRaDec(State.alt, State.az, State.lat, State.lon, date);
+  const obj = identifyObject(pointing.ra, pointing.dec);
+
+  // Update compass
+  const azEl  = document.getElementById('az-readout');
+  const altEl = document.getElementById('alt-readout');
+  if (azEl)  azEl.textContent  = `Az ${Math.round(State.az)}°`;
+  if (altEl) altEl.textContent = `Alt ${Math.round(State.alt)}°`;
+
+  // Compass strip offset
+  const strip = document.getElementById('compass-strip');
+  if (strip) {
+    const offset = (State.az / 360) * -1800; // rough scroll
+    strip.style.transform = `translateX(${offset % -1800}px)`;
+  }
+
+  if (!obj) return;
+
+  const objChanged = !State.currentObj || State.currentObj.name !== obj.name;
+  State.currentObj = obj;
+
+  document.getElementById('obj-name').textContent = obj.name;
+  document.getElementById('obj-type').textContent = obj.type.toUpperCase();
+  document.getElementById('obj-desc').textContent = obj.note || obj.desc || '';
+  document.getElementById('stat-mag').textContent  = obj.mag != null ? obj.mag.toFixed(1) : '–';
+  document.getElementById('stat-dist').textContent = obj.dist || '–';
+
+  if (objChanged) {
+    narrate(obj);
+    ledEvent('amber', 800);
+  }
+}
+
+// Build planet pips in sky view
+function updateSkyPips() {
+  const container = document.getElementById('sky-indicators');
+  container.innerHTML = '';
+  if (!State.planetsData) return;
+  State.planetsData.filter(p => p.visible).slice(0,5).forEach(p => {
+    const pip = document.createElement('div');
+    pip.className = 'sky-pip';
+    pip.style.background = p.color;
+    pip.title = p.name;
+    container.appendChild(pip);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  NARRATION ENGINE
+// ═══════════════════════════════════════════════════════════════════════
+
+function narrate(obj) {
+  if (!obj) return;
+  clearTimeout(State.narrationTimer);
+  State.narrationTimer = setTimeout(() => {
+    let text = '';
+    if (obj.type === 'Constellation') {
+      text = `You're pointing at ${obj.name}, ${obj.note}.`;
+    } else if (obj.type === 'Star') {
+      text = `${obj.name} in ${obj.con || 'the sky'}. `;
+      if (obj.dist) text += `${obj.dist} away. `;
+      if (obj.note) text += obj.note + '.';
+    } else if (obj.type === 'Nebula') {
+      text = `${obj.name}. ${obj.note || 'A beautiful nebula'}.`;
+    } else if (obj.type === 'Galaxy') {
+      text = `${obj.name}. ${obj.note || 'A distant galaxy'}.`;
+    } else if (obj.type === 'Cluster') {
+      text = `${obj.name}. ${obj.note || 'A star cluster'}.`;
+    } else {
+      text = `${obj.name}.`;
+    }
+    if (text !== State.lastNarration) {
+      State.lastNarration = text;
+      R1.speak(text);
+    }
+  }, 1200);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════════════════════════
+
+function updateClock() {
+  const t = fmtTime(now());
+  const skyClk  = document.getElementById('sky-clock');
+  const moonClk = document.getElementById('moon-clock');
+  if (skyClk)  skyClk.textContent  = t;
+  if (moonClk) moonClk.textContent = t;
+}
+
+setInterval(updateClock, 15000);
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MOON SCREEN POPULATION
+// ═══════════════════════════════════════════════════════════════════════
+
+function populateMoonScreen() {
+  const m = State.moonData;
+  if (!m) return;
+
+  document.getElementById('moon-phase-name').textContent = m.phaseName;
+  document.getElementById('moon-illum').textContent      = `${m.illum}%`;
+  document.getElementById('moon-rise').textContent       = m.rise || '–';
+  document.getElementById('moon-set').textContent        = m.set  || '–';
+  document.getElementById('moon-next-full').textContent  = `in ${m.daysToFull} days`;
+  document.getElementById('moon-age').textContent        = `${m.age} days`;
+
+  // Update menu moon icon
+  const phases = ['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘'];
+  const idx = Math.round(m.illum / 100 * 7);
+  document.getElementById('menu-moon').textContent = phases[Math.min(7, idx)];
+  document.getElementById('mi-moon-sub').textContent = `${m.phaseName}, ${m.illum}%`;
+
+  renderMoonSVG(m);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  PLANETS SCREEN POPULATION
+// ═══════════════════════════════════════════════════════════════════════
+
+function populatePlanetsScreen() {
+  const list = document.getElementById('planets-list');
+  list.innerHTML = '';
+  if (!State.planetsData) return;
+
+  const startIdx = State.planetsScrollIndex;
+  State.planetsData.forEach((p, i) => {
+    if (i < startIdx) return;
+    const row = document.createElement('div');
+    row.className = 'planet-row';
+
+    const visClass = p.visible ? 'visible' : p.setting ? 'setting' : 'below';
+    const visText  = p.visible ? 'UP'       : p.setting ? 'LOW'    : 'DOWN';
+
+    row.innerHTML = `
+      <div class="planet-symbol" style="color:${p.color}">${p.sym}</div>
+      <div class="planet-info">
+        <div class="planet-name">${p.name}</div>
+        <div class="planet-pos">Alt ${p.alt}° · Rise ${p.rise || '–'} · Set ${p.set || '–'}</div>
+      </div>
+      <div class="planet-vis ${visClass}">${visText}</div>
+    `;
+    list.appendChild(row);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SATELLITES SCREEN POPULATION
+// ═══════════════════════════════════════════════════════════════════════
+
+function populateSatScreen() {
+  const list = document.getElementById('sat-list');
+  list.innerHTML = '';
+
+  const startIdx = State.satScrollIndex;
+  State.satPasses.forEach((s, i) => {
+    if (i < startIdx) return;
+    const row = document.createElement('div');
+    row.className = 'sat-row';
+    row.innerHTML = `
+      <div class="sat-name">${s.name}</div>
+      <div class="sat-time">${s.time} → ${s.time2}</div>
+      <div class="sat-track">${s.track} · Max alt ${s.maxAlt}°</div>
+      <div class="sat-mag">Mag ${s.mag}</div>
+    `;
+    list.appendChild(row);
+  });
+
+  // Update menu sub
+  const issPass = State.satPasses.find(p => p.name === 'ISS');
+  if (issPass) {
+    document.getElementById('mi-sat-sub').textContent = `ISS at ${issPass.time}`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  TONIGHT'S PLAN SCREEN
+// ═══════════════════════════════════════════════════════════════════════
+
+function populatePlanScreen() {
+  const list = document.getElementById('plan-list');
+  list.innerHTML = '';
+  document.getElementById('plan-date').textContent = fmtDate(now());
+
+  const startIdx = State.planScrollIndex;
+  State.planItems.forEach((item, i) => {
+    if (i < startIdx) return;
+    const el = document.createElement('div');
+    el.className = 'plan-item';
+    el.innerHTML = `
+      <div class="plan-item-time">${item.time}</div>
+      <div class="plan-item-name">${item.name}</div>
+      <div class="plan-item-desc">${item.desc}</div>
+    `;
+    list.appendChild(el);
+  });
+
+  if (State.planItems.length === 0) {
+    list.innerHTML = '<div style="text-align:center;color:#334;padding-top:50px;font-size:12px;">Building plan…</div>';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  OBSERVATION LOG
+// ═══════════════════════════════════════════════════════════════════════
+
+function populateLogScreen() {
+  const list = document.getElementById('log-list');
+  const empty = document.getElementById('log-empty');
+  if (State.obsLog.length === 0) {
+    list.innerHTML = '';
+    list.appendChild(empty);
+    empty.style.display = 'block';
+    document.getElementById('mi-log-sub').textContent = '0 entries';
+    return;
+  }
+  empty.style.display = 'none';
+  list.innerHTML = '';
+
+  const startIdx = State.logScrollIndex;
+  const visible  = State.obsLog.slice().reverse(); // newest first
+  visible.forEach((entry, i) => {
+    if (i < startIdx) return;
+    const el = document.createElement('div');
+    el.className = 'log-entry';
+    el.innerHTML = `
+      <div class="log-entry-date">${entry.date}</div>
+      <div class="log-entry-obj">${entry.name}</div>
+      <div class="log-entry-note">${entry.note || ''}</div>
+    `;
+    list.appendChild(el);
+  });
+
+  document.getElementById('mi-log-sub').textContent = `${State.obsLog.length} entr${State.obsLog.length===1?'y':'ies'}`;
+}
+
+async function logCurrentObject() {
+  if (!State.currentObj) {
+    await R1.speak('No object selected. Point at a star first.');
+    return;
+  }
+  const entry = {
+    date: fmtDate(now()) + ' ' + fmtTime(now()),
+    name: State.currentObj.name,
+    type: State.currentObj.type,
+    note: State.currentObj.note || '',
+    az:   Math.round(State.az),
+    alt:  Math.round(State.alt),
+  };
+  State.obsLog.push(entry);
+  await R1.storageSet('nightsky:log', State.obsLog);
+  ledEvent('green', 800);
+  showToast(`Logged: ${entry.name}`);
+  await R1.speak(`${entry.name} added to your observation log.`);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  OPENCLAW INTEGRATION — fetch real location + satellite passes
+// ═══════════════════════════════════════════════════════════════════════
+
+async function fetchLocationFromOC() {
+  try {
+    await R1.ocSend('night-sky', 'get-location', {});
+    const resp = await R1.ocReceive({ timeoutMs: 8000 });
+    if (resp.data && resp.data.lat != null) {
+      State.lat = resp.data.lat;
+      State.lon = resp.data.lon;
+      State.locationName = resp.data.name || `${resp.data.lat.toFixed(2)}°, ${resp.data.lon.toFixed(2)}°`;
+      State.locationFromOC = true;
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function fetchSatPassesFromOC() {
+  try {
+    await R1.ocSend('night-sky', 'get-sat-passes', { lat: State.lat, lon: State.lon });
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (resp.data && Array.isArray(resp.data.passes)) {
+      State.satPasses = resp.data.passes;
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ACCELEROMETER — simulate sky pointing from tilt/heading
+// ═══════════════════════════════════════════════════════════════════════
+
+function initAccelerometer() {
+  R1.startAccel(({ x, y, z }) => {
+    // Map accelerometer to sky coordinates
+    // x: left/right tilt, y: forward/back, z: gravity
+    const altRaw = Math.atan2(-y, Math.abs(z)) * (180 / Math.PI);
+    const azRaw  = Math.atan2(x, z) * (180 / Math.PI);
+
+    State.tiltFromAccel   = Math.max(-90, Math.min(90, altRaw));
+    State.headingFromAccel = ((azRaw + 360) % 360);
+
+    // Smooth update
+    State.alt = Math.round(State.tiltFromAccel);
+    State.az  = Math.round(State.headingFromAccel * 0.3 + State.az * 0.7);
+
+    if (State.screen === 'sky') {
+      updateSkyDisplay();
+    }
+  }, { frequencyHz: 5 });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SATELLITE ALERT SYSTEM
+// ═══════════════════════════════════════════════════════════════════════
+
+function checkSatelliteAlerts() {
+  const currentMinute = now().getHours() * 60 + now().getMinutes();
+
+  State.satPasses.forEach(sat => {
+    const passHH = parseInt(sat.time.split(':')[0], 10);
+    const passMM = parseInt(sat.time.split(':')[1], 10);
+    const passMin = passHH * 60 + passMM;
+    const diff = passMin - currentMinute;
+
+    if (diff >= 1 && diff <= 8) {
+      const alertEl = document.getElementById('sat-alert');
+      alertEl.textContent = `${sat.name} in ~${diff} min — ${sat.track}`;
+      alertEl.classList.add('visible');
+      clearTimeout(State.satAlertTimer);
+      State.satAlertTimer = setTimeout(() => alertEl.classList.remove('visible'), 30000);
+
+      // Announce once
+      if (!sat._alerted) {
+        sat._alerted = true;
+        ledEvent('blue', 2000);
+        R1.speak(`${sat.name} passes overhead in ${diff} minutes, heading ${sat.track}. Magnitude ${sat.mag}.`);
+      }
+    }
+  });
+}
+
+setInterval(checkSatelliteAlerts, 30000);
+
+// ═══════════════════════════════════════════════════════════════════════
+//  VOICE / PTT HANDLER
+// ═══════════════════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sttEnded' && data.transcript) {
+    handleVoiceQuery(data.transcript);
+  } else if (data.message) {
+    // LLM spoken response arrived — nothing extra needed
+  }
+};
+
+async function handleVoiceQuery(transcript) {
+  document.getElementById('voice-ring').classList.remove('listening');
+  State.listening = false;
+  R1.setLED('off');
+
+  const q = transcript.toLowerCase();
+
+  if (q.includes('tonight') || q.includes('plan') || q.includes('good') || q.includes('see')) {
+    showScreen('plan');
+    await narratePlan();
+    return;
+  }
+
+  if (q.includes('moon')) {
+    showScreen('moon');
+    const m = State.moonData;
+    if (m) {
+      await R1.speak(`Tonight's moon is ${m.phaseName}, ${m.illum} percent illuminated. ${m.daysToFull} days until the next full moon.`);
+    }
+    return;
+  }
+
+  if (q.includes('planet') || q.includes('saturn') || q.includes('jupiter') || q.includes('mars') || q.includes('venus')) {
+    showScreen('planets');
+    const visible = State.planetsData ? State.planetsData.filter(p => p.visible) : [];
+    if (visible.length > 0) {
+      await R1.speak(`Planets visible tonight: ${visible.map(p=>p.name).join(', ')}.`);
+    } else {
+      await R1.speak('No planets are easily visible right now.');
+    }
+    return;
+  }
+
+  if (q.includes('satellite') || q.includes('iss') || q.includes('space station')) {
+    showScreen('satellites');
+    const issPasses = State.satPasses.filter(p => p.name === 'ISS');
+    if (issPasses.length > 0) {
+      await R1.speak(`ISS passes at ${issPasses[0].time}. Track: ${issPasses[0].track}. Magnitude ${issPasses[0].mag}.`);
+    } else {
+      await R1.speak('No ISS passes found for tonight.');
+    }
+    return;
+  }
+
+  if (q.includes('log') || q.includes('record') || q.includes('save')) {
+    await logCurrentObject();
+    return;
+  }
+
+  if (q.includes('dark') || q.includes('light') || q.includes('condition')) {
+    const moon = State.moonData;
+    const cond = !moon ? 'unknown' : moon.illum < 20 ? 'excellent dark sky' : moon.illum < 50 ? 'good conditions' : 'bright moon, choose bright targets';
+    await R1.speak(`Conditions tonight: ${cond}.`);
+    return;
+  }
+
+  // Fall through to LLM with astronomy context
+  const ctx = State.currentObj
+    ? `Currently pointing at ${State.currentObj.name}. `
+    : '';
+  const locCtx = State.locationFromOC
+    ? `Observer at ${State.locationName}. `
+    : '';
+  PluginMessageHandler.postMessage(JSON.stringify({
+    message: `${ctx}${locCtx}Astronomy query: ${transcript}`,
+    useLLM: true,
+    wantsR1Response: true,
+  }));
+}
+
+async function narratePlan() {
+  if (State.planItems.length === 0) {
+    await R1.speak('Building your viewing plan now.');
+    return;
+  }
+  const top3 = State.planItems.slice(0, 3);
+  const parts = top3.map(item => `At ${item.time}: ${item.name}. ${item.desc}`);
+  await R1.speak(`Tonight's highlights: ${parts.join('. ')}`);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  PTT + SCROLL HANDLERS
+// ═══════════════════════════════════════════════════════════════════════
+
+window.addEventListener('sideClick', () => {
+  switch (State.screen) {
+    case 'sky':
+      showScreen('menu');
+      State.menuIndex = 0;
+      updateMenuHighlight();
+      R1.speak('Menu. Sky pointer selected.');
+      break;
+    case 'menu':
+      executeMenuItem(MENU_ITEMS[State.menuIndex]);
+      break;
+    case 'plan':
+    case 'moon':
+    case 'planets':
+    case 'satellites':
+    case 'log':
+      showScreen('sky');
+      R1.speak('Sky pointer.');
+      break;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  switch (State.screen) {
+    case 'sky':
+      // Long press on sky = log current object
+      logCurrentObject();
+      break;
+    case 'plan':
+      narratePlan();
+      break;
+    case 'menu':
+      // Long press on menu = voice query
+      startListening();
+      break;
+    case 'planets':
+      if (State.planetsData) {
+        const vis = State.planetsData.filter(p => p.visible);
+        if (vis.length) R1.speak(`Visible planets: ${vis.map(p=>p.name).join(', ')}.`);
+        else R1.speak('No planets visible above the horizon right now.');
+      }
+      break;
+    case 'satellites':
+      if (State.satPasses.length > 0) {
+        R1.speak(`Next pass: ${State.satPasses[0].name} at ${State.satPasses[0].time}, ${State.satPasses[0].track}.`);
+      }
+      break;
+    case 'moon':
+      if (State.moonData) {
+        const m = State.moonData;
+        R1.speak(`${m.phaseName}, ${m.illum} percent. Rises ${m.rise || 'unknown'}, sets ${m.set || 'unknown'}. Full moon in ${m.daysToFull} days.`);
+      }
+      break;
+    case 'log':
+      if (State.obsLog.length > 0) {
+        R1.speak(`You have ${State.obsLog.length} observations logged. Last: ${State.obsLog[State.obsLog.length-1].name}.`);
+      } else {
+        R1.speak('No observations logged yet.');
+      }
+      break;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (State.listening) {
+    CreationVoiceHandler.postMessage('stop');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  switch (State.screen) {
+    case 'sky':
+      State.az = (State.az - 15 + 360) % 360;
+      updateSkyDisplay();
+      break;
+    case 'menu':
+      State.menuIndex = Math.max(0, State.menuIndex - 1);
+      updateMenuHighlight();
+      announceMenuItem();
+      break;
+    case 'plan':
+      State.planScrollIndex = Math.max(0, State.planScrollIndex - 1);
+      populatePlanScreen();
+      break;
+    case 'planets':
+      State.planetsScrollIndex = Math.max(0, State.planetsScrollIndex - 1);
+      populatePlanetsScreen();
+      break;
+    case 'satellites':
+      State.satScrollIndex = Math.max(0, State.satScrollIndex - 1);
+      populateSatScreen();
+      break;
+    case 'log':
+      State.logScrollIndex = Math.max(0, State.logScrollIndex - 1);
+      populateLogScreen();
+      break;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  switch (State.screen) {
+    case 'sky':
+      State.az = (State.az + 15) % 360;
+      updateSkyDisplay();
+      break;
+    case 'menu':
+      State.menuIndex = Math.min(MENU_ITEMS.length - 1, State.menuIndex + 1);
+      updateMenuHighlight();
+      announceMenuItem();
+      break;
+    case 'plan':
+      State.planScrollIndex = Math.min(Math.max(0, State.planItems.length - 3), State.planScrollIndex + 1);
+      populatePlanScreen();
+      break;
+    case 'planets':
+      State.planetsScrollIndex = Math.min(Math.max(0, (State.planetsData?.length || 0) - 4), State.planetsScrollIndex + 1);
+      populatePlanetsScreen();
+      break;
+    case 'satellites':
+      State.satScrollIndex = Math.min(Math.max(0, State.satPasses.length - 3), State.satScrollIndex + 1);
+      populateSatScreen();
+      break;
+    case 'log':
+      State.logScrollIndex = Math.min(Math.max(0, State.obsLog.length - 3), State.logScrollIndex + 1);
+      populateLogScreen();
+      break;
+  }
+});
+
+function updateMenuHighlight() {
+  MENU_ITEMS.forEach((id, i) => {
+    const el = document.getElementById(`mi-${id}`);
+    if (el) el.classList.toggle('selected', i === State.menuIndex);
+  });
+}
+
+function announceMenuItem() {
+  const labels = {
+    sky: 'Sky Pointer', plan: "Tonight's Plan", moon: 'Moon Phase',
+    planets: 'Planets', satellites: 'Satellites', log: 'Observation Log',
+  };
+  R1.speak(labels[MENU_ITEMS[State.menuIndex]] || '');
+}
+
+function executeMenuItem(item) {
+  switch (item) {
+    case 'sky':
+      showScreen('sky');
+      R1.speak('Sky pointer. Move R1 to explore the night sky.');
+      break;
+    case 'plan':
+      showScreen('plan');
+      populatePlanScreen();
+      R1.speak("Tonight's viewing plan.");
+      break;
+    case 'moon':
+      showScreen('moon');
+      if (State.moonData) R1.speak(`Moon phase: ${State.moonData.phaseName}, ${State.moonData.illum} percent illuminated.`);
+      break;
+    case 'planets':
+      showScreen('planets');
+      populatePlanetsScreen();
+      const vis = State.planetsData ? State.planetsData.filter(p=>p.visible) : [];
+      R1.speak(vis.length ? `${vis.length} planets visible. ${vis[0].name} is highest.` : 'No planets visible above horizon.');
+      break;
+    case 'satellites':
+      showScreen('satellites');
+      populateSatScreen();
+      R1.speak(State.satPasses.length ? `Next satellite: ${State.satPasses[0].name} at ${State.satPasses[0].time}.` : 'No passes calculated.');
+      break;
+    case 'log':
+      showScreen('log');
+      populateLogScreen();
+      R1.speak(`Observation log. ${State.obsLog.length} entries.`);
+      break;
+  }
+}
+
+function startListening() {
+  State.listening = true;
+  R1.setLED('blue');
+  document.getElementById('voice-ring').classList.add('listening');
+  showToast('Listening…');
+  CreationVoiceHandler.postMessage('start');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  BOOT SEQUENCE
+// ═══════════════════════════════════════════════════════════════════════
+
+async function boot() {
+  R1.setLED('off'); // dark-sky from the start
+  showScreen('loading');
+
+  // Generate starfield once
+  State.starfield = generateStarfield();
+
+  // Load persisted observation log
+  const savedLog = await R1.storageGet('nightsky:log');
+  if (Array.isArray(savedLog)) State.obsLog = savedLog;
+
+  // Load cached ephemeris date
+  const cachedDate = await R1.storageGet('nightsky:ephem-date');
+
+  // Step 1: Get location
+  document.getElementById('loading-text').textContent = 'Acquiring location…';
+  const gotLocation = await fetchLocationFromOC();
+
+  if (!gotLocation) {
+    // Fallback: use a default location (mid-latitude NH) until user sets one
+    State.lat = 40.0;
+    State.lon = -75.0;
+    State.locationName = 'Default location';
+  }
+
+  // Step 2: Compute ephemeris
+  document.getElementById('loading-text').textContent = 'Computing sky data…';
+  const date = now();
+  State.ephemerisDate = date;
+
+  State.moonData    = Ephem.getMoon(State.lat, State.lon, date);
+  State.planetsData = Ephem.getPlanets(State.lat, State.lon, date);
+
+  // Step 3: Satellite passes
+  document.getElementById('loading-text').textContent = 'Loading satellite passes…';
+  const gotSatPasses = await fetchSatPassesFromOC();
+  if (!gotSatPasses) {
+    State.satPasses = generateSatPasses(State.lat, State.lon, date);
+  }
+
+  // Step 4: Build tonight's plan
+  document.getElementById('loading-text').textContent = 'Building viewing plan…';
+  State.planItems = buildViewingPlan(State.lat, State.lon, date, State.moonData, State.planetsData);
+
+  // Persist ephemeris date
+  await R1.storageSet('nightsky:ephem-date', date.toISOString());
+
+  // Populate all screens
+  populateMoonScreen();
+  updateSkyPips();
+
+  // Step 5: Init accelerometer
+  initAccelerometer();
+
+  // Step 6: Show sky screen
+  showScreen('sky');
+  R1.setLED('off');
+
+  // Greeting
+  const moonPhaseName = State.moonData ? State.moonData.phaseName : 'unknown phase';
+  const visiblePlanets = State.planetsData ? State.planetsData.filter(p => p.visible) : [];
+  const greeting = `NightSky ready. ${moonPhaseName} tonight. `
+    + (visiblePlanets.length
+       ? `${visiblePlanets.length} planet${visiblePlanets.length>1?'s':''} visible — ${visiblePlanets[0].name} is highest. `
+       : '')
+    + (State.locationFromOC
+       ? `Observing from ${State.locationName}. `
+       : 'Using default location. Press PTT and ask for your location to set it. ')
+    + 'Press PTT to open menu.';
+
+  setTimeout(() => R1.speak(greeting), 500);
+
+  // Schedule periodic ISS alert check
+  setInterval(() => {
+    if (State.screen === 'sky') checkSatelliteAlerts();
+  }, 60000);
+
+  // Re-compute ephemeris every 30 minutes
+  setInterval(async () => {
+    const d = now();
+    State.moonData    = Ephem.getMoon(State.lat, State.lon, d);
+    State.planetsData = Ephem.getPlanets(State.lat, State.lon, d);
+    State.planItems   = buildViewingPlan(State.lat, State.lon, d, State.moonData, State.planetsData);
+    populateMoonScreen();
+    updateSkyPips();
+  }, 1800000);
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

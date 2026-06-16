@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>String Tuner</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── SCREENS ── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+/* ── SHARED HEADER ── */
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+/* ── SHARED HINT BAR ── */
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+/* ── HOME SCREEN ── */
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+/* ── LISTENING SCREEN ── */
+#screen-listening {
+  background: #0d0608;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+#listening-canvas {
+  flex: 1;
+  display: block;
+  width: 100%;
+  background: #0d0608;
+}
+
+#pitch-info {
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 11px;
+  background: #080305;
+  border-top: 1px solid #1e1015;
+}
+
+#pitch-note {
+  font-size: 16px;
+  font-weight: 800;
+  color: #c8705a;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+}
+
+#pitch-cents {
+  font-size: 9px;
+  color: #4a2a35;
+  margin-top: 2px;
+}
+
+/* ── PRESETS SCREEN ── */
+#screen-presets {
+  background: #0d0608;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+#presets-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preset-item {
+  padding: 10px;
+  background: #1a0d12;
+  border: 1px solid #2a1820;
+  border-radius: 3px;
+  font-size: 11px;
+  color: #3a2028;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.preset-item.active {
+  background: #2a1820;
+  border-color: #c8705a;
+  color: #c8705a;
+  font-weight: 600;
+}
+
+.preset-item:active {
+  opacity: 0.8;
+}
+
+</style>
+</head>
+<body>
+
+<!-- ══ HOME SCREEN ══ -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">String Tuner</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🎸</div>
+    <div id="home-title">String Tuner</div>
+    <div id="home-subtitle">
+      Offline chromatic tuner. Hold PTT to open mic, detect pitch, and watch the needle. LED flashes green when in tune.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = listen · scroll = presets</div>
+</div>
+
+<!-- ══ LISTENING SCREEN ══ -->
+<div id="screen-listening" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Listening…</div>
+    <div class="hdr-badge">LIVE</div>
+  </div>
+
+  <canvas id="listening-canvas"></canvas>
+
+  <div id="pitch-info">
+    <div id="pitch-note">–</div>
+    <div id="pitch-cents">0 cents</div>
+  </div>
+
+  <div class="hint">Release PTT to stop</div>
+</div>
+
+<!-- ══ PRESETS SCREEN ══ -->
+<div id="screen-presets" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Tuning Presets</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="presets-list"></div>
+
+  <div class="hint">Scroll to select · PTT to confirm</div>
+</div>
+
+</body>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SCRIPTS — STANDARD LIBRARY ══════════════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+// Set app metadata immediately
+window.R1StatsConfig = {
+  appName: 'String Tuner',
+  appIcon: '🎸',
+};
+
+// ════════════════════════════════════════════════════════
+// APP STATE
+// ════════════════════════════════════════════════════════
+
+const S = {
+  screen: 'home',
+  listening: false,
+  audioContext: null,
+  analyser: null,
+  mediaStream: null,
+  animationId: null,
+  currentPreset: 0,
+  notes: ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],
+  presets: [
+    { name: 'Standard Guitar', notes: [40,45,50,55,59,64] }, // E2,A2,D3,G3,B3,E4
+    { name: 'Drop D', notes: [38,45,50,55,59,64] },           // D2,A2,D3,G3,B3,E4
+    { name: 'Ukulele', notes: [67,60,64,69] },                 // G4,C4,E4,A4
+    { name: 'Chromatic', notes: [] },                           // Any note
+  ],
+};
+
+// ════════════════════════════════════════════════════════
+// UTILITIES
+// ════════════════════════════════════════════════════════
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try {
+    if (window.R1 && window.R1.setLED) {
+      window.R1.setLED(color);
+    } else {
+      document.documentElement.style.borderColor = color === 'off' ? '#639922' : color;
+    }
+  } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+// ════════════════════════════════════════════════════════
+// PITCH DETECTION (FFT)
+// ════════════════════════════════════════════════════════
+
+function getNoteFromFreq(freq) {
+  // A4 = 440 Hz = MIDI note 69
+  // Formula: semitones = 12 * log2(freq / 440)
+  if (freq < 20 || freq > 4000) return null;
+  const semitones = 12 * Math.log2(freq / 440);
+  const midiNote = Math.round(69 + semitones);
+  if (midiNote < 0 || midiNote > 127) return null;
+
+  const octave = Math.floor(midiNote / 12) - 1;
+  const noteIdx = midiNote % 12;
+  const noteName = S.notes[noteIdx];
+
+  // Cents off from note center
+  const expectedFreq = 440 * Math.pow(2, (midiNote - 69) / 12);
+  const centsOff = 1200 * Math.log2(freq / expectedFreq);
+
+  return {
+    midiNote,
+    name: noteName + octave,
+    freq,
+    centsOff: Math.round(centsOff),
+    inTune: Math.abs(centsOff) <= 5,
+  };
+}
+
+function getDominantFrequency(dataArray) {
+  const nyquist = S.audioContext.sampleRate / 2;
+  const maxIdx = dataArray.reduce((maxI, v, i) => v > dataArray[maxI] ? i : maxI);
+
+  // Skip DC & very low freqs
+  if (maxIdx < 4) return null;
+
+  const freqBin = (maxIdx / dataArray.length) * nyquist;
+  const peakDb = dataArray[maxIdx];
+
+  // Reject noise floor
+  if (peakDb < 30) return null;
+
+  return freqBin;
+}
+
+// ════════════════════════════════════════════════════════
+// AUDIO CANVAS RENDERING
+// ════════════════════════════════════════════════════════
+
+function drawTunerNeedle(canvas, noteInfo) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.fillStyle = '#0d0608';
+  ctx.fillRect(0, 0, w, h);
+
+  // Needle gauge: horizontal arc showing cents sharp/flat
+  const centerX = w / 2;
+  const needleY = h * 0.6;
+  const gaugeWidth = 160;
+  const gaugeStart = centerX - gaugeWidth / 2;
+
+  // Background gauge line
+  ctx.strokeStyle = '#2a1820';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(gaugeStart, needleY);
+  ctx.lineTo(centerX + gaugeWidth / 2, needleY);
+  ctx.stroke();
+
+  // Center mark (in-tune zone)
+  ctx.strokeStyle = '#639922';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 15, needleY - 12);
+  ctx.lineTo(centerX + 15, needleY - 12);
+  ctx.stroke();
+
+  if (noteInfo) {
+    // Note name
+    ctx.fillStyle = '#c8705a';
+    ctx.font = 'bold 20px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(noteInfo.name, centerX, h * 0.25);
+
+    // Needle position
+    const centsRange = 50; // +/- 50 cents on display
+    const clamped = Math.max(-centsRange, Math.min(centsRange, noteInfo.centsOff));
+    const needleX = centerX + (clamped / centsRange) * (gaugeWidth / 2);
+
+    const needleColor = noteInfo.inTune ? '#639922' : '#c8705a';
+    ctx.strokeStyle = needleColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(needleX, needleY - 20);
+    ctx.lineTo(needleX, needleY + 20);
+    ctx.stroke();
+
+    // Cents text
+    ctx.fillStyle = '#3a2028';
+    ctx.font = '10px system-ui';
+    ctx.fillText(`${noteInfo.centsOff > 0 ? '+' : ''}${noteInfo.centsOff} cents`, centerX, h * 0.9);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// LISTENING MODE
+// ════════════════════════════════════════════════════════
+
+async function startListening() {
+  if (S.listening) return;
+
+  S.listening = true;
+  showScreen('listening');
+  speak('Listening');
+  led('amber');
+
+  try {
+    if (!S.audioContext) {
+      S.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    S.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = S.audioContext.createMediaStreamSource(S.mediaStream);
+
+    if (!S.analyser) {
+      S.analyser = S.audioContext.createAnalyser();
+      S.analyser.fftSize = 4096;
+    }
+
+    source.connect(S.analyser);
+
+    const canvas = $('listening-canvas');
+    canvas.width = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+
+    animateTuner();
+  } catch (err) {
+    console.warn('Mic access failed:', err);
+    S.listening = false;
+    showScreen('home');
+    led('red');
+    speak('Mic access denied');
+  }
+}
+
+function stopListening() {
+  if (!S.listening) return;
+
+  S.listening = false;
+
+  if (S.mediaStream) {
+    S.mediaStream.getTracks().forEach(t => t.stop());
+    S.mediaStream = null;
+  }
+
+  if (S.animationId) {
+    cancelAnimationFrame(S.animationId);
+    S.animationId = null;
+  }
+
+  showScreen('home');
+  led('off');
+}
+
+function animateTuner() {
+  if (!S.listening) return;
+
+  const dataArray = new Uint8Array(S.analyser.frequencyBinCount);
+  S.analyser.getByteFrequencyData(dataArray);
+
+  const freq = getDominantFrequency(dataArray);
+  let noteInfo = null;
+
+  if (freq) {
+    noteInfo = getNoteFromFreq(freq);
+  }
+
+  const canvas = $('listening-canvas');
+  drawTunerNeedle(canvas, noteInfo);
+
+  // Update pitch display
+  if (noteInfo) {
+    $('pitch-note').textContent = noteInfo.name;
+    $('pitch-cents').textContent = `${noteInfo.centsOff > 0 ? '+' : ''}${noteInfo.centsOff} cents`;
+
+    if (noteInfo.inTune) {
+      led('green');
+    } else {
+      led('amber');
+    }
+  } else {
+    $('pitch-note').textContent = '–';
+    $('pitch-cents').textContent = '0 cents';
+    led('blue');
+  }
+
+  S.animationId = requestAnimationFrame(animateTuner);
+}
+
+// ════════════════════════════════════════════════════════
+// PRESETS SCREEN
+// ════════════════════════════════════════════════════════
+
+function renderPresets() {
+  const list = $('presets-list');
+  list.innerHTML = '';
+
+  S.presets.forEach((preset, i) => {
+    const div = document.createElement('div');
+    div.className = 'preset-item' + (i === S.currentPreset ? ' active' : '');
+    div.textContent = preset.name;
+    div.addEventListener('pointerdown', () => {
+      S.currentPreset = i;
+      renderPresets();
+      speak(preset.name);
+    });
+    list.appendChild(div);
+  });
+}
+
+// ════════════════════════════════════════════════════════
+// INPUT HANDLING
+// ════════════════════════════════════════════════════════
+
+let pttDown = false;
+
+window.addEventListener('sideClick', () => {
+  // Single tap: cycle to presets if not listening
+  if (!S.listening) {
+    showScreen('presets');
+    renderPresets();
+    speak('Tuning presets. Scroll to select.');
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  pttDown = true;
+  // Long press: start listening
+  if (!S.listening) {
+    startListening();
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  pttDown = false;
+  // Release: stop listening
+  if (S.listening) {
+    stopListening();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'presets') {
+    S.currentPreset = (S.currentPreset - 1 + S.presets.length) % S.presets.length;
+    renderPresets();
+    speak(S.presets[S.currentPreset].name);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'presets') {
+    S.currentPreset = (S.currentPreset + 1) % S.presets.length;
+    renderPresets();
+    speak(S.presets[S.currentPreset].name);
+  }
+});
+
+// ════════════════════════════════════════════════════════
+// INITIALIZATION
+// ════════════════════════════════════════════════════════
+
+showScreen('home');
+led('off');
+speak('String tuner ready. Hold PTT to listen.');
+</script>
+
+</html>

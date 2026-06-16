@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slime Pet</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.canvas-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  overflow: hidden;
+  background: #0d0608;
+}
+
+canvas {
+  border-radius: 50%;
+  background: #0d0608;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Slime Pet</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div class="canvas-container">
+    <canvas id="slimeCanvas"></canvas>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = bloop</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Slime Pet', appIcon: '💚' };
+
+const S = {
+  size: 50,
+  collectionCount: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveState() {
+  try {
+    await R1.storageSet('slime_pet_state', S);
+  } catch (_) {}
+}
+
+async function loadState() {
+  try {
+    const state = await R1.storageGet('slime_pet_state');
+    if (state) {
+      S.size = state.size || 50;
+      S.collectionCount = state.collectionCount || 0;
+    }
+  } catch (_) {}
+}
+
+let canvas, ctx, slimeX, slimeY, velocityX, velocityY, gravity, bounceFactor;
+
+function initCanvas() {
+  canvas = $('slimeCanvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  ctx = canvas.getContext('2d');
+
+  slimeX = canvas.width / 2;
+  slimeY = canvas.height / 2;
+  velocityX = 0;
+  velocityY = 0;
+  gravity = 0.5;
+  bounceFactor = -0.7;
+
+  requestAnimationFrame(drawSlime);
+}
+
+function drawSlime() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.beginPath();
+  ctx.arc(slimeX, slimeY, S.size, 0, Math.PI * 2);
+  ctx.fillStyle = '#8bc34a';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(slimeX - S.size / 4, slimeY - S.size / 4, S.size / 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'white';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(slimeX + S.size / 4, slimeY - S.size / 4, S.size / 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'white';
+  ctx.fill();
+
+  updatePhysics();
+  requestAnimationFrame(drawSlime);
+}
+
+function updatePhysics() {
+  velocityY += gravity;
+  slimeX += velocityX;
+  slimeY += velocityY;
+
+  if (slimeY + S.size > canvas.height) {
+    slimeY = canvas.height - S.size;
+    velocityY *= bounceFactor;
+  }
+
+  if (slimeY < 0) {
+    slimeY = 0;
+    velocityY *= bounceFactor;
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  speak('bloop');
+});
+
+window.addEventListener('scrollUp', () => {
+  slimeY -= 10;
+});
+
+window.addEventListener('scrollDown', () => {
+  slimeY += 10;
+});
+
+window.addEventListener('accelerometerChange', (event) => {
+  velocityX = event.x * 2;
+});
+
+initCanvas();
+loadState();
+</script>
+
+</html>

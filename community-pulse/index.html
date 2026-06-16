@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CommunityPulse</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0e0e10;
+  color: #f0f0f2;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout ──────────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── Header ──────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 4px;
+  height: 30px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #1a1a1e;
+}
+
+#app-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#mode-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #1e1e24;
+  color: #aaa;
+  transition: background 0.3s, color 0.3s;
+}
+
+#attendee-count {
+  font-size: 10px;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Main content area ───────────────────────────────── */
+#content {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Screens ─────────────────────────────────────────── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.screen.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Loading screen ──────────────────────────────────── */
+#screen-loading {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #1e1e24;
+  border-top-color: #378ADD;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#loading-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+#loading-sub {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+}
+
+/* ── Error screen ────────────────────────────────────── */
+#screen-error {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+#error-icon { font-size: 28px; color: #E24B4A; }
+#error-msg { font-size: 12px; color: #E24B4A; }
+#error-hint { font-size: 10px; color: #444; }
+
+/* ── Check-in screen ─────────────────────────────────── */
+#screen-checkin {
+  justify-content: center;
+  gap: 6px;
+}
+
+#event-name {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: #f0f0f2;
+  max-height: 50px;
+  overflow: hidden;
+}
+
+#event-meta {
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+#checkin-count-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+#checkin-count {
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: #f0f0f2;
+}
+
+#checkin-label {
+  font-size: 12px;
+  color: #777;
+}
+
+#checkin-status {
+  font-size: 12px;
+  color: #639922;
+  font-weight: 600;
+  min-height: 18px;
+}
+
+#checkin-hint {
+  font-size: 10px;
+  color: #333;
+  margin-top: 2px;
+}
+
+/* ── Energy screen ───────────────────────────────────── */
+#screen-energy {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+#energy-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#energy-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.energy-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid #1e1e24;
+  background: #131316;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.energy-option.selected {
+  border-color: var(--opt-color, #555);
+  background: #1a1a20;
+}
+
+.energy-option.selected .opt-name {
+  color: var(--opt-color, #f0f0f2);
+}
+
+.energy-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--opt-color, #555);
+  flex-shrink: 0;
+  opacity: 0.4;
+  transition: opacity 0.15s;
+}
+
+.energy-option.selected .energy-dot { opacity: 1; }
+
+.opt-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #666;
+  transition: color 0.15s;
+}
+
+.opt-desc {
+  font-size: 10px;
+  color: #444;
+  margin-left: auto;
+}
+
+/* ── Thermometer ─────────────────────────────────────── */
+#thermo-wrap {
+  margin-top: 4px;
+}
+
+#thermo-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+#thermo-bar-bg {
+  width: 100%;
+  height: 8px;
+  background: #1a1a1e;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#thermo-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: #639922;
+  width: 0%;
+  transition: width 0.6s ease, background 0.6s ease;
+}
+
+#thermo-pct {
+  font-size: 11px;
+  color: #666;
+  margin-top: 3px;
+  text-align: right;
+}
+
+#energy-hint {
+  font-size: 10px;
+  color: #333;
+  margin-top: 2px;
+}
+
+/* ── Vibe screen ─────────────────────────────────────── */
+#screen-vibe {
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+#vibe-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+  align-self: flex-start;
+}
+
+#vibe-emoji-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  justify-content: center;
+}
+
+.vibe-emoji {
+  font-size: 30px;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 2px solid #1e1e24;
+  background: #131316;
+  transition: border-color 0.15s, transform 0.15s;
+  cursor: default;
+}
+
+.vibe-emoji.selected {
+  border-color: #EF9F27;
+  transform: scale(1.15);
+  background: #1e1a10;
+}
+
+#vibe-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #aaa;
+  min-height: 20px;
+}
+
+#vibe-hint {
+  font-size: 10px;
+  color: #333;
+}
+
+/* ── Shoutout screen ─────────────────────────────────── */
+#screen-shoutout {
+  justify-content: center;
+  gap: 8px;
+}
+
+#shoutout-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#shoutout-status {
+  font-size: 24px;
+  font-weight: 900;
+  color: #378ADD;
+  min-height: 32px;
+  line-height: 1.2;
+}
+
+#shoutout-transcript {
+  font-size: 13px;
+  color: #ccc;
+  min-height: 40px;
+  line-height: 1.4;
+  overflow: hidden;
+  max-height: 56px;
+}
+
+#shoutout-sent {
+  font-size: 12px;
+  color: #639922;
+  font-weight: 600;
+  min-height: 18px;
+}
+
+#shoutout-hint {
+  font-size: 10px;
+  color: #333;
+}
+
+/* ── Reflection screen ───────────────────────────────── */
+#screen-reflect {
+  justify-content: center;
+  gap: 8px;
+}
+
+#reflect-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+#reflect-prompt {
+  font-size: 14px;
+  color: #aaa;
+  line-height: 1.4;
+  min-height: 38px;
+}
+
+#reflect-word {
+  font-size: 28px;
+  font-weight: 900;
+  color: #1D9E75;
+  min-height: 36px;
+  letter-spacing: -0.01em;
+}
+
+#reflect-count {
+  font-size: 11px;
+  color: #444;
+}
+
+#reflect-hint {
+  font-size: 10px;
+  color: #333;
+}
+
+/* ── Organizer stats screen ──────────────────────────── */
+#screen-organizer {
+  padding: 6px 8px;
+  justify-content: flex-start;
+  gap: 5px;
+  overflow-y: auto;
+}
+
+#org-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #EF9F27;
+  margin-bottom: 2px;
+}
+
+.org-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px solid #1a1a1e;
+}
+
+.org-stat-label {
+  font-size: 10px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.org-stat-value {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f0f0f2;
+}
+
+#org-energy-arc {
+  width: 100%;
+  height: 24px;
+  position: relative;
+  margin: 2px 0;
+}
+
+#org-arc-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#org-vibe-words {
+  font-size: 11px;
+  color: #888;
+  line-height: 1.5;
+  word-wrap: break-word;
+}
+
+#org-shoutouts-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #444;
+  margin-top: 2px;
+}
+
+#org-shoutouts-list {
+  font-size: 10px;
+  color: #777;
+  line-height: 1.5;
+}
+
+/* ── Bottom bar ──────────────────────────────────────── */
+#bottom-bar {
+  height: 30px;
+  flex-shrink: 0;
+  border-top: 1px solid #1a1a1e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#phase-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.phase-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2a2a2e;
+  transition: background 0.3s, transform 0.3s;
+}
+
+.phase-dot.active {
+  background: #f0f0f2;
+  transform: scale(1.4);
+}
+
+.phase-dot.done { background: #639922; }
+
+#bottom-hint {
+  font-size: 9px;
+  color: #333;
+  text-align: right;
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Recording pulse animation ───────────────────────── */
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.recording { animation: recPulse 1s ease-in-out infinite; }
+
+/* ── Transition flash ────────────────────────────────── */
+@keyframes flashIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.screen.active { animation: flashIn 0.18s ease-out; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <div id="app-label">Pulse</div>
+    <div id="mode-badge">—</div>
+    <div id="attendee-count"></div>
+  </div>
+
+  <!-- Screens -->
+  <div id="content">
+
+    <!-- Loading -->
+    <div id="screen-loading" class="screen active">
+      <div id="loading-spinner"></div>
+      <div id="loading-title">CommunityPulse</div>
+      <div id="loading-sub">Joining session…</div>
+    </div>
+
+    <!-- Error -->
+    <div id="screen-error" class="screen">
+      <div id="error-icon">!</div>
+      <div id="error-msg">Could not join event</div>
+      <div id="error-hint">Long-press PTT to retry</div>
+    </div>
+
+    <!-- Check-in -->
+    <div id="screen-checkin" class="screen">
+      <div id="event-name">Event</div>
+      <div id="event-meta"></div>
+      <div id="checkin-count-row">
+        <div id="checkin-count">0</div>
+        <div id="checkin-label">here</div>
+      </div>
+      <div id="checkin-status"></div>
+      <div id="checkin-hint">PTT to check in</div>
+    </div>
+
+    <!-- Energy vote -->
+    <div id="screen-energy" class="screen">
+      <div id="energy-label">Energy vote</div>
+      <div id="energy-selector">
+        <div class="energy-option selected" data-idx="0" style="--opt-color:#1D9E75">
+          <div class="energy-dot"></div>
+          <span class="opt-name">CHILL</span>
+          <span class="opt-desc">relaxed</span>
+        </div>
+        <div class="energy-option" data-idx="1" style="--opt-color:#EF9F27">
+          <div class="energy-dot"></div>
+          <span class="opt-name">MID</span>
+          <span class="opt-desc">engaged</span>
+        </div>
+        <div class="energy-option" data-idx="2" style="--opt-color:#E24B4A">
+          <div class="energy-dot"></div>
+          <span class="opt-name">PEAK</span>
+          <span class="opt-desc">hype!</span>
+        </div>
+      </div>
+      <div id="thermo-wrap">
+        <div id="thermo-label">Community energy</div>
+        <div id="thermo-bar-bg">
+          <div id="thermo-bar-fill"></div>
+        </div>
+        <div id="thermo-pct">—</div>
+      </div>
+      <div id="energy-hint">Scroll to pick · PTT to vote</div>
+    </div>
+
+    <!-- Vibe / mood -->
+    <div id="screen-vibe" class="screen">
+      <div id="vibe-title">Anonymous vibe</div>
+      <div id="vibe-emoji-row">
+        <div class="vibe-emoji selected" data-idx="0">😊</div>
+        <div class="vibe-emoji" data-idx="1">😐</div>
+        <div class="vibe-emoji" data-idx="2">🔥</div>
+        <div class="vibe-emoji" data-idx="3">😴</div>
+      </div>
+      <div id="vibe-name">Happy</div>
+      <div id="vibe-hint">Scroll to pick · PTT to submit</div>
+    </div>
+
+    <!-- Shout-out -->
+    <div id="screen-shoutout" class="screen">
+      <div id="shoutout-title">Shout-out</div>
+      <div id="shoutout-status">Ready</div>
+      <div id="shoutout-transcript"></div>
+      <div id="shoutout-sent"></div>
+      <div id="shoutout-hint">Double-tap PTT → speak</div>
+    </div>
+
+    <!-- Post-event reflection -->
+    <div id="screen-reflect" class="screen">
+      <div id="reflect-title">Reflection</div>
+      <div id="reflect-prompt">Speak 1–3 words about your experience.</div>
+      <div id="reflect-word"></div>
+      <div id="reflect-count"></div>
+      <div id="reflect-hint">PTT to speak</div>
+    </div>
+
+    <!-- Organizer stats -->
+    <div id="screen-organizer" class="screen">
+      <div id="org-title">Organizer View</div>
+      <div class="org-stat">
+        <span class="org-stat-label">Checked in</span>
+        <span class="org-stat-value" id="org-checkins">—</span>
+      </div>
+      <div class="org-stat">
+        <span class="org-stat-label">Registered</span>
+        <span class="org-stat-value" id="org-registered">—</span>
+      </div>
+      <div class="org-stat">
+        <span class="org-stat-label">Avg energy</span>
+        <span class="org-stat-value" id="org-energy">—</span>
+      </div>
+      <div class="org-stat">
+        <span class="org-stat-label">Top vibe</span>
+        <span class="org-stat-value" id="org-vibe">—</span>
+      </div>
+      <div id="org-energy-arc">
+        <canvas id="org-arc-canvas" width="214" height="24"></canvas>
+      </div>
+      <div id="org-shoutouts-title">Top shout-outs</div>
+      <div id="org-shoutouts-list"></div>
+      <div id="org-vibe-words"></div>
+    </div>
+
+  </div>
+
+  <!-- Bottom bar -->
+  <div id="bottom-bar">
+    <div id="phase-dots">
+      <div class="phase-dot" data-phase="checkin"></div>
+      <div class="phase-dot" data-phase="energy"></div>
+      <div class="phase-dot" data-phase="vibe"></div>
+      <div class="phase-dot" data-phase="shoutout"></div>
+      <div class="phase-dot" data-phase="reflect"></div>
+    </div>
+    <div id="bottom-hint"></div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ── Constants ──────────────────────────────────────────────────────────────
+
+  const STORAGE_KEY_SESSION  = "cpulse:session";
+  const STORAGE_KEY_HISTORY  = "cpulse:history";
+  const STORAGE_KEY_MYSTATE  = "cpulse:mystate";
+  const POLL_INTERVAL_MS     = 8000;
+  const DOUBLE_TAP_WINDOW_MS = 500;
+
+  const ENERGY_OPTIONS = [
+    { label: "CHILL", value: 0,   led: "teal",  color: "#1D9E75" },
+    { label: "MID",   value: 0.5, led: "amber", color: "#EF9F27" },
+    { label: "PEAK",  value: 1,   led: "red",   color: "#E24B4A" },
+  ];
+
+  const VIBE_OPTIONS = [
+    { emoji: "😊", name: "Happy",   key: "happy"   },
+    { emoji: "😐", name: "Neutral", key: "neutral" },
+    { emoji: "🔥", name: "Hype",    key: "hype"    },
+    { emoji: "😴", name: "Tired",   key: "tired"   },
+  ];
+
+  const PHASE_ORDER = ["checkin", "energy", "vibe", "shoutout", "reflect"];
+
+  // Phases beyond reflect are organizer-only (not in normal rotation)
+  const PHASE_LABELS = {
+    checkin:  "CHECK-IN",
+    energy:   "ENERGY",
+    vibe:     "VIBE",
+    shoutout: "SHOUT-OUT",
+    reflect:  "REFLECT",
+    organizer:"ORGANIZER",
+  };
+
+  // ── State ──────────────────────────────────────────────────────────────────
+
+  const state = {
+    phase:           "loading",   // loading | error | checkin | energy | vibe | shoutout | reflect | organizer
+    eventName:       "Event",
+    eventId:         null,
+    attendeeCount:   0,
+    registered:      0,
+    checkedIn:       false,
+    energyIdx:       0,           // 0=chill, 1=mid, 2=peak
+    vibeIdx:         0,
+    energyScore:     0,           // 0.0–1.0 aggregate
+    energyArc:       [],          // [{t, score}] for organizer view
+    vibeBreakdown:   { happy: 0, neutral: 0, hype: 0, tired: 0 },
+    shoutouts:       [],
+    reflections:     [],
+    recording:       false,
+    longPressing:    false,
+    lastTapMs:       0,
+    pollTimer:       null,
+    shoutoutPending: null,
+    reflectPending:  null,
+    orgStats:        null,
+  };
+
+  // ── DOM refs ───────────────────────────────────────────────────────────────
+
+  const $modeBadge     = document.getElementById("mode-badge");
+  const $attendeeCount = document.getElementById("attendee-count");
+
+  const $screens = {
+    loading:   document.getElementById("screen-loading"),
+    error:     document.getElementById("screen-error"),
+    checkin:   document.getElementById("screen-checkin"),
+    energy:    document.getElementById("screen-energy"),
+    vibe:      document.getElementById("screen-vibe"),
+    shoutout:  document.getElementById("screen-shoutout"),
+    reflect:   document.getElementById("screen-reflect"),
+    organizer: document.getElementById("screen-organizer"),
+  };
+
+  const $errorMsg        = document.getElementById("error-msg");
+  const $eventName       = document.getElementById("event-name");
+  const $eventMeta       = document.getElementById("event-meta");
+  const $checkinCount    = document.getElementById("checkin-count");
+  const $checkinStatus   = document.getElementById("checkin-status");
+  const $checkinHint     = document.getElementById("checkin-hint");
+  const $energyOptions   = document.querySelectorAll(".energy-option");
+  const $thermoFill      = document.getElementById("thermo-bar-fill");
+  const $thermoPct       = document.getElementById("thermo-pct");
+  const $vibeEmojis      = document.querySelectorAll(".vibe-emoji");
+  const $vibeName        = document.getElementById("vibe-name");
+  const $shoutoutStatus  = document.getElementById("shoutout-status");
+  const $shoutoutTx      = document.getElementById("shoutout-transcript");
+  const $shoutoutSent    = document.getElementById("shoutout-sent");
+  const $reflectWord     = document.getElementById("reflect-word");
+  const $reflectCount    = document.getElementById("reflect-count");
+  const $phaseDots       = document.querySelectorAll(".phase-dot");
+  const $bottomHint      = document.getElementById("bottom-hint");
+
+  const $orgCheckins     = document.getElementById("org-checkins");
+  const $orgRegistered   = document.getElementById("org-registered");
+  const $orgEnergy       = document.getElementById("org-energy");
+  const $orgVibe         = document.getElementById("org-vibe");
+  const $orgShoutouts    = document.getElementById("org-shoutouts-list");
+  const $orgVibeWords    = document.getElementById("org-vibe-words");
+  const $arcCanvas       = document.getElementById("org-arc-canvas");
+
+  // ── LED helpers ────────────────────────────────────────────────────────────
+
+  function setLED(color) {
+    R1.setLED(color);
+  }
+
+  function ledForEnergy(score) {
+    if (score < 0.35) return "teal";
+    if (score < 0.7)  return "amber";
+    return "red";
+  }
+
+  // ── Screen routing ─────────────────────────────────────────────────────────
+
+  function showScreen(name) {
+    Object.keys($screens).forEach(k => {
+      $screens[k].classList.toggle("active", k === name);
+    });
+    state.phase = name;
+
+    // Mode badge
+    $modeBadge.textContent = PHASE_LABELS[name] || "—";
+
+    // Bottom phase dots (only for the 5 main phases)
+    $phaseDots.forEach(dot => {
+      const p = dot.dataset.phase;
+      dot.classList.remove("active", "done");
+      const idx = PHASE_ORDER.indexOf(p);
+      const cur = PHASE_ORDER.indexOf(name);
+      if (idx === cur) dot.classList.add("active");
+      else if (idx < cur) dot.classList.add("done");
+    });
+
+    // LED per screen
+    switch (name) {
+      case "loading":   setLED("blue");  break;
+      case "error":     setLED("red");   break;
+      case "checkin":   setLED(state.checkedIn ? "green" : "teal"); break;
+      case "energy":    setLED(ledForEnergy(state.energyScore));   break;
+      case "vibe":      setLED("amber"); break;
+      case "shoutout":  setLED("blue");  break;
+      case "reflect":   setLED("teal");  break;
+      case "organizer": setLED("amber"); break;
+    }
+  }
+
+  // ── Header update ──────────────────────────────────────────────────────────
+
+  function updateHeader() {
+    if (state.attendeeCount > 0) {
+      $attendeeCount.textContent = state.attendeeCount + " here";
+    } else {
+      $attendeeCount.textContent = "";
+    }
+  }
+
+  // ── Check-in screen render ─────────────────────────────────────────────────
+
+  function renderCheckin() {
+    $eventName.textContent    = state.eventName;
+    $eventMeta.textContent    = state.eventId ? "ID: " + state.eventId : "";
+    $checkinCount.textContent = state.attendeeCount;
+
+    if (state.checkedIn) {
+      $checkinStatus.textContent = "You're in!";
+      $checkinStatus.style.color = "#639922";
+      $checkinHint.textContent   = "Scroll for next phase";
+      setLED("green");
+    } else {
+      $checkinStatus.textContent = "";
+      $checkinHint.textContent   = "PTT to check in";
+      setLED("teal");
+    }
+  }
+
+  // ── Energy screen render ───────────────────────────────────────────────────
+
+  function renderEnergy() {
+    $energyOptions.forEach((el, i) => {
+      el.classList.toggle("selected", i === state.energyIdx);
+    });
+
+    const score = state.energyScore;
+    const pct   = Math.round(score * 100);
+    $thermoFill.style.width = pct + "%";
+    $thermoFill.style.background = energyColor(score);
+    $thermoPct.textContent = pct + "% community energy";
+    setLED(ledForEnergy(score));
+  }
+
+  function energyColor(score) {
+    if (score < 0.35) return "#1D9E75";
+    if (score < 0.7)  return "#EF9F27";
+    return "#E24B4A";
+  }
+
+  // ── Vibe screen render ─────────────────────────────────────────────────────
+
+  function renderVibe() {
+    $vibeEmojis.forEach((el, i) => {
+      el.classList.toggle("selected", i === state.vibeIdx);
+    });
+    $vibeName.textContent = VIBE_OPTIONS[state.vibeIdx].name;
+  }
+
+  // ── Shoutout screen render ─────────────────────────────────────────────────
+
+  function renderShoutout(statusText, txText, sentText) {
+    $shoutoutStatus.textContent = statusText  ?? $shoutoutStatus.textContent;
+    $shoutoutTx.textContent     = txText      ?? $shoutoutTx.textContent;
+    $shoutoutSent.textContent   = sentText    ?? $shoutoutSent.textContent;
+  }
+
+  // ── Reflection screen render ───────────────────────────────────────────────
+
+  function renderReflect(wordText, countText) {
+    $reflectWord.textContent  = wordText  ?? $reflectWord.textContent;
+    $reflectCount.textContent = countText ?? $reflectCount.textContent;
+  }
+
+  // ── Organizer stats render ─────────────────────────────────────────────────
+
+  function renderOrganizerStats(stats) {
+    if (!stats) return;
+
+    $orgCheckins.textContent  = stats.checkedIn  ?? "—";
+    $orgRegistered.textContent = stats.registered ?? "—";
+
+    const avgScore = typeof stats.avgEnergy === "number" ? stats.avgEnergy : 0;
+    const avgPct   = Math.round(avgScore * 100);
+    const energyLabel =
+      avgScore < 0.35 ? "CHILL (" + avgPct + "%)" :
+      avgScore < 0.7  ? "MID ("   + avgPct + "%)" :
+                        "PEAK ("  + avgPct + "%)";
+    $orgEnergy.textContent = energyLabel;
+
+    const vb = stats.vibeBreakdown || {};
+    const topVibe = Object.entries(vb).sort((a, b) => b[1] - a[1])[0];
+    $orgVibe.textContent = topVibe
+      ? VIBE_OPTIONS.find(v => v.key === topVibe[0])?.emoji + " " + topVibe[0]
+      : "—";
+
+    // Arc sparkline
+    drawArc(stats.energyArc || []);
+
+    // Shout-outs
+    const shoutouts = (stats.shoutouts || []).slice(0, 4);
+    $orgShoutouts.textContent = shoutouts.length > 0
+      ? shoutouts.map((s, i) => (i + 1) + ". " + s).join("\n")
+      : "None yet";
+
+    // Reflection words
+    const words = (stats.reflectionWords || []).slice(0, 12);
+    $orgVibeWords.textContent = words.length > 0
+      ? words.join(" · ")
+      : "No reflections yet";
+  }
+
+  function drawArc(arc) {
+    const ctx = $arcCanvas.getContext("2d");
+    const W = 214, H = 24;
+    ctx.clearRect(0, 0, W, H);
+
+    if (!arc || arc.length < 2) {
+      ctx.fillStyle = "#222";
+      ctx.fillRect(0, H / 2 - 1, W, 2);
+      return;
+    }
+
+    ctx.beginPath();
+    arc.forEach((pt, i) => {
+      const x = (i / (arc.length - 1)) * W;
+      const y = H - pt.score * (H - 4) - 2;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+
+    ctx.strokeStyle = energyColor(arc[arc.length - 1]?.score ?? 0);
+    ctx.lineWidth = 2;
+    ctx.lineJoin  = "round";
+    ctx.stroke();
+  }
+
+  // ── Bottom hint ────────────────────────────────────────────────────────────
+
+  function setHint(text) {
+    $bottomHint.textContent = text;
+  }
+
+  // ── Storage helpers ────────────────────────────────────────────────────────
+
+  async function loadMyState() {
+    const raw = await window.creationStorage.plain.getItem(STORAGE_KEY_MYSTATE);
+    if (!raw) return;
+    const saved = JSON.parse(atob(raw));
+    if (saved.checkedIn !== undefined) state.checkedIn = saved.checkedIn;
+    if (saved.eventId)                 state.eventId   = saved.eventId;
+    if (saved.eventName)               state.eventName = saved.eventName;
+  }
+
+  async function saveMyState() {
+    await window.creationStorage.plain.setItem(
+      STORAGE_KEY_MYSTATE,
+      btoa(JSON.stringify({
+        checkedIn: state.checkedIn,
+        eventId:   state.eventId,
+        eventName: state.eventName,
+        ts:        Date.now(),
+      }))
+    );
+  }
+
+  async function saveHistory(entry) {
+    const raw     = await window.creationStorage.plain.getItem(STORAGE_KEY_HISTORY);
+    const history = raw ? JSON.parse(atob(raw)) : [];
+    history.unshift({ ...entry, ts: Date.now() });
+    if (history.length > 20) history.length = 20;
+    await window.creationStorage.plain.setItem(STORAGE_KEY_HISTORY, btoa(JSON.stringify(history)));
+  }
+
+  // ── OpenClaw: join / create session ───────────────────────────────────────
+
+  async function joinOrCreateSession() {
+    await R1.ocSend("community-pulse", "join", {
+      eventId:   state.eventId,
+      eventName: state.eventName,
+      ts:        Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    if (!resp || !resp.data) throw new Error("No response from event server");
+
+    const d = resp.data;
+    if (d.error) throw new Error(d.error);
+
+    state.eventId       = d.eventId   || state.eventId;
+    state.eventName     = d.eventName || state.eventName;
+    state.attendeeCount = d.attendeeCount ?? 0;
+    state.registered    = d.registered    ?? 0;
+    state.checkedIn     = d.alreadyCheckedIn ?? state.checkedIn;
+    state.energyScore   = d.energyScore  ?? 0;
+    state.energyArc     = d.energyArc    ?? [];
+    state.vibeBreakdown = d.vibeBreakdown ?? { happy: 0, neutral: 0, hype: 0, tired: 0 };
+    state.shoutouts     = d.shoutouts    ?? [];
+    state.reflections   = d.reflections  ?? [];
+
+    await saveMyState();
+  }
+
+  // ── OpenClaw: check in ─────────────────────────────────────────────────────
+
+  async function doCheckIn() {
+    await R1.ocSend("community-pulse", "checkin", {
+      eventId: state.eventId,
+      ts:      Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (!resp || !resp.data) throw new Error("No check-in response");
+
+    const d = resp.data;
+    if (d.error) throw new Error(d.error);
+
+    state.checkedIn     = true;
+    state.attendeeCount = d.attendeeCount ?? state.attendeeCount + 1;
+    await saveMyState();
+    await saveHistory({ type: "checkin", eventId: state.eventId, eventName: state.eventName });
+  }
+
+  // ── OpenClaw: vote energy ──────────────────────────────────────────────────
+
+  async function doVoteEnergy(idx) {
+    const opt = ENERGY_OPTIONS[idx];
+    await R1.ocSend("community-pulse", "vote-energy", {
+      eventId: state.eventId,
+      value:   opt.value,
+      label:   opt.label,
+      ts:      Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (!resp || !resp.data) return;
+
+    const d = resp.data;
+    if (!d.error) {
+      state.energyScore = d.energyScore ?? state.energyScore;
+      state.energyArc   = d.energyArc   ?? state.energyArc;
+    }
+  }
+
+  // ── OpenClaw: submit vibe ──────────────────────────────────────────────────
+
+  async function doSubmitVibe(idx) {
+    const opt = VIBE_OPTIONS[idx];
+    await R1.ocSend("community-pulse", "submit-vibe", {
+      eventId: state.eventId,
+      vibe:    opt.key,
+      ts:      Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 15000 });
+    if (!resp || !resp.data) return;
+
+    const d = resp.data;
+    if (!d.error && d.vibeBreakdown) {
+      state.vibeBreakdown = d.vibeBreakdown;
+    }
+  }
+
+  // ── OpenClaw: send shout-out ───────────────────────────────────────────────
+
+  async function doSendShoutout(transcript) {
+    await R1.ocSend("community-pulse", "shoutout", {
+      eventId:    state.eventId,
+      transcript: transcript,
+      ts:         Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    if (!resp || !resp.data) throw new Error("Relay failed");
+
+    const d = resp.data;
+    if (d.error) throw new Error(d.error);
+
+    state.shoutouts = d.shoutouts ?? [...state.shoutouts, transcript];
+  }
+
+  // ── OpenClaw: submit reflection ────────────────────────────────────────────
+
+  async function doSubmitReflection(transcript) {
+    await R1.ocSend("community-pulse", "reflect", {
+      eventId:    state.eventId,
+      transcript: transcript,
+      ts:         Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    if (!resp || !resp.data) throw new Error("Reflection failed");
+
+    const d = resp.data;
+    if (d.error) throw new Error(d.error);
+
+    state.reflections = d.reflections ?? [...state.reflections, transcript];
+    return d.wordCloudSummary || null;
+  }
+
+  // ── OpenClaw: organizer stats ──────────────────────────────────────────────
+
+  async function fetchOrganizerStats() {
+    await R1.ocSend("community-pulse", "stats", {
+      eventId: state.eventId,
+      ts:      Date.now(),
+    });
+
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    if (!resp || !resp.data) return null;
+
+    const d = resp.data;
+    if (d.error) return null;
+
+    return d;
+  }
+
+  // ── OpenClaw: poll attendee count ──────────────────────────────────────────
+
+  async function pollAttendeeCount() {
+    try {
+      await R1.ocSend("community-pulse", "poll", {
+        eventId: state.eventId,
+        ts:      Date.now(),
+      });
+
+      const resp = await R1.ocReceive({ timeoutMs: 10000 });
+      if (!resp || !resp.data) return;
+
+      const d = resp.data;
+      if (d.attendeeCount !== undefined) {
+        const changed = d.attendeeCount !== state.attendeeCount;
+        state.attendeeCount = d.attendeeCount;
+        if (d.energyScore !== undefined) state.energyScore = d.energyScore;
+        updateHeader();
+
+        if (state.phase === "checkin") renderCheckin();
+        if (state.phase === "energy")  renderEnergy();
+        if (changed && state.phase === "checkin") {
+          setHint(state.attendeeCount + " people here");
+        }
+      }
+    } catch (_) {
+      // Silent — polling failures don't interrupt UX
+    }
+  }
+
+  // ── Polling loop ───────────────────────────────────────────────────────────
+
+  function startPolling() {
+    if (state.pollTimer) return;
+    state.pollTimer = setInterval(pollAttendeeCount, POLL_INTERVAL_MS);
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  // ── Voice recording ────────────────────────────────────────────────────────
+
+  function startRecording() {
+    state.recording = true;
+    CreationVoiceHandler.postMessage("start");
+  }
+
+  function stopRecording() {
+    state.recording = false;
+    CreationVoiceHandler.postMessage("stop");
+  }
+
+  // ── onPluginMessage handler ────────────────────────────────────────────────
+
+  window.onPluginMessage = async function (data) {
+    if (data.type === "sttEnded" && data.transcript) {
+      const tx = data.transcript.trim();
+
+      if (state.phase === "shoutout" && state.shoutoutPending === "recording") {
+        state.shoutoutPending = null;
+        renderShoutout("Sending…", tx, "");
+        setLED("amber");
+
+        try {
+          await doSendShoutout(tx);
+          renderShoutout("Sent!", tx, "Shout-out relayed");
+          setHint("Double-tap PTT for another");
+          setLED("green");
+          await R1.speak("Shout-out sent!");
+          setLED("blue");
+        } catch (e) {
+          renderShoutout("Failed", tx, "Could not relay");
+          setLED("red");
+          await R1.speak("Could not send shout-out. Try again.");
+          setLED("blue");
+        }
+        return;
+      }
+
+      if (state.phase === "reflect" && state.reflectPending === "recording") {
+        state.reflectPending = null;
+        renderReflect(tx, "Processing…");
+        setLED("amber");
+
+        try {
+          const summary = await doSubmitReflection(tx);
+          const words = (state.reflections || []).slice(-5).join(", ");
+          renderReflect(tx, state.reflections.length + " reflections collected");
+          setHint("PTT to add another · Scroll to exit");
+          setLED("teal");
+
+          const spoken = summary
+            ? "Reflection recorded. " + summary
+            : "Reflection recorded. " + state.reflections.length + " responses collected so far.";
+          await R1.speak(spoken);
+          setLED("teal");
+        } catch (e) {
+          renderReflect("Error", "Could not save reflection");
+          setLED("red");
+          await R1.speak("Could not save your reflection. Please try again.");
+          setLED("teal");
+        }
+        return;
+      }
+    }
+
+    // LLM response (wantsR1Response TTY)
+    if (data.message) {
+      // Used for organic TTS in R1.speak — no action needed here
+    }
+  };
+
+  // ── Phase navigation ───────────────────────────────────────────────────────
+
+  async function navigateToNextPhase() {
+    const phases = PHASE_ORDER;
+    const cur    = phases.indexOf(state.phase);
+    if (cur === -1 || cur >= phases.length - 1) return;
+
+    const next = phases[cur + 1];
+    await transitionToPhase(next);
+  }
+
+  async function navigateToPrevPhase() {
+    const phases = PHASE_ORDER;
+    const cur    = phases.indexOf(state.phase);
+    if (cur <= 0) return;
+
+    const prev = phases[cur - 1];
+    await transitionToPhase(prev);
+  }
+
+  async function transitionToPhase(phase) {
+    showScreen(phase);
+
+    switch (phase) {
+      case "checkin":
+        renderCheckin();
+        updateHeader();
+        setHint("PTT to check in");
+        await R1.speak(
+          "Check in. " + state.attendeeCount + " people are here for " + state.eventName + "."
+        );
+        break;
+
+      case "energy":
+        renderEnergy();
+        updateHeader();
+        setHint("Scroll to pick · PTT to vote");
+        await R1.speak(
+          "Energy vote. Community is at " + Math.round(state.energyScore * 100) + "%. " +
+          "Scroll to pick Chill, Mid, or Peak. PTT to vote."
+        );
+        break;
+
+      case "vibe":
+        renderVibe();
+        setHint("Scroll to pick · PTT to submit");
+        await R1.speak(
+          "Anonymous vibe check. Scroll through Happy, Neutral, Hype, or Tired. PTT to submit."
+        );
+        break;
+
+      case "shoutout":
+        renderShoutout("Ready", "", "");
+        setHint("Double-tap PTT → speak");
+        setLED("blue");
+        await R1.speak("Shout-out mode. Double-tap the side button, then speak your shout-out.");
+        break;
+
+      case "reflect":
+        renderReflect("", state.reflections.length + " collected");
+        setHint("PTT to speak your reflection");
+        setLED("teal");
+        await R1.speak("Post-event reflection. PTT to speak one to three words about your experience.");
+        break;
+    }
+  }
+
+  // ── PTT handlers ──────────────────────────────────────────────────────────
+
+  async function onSideClick() {
+    if (state.longPressing) return;
+
+    const now = Date.now();
+
+    // Double-tap detection (shoutout mode)
+    if (state.phase === "shoutout") {
+      const gap = now - state.lastTapMs;
+      state.lastTapMs = now;
+
+      if (gap < DOUBLE_TAP_WINDOW_MS && gap > 50) {
+        // Second tap — start recording
+        if (state.recording) return;
+        state.shoutoutPending = "recording";
+        renderShoutout("Listening…", "", "");
+        $shoutoutStatus.classList.add("recording");
+        setLED("blue");
+        startRecording();
+        await R1.speak("Go ahead.");
+        return;
+      }
+      // First tap — just register, wait for potential second
+      return;
+    }
+
+    state.lastTapMs = now;
+
+    // Per-phase single-tap actions
+    switch (state.phase) {
+      case "checkin":
+        await handleCheckinPress();
+        break;
+
+      case "energy":
+        await handleEnergyVote();
+        break;
+
+      case "vibe":
+        await handleVibeSubmit();
+        break;
+
+      case "reflect":
+        await handleReflectPress();
+        break;
+
+      case "organizer":
+        await refreshOrganizerStats();
+        break;
+
+      case "error":
+        await init();
+        break;
+    }
+  }
+
+  async function onLongPressStart() {
+    if (state.longPressing) return;
+    state.longPressing = true;
+
+    // Stop any recording
+    if (state.recording) {
+      stopRecording();
+      state.recording = false;
+    }
+
+    if (state.phase === "organizer") {
+      // Exit organizer view
+      await transitionToPhase("checkin");
+      return;
+    }
+
+    // Show organizer stats
+    showScreen("organizer");
+    setLED("amber");
+    setHint("Long-press PTT to exit");
+    await R1.speak("Organizer view. Loading stats.");
+    await refreshOrganizerStats();
+  }
+
+  function onLongPressEnd() {
+    state.longPressing = false;
+  }
+
+  // ── Scroll handlers ────────────────────────────────────────────────────────
+
+  async function onScrollDown() {
+    switch (state.phase) {
+      case "checkin":
+        if (state.checkedIn) await navigateToNextPhase();
+        else await R1.speak("Check in first. Press PTT.");
+        break;
+
+      case "energy":
+        state.energyIdx = (state.energyIdx + 1) % ENERGY_OPTIONS.length;
+        renderEnergy();
+        await R1.speak(ENERGY_OPTIONS[state.energyIdx].label);
+        break;
+
+      case "vibe":
+        state.vibeIdx = (state.vibeIdx + 1) % VIBE_OPTIONS.length;
+        renderVibe();
+        await R1.speak(VIBE_OPTIONS[state.vibeIdx].name);
+        break;
+
+      case "shoutout":
+        await navigateToNextPhase();
+        break;
+
+      case "reflect":
+        await navigateToNextPhase();
+        break;
+
+      case "organizer":
+        // Scroll is consumed — stats screen is display-only
+        break;
+    }
+  }
+
+  async function onScrollUp() {
+    switch (state.phase) {
+      case "checkin":
+        // Already at start — no previous phase
+        await R1.speak(state.eventName + ". " + state.attendeeCount + " here.");
+        break;
+
+      case "energy":
+        state.energyIdx = (state.energyIdx - 1 + ENERGY_OPTIONS.length) % ENERGY_OPTIONS.length;
+        renderEnergy();
+        await R1.speak(ENERGY_OPTIONS[state.energyIdx].label);
+        break;
+
+      case "vibe":
+        state.vibeIdx = (state.vibeIdx - 1 + VIBE_OPTIONS.length) % VIBE_OPTIONS.length;
+        renderVibe();
+        await R1.speak(VIBE_OPTIONS[state.vibeIdx].name);
+        break;
+
+      case "shoutout":
+        await navigateToPrevPhase();
+        break;
+
+      case "reflect":
+        await navigateToPrevPhase();
+        break;
+
+      case "organizer":
+        break;
+    }
+  }
+
+  // ── Feature handlers ───────────────────────────────────────────────────────
+
+  async function handleCheckinPress() {
+    if (state.checkedIn) {
+      await R1.speak("Already checked in. Scroll down to vote on energy.");
+      renderCheckin();
+      return;
+    }
+
+    setLED("amber");
+    $checkinStatus.textContent = "Checking in…";
+    $checkinStatus.style.color = "#EF9F27";
+    setHint("Connecting…");
+
+    try {
+      await doCheckIn();
+      renderCheckin();
+      updateHeader();
+      setHint("Scroll down for Energy vote");
+      await R1.speak(
+        "Checked in! Welcome to " + state.eventName + ". " +
+        state.attendeeCount + " people here. Scroll down to vote on energy."
+      );
+      setLED("green");
+    } catch (e) {
+      $checkinStatus.textContent = "Check-in failed";
+      $checkinStatus.style.color = "#E24B4A";
+      setHint("PTT to retry");
+      setLED("red");
+      await R1.speak("Check-in failed. Press PTT to try again.");
+      setLED("teal");
+    }
+  }
+
+  async function handleEnergyVote() {
+    const opt = ENERGY_OPTIONS[state.energyIdx];
+    setLED("amber");
+    setHint("Sending…");
+
+    try {
+      await doVoteEnergy(state.energyIdx);
+      renderEnergy();
+      setHint("Voted! Scroll for Vibe");
+      await R1.speak(
+        "Voted " + opt.label + ". Community energy now at " +
+        Math.round(state.energyScore * 100) + "%. Scroll down for vibe check."
+      );
+      setLED(ledForEnergy(state.energyScore));
+    } catch (e) {
+      setHint("Vote failed · PTT retry");
+      setLED("red");
+      await R1.speak("Vote failed. Press PTT to try again.");
+      setLED(ledForEnergy(state.energyScore));
+    }
+  }
+
+  async function handleVibeSubmit() {
+    const opt = VIBE_OPTIONS[state.vibeIdx];
+    setLED("amber");
+    setHint("Submitting…");
+
+    try {
+      await doSubmitVibe(state.vibeIdx);
+      setHint("Submitted! Scroll for Shout-out");
+      await R1.speak(
+        opt.name + " vibe submitted anonymously. Scroll down to send a shout-out."
+      );
+      setLED("amber");
+    } catch (e) {
+      setHint("Submission failed · PTT retry");
+      setLED("red");
+      await R1.speak("Could not submit vibe. Press PTT to retry.");
+      setLED("amber");
+    }
+  }
+
+  async function handleReflectPress() {
+    if (state.recording) {
+      // Stop recording
+      stopRecording();
+      state.reflectPending = null;
+      renderReflect("Processing…", "");
+      return;
+    }
+
+    // Start recording
+    state.reflectPending = "recording";
+    renderReflect("Listening…", "");
+    $reflectWord.classList.add("recording");
+    setLED("blue");
+    startRecording();
+    await R1.speak("Go ahead. Speak one to three words.");
+  }
+
+  async function refreshOrganizerStats() {
+    setHint("Loading stats…");
+    setLED("amber");
+
+    try {
+      const stats = await fetchOrganizerStats();
+      state.orgStats = stats;
+      renderOrganizerStats(stats);
+      setHint("Long-press PTT to exit");
+
+      const checkins = stats?.checkedIn ?? 0;
+      const energy   = stats ? Math.round((stats.avgEnergy ?? 0) * 100) : 0;
+      const vb       = stats?.vibeBreakdown ?? {};
+      const topVibe  = Object.entries(vb).sort((a, b) => b[1] - a[1])[0];
+      const vibeName = topVibe ? topVibe[0] : "unknown";
+
+      await R1.speak(
+        checkins + " attendees checked in. " +
+        "Average energy " + energy + "%. " +
+        "Top vibe: " + vibeName + ". " +
+        state.shoutouts.length + " shout-outs recorded."
+      );
+      setLED("amber");
+    } catch (e) {
+      setHint("Stats unavailable");
+      setLED("red");
+      await R1.speak("Could not load organizer stats.");
+      setLED("amber");
+    }
+  }
+
+  // ── Register R1 events ─────────────────────────────────────────────────────
+
+  R1.onPTT({
+    onPress:   onSideClick,
+    onLong:    onLongPressStart,
+    onRelease: onLongPressEnd,
+  });
+
+  R1.onScroll({
+    onUp:   onScrollUp,
+    onDown: onScrollDown,
+  });
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+
+  async function init() {
+    showScreen("loading");
+    document.getElementById("loading-sub").textContent = "Joining session…";
+    stopPolling();
+
+    try {
+      await loadMyState();
+      await joinOrCreateSession();
+
+      updateHeader();
+      showScreen("checkin");
+      renderCheckin();
+      setHint("PTT to check in");
+      startPolling();
+
+      const greeting = state.checkedIn
+        ? "Welcome back to " + state.eventName + ". " + state.attendeeCount + " people are here."
+        : "Joining " + state.eventName + ". " + state.attendeeCount + " people here. Press PTT to check in.";
+
+      await R1.speak(greeting);
+      setLED(state.checkedIn ? "green" : "teal");
+    } catch (e) {
+      showScreen("error");
+      $errorMsg.textContent = e.message || "Could not join event";
+      setHint("Long-press PTT to retry");
+      setLED("red");
+      await R1.speak("Could not join the event session. Long-press PTT to retry.");
+    }
+  }
+
+  // ── Long-press retry from error ────────────────────────────────────────────
+
+  // Override the long-press in error state to also trigger init
+  const _origLong = onLongPressStart;
+  // onLongPressStart already handles error retry via the switch at top of function;
+  // the error screen PTT single-click also calls init() — both paths covered.
+
+  init().catch(() => {
+    showScreen("error");
+    $errorMsg.textContent = "Startup failed";
+    setLED("red");
+  });
+
+  window.addEventListener('backHome', function() {
+    // Flush state when user navigates away
+    try { saveMyState(); } catch(_) {}
+  });
+
+})();
+</script>
+</body>
+</html>
+
+

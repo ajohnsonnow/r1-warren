@@ -1,0 +1,1950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BattleBuddy</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0f14;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── App shell ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Screen layers ── */
+.screen {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px 6px;
+  position: absolute;
+  top: 0; left: 0;
+}
+.screen.active { display: flex; }
+
+/* ── Header strip ── */
+.hdr {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #424860;
+  margin-bottom: 5px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hdr-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a1e2a;
+  color: #5a627a;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Hint bar ── */
+.hint {
+  font-size: 10px;
+  color: #2c3040;
+  text-align: center;
+  padding-top: 4px;
+  flex-shrink: 0;
+  letter-spacing: 0.04em;
+}
+
+/* ── Status circle (main screen) ── */
+.status-circle-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}
+.status-circle {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  transition: background 0.25s, box-shadow 0.25s;
+  position: relative;
+}
+.status-circle.GREEN {
+  background: radial-gradient(circle at 38% 38%, #7ec832 0%, #3d6012 70%);
+  box-shadow: 0 0 22px rgba(99, 153, 34, 0.5);
+}
+.status-circle.AMBER {
+  background: radial-gradient(circle at 38% 38%, #f5b944 0%, #8c5c08 70%);
+  box-shadow: 0 0 22px rgba(239, 159, 39, 0.5);
+}
+.status-circle.RED {
+  background: radial-gradient(circle at 38% 38%, #e86060 0%, #8a1515 70%);
+  box-shadow: 0 0 22px rgba(226, 75, 74, 0.55);
+}
+.status-circle.NONE {
+  background: radial-gradient(circle at 38% 38%, #2a2f40 0%, #161925 70%);
+  box-shadow: none;
+  color: #424860;
+}
+.status-circle-label {
+  font-size: 10px;
+  color: #424860;
+  margin-top: 4px;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.status-time {
+  font-size: 10px;
+  color: #2c3040;
+  margin-top: 1px;
+  text-align: center;
+}
+
+/* ── Buddy list ── */
+.buddy-list {
+  list-style: none;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+.buddy-row {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #12151f;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+  transition: border-color 0.12s, background 0.12s;
+}
+.buddy-row.selected {
+  background: #181c28;
+  border-color: #378ADD;
+}
+.buddy-row.alert-red {
+  border-color: rgba(226, 75, 74, 0.5);
+  background: #1a1015;
+}
+.buddy-row.alert-amber {
+  border-color: rgba(239, 159, 39, 0.4);
+  background: #1a170e;
+}
+.buddy-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+.buddy-dot.GREEN  { background: #639922; }
+.buddy-dot.AMBER  { background: #EF9F27; }
+.buddy-dot.RED    { background: #E24B4A; }
+.buddy-dot.NONE   { background: #2c3040; }
+.buddy-info { flex: 1; min-width: 0; }
+.buddy-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.buddy-meta {
+  font-size: 10px;
+  color: #424860;
+  margin-top: 1px;
+}
+.buddy-time {
+  font-size: 10px;
+  color: #2c3040;
+  flex-shrink: 0;
+  margin-left: 4px;
+  text-align: right;
+  line-height: 1.3;
+}
+
+/* ── Status picker screen ── */
+.picker-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.picker-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #424860;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.picker-circle {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  transition: all 0.2s;
+  border: 3px solid transparent;
+}
+.picker-circle.GREEN {
+  background: radial-gradient(circle at 38% 38%, #7ec832 0%, #3d6012 70%);
+  box-shadow: 0 0 28px rgba(99, 153, 34, 0.6);
+  border-color: rgba(126, 200, 50, 0.5);
+}
+.picker-circle.AMBER {
+  background: radial-gradient(circle at 38% 38%, #f5b944 0%, #8c5c08 70%);
+  box-shadow: 0 0 28px rgba(239, 159, 39, 0.6);
+  border-color: rgba(245, 185, 68, 0.5);
+}
+.picker-circle.RED {
+  background: radial-gradient(circle at 38% 38%, #e86060 0%, #8a1515 70%);
+  box-shadow: 0 0 28px rgba(226, 75, 74, 0.65);
+  border-color: rgba(232, 96, 96, 0.5);
+}
+.picker-desc {
+  font-size: 12px;
+  color: #8a92aa;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 190px;
+}
+
+/* ── Confirm send screen ── */
+.confirm-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.confirm-status-dot {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.confirm-status-dot.GREEN {
+  background: radial-gradient(circle at 38% 38%, #7ec832 0%, #3d6012 70%);
+  box-shadow: 0 0 18px rgba(99, 153, 34, 0.5);
+}
+.confirm-status-dot.AMBER {
+  background: radial-gradient(circle at 38% 38%, #f5b944 0%, #8c5c08 70%);
+  box-shadow: 0 0 18px rgba(239, 159, 39, 0.5);
+}
+.confirm-status-dot.RED {
+  background: radial-gradient(circle at 38% 38%, #e86060 0%, #8a1515 70%);
+  box-shadow: 0 0 18px rgba(226, 75, 74, 0.5);
+}
+.confirm-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+}
+.confirm-sub {
+  font-size: 12px;
+  color: #5a627a;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 196px;
+}
+
+/* ── Sending / result screen ── */
+.send-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.send-icon {
+  font-size: 36px;
+  text-align: center;
+}
+.send-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+  line-height: 1.25;
+}
+.send-sub {
+  font-size: 12px;
+  color: #5a627a;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 196px;
+}
+@keyframes spin-send {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.send-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #1a2030;
+  border-top-color: #378ADD;
+  border-radius: 50%;
+  animation: spin-send 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+/* ── Incoming alert screen ── */
+.incoming-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.incoming-dot {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.incoming-dot.RED   {
+  background: radial-gradient(circle at 38% 38%, #e86060 0%, #8a1515 70%);
+  box-shadow: 0 0 24px rgba(226, 75, 74, 0.6);
+  animation: pulse-incoming 1.4s ease-in-out infinite;
+}
+.incoming-dot.AMBER {
+  background: radial-gradient(circle at 38% 38%, #f5b944 0%, #8c5c08 70%);
+  box-shadow: 0 0 24px rgba(239, 159, 39, 0.6);
+  animation: pulse-incoming 2s ease-in-out infinite;
+}
+@keyframes pulse-incoming {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.08); }
+}
+.incoming-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  text-align: center;
+}
+.incoming-msg {
+  font-size: 13px;
+  color: #8a92aa;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 196px;
+}
+.incoming-cta {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  padding: 3px 0;
+}
+.incoming-cta.red   { color: #E24B4A; }
+.incoming-cta.amber { color: #EF9F27; }
+
+/* ── Pulse screen (team pulse aggregate) ── */
+.pulse-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pulse-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+}
+.pulse-bars {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: center;
+  height: 64px;
+  padding: 0 8px;
+}
+.pulse-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 46px;
+}
+.pulse-bar-fill {
+  width: 28px;
+  border-radius: 4px 4px 0 0;
+  min-height: 6px;
+  transition: height 0.4s, background 0.3s;
+}
+.pulse-bar-fill.GREEN  { background: #639922; }
+.pulse-bar-fill.AMBER  { background: #EF9F27; }
+.pulse-bar-fill.RED    { background: #E24B4A; }
+.pulse-bar-count {
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1;
+}
+.pulse-bar-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #424860;
+}
+.pulse-sub {
+  font-size: 11px;
+  color: #424860;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 196px;
+}
+
+/* ── Settings screen ── */
+.settings-list {
+  list-style: none;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: #12151f;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+  transition: border-color 0.12s;
+}
+.settings-row.selected {
+  background: #181c28;
+  border-color: #378ADD;
+}
+.settings-row-icon {
+  font-size: 18px;
+  margin-right: 8px;
+  flex-shrink: 0;
+  width: 22px;
+  text-align: center;
+}
+.settings-row-body { flex: 1; min-width: 0; }
+.settings-row-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-row-val {
+  font-size: 10px;
+  color: #424860;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Daily prompt screen ── */
+.daily-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.daily-icon { font-size: 40px; text-align: center; }
+.daily-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+  line-height: 1.3;
+}
+.daily-sub {
+  font-size: 12px;
+  color: #5a627a;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 196px;
+}
+
+/* ── STT overlay ── */
+#stt-bar {
+  display: none;
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 26px;
+  background: rgba(55, 138, 221, 0.12);
+  border-top: 1px solid #378ADD;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #378ADD;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  z-index: 20;
+}
+#stt-bar.active { display: flex; }
+
+/* ── Listening screen ── */
+.listen-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.listen-dot {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  animation: pulse-listen 1.1s ease-in-out infinite;
+}
+@keyframes pulse-listen {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55, 138, 221, 0.45); }
+  50%       { box-shadow: 0 0 0 12px rgba(55, 138, 221, 0); }
+}
+.listen-label {
+  font-size: 13px;
+  color: #8a92aa;
+  text-align: center;
+}
+.listen-transcript {
+  font-size: 11px;
+  color: #424860;
+  text-align: center;
+  font-style: italic;
+  max-width: 196px;
+  line-height: 1.4;
+  min-height: 28px;
+}
+
+/* ── No-buddy empty state ── */
+.empty-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.empty-icon { font-size: 38px; text-align: center; }
+.empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #e8eaf0;
+  text-align: center;
+  line-height: 1.3;
+}
+.empty-sub {
+  font-size: 12px;
+  color: #424860;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 196px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══ HOME ══ -->
+  <div id="screen-home" class="screen">
+    <div class="hdr">
+      <span>BattleBuddy</span>
+      <span class="hdr-badge" id="home-badge">Network</span>
+    </div>
+    <div class="status-circle-wrap">
+      <div class="status-circle NONE" id="my-status-circle">–</div>
+      <div class="status-circle-label" id="my-status-label">MY STATUS</div>
+      <div class="status-time" id="my-status-time"></div>
+    </div>
+    <!-- buddy list or empty state injected here -->
+    <div id="buddy-container"></div>
+    <div class="hint" id="home-hint">PTT status · hold long-press send · ↕ browse</div>
+  </div>
+
+  <!-- ══ STATUS PICKER ══ -->
+  <div id="screen-picker" class="screen">
+    <div class="hdr">Set Your Status</div>
+    <div class="picker-wrap">
+      <div class="picker-label" id="picker-label">Scroll to select</div>
+      <div class="picker-circle GREEN" id="picker-circle">GREEN</div>
+      <div class="picker-desc" id="picker-desc">Doing well — all good</div>
+    </div>
+    <div class="hint">↕ change · PTT preview · hold PTT send</div>
+  </div>
+
+  <!-- ══ CONFIRM SEND ══ -->
+  <div id="screen-confirm" class="screen">
+    <div class="hdr">Send Check-in?</div>
+    <div class="confirm-wrap">
+      <div class="confirm-status-dot GREEN" id="confirm-dot">GREEN</div>
+      <div class="confirm-title" id="confirm-title">Send GREEN status</div>
+      <div class="confirm-sub" id="confirm-sub">This one-time ping will go to your Battle Buddy Network. Hold PTT to send.</div>
+    </div>
+    <div class="hint">Hold PTT confirm · PTT cancel</div>
+  </div>
+
+  <!-- ══ SENDING ══ -->
+  <div id="screen-sending" class="screen">
+    <div class="hdr">Sending</div>
+    <div class="send-wrap">
+      <div class="send-spinner"></div>
+      <div class="send-title" id="sending-title">Sending status...</div>
+      <div class="send-sub" id="sending-sub">Reaching your Battle Buddy Network</div>
+    </div>
+    <div class="hint"></div>
+  </div>
+
+  <!-- ══ SENT RESULT ══ -->
+  <div id="screen-sent" class="screen">
+    <div class="hdr">Sent</div>
+    <div class="send-wrap">
+      <div class="send-icon" id="sent-icon">✓</div>
+      <div class="send-title" id="sent-title">Status delivered</div>
+      <div class="send-sub" id="sent-sub"></div>
+    </div>
+    <div class="hint">PTT home</div>
+  </div>
+
+  <!-- ══ INCOMING ALERT ══ -->
+  <div id="screen-incoming" class="screen">
+    <div class="hdr">Buddy Check-in</div>
+    <div class="incoming-wrap">
+      <div class="incoming-dot RED" id="incoming-dot"></div>
+      <div class="incoming-name" id="incoming-name">Unknown</div>
+      <div class="incoming-msg" id="incoming-msg"></div>
+      <div class="incoming-cta red" id="incoming-cta"></div>
+    </div>
+    <div class="hint" id="incoming-hint">PTT yes · hold PTT dismiss</div>
+  </div>
+
+  <!-- ══ TEAM PULSE ══ -->
+  <div id="screen-pulse" class="screen">
+    <div class="hdr">Team Pulse</div>
+    <div class="pulse-wrap">
+      <div class="pulse-title">Anonymous Group Check-in</div>
+      <div class="pulse-bars">
+        <div class="pulse-bar">
+          <div class="pulse-bar-fill GREEN" id="pulse-bar-green" style="height:20px;"></div>
+          <div class="pulse-bar-count" id="pulse-count-green">0</div>
+          <div class="pulse-bar-label">Green</div>
+        </div>
+        <div class="pulse-bar">
+          <div class="pulse-bar-fill AMBER" id="pulse-bar-amber" style="height:20px;"></div>
+          <div class="pulse-bar-count" id="pulse-count-amber">0</div>
+          <div class="pulse-bar-label">Amber</div>
+        </div>
+        <div class="pulse-bar">
+          <div class="pulse-bar-fill RED" id="pulse-bar-red" style="height:20px;"></div>
+          <div class="pulse-bar-count" id="pulse-count-red">0</div>
+          <div class="pulse-bar-label">Red</div>
+        </div>
+      </div>
+      <div class="pulse-sub" id="pulse-sub">Anonymous — no individual statuses shown</div>
+    </div>
+    <div class="hint">PTT new pulse · hold PTT home</div>
+  </div>
+
+  <!-- ══ SETTINGS ══ -->
+  <div id="screen-settings" class="screen">
+    <div class="hdr">Settings</div>
+    <ul class="settings-list" id="settings-list">
+      <li class="settings-row" data-idx="0">
+        <span class="settings-row-icon">📡</span>
+        <div class="settings-row-body">
+          <div class="settings-row-label">Relay Channel</div>
+          <div class="settings-row-val" id="setting-relay-val">Not configured</div>
+        </div>
+      </li>
+      <li class="settings-row" data-idx="1">
+        <span class="settings-row-icon">⏰</span>
+        <div class="settings-row-body">
+          <div class="settings-row-label">Daily Prompt</div>
+          <div class="settings-row-val" id="setting-prompt-val">Off</div>
+        </div>
+      </li>
+      <li class="settings-row" data-idx="2">
+        <span class="settings-row-icon">👥</span>
+        <div class="settings-row-body">
+          <div class="settings-row-label">Manage Buddies</div>
+          <div class="settings-row-val" id="setting-buddies-val">0 buddies</div>
+        </div>
+      </li>
+      <li class="settings-row" data-idx="3">
+        <span class="settings-row-icon">🔒</span>
+        <div class="settings-row-body">
+          <div class="settings-row-label">Privacy Mode</div>
+          <div class="settings-row-val" id="setting-privacy-val">Group: aggregate only</div>
+        </div>
+      </li>
+    </ul>
+    <div class="hint">↕ scroll · PTT edit · hold PTT home</div>
+  </div>
+
+  <!-- ══ LISTENING (STT) ══ -->
+  <div id="screen-listen" class="screen">
+    <div class="hdr" id="listen-hdr">Listening</div>
+    <div class="listen-wrap">
+      <div class="listen-dot">🎤</div>
+      <div class="listen-label" id="listen-label">Speak now</div>
+      <div class="listen-transcript" id="listen-transcript">Listening...</div>
+    </div>
+    <div class="hint">PTT stop recording</div>
+  </div>
+
+  <!-- ══ DAILY PROMPT ══ -->
+  <div id="screen-daily" class="screen">
+    <div class="hdr">Daily Check-in</div>
+    <div class="daily-wrap">
+      <div class="daily-icon">🌄</div>
+      <div class="daily-title">Have you checked in today?</div>
+      <div class="daily-sub">Hold PTT to send a quick check-in to your Battle Buddy Network right now.</div>
+    </div>
+    <div class="hint">Hold PTT check in · PTT later</div>
+  </div>
+
+  <!-- STT active bar -->
+  <div id="stt-bar">● Recording</div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Status definitions ────────────────────────────────────────────────────────
+
+const STATUSES = {
+  GREEN: {
+    label:   "GREEN",
+    name:    "Doing well",
+    desc:    "Doing well — all good",
+    tts:     "Green status. You're doing well.",
+    color:   "#639922",
+    led:     "green",
+  },
+  AMBER: {
+    label:   "AMBER",
+    name:    "Rough day",
+    desc:    "Rough day — hanging in there",
+    tts:     "Amber status. Rough day.",
+    color:   "#EF9F27",
+    led:     "amber",
+  },
+  RED: {
+    label:   "RED",
+    name:    "Need to talk",
+    desc:    "Need to talk — reach out please",
+    tts:     "Red status. Need to talk.",
+    color:   "#E24B4A",
+    led:     "red",
+  },
+};
+
+const STATUS_ORDER = ["GREEN", "AMBER", "RED"];
+
+const RELAY_CHANNELS = ["WhatsApp", "Signal", "Telegram", "Discord"];
+
+const SETTINGS_ITEMS = [
+  { key: "relay",   label: "Relay Channel",  icon: "📡" },
+  { key: "prompt",  label: "Daily Prompt",   icon: "⏰" },
+  { key: "buddies", label: "Manage Buddies", icon: "👥" },
+  { key: "privacy", label: "Privacy Mode",   icon: "🔒" },
+];
+
+const INPUT_DEBOUNCE_MS = 280;
+
+// ─── App state ─────────────────────────────────────────────────────────────────
+
+const STATE = {
+  screen: "home",
+
+  // My status
+  myStatus:       null,   // "GREEN" | "AMBER" | "RED" | null
+  myStatusTs:     null,
+
+  // Buddy list: [{ name, handle, status, ts, channel }]
+  buddies:        [],
+  buddyIdx:       0,
+
+  // Status picker
+  pickerIdx:      0,   // index into STATUS_ORDER
+
+  // Settings
+  settingsIdx:    0,
+  relayChannel:   null,   // e.g. "Signal"
+  relayHandle:    null,   // e.g. "@myhandle"
+  dailyPromptHr:  null,   // hour 0–23 or null for off
+  privacyGroup:   true,   // true = aggregate only in group
+
+  // Incoming alert queue
+  incomingQueue:  [],
+  currentAlert:   null,
+
+  // Team pulse aggregate: { green, amber, red, ts }
+  teamPulse:      null,
+
+  // STT context
+  sttCtx:         null,
+  sttActive:      false,
+
+  // Double-tap
+  lastPTTMs:      0,
+  doubleTapTimer: null,
+
+  // Daily prompt
+  lastPromptDate: null,
+
+  // Check-in history (array of { status, ts })
+  history:        [],
+};
+
+// ─── DOM ───────────────────────────────────────────────────────────────────────
+
+const $  = id  => document.getElementById(id);
+const $$ = sel => document.querySelectorAll(sel);
+
+const DOM = {
+  screens:         document.querySelectorAll(".screen"),
+  // home
+  homeBadge:       $("home-badge"),
+  myCircle:        $("my-status-circle"),
+  myLabel:         $("my-status-label"),
+  myTime:          $("my-status-time"),
+  buddyContainer:  $("buddy-container"),
+  homeHint:        $("home-hint"),
+  // picker
+  pickerLabel:     $("picker-label"),
+  pickerCircle:    $("picker-circle"),
+  pickerDesc:      $("picker-desc"),
+  // confirm
+  confirmDot:      $("confirm-dot"),
+  confirmTitle:    $("confirm-title"),
+  confirmSub:      $("confirm-sub"),
+  // sending
+  sendingTitle:    $("sending-title"),
+  sendingSub:      $("sending-sub"),
+  // sent
+  sentIcon:        $("sent-icon"),
+  sentTitle:       $("sent-title"),
+  sentSub:         $("sent-sub"),
+  // incoming
+  incomingDot:     $("incoming-dot"),
+  incomingName:    $("incoming-name"),
+  incomingMsg:     $("incoming-msg"),
+  incomingCta:     $("incoming-cta"),
+  incomingHint:    $("incoming-hint"),
+  // pulse
+  pulseBarGreen:   $("pulse-bar-green"),
+  pulseBarAmber:   $("pulse-bar-amber"),
+  pulseBarRed:     $("pulse-bar-red"),
+  pulseCountGreen: $("pulse-count-green"),
+  pulseCountAmber: $("pulse-count-amber"),
+  pulseCountRed:   $("pulse-count-red"),
+  pulseSub:        $("pulse-sub"),
+  // settings
+  settingsList:    $("settings-list"),
+  settingRelay:    $("setting-relay-val"),
+  settingPrompt:   $("setting-prompt-val"),
+  settingBuddies:  $("setting-buddies-val"),
+  settingPrivacy:  $("setting-privacy-val"),
+  // listen
+  listenHdr:       $("listen-hdr"),
+  listenLabel:     $("listen-label"),
+  listenTranscript:$("listen-transcript"),
+  // misc
+  sttBar:          $("stt-bar"),
+};
+
+// ─── Navigation ────────────────────────────────────────────────────────────────
+
+function showScreen(name) {
+  STATE.screen = name;
+  DOM.screens.forEach(s => s.classList.remove("active"));
+  const t = $(`screen-${name}`);
+  if (t) t.classList.add("active");
+}
+
+// ─── Time helpers ──────────────────────────────────────────────────────────────
+
+function relativeTime(ts) {
+  if (!ts) return "";
+  const diffMs  = Date.now() - ts;
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffHr  = Math.floor(diffMs / 3600000);
+  const diffDay = Math.floor(diffMs / 86400000);
+  if (diffMin < 1)  return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffHr  < 24) return `${diffHr}h ago`;
+  return `${diffDay}d ago`;
+}
+
+// ─── Storage ───────────────────────────────────────────────────────────────────
+
+async function loadStorage() {
+  const buddies = await R1.storageGet("bb:buddies");
+  if (Array.isArray(buddies)) STATE.buddies = buddies;
+
+  const myStatus = await R1.storageGet("bb:mystatus");
+  if (myStatus) {
+    STATE.myStatus   = myStatus.status;
+    STATE.myStatusTs = myStatus.ts;
+  }
+
+  const relay = await R1.storageGet("bb:relay");
+  if (relay) {
+    STATE.relayChannel = relay.channel;
+    STATE.relayHandle  = relay.handle;
+  }
+
+  const prompt = await R1.storageGet("bb:dailyprompt");
+  if (prompt !== null) STATE.dailyPromptHr = prompt;
+
+  const privacy = await R1.storageGet("bb:privacy");
+  if (privacy !== null) STATE.privacyGroup = privacy;
+
+  const history = await R1.storageGet("bb:history");
+  if (Array.isArray(history)) STATE.history = history;
+
+  const lastPrompt = await R1.storageGet("bb:lastpromptdate");
+  if (lastPrompt) STATE.lastPromptDate = lastPrompt;
+
+  const pulse = await R1.storageGet("bb:teampulse");
+  if (pulse) STATE.teamPulse = pulse;
+}
+
+async function saveMyStatus() {
+  await R1.storageSet("bb:mystatus", { status: STATE.myStatus, ts: STATE.myStatusTs });
+}
+
+async function saveBuddies() {
+  await R1.storageSet("bb:buddies", STATE.buddies);
+}
+
+async function saveRelay() {
+  await R1.storageSet("bb:relay", { channel: STATE.relayChannel, handle: STATE.relayHandle });
+}
+
+async function saveHistory() {
+  // Keep last 200 entries
+  if (STATE.history.length > 200) STATE.history = STATE.history.slice(-200);
+  await R1.storageSet("bb:history", STATE.history);
+}
+
+async function saveTeamPulse() {
+  await R1.storageSet("bb:teampulse", STATE.teamPulse);
+}
+
+// ─── Home screen ───────────────────────────────────────────────────────────────
+
+function renderHome() {
+  // My status circle
+  const statusKey = STATE.myStatus || "NONE";
+  DOM.myCircle.className = `status-circle ${statusKey}`;
+  DOM.myCircle.textContent = statusKey === "NONE" ? "–" : statusKey;
+  DOM.myLabel.textContent  = "MY STATUS";
+  DOM.myTime.textContent   = STATE.myStatusTs ? relativeTime(STATE.myStatusTs) : "not sent today";
+
+  // Network badge
+  const count = STATE.buddies.length;
+  DOM.homeBadge.textContent = count > 0
+    ? `${count} buddy${count !== 1 ? "s" : ""}`
+    : "no buddies";
+
+  // LED based on worst buddy status
+  updateHomeLED();
+
+  // Buddy list or empty state
+  renderBuddyContainer();
+}
+
+function updateHomeLED() {
+  const statuses = STATE.buddies.map(b => b.status).filter(Boolean);
+  if (statuses.includes("RED"))        R1.setLED("red");
+  else if (statuses.includes("AMBER")) R1.setLED("amber");
+  else if (statuses.length > 0)        R1.setLED("green");
+  else                                 R1.setLED("off");
+}
+
+function renderBuddyContainer() {
+  DOM.buddyContainer.innerHTML = "";
+
+  if (STATE.buddies.length === 0) {
+    const wrap = document.createElement("div");
+    wrap.className = "empty-wrap";
+    wrap.innerHTML = `
+      <div class="empty-icon">🤝</div>
+      <div class="empty-title">No buddies yet</div>
+      <div class="empty-sub">Hold PTT to open Settings and add your Battle Buddy Network.</div>
+    `;
+    DOM.buddyContainer.appendChild(wrap);
+    DOM.homeHint.textContent = "PTT status · hold PTT settings";
+    return;
+  }
+
+  DOM.homeHint.textContent = "PTT status · ↕ scroll · hold send";
+
+  const ul = document.createElement("ul");
+  ul.className = "buddy-list";
+
+  STATE.buddies.forEach((buddy, i) => {
+    const statusKey = buddy.status || "NONE";
+    const isRed     = statusKey === "RED";
+    const isAmber   = statusKey === "AMBER";
+    const li        = document.createElement("li");
+
+    li.className = "buddy-row"
+      + (i === STATE.buddyIdx ? " selected" : "")
+      + (isRed   ? " alert-red"   : "")
+      + (isAmber ? " alert-amber" : "");
+
+    li.setAttribute("data-idx", i);
+
+    li.innerHTML = `
+      <div class="buddy-dot ${statusKey}"></div>
+      <div class="buddy-info">
+        <div class="buddy-name">${escHtml(buddy.name)}</div>
+        <div class="buddy-meta">${escHtml(buddy.channel || "–")}</div>
+      </div>
+      <div class="buddy-time">${buddy.ts ? relativeTime(buddy.ts) : "never"}</div>
+    `;
+    ul.appendChild(li);
+  });
+
+  DOM.buddyContainer.appendChild(ul);
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function homeScrollUp() {
+  if (STATE.buddies.length === 0) return;
+  STATE.buddyIdx = Math.max(0, STATE.buddyIdx - 1);
+  renderBuddyContainer();
+  announceSelectedBuddy();
+}
+
+function homeScrollDown() {
+  if (STATE.buddies.length === 0) return;
+  STATE.buddyIdx = Math.min(STATE.buddies.length - 1, STATE.buddyIdx + 1);
+  renderBuddyContainer();
+  announceSelectedBuddy();
+}
+
+function announceSelectedBuddy() {
+  const b = STATE.buddies[STATE.buddyIdx];
+  if (!b) return;
+  const statusStr = b.status
+    ? `${b.status} — ${STATUSES[b.status]?.name || b.status}`
+    : "no check-in";
+  R1.speak(`${b.name}. ${statusStr}. ${b.ts ? relativeTime(b.ts) : ""}`);
+}
+
+// ─── Status picker ─────────────────────────────────────────────────────────────
+
+function enterPicker() {
+  STATE.pickerIdx = 0;
+  showScreen("picker");
+  R1.setLED("blue");
+  renderPicker();
+  R1.speak("Set your status. Scroll to choose: Green, Amber, or Red. Hold PTT to send.");
+}
+
+function renderPicker() {
+  const key    = STATUS_ORDER[STATE.pickerIdx];
+  const status = STATUSES[key];
+  DOM.pickerLabel.textContent     = "Scroll to select";
+  DOM.pickerCircle.className      = `picker-circle ${key}`;
+  DOM.pickerCircle.textContent    = key;
+  DOM.pickerDesc.textContent      = status.desc;
+}
+
+function pickerScrollUp() {
+  STATE.pickerIdx = (STATE.pickerIdx - 1 + STATUS_ORDER.length) % STATUS_ORDER.length;
+  renderPicker();
+  const key = STATUS_ORDER[STATE.pickerIdx];
+  R1.speak(STATUSES[key].tts);
+}
+
+function pickerScrollDown() {
+  STATE.pickerIdx = (STATE.pickerIdx + 1) % STATUS_ORDER.length;
+  renderPicker();
+  const key = STATUS_ORDER[STATE.pickerIdx];
+  R1.speak(STATUSES[key].tts);
+}
+
+function pickerPreview() {
+  const key = STATUS_ORDER[STATE.pickerIdx];
+  R1.speak(STATUSES[key].tts);
+}
+
+function pickerConfirm() {
+  const key = STATUS_ORDER[STATE.pickerIdx];
+  enterConfirm(key);
+}
+
+// ─── Confirm screen ────────────────────────────────────────────────────────────
+
+function enterConfirm(statusKey) {
+  const status = STATUSES[statusKey];
+  DOM.confirmDot.className     = `confirm-status-dot ${statusKey}`;
+  DOM.confirmDot.textContent   = statusKey;
+  DOM.confirmTitle.textContent = `Send ${status.name} status`;
+
+  const buddyNames = STATE.buddies.map(b => b.name).join(", ");
+  const dest = STATE.buddies.length > 0
+    ? `to ${STATE.buddies.length} buddy${STATE.buddies.length !== 1 ? "s" : ""}`
+    : "to your Battle Buddy Network";
+
+  DOM.confirmSub.textContent = `This one-time ping goes ${dest}. Hold PTT to send.`;
+
+  STATE._pendingStatus = statusKey;
+  showScreen("confirm");
+  R1.setLED("amber");
+  R1.speak(`Sending ${status.name}. Hold PTT to confirm, or press once to cancel.`);
+}
+
+// ─── Send status ───────────────────────────────────────────────────────────────
+
+async function sendStatus(statusKey) {
+  const status = STATUSES[statusKey];
+
+  showScreen("sending");
+  DOM.sendingTitle.textContent = `Sending ${status.name}...`;
+  DOM.sendingSub.textContent   = "Reaching your Battle Buddy Network";
+  R1.setLED("blue");
+  R1.speak(`Sending ${status.name} status.`);
+
+  // Save to local state immediately
+  STATE.myStatus   = statusKey;
+  STATE.myStatusTs = Date.now();
+  await saveMyStatus();
+
+  // Record in history
+  STATE.history.push({ status: statusKey, ts: STATE.myStatusTs });
+  await saveHistory();
+
+  // Relay via OpenClaw
+  try {
+    const payload = {
+      status:    statusKey,
+      name:      status.name,
+      ts:        STATE.myStatusTs,
+      buddies:   STATE.buddies.map(b => ({ name: b.name, handle: b.handle, channel: b.channel })),
+      channel:   STATE.relayChannel,
+      handle:    STATE.relayHandle,
+      message:   buildStatusMessage(statusKey),
+    };
+    await R1.ocSend("battle-buddy", "send-status", payload);
+    await R1.ocReceive({ timeoutMs: 15000 });
+
+    // Success
+    showSentResult(statusKey, true);
+  } catch (_) {
+    // OpenClaw not available — status saved locally, network delivery failed
+    showSentResult(statusKey, false);
+  }
+}
+
+function buildStatusMessage(statusKey) {
+  const msgs = {
+    GREEN: "Just checking in — all good over here.",
+    AMBER: "Checking in — rough day, but hanging in there.",
+    RED:   "Checking in — having a hard time. Could use a call.",
+  };
+  return msgs[statusKey] || msgs.GREEN;
+}
+
+function showSentResult(statusKey, delivered) {
+  const status = STATUSES[statusKey];
+  const icons  = { GREEN: "✓", AMBER: "~", RED: "!" };
+
+  DOM.sentIcon.textContent  = icons[statusKey] || "✓";
+  DOM.sentIcon.style.color  = status.color;
+  DOM.sentTitle.textContent = delivered ? "Status delivered" : "Status saved locally";
+  DOM.sentSub.textContent   = delivered
+    ? `Your ${status.name} status reached your Battle Buddy Network.`
+    : `Saved on device. OpenClaw not reachable — check your local setup.`;
+
+  showScreen("sent");
+  R1.setLED(status.led);
+
+  if (delivered) {
+    R1.speak(`Done. Your ${status.name} status has been delivered.`);
+  } else {
+    R1.speak(`Status saved. Your Battle Buddy Network wasn't reachable right now. Check your OpenClaw setup.`);
+  }
+}
+
+// ─── Incoming alert ────────────────────────────────────────────────────────────
+
+function pushIncomingAlert(alert) {
+  // alert: { name, status, ts }
+  STATE.incomingQueue.push(alert);
+  if (STATE.screen !== "incoming") {
+    processNextAlert();
+  }
+}
+
+function processNextAlert() {
+  if (STATE.incomingQueue.length === 0) return;
+  const alert = STATE.incomingQueue.shift();
+  STATE.currentAlert = alert;
+
+  const isRed   = alert.status === "RED";
+  const isAmber = alert.status === "AMBER";
+
+  DOM.incomingDot.className  = `incoming-dot ${alert.status}`;
+  DOM.incomingName.textContent = alert.name;
+
+  if (isRed) {
+    DOM.incomingMsg.textContent  = `checked in RED — they need to talk.`;
+    DOM.incomingCta.className    = "incoming-cta red";
+    DOM.incomingCta.textContent  = "Might be worth reaching out.";
+    DOM.incomingHint.textContent = "PTT call · hold PTT dismiss";
+    R1.blinkLED("red", { count: 6, intervalMs: 350 });
+    setTimeout(() => { if (STATE.screen === "incoming") R1.setLED("red"); }, 2200);
+    R1.speak(
+      `Your battle buddy ${alert.name} checked in red. ` +
+      `They need to talk. Might be worth reaching out. ` +
+      `Press PTT to call, or hold PTT to dismiss.`
+    );
+  } else if (isAmber) {
+    DOM.incomingMsg.textContent  = `checked in AMBER — rough day.`;
+    DOM.incomingCta.className    = "incoming-cta amber";
+    DOM.incomingCta.textContent  = "Would you like to call?";
+    DOM.incomingHint.textContent = "PTT yes call · hold PTT dismiss";
+    R1.setLED("amber");
+    R1.speak(
+      `Your battle buddy ${alert.name} checked in amber — rough day. ` +
+      `Would you like to call them? Press PTT for yes, hold PTT to dismiss.`
+    );
+  } else {
+    DOM.incomingMsg.textContent  = `checked in GREEN — doing well.`;
+    DOM.incomingCta.className    = "incoming-cta";
+    DOM.incomingCta.textContent  = "Good news.";
+    DOM.incomingCta.style.color  = "#639922";
+    DOM.incomingHint.textContent = "PTT dismiss";
+    R1.setLED("green");
+    R1.speak(`${alert.name} checked in green. They're doing well.`);
+  }
+
+  showScreen("incoming");
+}
+
+function incomingYes() {
+  const alert = STATE.currentAlert;
+  if (!alert) { goHome(); return; }
+
+  if (alert.status === "AMBER" || alert.status === "RED") {
+    R1.speak(`Calling ${alert.name}. Opening phone.`);
+    // Signal the OpenClaw skill to initiate call via phone integration
+    R1.ocSend("battle-buddy", "initiate-call", {
+      name:    alert.name,
+      handle:  alert.handle || null,
+      channel: alert.channel || STATE.relayChannel,
+    }).catch(() => {});
+  }
+
+  STATE.currentAlert = null;
+  goHome();
+  processNextAlert();
+}
+
+function incomingDismiss() {
+  STATE.currentAlert = null;
+  goHome();
+  processNextAlert();
+}
+
+// ─── Team pulse ────────────────────────────────────────────────────────────────
+
+async function sendTeamPulse() {
+  showScreen("sending");
+  DOM.sendingTitle.textContent = "Sending team pulse...";
+  DOM.sendingSub.textContent   = "Your anonymous status will be included";
+  R1.setLED("blue");
+  R1.speak("Sending anonymous team pulse.");
+
+  try {
+    const myStatus = STATE.myStatus || "GREEN";
+    await R1.ocSend("battle-buddy", "team-pulse", {
+      myStatus,
+      ts:      Date.now(),
+      buddies: STATE.buddies.map(b => ({ handle: b.handle, channel: b.channel })),
+      privacy: STATE.privacyGroup,
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    const pulse = resp?.data || { green: 0, amber: 0, red: 0 };
+    // Include our own status in display
+    if (myStatus === "GREEN") pulse.green = (pulse.green || 0) + 1;
+    else if (myStatus === "AMBER") pulse.amber = (pulse.amber || 0) + 1;
+    else if (myStatus === "RED")   pulse.red   = (pulse.red   || 0) + 1;
+
+    STATE.teamPulse = { ...pulse, ts: Date.now() };
+    await saveTeamPulse();
+    showTeamPulse();
+  } catch (_) {
+    // Show last known pulse or zeros
+    showTeamPulse();
+  }
+}
+
+function showTeamPulse() {
+  const p = STATE.teamPulse || { green: 0, amber: 0, red: 0 };
+  const total = (p.green || 0) + (p.amber || 0) + (p.red || 0);
+  const maxCount = Math.max(p.green || 0, p.amber || 0, p.red || 0, 1);
+  const maxBarPx = 52;
+
+  const setBar = (bar, count) => {
+    bar.style.height = `${Math.max(6, Math.round((count / maxCount) * maxBarPx))}px`;
+  };
+
+  DOM.pulseCountGreen.textContent = p.green || 0;
+  DOM.pulseCountAmber.textContent = p.amber || 0;
+  DOM.pulseCountRed.textContent   = p.red   || 0;
+  setBar(DOM.pulseBarGreen, p.green || 0);
+  setBar(DOM.pulseBarAmber, p.amber || 0);
+  setBar(DOM.pulseBarRed,   p.red   || 0);
+
+  DOM.pulseSub.textContent = total > 0
+    ? `${total} response${total !== 1 ? "s" : ""} · individual statuses hidden`
+    : "No responses yet";
+
+  showScreen("pulse");
+
+  // LED = worst aggregate color
+  if ((p.red || 0) > 0)        R1.setLED("red");
+  else if ((p.amber || 0) > 0) R1.setLED("amber");
+  else                         R1.setLED("green");
+
+  const speakParts = [];
+  if (p.green) speakParts.push(`${p.green} green`);
+  if (p.amber) speakParts.push(`${p.amber} amber`);
+  if (p.red)   speakParts.push(`${p.red} red`);
+
+  const summary = speakParts.length > 0
+    ? speakParts.join(", ")
+    : "no responses yet";
+
+  R1.speak(`Team pulse: ${summary}. Individual statuses are anonymous.`);
+}
+
+// ─── Settings ──────────────────────────────────────────────────────────────────
+
+function enterSettings() {
+  STATE.settingsIdx = 0;
+  showScreen("settings");
+  R1.setLED("teal");
+  renderSettings();
+  R1.speak("Settings. Scroll to choose an option. Press PTT to edit.");
+}
+
+function renderSettings() {
+  const rows = DOM.settingsList.querySelectorAll(".settings-row");
+  rows.forEach((row, i) => {
+    row.classList.toggle("selected", i === STATE.settingsIdx);
+  });
+
+  DOM.settingRelay.textContent = STATE.relayChannel
+    ? `${STATE.relayChannel}${STATE.relayHandle ? " · " + STATE.relayHandle : ""}`
+    : "Not configured";
+
+  DOM.settingPrompt.textContent = STATE.dailyPromptHr !== null
+    ? `Daily at ${formatHour(STATE.dailyPromptHr)}`
+    : "Off";
+
+  const count = STATE.buddies.length;
+  DOM.settingBuddies.textContent = count > 0
+    ? `${count} buddy${count !== 1 ? "s" : ""} configured`
+    : "No buddies yet";
+
+  DOM.settingPrivacy.textContent = STATE.privacyGroup
+    ? "Group: aggregate only"
+    : "Group: individual shown";
+}
+
+function formatHour(hr) {
+  if (hr === 0) return "midnight";
+  if (hr < 12) return `${hr}am`;
+  if (hr === 12) return "noon";
+  return `${hr - 12}pm`;
+}
+
+function settingsScrollUp() {
+  STATE.settingsIdx = Math.max(0, STATE.settingsIdx - 1);
+  renderSettings();
+}
+
+function settingsScrollDown() {
+  STATE.settingsIdx = Math.min(SETTINGS_ITEMS.length - 1, STATE.settingsIdx + 1);
+  renderSettings();
+}
+
+function settingsEnter() {
+  const key = SETTINGS_ITEMS[STATE.settingsIdx].key;
+  switch (key) {
+    case "relay":
+      enterListenMode(
+        "relay",
+        "Speak your relay channel and handle",
+        "Say something like: Signal @myusername"
+      );
+      break;
+    case "prompt":
+      cycleDailyPrompt();
+      break;
+    case "buddies":
+      enterListenMode(
+        "add-buddy",
+        "Add a Battle Buddy",
+        "Say their name and handle — e.g. Sam on Signal @sam123"
+      );
+      break;
+    case "privacy":
+      STATE.privacyGroup = !STATE.privacyGroup;
+      R1.storageSet("bb:privacy", STATE.privacyGroup);
+      renderSettings();
+      R1.speak(
+        STATE.privacyGroup
+          ? "Group check-ins show aggregate only. Individual statuses are private."
+          : "Group check-ins now show individual statuses."
+      );
+      break;
+  }
+}
+
+function cycleDailyPrompt() {
+  // Cycle: off → 8am → 9am → 10am → 12pm → 6pm → off
+  const slots = [null, 8, 9, 10, 12, 18];
+  const idx   = slots.indexOf(STATE.dailyPromptHr);
+  STATE.dailyPromptHr = slots[(idx + 1) % slots.length];
+  R1.storageSet("bb:dailyprompt", STATE.dailyPromptHr);
+  renderSettings();
+  const label = STATE.dailyPromptHr !== null
+    ? `Daily prompt set to ${formatHour(STATE.dailyPromptHr)}.`
+    : "Daily prompt off.";
+  R1.speak(label);
+}
+
+// ─── Listen / STT mode ─────────────────────────────────────────────────────────
+
+function enterListenMode(ctx, headerText, label) {
+  STATE.sttCtx     = ctx;
+  STATE.sttActive  = false;
+  DOM.listenHdr.textContent        = headerText;
+  DOM.listenLabel.textContent      = label;
+  DOM.listenTranscript.textContent = "Press PTT to start recording";
+  showScreen("listen");
+  R1.setLED("blue");
+  R1.speak(`${label}. Press PTT to start recording.`);
+}
+
+function startSTT() {
+  if (STATE.sttActive) return;
+  STATE.sttActive = true;
+  DOM.listenTranscript.textContent = "Listening...";
+  DOM.sttBar.classList.add("active");
+  R1.setLED("blue");
+  if (window.CreationVoiceHandler) {
+    window.CreationVoiceHandler.postMessage("start");
+  }
+}
+
+function stopSTT() {
+  if (!STATE.sttActive) return;
+  STATE.sttActive = false;
+  DOM.sttBar.classList.remove("active");
+  DOM.listenTranscript.textContent = "Processing...";
+  if (window.CreationVoiceHandler) {
+    window.CreationVoiceHandler.postMessage("stop");
+  }
+}
+
+function handleSttResult(transcript) {
+  const ctx = STATE.sttCtx;
+  const text = transcript.trim();
+  DOM.listenTranscript.textContent = `"${text}"`;
+
+  if (ctx === "relay") {
+    parseAndSaveRelay(text);
+  } else if (ctx === "add-buddy") {
+    parseAndSaveBuddy(text);
+  }
+}
+
+function parseAndSaveRelay(text) {
+  // Try to detect channel name and handle from freeform speech
+  // e.g. "Signal @myhandle" or "discord username myname" or "WhatsApp plus one five five five..."
+  const lower = text.toLowerCase();
+  let channel = null;
+  for (const ch of RELAY_CHANNELS) {
+    if (lower.includes(ch.toLowerCase())) {
+      channel = ch;
+      break;
+    }
+  }
+  // Extract handle: anything after @ or "username" or "handle"
+  const handleMatch = text.match(/@([\w.]+)/);
+  const handle = handleMatch ? "@" + handleMatch[1] : text.replace(/^.*?(\w+)\s*$/, "@$1");
+
+  STATE.relayChannel = channel || text.split(" ")[0];
+  STATE.relayHandle  = handle;
+  saveRelay();
+  renderSettings();
+
+  R1.speak(`Relay set to ${STATE.relayChannel} ${STATE.relayHandle}. Returning to settings.`);
+  setTimeout(() => {
+    showScreen("settings");
+    renderSettings();
+    R1.setLED("teal");
+  }, 1600);
+}
+
+function parseAndSaveBuddy(text) {
+  // e.g. "Sam on Signal at sam123" or "Mike Signal @mike"
+  const lower    = text.toLowerCase();
+  let   channel  = STATE.relayChannel || "Signal";
+  for (const ch of RELAY_CHANNELS) {
+    if (lower.includes(ch.toLowerCase())) {
+      channel = ch;
+      break;
+    }
+  }
+  const handleMatch = text.match(/@([\w.]+)/);
+  const handle = handleMatch ? "@" + handleMatch[1] : null;
+
+  // First word(s) as name — everything before "on" or channel name
+  let name = text.split(/\s+on\s+|\s+via\s+/i)[0].trim();
+  if (!name) name = text.split(" ")[0];
+
+  if (!name || name.length < 1) {
+    R1.speak("Couldn't understand that. Try again: say their name and channel handle.");
+    setTimeout(() => {
+      if (STATE.screen === "listen") {
+        DOM.listenTranscript.textContent = "Try: Sam, Signal @sam";
+      }
+    }, 600);
+    return;
+  }
+
+  const newBuddy = {
+    name,
+    handle:  handle,
+    channel: channel,
+    status:  null,
+    ts:      null,
+  };
+
+  STATE.buddies.push(newBuddy);
+  saveBuddies();
+
+  R1.speak(`Added ${name} via ${channel}. Returning to settings.`);
+  setTimeout(() => {
+    showScreen("settings");
+    renderSettings();
+    R1.setLED("teal");
+  }, 1500);
+}
+
+// ─── Daily prompt ──────────────────────────────────────────────────────────────
+
+function checkDailyPrompt() {
+  if (STATE.dailyPromptHr === null) return;
+  const now   = new Date();
+  const today = now.toDateString();
+  if (STATE.lastPromptDate === today) return;
+  if (now.getHours() !== STATE.dailyPromptHr) return;
+
+  STATE.lastPromptDate = today;
+  R1.storageSet("bb:lastpromptdate", today);
+  showDailyPrompt();
+}
+
+function showDailyPrompt() {
+  showScreen("daily");
+  R1.setLED("teal");
+  R1.speak("Have you checked in with your Battle Buddy Network today? Hold PTT to send a quick status.");
+}
+
+// ─── OpenClaw polling for incoming statuses ─────────────────────────────────────
+
+async function pollIncomingStatuses() {
+  try {
+    const incoming = await R1.storageGet("bb:incoming");
+    if (!incoming || !Array.isArray(incoming.alerts)) return;
+
+    const processed = (await R1.storageGet("bb:incoming-seen")) || [];
+    const newAlerts = incoming.alerts.filter(a => !processed.includes(a.id));
+    if (newAlerts.length === 0) return;
+
+    const seenIds = [...processed, ...newAlerts.map(a => a.id)].slice(-100);
+    await R1.storageSet("bb:incoming-seen", seenIds);
+
+    for (const alert of newAlerts) {
+      if (alert.type === "team-pulse") {
+        STATE.teamPulse = alert.pulse;
+        await saveTeamPulse();
+      } else {
+        pushIncomingAlert({ name: alert.name, status: alert.status, ts: alert.ts, handle: alert.handle, channel: alert.channel });
+      }
+    }
+  } catch (_) {
+    // Storage not yet populated — normal on first run
+  }
+}
+
+// ─── Navigation helper ─────────────────────────────────────────────────────────
+
+function goHome() {
+  showScreen("home");
+  renderHome();
+}
+
+// ─── Input debounce ────────────────────────────────────────────────────────────
+
+let _lastInputMs = 0;
+
+function debounce(fn, overrideMs) {
+  const now  = Date.now();
+  const wait = overrideMs ?? INPUT_DEBOUNCE_MS;
+  if (now - _lastInputMs < wait) return;
+  _lastInputMs = now;
+  fn();
+}
+
+// ─── PTT routing ───────────────────────────────────────────────────────────────
+
+function handlePTT() {
+  debounce(() => {
+    const now = Date.now();
+    if (now - STATE.lastPTTMs < 450) {
+      clearTimeout(STATE.doubleTapTimer);
+      STATE.doubleTapTimer = null;
+      STATE.lastPTTMs = 0;
+      handleDoubleTap();
+      return;
+    }
+    STATE.lastPTTMs = now;
+    STATE.doubleTapTimer = setTimeout(() => {
+      STATE.doubleTapTimer = null;
+      routeSinglePTT();
+    }, 460);
+  });
+}
+
+function routeSinglePTT() {
+  switch (STATE.screen) {
+    case "home":
+      enterPicker();
+      break;
+    case "picker":
+      pickerPreview();
+      break;
+    case "confirm":
+      // cancel — go back to picker
+      showScreen("picker");
+      R1.setLED("blue");
+      R1.speak("Cancelled. Press PTT to preview, hold to send.");
+      break;
+    case "sending":
+      // no-op while sending
+      break;
+    case "sent":
+      goHome();
+      break;
+    case "incoming":
+      incomingYes();
+      break;
+    case "pulse":
+      sendTeamPulse();
+      break;
+    case "settings":
+      settingsEnter();
+      break;
+    case "listen":
+      if (!STATE.sttActive) {
+        startSTT();
+      } else {
+        stopSTT();
+      }
+      break;
+    case "daily":
+      // "later" — dismiss
+      goHome();
+      break;
+  }
+}
+
+function handleLongPress() {
+  debounce(() => {
+    switch (STATE.screen) {
+      case "home":
+        if (STATE.buddies.length > 0) {
+          // Long-press on home with buddies = send current status or open picker
+          enterPicker();
+        } else {
+          enterSettings();
+        }
+        break;
+      case "picker":
+        pickerConfirm();
+        break;
+      case "confirm":
+        if (STATE._pendingStatus) {
+          sendStatus(STATE._pendingStatus);
+          STATE._pendingStatus = null;
+        }
+        break;
+      case "sent":
+        goHome();
+        break;
+      case "incoming":
+        incomingDismiss();
+        break;
+      case "pulse":
+        goHome();
+        break;
+      case "settings":
+        goHome();
+        renderHome();
+        break;
+      case "listen":
+        // Long-press in listen = abort
+        STATE.sttActive = false;
+        DOM.sttBar.classList.remove("active");
+        if (window.CreationVoiceHandler) {
+          window.CreationVoiceHandler.postMessage("stop");
+        }
+        showScreen("settings");
+        renderSettings();
+        R1.setLED("teal");
+        R1.speak("Cancelled.");
+        break;
+      case "daily":
+        // Long-press = check in now
+        enterPicker();
+        break;
+    }
+  }, 80);
+}
+
+function handleLongPressEnd() {
+  // no-op
+}
+
+function handleScrollUp() {
+  debounce(() => {
+    switch (STATE.screen) {
+      case "home":     homeScrollUp();     break;
+      case "picker":   pickerScrollUp();   break;
+      case "settings": settingsScrollUp(); break;
+    }
+  });
+}
+
+function handleScrollDown() {
+  debounce(() => {
+    switch (STATE.screen) {
+      case "home":     homeScrollDown();     break;
+      case "picker":   pickerScrollDown();   break;
+      case "settings": settingsScrollDown(); break;
+    }
+  });
+}
+
+// ─── Double-tap PTT → team pulse ───────────────────────────────────────────────
+
+function handleDoubleTap() {
+  if (STATE.screen === "home" || STATE.screen === "sent") {
+    // Double-tap home = quick team pulse
+    sendTeamPulse();
+  } else if (STATE.screen === "picker" || STATE.screen === "confirm") {
+    // Double-tap picker = cancel back to home
+    goHome();
+    R1.speak("Cancelled.");
+  }
+}
+
+// ─── STT response ──────────────────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === "sttEnded" && data.transcript) {
+    DOM.sttBar.classList.remove("active");
+    STATE.sttActive = false;
+    handleSttResult(data.transcript);
+    return;
+  }
+
+  // Incoming status push from OpenClaw via plugin message
+  if (data.type === "bb-incoming" && data.alert) {
+    pushIncomingAlert(data.alert);
+    return;
+  }
+
+  // Team pulse result from OpenClaw
+  if (data.type === "bb-pulse" && data.pulse) {
+    STATE.teamPulse = { ...data.pulse, ts: Date.now() };
+    saveTeamPulse();
+    if (STATE.screen === "sending") {
+      showTeamPulse();
+    }
+    return;
+  }
+};
+
+// ─── Touch/pointer interactions (no e.preventDefault) ─────────────────────────
+
+DOM.buddyContainer.addEventListener("pointerdown", e => {
+  const row = e.target.closest(".buddy-row");
+  if (!row) return;
+  const idx = parseInt(row.getAttribute("data-idx"), 10);
+  if (!isNaN(idx)) {
+    STATE.buddyIdx = idx;
+    renderBuddyContainer();
+    announceSelectedBuddy();
+  }
+});
+
+// ─── Event wiring ──────────────────────────────────────────────────────────────
+
+window.addEventListener("sideClick",      handlePTT);
+window.addEventListener("longPressStart", handleLongPress);
+window.addEventListener("longPressEnd",   handleLongPressEnd);
+window.addEventListener("scrollUp",       handleScrollUp);
+window.addEventListener("scrollDown",     handleScrollDown);
+
+// ─── Periodic polling (every 30s) ──────────────────────────────────────────────
+
+let _pollTimer = null;
+function startPolling() {
+  if (_pollTimer) return;
+  pollIncomingStatuses();
+  _pollTimer = setInterval(() => {
+    pollIncomingStatuses();
+    checkDailyPrompt();
+    // Refresh relative timestamps on home screen
+    if (STATE.screen === "home") renderBuddyContainer();
+  }, 30000);
+}
+
+// ─── Boot ──────────────────────────────────────────────────────────────────────
+
+async function boot() {
+  await loadStorage();
+
+  showScreen("home");
+  renderHome();
+
+  // Welcome announcement
+  const buddyCount = STATE.buddies.length;
+  if (buddyCount === 0) {
+    R1.speak(
+      "BattleBuddy ready. No buddies configured yet. " +
+      "Hold PTT to open settings and add your Battle Buddy Network."
+    );
+  } else {
+    const reds   = STATE.buddies.filter(b => b.status === "RED").length;
+    const ambers = STATE.buddies.filter(b => b.status === "AMBER").length;
+    let   intro  = `BattleBuddy ready. ${buddyCount} buddy${buddyCount !== 1 ? "s" : ""} in your network.`;
+    if (reds > 0)        intro += ` ${reds} checked in red.`;
+    else if (ambers > 0) intro += ` ${ambers} checked in amber.`;
+    else                 intro += ` All clear.`;
+    intro += " Press PTT to set your status. Double-tap for team pulse.";
+    R1.speak(intro);
+  }
+
+  startPolling();
+  checkDailyPrompt();
+}
+
+boot().catch(err => {
+  console.error("BattleBuddy boot error:", err);
+  showScreen("home");
+  renderHome();
+  R1.speak("BattleBuddy ready.");
+});
+</script>
+</body>
+</html>
+
+

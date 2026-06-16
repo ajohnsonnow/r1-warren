@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EchoMirror</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0f;
+  color: #f0f0f2;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── Header bar ── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 3px;
+  background: #18181c;
+  border-bottom: 1px solid #2a2a32;
+  flex-shrink: 0;
+  height: 28px;
+}
+
+#app-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8888aa;
+  text-transform: uppercase;
+}
+
+#mode-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #23232d;
+  color: #aaaacc;
+  letter-spacing: 0.04em;
+  transition: background 0.2s, color 0.2s;
+}
+
+#mode-badge.mode-practice  { background: #1a2d1a; color: #7ec87e; }
+#mode-badge.mode-both      { background: #2d2a14; color: #d4b84a; }
+#mode-badge.mode-language  { background: #14202d; color: #5aacdd; }
+#mode-badge.mode-ai  { background: #22143a; color: #bb77ee; }
+
+/* ── Voice style selector (scrollable area) ── */
+#voice-selector {
+  flex-shrink: 0;
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid #1e1e26;
+}
+
+#voice-label-line {
+  font-size: 10px;
+  color: #666688;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 3px;
+}
+
+#voice-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: #e8e8ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+  transition: color 0.25s;
+}
+
+#voice-name.fun   { color: #f0a040; }
+#voice-name.lang  { color: #5aacdd; }
+#voice-name.mid   { color: #bb77ee; }
+
+#voice-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+  min-height: 8px;
+}
+
+.voice-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2e2e3a;
+  transition: background 0.15s;
+}
+
+.voice-dot.active { background: #e8e8ff; }
+.voice-dot.fun    { background: #f0a040; }
+.voice-dot.lang   { background: #5aacdd; }
+.voice-dot.mid    { background: #bb77ee; }
+
+/* ── Main content area ── */
+#main {
+  flex: 1;
+  padding: 7px 8px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+
+/* ── Phrase display ── */
+#phrase-box {
+  flex: 1;
+  background: #16161e;
+  border-radius: 6px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 60px;
+  border: 1px solid #22222e;
+  position: relative;
+}
+
+#phrase-text {
+  font-size: 14px;
+  color: #c8c8e8;
+  line-height: 1.45;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  transition: color 0.2s;
+}
+
+#phrase-text.empty { color: #44444e; font-style: italic; }
+
+#phrase-meta {
+  font-size: 10px;
+  color: #55556a;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Status row ── */
+#status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+#status-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  transition: background 0.2s;
+  background: #1e1e26;
+}
+
+#status-icon.recording   { background: #1a2448; }
+#status-icon.processing  { background: #2d2512; }
+#status-icon.playing     { background: #162614; }
+#status-icon.ai    { background: #22143a; }
+#status-icon.error       { background: #2d1212; }
+#status-icon.practice    { background: #1a2d1a; }
+
+#status-text {
+  font-size: 12px;
+  color: #7777aa;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s;
+}
+
+#status-text.recording  { color: #5599ee; }
+#status-text.processing { color: #d4a33c; }
+#status-text.playing    { color: #6aba6a; }
+#status-text.ai   { color: #bb77ee; }
+#status-text.error      { color: #dd5555; }
+
+/* ── Practice score strip ── */
+#practice-strip {
+  display: none;
+  flex-shrink: 0;
+  height: 26px;
+  background: #141e14;
+  border-radius: 5px;
+  align-items: center;
+  padding: 0 8px;
+  gap: 6px;
+  border: 1px solid #1e2e1e;
+}
+
+#practice-strip.visible { display: flex; }
+
+#score-bar-bg {
+  flex: 1;
+  height: 6px;
+  background: #1e2e1e;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#score-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: #6aba6a;
+  border-radius: 3px;
+  transition: width 0.5s ease, background 0.3s;
+}
+
+#score-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6aba6a;
+  min-width: 32px;
+  text-align: right;
+}
+
+/* ── Bottom hint bar ── */
+#hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px 4px;
+  flex-shrink: 0;
+  border-top: 1px solid #1a1a22;
+  background: #0f0f14;
+}
+
+#hint-left { font-size: 10px; color: #44445a; }
+#hint-right { font-size: 10px; color: #44445a; }
+
+/* ── Overlay screens ── */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: #0d0d0f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+  padding: 16px;
+  text-align: center;
+}
+
+.overlay.hidden { display: none; }
+
+.overlay-icon { font-size: 36px; }
+.overlay-title { font-size: 18px; font-weight: 700; color: #e0e0ff; }
+.overlay-sub   { font-size: 12px; color: #7777aa; line-height: 1.5; }
+
+/* ── Menu overlay (mode select) ── */
+#menu-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 13, 15, 0.96);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#menu-overlay.hidden { display: none; }
+
+#menu-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #666688;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 8px 10px 4px;
+  border-bottom: 1px solid #22222e;
+  flex-shrink: 0;
+}
+
+#menu-list {
+  flex: 1;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.menu-item {
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #aaaacc;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.1s, color 0.1s;
+  min-height: 44px;
+}
+
+.menu-item.selected {
+  background: #1e1e2e;
+  color: #e8e8ff;
+}
+
+.menu-item.highlighted {
+  background: #252535;
+  color: #ffffff;
+}
+
+.menu-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+.menu-text { flex: 1; font-size: 13px; line-height: 1.3; }
+.menu-check { font-size: 12px; color: #6aba6a; width: 14px; text-align: right; flex-shrink: 0; }
+
+/* ── Recording pulse animation ── */
+@keyframes pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(55, 138, 221, 0.4); }
+  70%  { box-shadow: 0 0 0 8px rgba(55, 138, 221, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(55, 138, 221, 0); }
+}
+
+#status-icon.recording { animation: pulse-ring 1.2s infinite; }
+
+/* ── Ai persona input overlay ── */
+#persona-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0d0d0f;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 14px;
+  text-align: center;
+}
+
+#persona-overlay.hidden { display: none; }
+
+#persona-prompt {
+  font-size: 13px;
+  color: #bb77ee;
+  line-height: 1.5;
+}
+
+#persona-status {
+  font-size: 12px;
+  color: #666688;
+}
+
+/* ── History notification flash ── */
+#save-flash {
+  position: absolute;
+  bottom: 36px;
+  left: 8px;
+  right: 8px;
+  background: #1a2d1a;
+  border: 1px solid #3a5a3a;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #6aba6a;
+  text-align: center;
+  z-index: 50;
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+
+#save-flash.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <span id="app-title">EchoMirror</span>
+    <span id="mode-badge">ECHO</span>
+  </div>
+
+  <!-- Voice style selector -->
+  <div id="voice-selector">
+    <div id="voice-label-line">Voice Style</div>
+    <div id="voice-name">British RP</div>
+    <div id="voice-dots"></div>
+  </div>
+
+  <!-- Main content -->
+  <div id="main">
+
+    <!-- Last phrase -->
+    <div id="phrase-box">
+      <div id="phrase-text" class="empty">Speak a phrase with PTT</div>
+      <div id="phrase-meta"></div>
+    </div>
+
+    <!-- Status row -->
+    <div id="status-row">
+      <div id="status-icon">
+        <span id="status-icon-char">&#9679;</span>
+      </div>
+      <span id="status-text">Ready — PTT to record</span>
+    </div>
+
+    <!-- Practice score strip (hidden until practice mode) -->
+    <div id="practice-strip">
+      <div id="score-bar-bg">
+        <div id="score-bar-fill"></div>
+      </div>
+      <span id="score-label">--</span>
+    </div>
+
+  </div>
+
+  <!-- Hint bar -->
+  <div id="hint-bar">
+    <span id="hint-left">&#8679;&#8681; Voice</span>
+    <span id="hint-right">Hold: Mode menu</span>
+  </div>
+
+  <!-- Save flash notification -->
+  <div id="save-flash"></div>
+
+  <!-- Mode menu overlay -->
+  <div id="menu-overlay" class="hidden">
+    <div id="menu-title">Select Mode</div>
+    <div id="menu-list"></div>
+  </div>
+
+  <!-- Persona input overlay -->
+  <div id="persona-overlay" class="hidden">
+    <div class="overlay-icon">&#x2728;</div>
+    <div id="persona-prompt">Press PTT and describe a custom voice persona for R1 AI to generate.</div>
+    <div id="persona-status">Waiting for PTT…</div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading-overlay" class="overlay hidden">
+    <div class="overlay-icon">&#x23F3;</div>
+    <div class="overlay-title">Loading…</div>
+    <div class="overlay-sub">Restoring your presets</div>
+  </div>
+
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ────────────────────────────────────────────────────────────────
+// VOICE DEFINITIONS
+// ────────────────────────────────────────────────────────────────
+
+const VOICE_STYLES = [
+  { id: 'british-rp',   label: 'British RP',       emoji: '&#x1F3F4;', category: 'accent',   fun: false, ocStyle: 'british_rp' },
+  { id: 'australian',   label: 'Australian',        emoji: '&#x1F1E6;&#x1F1FA;', category: 'accent', fun: false, ocStyle: 'australian' },
+  { id: 'scottish',     label: 'Scottish',          emoji: '&#x1F3F4;', category: 'accent',   fun: false, ocStyle: 'scottish' },
+  { id: 'southern-us',  label: 'Southern US',       emoji: '&#x1F91E;', category: 'accent',   fun: false, ocStyle: 'southern_us' },
+  { id: 'new-york',     label: 'New York',          emoji: '&#x1F5FD;', category: 'accent',   fun: false, ocStyle: 'new_york' },
+  { id: 'french-accent',label: 'French Accent',     emoji: '&#x1F1EB;&#x1F1F7;', category: 'accent', fun: false, ocStyle: 'french_accent' },
+  { id: 'spanish-accent',label:'Spanish Accent',    emoji: '&#x1F1EA;&#x1F1F8;', category: 'accent', fun: false, ocStyle: 'spanish_accent' },
+  { id: 'robotic',      label: 'Robotic',           emoji: '&#x1F916;', category: 'effect',   fun: true,  ocStyle: 'robotic' },
+  { id: 'deep-baritone',label: 'Deep Baritone',     emoji: '&#x1F399;', category: 'effect',   fun: false, ocStyle: 'deep_baritone' },
+  { id: 'opera',        label: 'Opera',             emoji: '&#x1F3B6;', category: 'effect',   fun: false, ocStyle: 'opera' },
+  { id: 'whisper',      label: 'Whisper',           emoji: '&#x1F90B;', category: 'effect',   fun: false, ocStyle: 'whisper' },
+  { id: 'herald',       label: 'Medieval Herald',   emoji: '&#x1F3BA;', category: 'effect',   fun: false, ocStyle: 'medieval_herald' },
+  { id: 'villain',      label: 'VILLAIN',           emoji: '&#x1F608;', category: 'fun',      fun: true,  ocStyle: 'villain_dramatic' },
+  { id: 'tiny',         label: 'TINY',              emoji: '&#x1F423;', category: 'fun',      fun: true,  ocStyle: 'chipmunk' },
+  { id: 'giant',        label: 'GIANT',             emoji: '&#x1F9B3;', category: 'fun',      fun: true,  ocStyle: 'basso_profundo' },
+  { id: 'custom-ai', label: 'Custom (AI)', emoji: '&#x2728;', category: 'ai', fun: false, ocStyle: null },
+];
+
+const LANGUAGE_TARGETS = [
+  { id: 'lang-french',   label: 'English → French',   targetLang: 'french',   ocLang: 'french' },
+  { id: 'lang-spanish',  label: 'English → Spanish',  targetLang: 'spanish',  ocLang: 'spanish' },
+  { id: 'lang-japanese', label: 'English → Japanese', targetLang: 'japanese', ocLang: 'japanese' },
+];
+
+const MODES = [
+  { id: 'echo',     label: 'Echo Mode',          sub: 'Hear yourself transformed',   badge: 'ECHO' },
+  { id: 'both',     label: 'Record Both',         sub: 'Save original + transformed', badge: 'BOTH' },
+  { id: 'language', label: 'Language Learning',   sub: 'English → target lang',  badge: 'LANG' },
+  { id: 'practice', label: 'Performance Practice',sub: 'Score your voice similarity', badge: 'PRAC' },
+];
+
+// ────────────────────────────────────────────────────────────────
+// STATE
+// ────────────────────────────────────────────────────────────────
+
+const state = {
+  voiceIndex:      0,
+  langIndex:       0,
+  mode:            'echo',    // 'echo' | 'both' | 'language' | 'practice'
+  appState:        'ready',   // 'ready' | 'recording' | 'processing' | 'playing' | 'error' | 'menu' | 'persona'
+  lastPhrase:      '',
+  lastTransformed: '',
+  phraseCount:     0,
+  practiceScore:   null,
+  favPresets:      [],
+  recordHistory:   [],
+  practiceTarget:  null,
+  customPersona:   null,
+  customAiLabel: null,
+  menuCursor:      0,
+  menuItems:       [],
+  isRecordingPersona: false,
+  longPressOpen:   false,
+};
+
+// ────────────────────────────────────────────────────────────────
+// DOM REFS
+// ────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+const elHtml        = document.documentElement;
+const elVoiceName   = $('voice-name');
+const elVoiceDots   = $('voice-dots');
+const elModeBadge   = $('mode-badge');
+const elPhraseText  = $('phrase-text');
+const elPhraseMeta  = $('phrase-meta');
+const elStatusIcon  = $('status-icon');
+const elStatusIconChar = $('status-icon-char');
+const elStatusText  = $('status-text');
+const elPracticeStrip = $('practice-strip');
+const elScoreBarFill= $('score-bar-fill');
+const elScoreLabel  = $('score-label');
+const elHintLeft    = $('hint-left');
+const elHintRight   = $('hint-right');
+const elMenuOverlay = $('menu-overlay');
+const elMenuList    = $('menu-list');
+const elPersonaOverlay = $('persona-overlay');
+const elPersonaStatus  = $('persona-status');
+const elPersonaPrompt  = $('persona-prompt');
+const elLoadingOverlay = $('loading-overlay');
+const elSaveFlash   = $('save-flash');
+
+// ────────────────────────────────────────────────────────────────
+// LED HELPERS
+// ────────────────────────────────────────────────────────────────
+
+function setLED(color) {
+  window.R1 && R1.setLED(color);
+}
+
+function blinkLED(color, opts) {
+  window.R1 && R1.blinkLED(color, opts);
+}
+
+// ────────────────────────────────────────────────────────────────
+// VOICE STYLE RENDERING
+// ────────────────────────────────────────────────────────────────
+
+function currentVoice() {
+  if (state.mode === 'language') return null;
+  return VOICE_STYLES[state.voiceIndex];
+}
+
+function currentLang() {
+  return LANGUAGE_TARGETS[state.langIndex];
+}
+
+function renderVoiceSelector() {
+  if (state.mode === 'language') {
+    const lang = currentLang();
+    elVoiceName.textContent = lang.label;
+    elVoiceName.className = 'lang';
+    renderDots(LANGUAGE_TARGETS.length, state.langIndex, 'lang');
+    return;
+  }
+
+  const v = VOICE_STYLES[state.voiceIndex];
+  const isMid = v.id === 'custom-ai';
+  const isFun = v.category === 'fun';
+
+  if (isMid) {
+    elVoiceName.textContent = state.customAiLabel || 'Custom (AI)';
+    elVoiceName.className = 'mid';
+  } else if (isFun) {
+    elVoiceName.textContent = v.label;
+    elVoiceName.className = 'fun';
+  } else {
+    elVoiceName.textContent = v.label;
+    elVoiceName.className = '';
+  }
+
+  renderDots(VOICE_STYLES.length, state.voiceIndex, isMid ? 'mid' : isFun ? 'fun' : '');
+}
+
+function renderDots(total, current, activeClass) {
+  elVoiceDots.innerHTML = '';
+  const maxDots = Math.min(total, 20);
+  for (let i = 0; i < maxDots; i++) {
+    const d = document.createElement('div');
+    d.className = 'voice-dot' + (i === current ? ' active ' + activeClass : '');
+    elVoiceDots.appendChild(d);
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// MODE BADGE
+// ────────────────────────────────────────────────────────────────
+
+function renderModeBadge() {
+  const m = MODES.find(x => x.id === state.mode);
+  elModeBadge.textContent = m ? m.badge : 'ECHO';
+  elModeBadge.className = '';
+  if (state.mode === 'practice')  elModeBadge.classList.add('mode-practice');
+  if (state.mode === 'both')      elModeBadge.classList.add('mode-both');
+  if (state.mode === 'language')  elModeBadge.classList.add('mode-language');
+  if (currentVoice()?.id === 'custom-ai') elModeBadge.classList.add('mode-ai');
+}
+
+// ────────────────────────────────────────────────────────────────
+// STATUS
+// ────────────────────────────────────────────────────────────────
+
+const STATUS_CONFIG = {
+  ready:      { icon: '&#9679;',  cls: '',           led: 'green',  text: 'Ready — PTT to record' },
+  recording:  { icon: '&#x25CF;', cls: 'recording',  led: 'blue',   text: 'Recording…' },
+  processing: { icon: '&#x2699;', cls: 'processing', led: 'amber',  text: 'Transforming…' },
+  playing:    { icon: '&#x25B6;', cls: 'playing',    led: 'green',  text: 'Playing back…' },
+  ai:   { icon: '&#x2728;', cls: 'ai',   led: 'teal',   text: 'AI generating…' },
+  error:      { icon: '&#x26A0;', cls: 'error',      led: 'red',    text: 'Error — try again' },
+  persona:    { icon: '&#x2728;', cls: 'ai',   led: 'teal',   text: 'Describe custom voice' },
+};
+
+function setStatus(statusKey, overrideText) {
+  const cfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG.ready;
+  state.appState = statusKey;
+
+  elStatusIconChar.innerHTML = cfg.icon;
+  elStatusIcon.className = cfg.cls ? 'status-icon ' + cfg.cls : '';
+  elStatusText.className = cfg.cls;
+  elStatusText.textContent = overrideText || cfg.text;
+
+  setLED(cfg.led);
+}
+
+// ────────────────────────────────────────────────────────────────
+// PHRASE DISPLAY
+// ────────────────────────────────────────────────────────────────
+
+function showPhrase(original, transformed) {
+  state.lastPhrase      = original;
+  state.lastTransformed = transformed || '';
+  state.phraseCount++;
+
+  elPhraseText.classList.remove('empty');
+
+  if (transformed && transformed !== original) {
+    elPhraseText.textContent = transformed;
+    elPhraseMeta.textContent = '“' + truncateMeta(original) + '” → transformed';
+  } else {
+    elPhraseText.textContent = original;
+    elPhraseMeta.textContent = '';
+  }
+}
+
+function truncateMeta(text) {
+  return text.length > 22 ? text.slice(0, 21) + '…' : text;
+}
+
+function clearPhrase() {
+  elPhraseText.textContent = 'Speak a phrase with PTT';
+  elPhraseText.classList.add('empty');
+  elPhraseMeta.textContent = '';
+}
+
+// ────────────────────────────────────────────────────────────────
+// PRACTICE SCORE
+// ────────────────────────────────────────────────────────────────
+
+function showPracticeScore(score) {
+  state.practiceScore = score;
+  elPracticeStrip.classList.add('visible');
+
+  const pct = Math.round(score);
+  elScoreBarFill.style.width = pct + '%';
+  elScoreLabel.textContent = pct + '%';
+
+  if (pct >= 80) {
+    elScoreBarFill.style.background = '#6aba6a';
+    elScoreLabel.style.color        = '#6aba6a';
+  } else if (pct >= 55) {
+    elScoreBarFill.style.background = '#d4a33c';
+    elScoreLabel.style.color        = '#d4a33c';
+  } else {
+    elScoreBarFill.style.background = '#cc4444';
+    elScoreLabel.style.color        = '#cc4444';
+  }
+}
+
+function hidePracticeScore() {
+  elPracticeStrip.classList.remove('visible');
+  state.practiceScore = null;
+}
+
+// ────────────────────────────────────────────────────────────────
+// HINTS
+// ────────────────────────────────────────────────────────────────
+
+function updateHints() {
+  if (state.appState === 'menu') {
+    elHintLeft.textContent  = '↑↓ Navigate';
+    elHintRight.textContent = 'PTT: Select';
+    return;
+  }
+  if (state.appState === 'persona') {
+    elHintLeft.textContent  = 'PTT: Speak';
+    elHintRight.textContent = '';
+    return;
+  }
+  if (state.mode === 'language') {
+    elHintLeft.textContent  = '↑↓ Language';
+    elHintRight.textContent = 'Hold: Menu';
+    return;
+  }
+  elHintLeft.textContent  = '↑↓ Voice';
+  elHintRight.textContent = 'Hold: Menu';
+}
+
+// ────────────────────────────────────────────────────────────────
+// FLASH NOTIFICATION
+// ────────────────────────────────────────────────────────────────
+
+let _flashTimer = null;
+function showFlash(message) {
+  elSaveFlash.textContent = message;
+  elSaveFlash.classList.add('visible');
+  if (_flashTimer) clearTimeout(_flashTimer);
+  _flashTimer = setTimeout(() => {
+    elSaveFlash.classList.remove('visible');
+    _flashTimer = null;
+  }, 2200);
+}
+
+// ────────────────────────────────────────────────────────────────
+// MENU SYSTEM
+// ────────────────────────────────────────────────────────────────
+
+function buildMenuItems() {
+  return [
+    { label: 'Echo Mode',           icon: '🔊', action: () => switchMode('echo') },
+    { label: 'Record Both',         icon: '💾', action: () => switchMode('both') },
+    { label: 'Language Learning',   icon: '🌐', action: () => switchMode('language') },
+    { label: 'Performance Practice',icon: '🎯', action: () => switchMode('practice') },
+    { label: '—', icon: '', action: null, divider: true },
+    { label: 'Save Preset',         icon: '❤️', action: () => { closeMenu(); saveCurrentPreset(); } },
+    { label: 'Clear History',       icon: '🗑️', action: () => { closeMenu(); clearHistory(); } },
+    { label: 'Custom Voice (AI)', icon: '✨', action: () => { closeMenu(); openPersonaMode(); } },
+  ];
+}
+
+function openMenu() {
+  state.menuItems  = buildMenuItems();
+  state.menuCursor = 0;
+  state.appState   = 'menu';
+
+  elMenuList.innerHTML = '';
+  state.menuItems.forEach((item, idx) => {
+    if (item.divider) {
+      const div = document.createElement('div');
+      div.style.cssText = 'height:1px;background:#1e1e2a;margin:3px 0;';
+      elMenuList.appendChild(div);
+      return;
+    }
+    const el = document.createElement('div');
+    el.className = 'menu-item' + (idx === 0 ? ' highlighted' : '');
+    el.dataset.idx = idx;
+    el.innerHTML = `<span class="menu-icon">${item.icon}</span><span class="menu-text">${item.label}</span><span class="menu-check"></span>`;
+    elMenuList.appendChild(el);
+  });
+
+  markCurrentMode();
+  elMenuOverlay.classList.remove('hidden');
+  setLED('amber');
+  updateHints();
+}
+
+function closeMenu() {
+  elMenuOverlay.classList.add('hidden');
+  setStatus('ready');
+  updateHints();
+}
+
+function menuMoveCursor(delta) {
+  const items = Array.from(elMenuList.querySelectorAll('.menu-item'));
+  const oldHighlight = elMenuList.querySelector('.highlighted');
+  if (oldHighlight) oldHighlight.classList.remove('highlighted');
+
+  // Step cursor past dividers
+  let next = state.menuCursor;
+  for (let tries = 0; tries < 8; tries++) {
+    next = ((next + delta) + state.menuItems.length) % state.menuItems.length;
+    if (!state.menuItems[next].divider) break;
+  }
+  state.menuCursor = next;
+
+  const target = elMenuList.querySelector(`.menu-item[data-idx="${next}"]`);
+  if (target) {
+    target.classList.add('highlighted');
+    target.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function menuSelect() {
+  const item = state.menuItems[state.menuCursor];
+  if (item && item.action) item.action();
+}
+
+function markCurrentMode() {
+  elMenuList.querySelectorAll('.menu-item').forEach(el => {
+    el.querySelector('.menu-check').textContent = '';
+  });
+  const modeLabels = { echo: 'Echo Mode', both: 'Record Both', language: 'Language Learning', practice: 'Performance Practice' };
+  const current = modeLabels[state.mode];
+  elMenuList.querySelectorAll('.menu-item').forEach(el => {
+    if (el.querySelector('.menu-text').textContent === current) {
+      el.querySelector('.menu-check').textContent = '✓';
+    }
+  });
+}
+
+// ────────────────────────────────────────────────────────────────
+// MODE SWITCHING
+// ────────────────────────────────────────────────────────────────
+
+function switchMode(modeId) {
+  state.mode = modeId;
+  closeMenu();
+  renderVoiceSelector();
+  renderModeBadge();
+
+  if (modeId === 'practice') {
+    elPracticeStrip.classList.add('visible');
+    elScoreBarFill.style.width = '0%';
+    elScoreLabel.textContent = '--';
+    R1.speak('Performance practice mode. Speak a phrase and score your similarity.');
+  } else if (modeId === 'both') {
+    hidePracticeScore();
+    R1.speak('Record both mode. Long-press PTT to record and save original and transformed audio.');
+  } else if (modeId === 'language') {
+    hidePracticeScore();
+    R1.speak('Language learning mode. Scroll to pick target language. Speak English and hear it back.');
+  } else {
+    hidePracticeScore();
+    R1.speak('Echo mode. Scroll to pick a voice style then press PTT.');
+  }
+
+  updateHints();
+  setLED('green');
+}
+
+// ────────────────────────────────────────────────────────────────
+// PERSONA / AI-AGENTIC CUSTOM VOICE
+// ────────────────────────────────────────────────────────────────
+
+function openPersonaMode() {
+  state.appState = 'persona';
+  state.isRecordingPersona = false;
+  elPersonaStatus.textContent = 'Waiting for PTT…';
+  elPersonaPrompt.textContent = 'Press PTT and describe a custom voice. Example: "a wise old wizard with a gravelly tone."';
+  elPersonaOverlay.classList.remove('hidden');
+  setLED('teal');
+  updateHints();
+  R1.speak('Describe your custom voice persona. Press PTT when ready.');
+}
+
+function closePersonaMode() {
+  elPersonaOverlay.classList.add('hidden');
+  state.isRecordingPersona = false;
+  setStatus('ready');
+  updateHints();
+}
+
+async function handlePersonaTranscript(transcript) {
+  state.isRecordingPersona = false;
+  elPersonaStatus.textContent = 'AI generating persona…';
+  setLED('teal');
+
+  try {
+    // AI content generation ── ask R1's built-in LLM to build a voice persona descriptor
+    const llmPrompt =
+      'You are a voice persona designer. The user described a voice as: "' + transcript + '". ' +
+      'Respond with ONLY a JSON object (no markdown) with these fields: ' +
+      '"label" (short display name, max 24 chars), ' +
+      '"prompt" (a one-sentence instruction starting with "Rewrite as if spoken by..." that captures their speech style). ' +
+      'Example: {"label":"wise old wizard","prompt":"Rewrite as if spoken by a wise old wizard — archaic words, deliberate pacing, gravelly gravitas:"}';
+
+    const raw = await R1.sendToLLM(llmPrompt, { speak: false });
+
+    let params;
+    try {
+      // Strip any accidental markdown fences the LLM may add
+      const cleaned = (raw || '').replaceAll(/```[a-z]*\n?/g, '').replaceAll('```', '').trim();
+      params = JSON.parse(cleaned);
+    } catch (parseErr) {
+      // JSON.parse failed — LLM returned non-JSON; build a minimal persona from the transcript
+      console.warn('EchoMirror: persona JSON parse failed, using fallback.', parseErr);
+      params = {
+        label:  transcript.slice(0, 24),
+        prompt: 'Rewrite as if spoken by: ' + transcript + '. Capture their unique speech patterns:',
+      };
+    }
+
+    const label = params.label || transcript.slice(0, 24);
+
+    state.customPersona       = params;
+    state.customAiLabel = label;
+    state.voiceIndex          = VOICE_STYLES.findIndex(v => v.id === 'custom-ai');
+
+    await R1.storageSet('em:custom-persona', { params, label });
+
+    closePersonaMode();
+    renderVoiceSelector();
+    renderModeBadge();
+    blinkLED('teal', { count: 3, intervalMs: 250 });
+    R1.speak('Custom voice ready: ' + label);
+  } catch (err) {
+    elPersonaStatus.textContent = 'AI unavailable. Using Robotic fallback.';
+    setTimeout(() => {
+      state.voiceIndex = VOICE_STYLES.findIndex(v => v.id === 'robotic');
+      closePersonaMode();
+      renderVoiceSelector();
+      R1.speak('Custom voice unavailable. Switching to Robotic.');
+    }, 1800);
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// CORE RECORDING FLOW
+// ────────────────────────────────────────────────────────────────
+
+let _recordingMode = 'short';  // 'short' | 'long'
+
+async function startRecording(mode) {
+  if (state.appState === 'menu' || state.appState === 'persona') return;
+  if (state.appState === 'recording') return;
+
+  _recordingMode = mode;
+  setStatus('recording', mode === 'long' ? 'Recording (BOTH)…' : 'Recording…');
+  clearPhrase();
+
+  if (mode === 'long') {
+    R1.speak('Recording original. Hold still.');
+  }
+
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (e) {
+    setStatus('error', 'Voice handler unavailable');
+    R1.speak('Voice recording unavailable. Please try again.');
+  }
+}
+
+async function stopRecording() {
+  if (state.appState !== 'recording') return;
+
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (e) {
+    setStatus('error', 'Recording stop failed');
+  }
+  // Transcript arrives via onPluginMessage
+}
+
+async function processTranscript(transcript) {
+  if (!transcript || !transcript.trim()) {
+    setStatus('ready');
+    R1.speak('Nothing heard. Try again.');
+    return;
+  }
+
+  // Persona capture path
+  if (state.appState === 'persona' || state.isRecordingPersona) {
+    await handlePersonaTranscript(transcript);
+    return;
+  }
+
+  setStatus('processing');
+
+  try {
+    const voice   = currentVoice();
+    const isLang  = state.mode === 'language';
+    const isCustomMid = voice && voice.id === 'custom-ai';
+
+    let ocCommand, ocParams;
+
+    if (isLang) {
+      const lang = currentLang();
+      ocCommand = 'transform-language';
+      ocParams  = {
+        text:       transcript,
+        targetLang: lang.ocLang,
+        saveRecord: state.mode === 'both',
+      };
+    } else if (isCustomMid && state.customPersona) {
+      ocCommand = 'transform-custom';
+      ocParams  = {
+        text:       transcript,
+        persona:    state.customPersona,
+        saveRecord: state.mode === 'both',
+        isBothMode: _recordingMode === 'long',
+      };
+    } else {
+      ocCommand = 'transform-voice';
+      ocParams  = {
+        text:       transcript,
+        style:      voice ? voice.ocStyle : 'british_rp',
+        saveRecord: state.mode === 'both',
+        isBothMode: _recordingMode === 'long',
+      };
+    }
+
+    await R1.ocSend('echo-mirror', ocCommand, ocParams);
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+
+    const transformed = resp.data?.transformedText || transcript;
+    const audioNote   = resp.data?.audioSaved ? ' Saved.' : '';
+    const scoreRaw    = resp.data?.similarityScore;
+
+    showPhrase(transcript, transformed);
+
+    if (state.mode === 'practice' && typeof scoreRaw === 'number') {
+      showPracticeScore(scoreRaw);
+      const msg = scoreRaw >= 80
+        ? 'Excellent! ' + Math.round(scoreRaw) + ' percent match.'
+        : scoreRaw >= 55
+          ? 'Good effort. ' + Math.round(scoreRaw) + ' percent. Keep going.'
+          : 'Keep practicing. ' + Math.round(scoreRaw) + ' percent.';
+      setStatus('playing', 'Score: ' + Math.round(scoreRaw) + '%');
+      R1.speak(msg);
+    } else {
+      setStatus('playing');
+
+      // Speak the transformed text back
+      PluginMessageHandler.postMessage(JSON.stringify({
+        message:        transformed,
+        useLLM:         false,
+        wantsR1Response: true,
+      }));
+
+      if (state.mode === 'both' && audioNote) {
+        showFlash('Saved: original + transformed');
+      }
+    }
+
+    // Save to history
+    await addToHistory({ transcript, transformed, voiceId: voice?.id || 'language', mode: state.mode });
+
+  } catch (err) {
+    setStatus('error');
+    blinkLED('red', { count: 4, intervalMs: 250 });
+    showPhrase(transcript, '');
+    elPhraseMeta.textContent = 'Transform failed — retrying locally';
+
+    // Fallback: LLM rewrite in target accent
+    try {
+      const voice = currentVoice();
+      const fallbackPrompt = state.mode === 'language'
+        ? `Phonetically rewrite this English sentence as if pronounced by a native ${currentLang().targetLang} speaker: "${transcript}"`
+        : `Rewrite this phrase as it would sound in a ${voice?.label || 'different'} voice: "${transcript}"`;
+
+      const fallbackText = await R1.sendToLLM(fallbackPrompt, { speak: true });
+      if (fallbackText) {
+        showPhrase(transcript, fallbackText);
+        setStatus('playing');
+      } else {
+        setStatus('ready');
+      }
+    } catch (_) {
+      setStatus('error');
+      R1.speak('Transform failed. Check OpenClaw connection.');
+    }
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// HISTORY & PRESETS
+// ────────────────────────────────────────────────────────────────
+
+async function addToHistory(entry) {
+  const h = await R1.storageGet('em:history') || [];
+  h.unshift({ ...entry, ts: Date.now() });
+  if (h.length > 30) h.length = 30;
+  await R1.storageSet('em:history', h);
+  state.recordHistory = h;
+}
+
+async function clearHistory() {
+  await R1.storageDel('em:history');
+  state.recordHistory = [];
+  showFlash('History cleared');
+  R1.speak('History cleared.');
+}
+
+async function saveCurrentPreset() {
+  const voice = currentVoice();
+  const label = state.mode === 'language'
+    ? currentLang().label
+    : voice?.label || 'Unknown';
+
+  const preset = {
+    mode:       state.mode,
+    voiceIndex: state.voiceIndex,
+    langIndex:  state.langIndex,
+    label,
+    ts: Date.now(),
+  };
+
+  const presets = await R1.storageGet('em:presets') || [];
+  const exists  = presets.findIndex(p => p.mode === preset.mode && p.voiceIndex === preset.voiceIndex && p.langIndex === preset.langIndex);
+  if (exists >= 0) {
+    presets[exists] = preset;
+  } else {
+    presets.unshift(preset);
+    if (presets.length > 8) presets.length = 8;
+  }
+  await R1.storageSet('em:presets', presets);
+  state.favPresets = presets;
+  showFlash('Preset saved: ' + label);
+  R1.speak('Preset saved: ' + label);
+}
+
+// ────────────────────────────────────────────────────────────────
+// STORAGE RESTORE
+// ────────────────────────────────────────────────────────────────
+
+async function restoreState() {
+  elLoadingOverlay.classList.remove('hidden');
+  try {
+    const saved = await R1.storageGet('em:state');
+    if (saved) {
+      if (typeof saved.voiceIndex === 'number') state.voiceIndex = saved.voiceIndex;
+      if (typeof saved.langIndex  === 'number') state.langIndex  = saved.langIndex;
+      if (saved.mode) state.mode = saved.mode;
+    }
+
+    const persona = await R1.storageGet('em:custom-persona');
+    if (persona) {
+      state.customPersona       = persona.params;
+      state.customAiLabel = persona.label;
+    }
+
+    const history = await R1.storageGet('em:history');
+    if (history) state.recordHistory = history;
+
+    const presets = await R1.storageGet('em:presets');
+    if (presets) state.favPresets = presets;
+  } catch (_) {
+    // Defaults are fine
+  }
+  elLoadingOverlay.classList.add('hidden');
+}
+
+async function persistState() {
+  await R1.storageSet('em:state', {
+    voiceIndex: state.voiceIndex,
+    langIndex:  state.langIndex,
+    mode:       state.mode,
+  });
+}
+
+// ────────────────────────────────────────────────────────────────
+// SCROLL — VOICE/LANGUAGE SELECTION
+// ────────────────────────────────────────────────────────────────
+
+function scrollVoice(delta) {
+  if (state.appState === 'menu') {
+    menuMoveCursor(delta);
+    return;
+  }
+  if (state.appState !== 'ready' && state.appState !== 'error') return;
+
+  if (state.mode === 'language') {
+    state.langIndex = (state.langIndex + delta + LANGUAGE_TARGETS.length) % LANGUAGE_TARGETS.length;
+    renderVoiceSelector();
+    const lang = currentLang();
+    R1.speak(lang.label);
+    persistState();
+    return;
+  }
+
+  state.voiceIndex = (state.voiceIndex + delta + VOICE_STYLES.length) % VOICE_STYLES.length;
+  renderVoiceSelector();
+  renderModeBadge();
+
+  const v = VOICE_STYLES[state.voiceIndex];
+  const announcement = v.id === 'custom-ai' && state.customAiLabel
+    ? 'Custom: ' + state.customAiLabel
+    : v.label;
+  R1.speak(announcement);
+  persistState();
+}
+
+// ────────────────────────────────────────────────────────────────
+// PTT HANDLERS
+// ────────────────────────────────────────────────────────────────
+
+function onSideClick() {
+  if (state.appState === 'menu') {
+    menuSelect();
+    return;
+  }
+
+  if (state.appState === 'persona') {
+    if (!state.isRecordingPersona) {
+      state.isRecordingPersona = true;
+      elPersonaStatus.textContent = 'Recording… release to stop';
+      setLED('blue');
+      try {
+        CreationVoiceHandler.postMessage('start');
+      } catch (_) {
+        elPersonaStatus.textContent = 'Voice error. Try again.';
+        state.isRecordingPersona = false;
+        setLED('teal');
+      }
+    } else {
+      // Second tap stops
+      elPersonaStatus.textContent = 'Processing…';
+      setLED('teal');
+      try {
+        CreationVoiceHandler.postMessage('stop');
+      } catch (_) {}
+    }
+    return;
+  }
+
+  if (state.appState === 'playing' || state.appState === 'error') {
+    setStatus('ready');
+    return;
+  }
+
+  if (state.appState === 'ready') {
+    startRecording('short');
+    return;
+  }
+
+  if (state.appState === 'recording' && _recordingMode === 'short') {
+    stopRecording();
+    return;
+  }
+}
+
+let _longPressTimer = null;
+
+function onLongPressStart() {
+  if (state.appState === 'persona') return;
+
+  if (state.appState === 'menu') {
+    closeMenu();
+    return;
+  }
+
+  if (state.appState === 'ready' || state.appState === 'error') {
+    if (state.mode === 'both') {
+      startRecording('long');
+    } else {
+      openMenu();
+    }
+    return;
+  }
+}
+
+function onLongPressEnd() {
+  if (state.appState === 'recording' && _recordingMode === 'long') {
+    stopRecording();
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// VOICE MESSAGE HANDLER (STT results + playback end)
+// ────────────────────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sttEnded' && data.transcript) {
+    processTranscript(data.transcript.trim());
+    return;
+  }
+
+  if (data.type === 'sttEnded' && !data.transcript) {
+    setStatus('ready');
+    R1.speak('Nothing recorded. Press PTT and speak.');
+    return;
+  }
+
+  // Playback of transformed audio completed
+  if (data.type === 'ttsEnded' || (data.message && data.type !== 'sttEnded')) {
+    if (state.appState === 'playing') {
+      setStatus('ready');
+    }
+  }
+};
+
+// ────────────────────────────────────────────────────────────────
+// EVENT WIRING
+// ────────────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick',      onSideClick);
+window.addEventListener('longPressStart', onLongPressStart);
+window.addEventListener('longPressEnd',   onLongPressEnd);
+
+window.addEventListener('scrollUp',   () => scrollVoice(-1));
+window.addEventListener('scrollDown', () => scrollVoice(+1));
+
+// ────────────────────────────────────────────────────────────────
+// BOOT
+// ────────────────────────────────────────────────────────────────
+
+async function boot() {
+  await restoreState();
+
+  renderVoiceSelector();
+  renderModeBadge();
+  setStatus('ready');
+  updateHints();
+
+  const v    = state.mode === 'language' ? currentLang().label : (currentVoice()?.label || 'British RP');
+  const modeLabel = MODES.find(m => m.id === state.mode)?.label || 'Echo Mode';
+
+  R1.speak('EchoMirror ready. ' + modeLabel + '. Voice: ' + v + '. Scroll to change, PTT to speak.');
+
+  if (state.mode === 'practice') {
+    elPracticeStrip.classList.add('visible');
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

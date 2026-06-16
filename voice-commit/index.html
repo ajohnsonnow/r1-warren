@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceCommit</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: system-ui, -apple-system, "SF Pro Display", sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── Layout ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header bar ── */
+#header {
+  flex-shrink: 0;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+  padding: 5px 8px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+}
+
+#branch-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #58a6ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+
+#ci-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: #1f6feb;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+#ci-badge.pass  { background: #196c2e; color: #56d364; }
+#ci-badge.fail  { background: #67060c; color: #f85149; }
+#ci-badge.run   { background: #4e3519; color: #d29922; }
+#ci-badge.pr    { background: #1f3d6e; color: #58a6ff; }
+
+/* ── Main content area ── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Status panel (default view) ── */
+#status-panel {
+  position: absolute;
+  inset: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#last-cmd-label {
+  font-size: 11px;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 1px;
+}
+
+#last-cmd-result {
+  font-size: 13px;
+  color: #e6edf3;
+  line-height: 1.35;
+  max-height: 70px;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+#divider {
+  height: 1px;
+  background: #21262d;
+  margin: 3px 0;
+}
+
+#stats-row {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.stat-box {
+  flex: 1;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 4px 5px;
+  text-align: center;
+}
+
+.stat-box .stat-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #58a6ff;
+  display: block;
+}
+
+.stat-box .stat-lbl {
+  font-size: 10px;
+  color: #8b949e;
+  margin-top: 1px;
+  display: block;
+}
+
+/* ── Scroll list view ── */
+#list-panel {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+
+#list-panel.active {
+  display: flex;
+}
+
+#list-header {
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+#list-title { color: #e6edf3; font-size: 12px; }
+#list-counter { font-size: 11px; }
+
+#list-items {
+  flex: 1;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.list-item {
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  border-bottom: 1px solid #21262d;
+  transition: background 0.1s;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.list-item.selected {
+  background: #1f3d6e;
+}
+
+.list-item .item-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.list-item .item-text {
+  flex: 1;
+  overflow: hidden;
+}
+
+.list-item .item-main {
+  color: #e6edf3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-item .item-sub {
+  color: #8b949e;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* ── Listening overlay ── */
+#listen-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 17, 23, 0.95);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 10;
+}
+
+#listen-overlay.active {
+  display: flex;
+}
+
+#listen-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #1f3d6e;
+  border: 2px solid #378ADD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  animation: pulse-ring 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55,138,221,0.4); }
+  50%       { box-shadow: 0 0 0 10px rgba(55,138,221,0); }
+}
+
+#listen-label {
+  font-size: 14px;
+  color: #8b949e;
+  text-align: center;
+}
+
+#listen-hint {
+  font-size: 12px;
+  color: #58a6ff;
+  text-align: center;
+  padding: 0 16px;
+}
+
+/* ── Processing overlay ── */
+#process-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 17, 23, 0.95);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 10;
+}
+
+#process-overlay.active {
+  display: flex;
+}
+
+#spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #30363d;
+  border-top-color: #EF9F27;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#process-label {
+  font-size: 14px;
+  color: #d29922;
+  text-align: center;
+  max-width: 180px;
+}
+
+/* ── Footer / hint bar ── */
+#footer {
+  flex-shrink: 0;
+  height: 26px;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#footer-hint {
+  font-size: 10px;
+  color: #6e7681;
+}
+
+#footer-mode {
+  font-size: 10px;
+  color: #58a6ff;
+  font-weight: 600;
+}
+
+/* ── Error banner ── */
+#error-banner {
+  position: absolute;
+  bottom: 26px;
+  left: 0;
+  right: 0;
+  background: #67060c;
+  border-top: 1px solid #f85149;
+  color: #f85149;
+  font-size: 11px;
+  padding: 4px 8px;
+  display: none;
+  z-index: 20;
+  line-height: 1.3;
+}
+
+#error-banner.active {
+  display: block;
+}
+
+/* ── Confirm gate ── */
+#confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 17, 23, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 15;
+  padding: 12px;
+}
+
+#confirm-overlay.active {
+  display: flex;
+}
+
+#confirm-icon {
+  font-size: 32px;
+}
+
+#confirm-msg {
+  font-size: 13px;
+  color: #e6edf3;
+  text-align: center;
+  line-height: 1.4;
+}
+
+#confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.confirm-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 6px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-btn.yes { background: #196c2e; color: #56d364; }
+.confirm-btn.no  { background: #21262d; color: #8b949e; }
+
+#confirm-hint {
+  font-size: 11px;
+  color: #8b949e;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <div id="branch-name">loading…</div>
+    <div id="ci-badge">CI</div>
+  </div>
+
+  <!-- Main scrollable area -->
+  <div id="main">
+
+    <!-- Default status panel -->
+    <div id="status-panel">
+      <div id="last-cmd-label">Last result</div>
+      <div id="last-cmd-result">Hold PTT &amp; speak a command to start.</div>
+      <div id="divider"></div>
+      <div id="stats-row">
+        <div class="stat-box">
+          <span class="stat-val" id="stat-commits">—</span>
+          <span class="stat-lbl">commits</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="stat-prs">—</span>
+          <span class="stat-lbl">open PRs</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="stat-changed">—</span>
+          <span class="stat-lbl">changed</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scroll list panel (commits / PRs / branches) -->
+    <div id="list-panel">
+      <div id="list-header">
+        <span id="list-title">Commits</span>
+        <span id="list-counter">0 / 0</span>
+      </div>
+      <div id="list-items"></div>
+    </div>
+
+    <!-- Listening overlay -->
+    <div id="listen-overlay">
+      <div id="listen-icon">🎙</div>
+      <div id="listen-label">Listening…</div>
+      <div id="listen-hint">Release PTT when done speaking</div>
+    </div>
+
+    <!-- Processing overlay -->
+    <div id="process-overlay">
+      <div id="spinner"></div>
+      <div id="process-label">Running…</div>
+    </div>
+
+    <!-- Destructive action confirm gate -->
+    <div id="confirm-overlay">
+      <div id="confirm-icon">⚠</div>
+      <div id="confirm-msg">Confirm action?</div>
+      <div id="confirm-actions">
+        <div class="confirm-btn yes" id="confirm-yes">Hold = Yes</div>
+        <div class="confirm-btn no"  id="confirm-no">Tap = No</div>
+      </div>
+      <div id="confirm-hint">Long-press PTT to confirm · Tap to cancel</div>
+    </div>
+
+    <!-- Error banner -->
+    <div id="error-banner"></div>
+  </div>
+
+  <!-- Footer -->
+  <div id="footer">
+    <div id="footer-hint">PTT=speak · scroll=browse</div>
+    <div id="footer-mode">STATUS</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── State ──────────────────────────────────────────────────────────────────
+
+const STATE = {
+  branch:       'unknown',
+  ciStatus:     'unknown',   // 'pass' | 'fail' | 'run' | 'unknown'
+  openPRs:      0,
+  commits:      [],          // [{hash, msg, author, date}]
+  prs:          [],          // [{num, title, state, author}]
+  branches:     [],          // [{name, current}]
+  changedFiles: 0,
+  cmdHistory:   [],          // [{cmd, result, ts}]
+  prWatchlist:  [],          // [pr numbers]
+  repoPaths:    [],          // ['/path/to/repo']
+  listMode:     'commits',   // 'commits' | 'prs' | 'branches'
+  listIdx:      0,
+  view:         'status',    // 'status' | 'list'
+  pendingConfirm: null,      // { action, label, destructive }
+  isBusy:       false,
+  isListening:  false,
+};
+
+// ── DOM refs ───────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+const elBranch      = $('branch-name');
+const elCIBadge     = $('ci-badge');
+const elLastResult  = $('last-cmd-result');
+const elStatCommits = $('stat-commits');
+const elStatPRs     = $('stat-prs');
+const elStatChanged = $('stat-changed');
+const elListPanel   = $('list-panel');
+const elListTitle   = $('list-title');
+const elListCounter = $('list-counter');
+const elListItems   = $('list-items');
+const elStatusPanel = $('status-panel');
+const elListenOvl   = $('listen-overlay');
+const elProcessOvl  = $('process-overlay');
+const elProcessLbl  = $('process-label');
+const elConfirmOvl  = $('confirm-overlay');
+const elConfirmMsg  = $('confirm-msg');
+const elConfirmIcon = $('confirm-icon');
+const elErrBanner   = $('error-banner');
+const elFooterHint  = $('footer-hint');
+const elFooterMode  = $('footer-mode');
+
+// ── LED helpers ─────────────────────────────────────────────────────────────
+
+function led(color)        { R1.setLED(color); }
+function ledBlink(c, n=4)  { R1.blinkLED(c, { count: n, intervalMs: 300 }); }
+
+// ── UI rendering ────────────────────────────────────────────────────────────
+
+function renderHeader() {
+  elBranch.textContent = STATE.branch;
+  const badge = elCIBadge;
+  switch (STATE.ciStatus) {
+    case 'pass':
+      badge.textContent = 'CI ✓';
+      badge.className = 'pass';
+      break;
+    case 'fail':
+      badge.textContent = 'CI ✗';
+      badge.className = 'fail';
+      break;
+    case 'run':
+      badge.textContent = 'CI …';
+      badge.className = 'run';
+      break;
+    default:
+      badge.textContent = STATE.openPRs > 0 ? `${STATE.openPRs} PR` : 'CI';
+      badge.className = STATE.openPRs > 0 ? 'pr' : '';
+  }
+}
+
+function renderStats() {
+  elStatCommits.textContent = STATE.commits.length > 0 ? STATE.commits.length : '—';
+  elStatPRs.textContent     = STATE.openPRs > 0       ? STATE.openPRs        : '—';
+  elStatChanged.textContent = STATE.changedFiles > 0   ? STATE.changedFiles   : '—';
+}
+
+function showStatusView() {
+  STATE.view = 'status';
+  elStatusPanel.style.display = 'flex';
+  elListPanel.classList.remove('active');
+  elFooterMode.textContent = 'STATUS';
+  elFooterHint.textContent = 'PTT=speak · scroll=browse';
+}
+
+function showListView(mode) {
+  STATE.view   = 'list';
+  STATE.listMode = mode;
+  STATE.listIdx  = 0;
+  elStatusPanel.style.display = 'none';
+  elListPanel.classList.add('active');
+  renderList();
+}
+
+function renderList() {
+  const mode = STATE.listMode;
+  let items, title;
+
+  if (mode === 'commits') {
+    items = STATE.commits;
+    title = 'Recent Commits';
+    elListItems.innerHTML = items.length === 0
+      ? '<div class="list-item"><div class="item-text"><div class="item-main" style="color:#8b949e">No commits loaded</div></div></div>'
+      : items.map((c, i) => `
+          <div class="list-item${i === STATE.listIdx ? ' selected' : ''}">
+            <div class="item-icon">${i === STATE.listIdx ? '▶' : ' '}</div>
+            <div class="item-text">
+              <div class="item-main">${esc(truncate(c.msg, 26))}</div>
+              <div class="item-sub">${esc(c.hash)} · ${esc(c.author)}</div>
+            </div>
+          </div>`).join('');
+  } else if (mode === 'prs') {
+    items = STATE.prs;
+    title = 'Open Pull Requests';
+    elListItems.innerHTML = items.length === 0
+      ? '<div class="list-item"><div class="item-text"><div class="item-main" style="color:#8b949e">No open PRs</div></div></div>'
+      : items.map((p, i) => `
+          <div class="list-item${i === STATE.listIdx ? ' selected' : ''}">
+            <div class="item-icon">${i === STATE.listIdx ? '▶' : ' '}</div>
+            <div class="item-text">
+              <div class="item-main">${esc(truncate(p.title, 24))}</div>
+              <div class="item-sub">#${p.num} · ${esc(p.author)} · ${esc(p.state)}</div>
+            </div>
+          </div>`).join('');
+  } else {
+    items = STATE.branches;
+    title = 'Branches';
+    elListItems.innerHTML = items.length === 0
+      ? '<div class="list-item"><div class="item-text"><div class="item-main" style="color:#8b949e">No branches loaded</div></div></div>'
+      : items.map((b, i) => `
+          <div class="list-item${i === STATE.listIdx ? ' selected' : ''}">
+            <div class="item-icon">${b.current ? '★' : (i === STATE.listIdx ? '▶' : ' ')}</div>
+            <div class="item-text">
+              <div class="item-main">${esc(b.name)}</div>
+              <div class="item-sub">${b.current ? 'current branch' : ''}</div>
+            </div>
+          </div>`).join('');
+  }
+
+  elListTitle.textContent   = title;
+  elListCounter.textContent = items.length > 0
+    ? `${STATE.listIdx + 1} / ${items.length}`
+    : '0 / 0';
+
+  elFooterMode.textContent = mode.toUpperCase();
+  elFooterHint.textContent = 'scroll=navigate · PTT=speak';
+}
+
+function setLastResult(text, isError = false) {
+  elLastResult.textContent = text;
+  elLastResult.style.color = isError ? '#f85149' : '#e6edf3';
+}
+
+function showError(msg, durationMs = 4000) {
+  elErrBanner.textContent = msg;
+  elErrBanner.classList.add('active');
+  ledBlink('red', 3);
+  setTimeout(() => {
+    elErrBanner.classList.remove('active');
+    updateLEDForState();
+  }, durationMs);
+}
+
+function showListenOverlay() {
+  elListenOvl.classList.add('active');
+  led('blue');
+}
+
+function hideListenOverlay() {
+  elListenOvl.classList.remove('active');
+  updateLEDForState();
+}
+
+function showProcessing(label = 'Running…') {
+  elProcessLbl.textContent = label;
+  elProcessOvl.classList.add('active');
+  led('amber');
+}
+
+function hideProcessing() {
+  elProcessOvl.classList.remove('active');
+  updateLEDForState();
+}
+
+function showConfirm(label, action, icon = '⚠') {
+  STATE.pendingConfirm = { label, action };
+  elConfirmMsg.textContent = label;
+  elConfirmIcon.textContent = icon;
+  elConfirmOvl.classList.add('active');
+  led('amber');
+  R1.speak(`Confirm: ${label}. Long-press to confirm, tap to cancel.`);
+}
+
+function hideConfirm() {
+  STATE.pendingConfirm = null;
+  elConfirmOvl.classList.remove('active');
+  updateLEDForState();
+}
+
+function updateLEDForState() {
+  if (STATE.ciStatus === 'fail') { led('red');   return; }
+  if (STATE.ciStatus === 'run')  { led('amber');  return; }
+  if (STATE.ciStatus === 'pass') { led('green');  return; }
+  if (STATE.openPRs > 0)        { led('blue');   return; }
+  led('green');
+}
+
+// ── Utility ─────────────────────────────────────────────────────────────────
+
+function esc(s = '') {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function truncate(s = '', n = 24) {
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+function addToHistory(cmd, result) {
+  STATE.cmdHistory.unshift({ cmd, result, ts: Date.now() });
+  if (STATE.cmdHistory.length > 50) STATE.cmdHistory.pop();
+  persistState();
+}
+
+// ── Persistence ─────────────────────────────────────────────────────────────
+
+async function persistState() {
+  await R1.storageSet('vc:history',   STATE.cmdHistory.slice(0, 20));
+  await R1.storageSet('vc:watchlist', STATE.prWatchlist);
+  await R1.storageSet('vc:repos',     STATE.repoPaths);
+}
+
+async function loadPersistedState() {
+  const hist = await R1.storageGet('vc:history');
+  if (hist) STATE.cmdHistory = hist;
+  const watch = await R1.storageGet('vc:watchlist');
+  if (watch) STATE.prWatchlist = watch;
+  const repos = await R1.storageGet('vc:repos');
+  if (repos) STATE.repoPaths = repos;
+}
+
+// ── OpenClaw bridge ─────────────────────────────────────────────────────────
+
+async function ocRun(command, params = {}, timeoutMs = 30000) {
+  await R1.ocSend('voice-commit', command, params);
+  const resp = await R1.ocReceive({ timeoutMs });
+  if (!resp || !resp.data) throw new Error('No response from local machine');
+  if (resp.data.error) throw new Error(resp.data.error);
+  return resp.data;
+}
+
+// ── Git / CI command dispatch ────────────────────────────────────────────────
+
+async function runGitCommand(parsedCmd) {
+  const { op, args } = parsedCmd;
+
+  switch (op) {
+
+    case 'status': {
+      showProcessing('Getting status…');
+      const data = await ocRun('git-status', {});
+      STATE.branch       = data.branch || STATE.branch;
+      STATE.changedFiles = data.changedFiles || 0;
+      STATE.ciStatus     = data.ciStatus || STATE.ciStatus;
+      STATE.openPRs      = data.openPRs  || 0;
+      renderHeader();
+      renderStats();
+      hideProcessing();
+      const msg = `On ${data.branch}. ${data.changedFiles} changed files. CI ${data.ciStatus}.`;
+      setLastResult(msg);
+      addToHistory('status', msg);
+      await R1.speak(msg);
+      break;
+    }
+
+    case 'what-changed': {
+      showProcessing('Loading diff…');
+      const data = await ocRun('git-diff-summary', {});
+      hideProcessing();
+      const summary = data.summary || 'No changes detected.';
+      setLastResult(summary);
+      addToHistory('what changed', summary);
+      await R1.speak(summary);
+      break;
+    }
+
+    case 'suggest-commit': {
+      showProcessing('Analyzing diff…');
+      const diffData = await ocRun('git-diff-raw', {});
+      hideProcessing();
+      showProcessing('Generating message…');
+      const suggestion = await R1.sendToLLM(
+        `Write a concise git commit message (imperative mood, max 72 chars) for this diff:\n\n${diffData.diff || '(empty diff)'}`,
+        { speak: false }
+      );
+      hideProcessing();
+      const clean = suggestion.trim().replace(/^["']|["']$/g, '');
+      setLastResult(`Suggested: ${clean}`);
+      addToHistory('suggest commit message', clean);
+      await R1.speak(`Suggested commit message: ${clean}`);
+      break;
+    }
+
+    case 'commit': {
+      let message = args.message;
+      if (!message) {
+        showProcessing('Generating commit message…');
+        const diffData = await ocRun('git-diff-raw', {});
+        const suggestion = await R1.sendToLLM(
+          `Write a concise git commit message (imperative mood, max 72 chars) for this diff:\n\n${diffData.diff || '(empty diff)'}`,
+          { speak: false }
+        );
+        hideProcessing();
+        message = suggestion.trim().replace(/^["']|["']$/g, '');
+        await R1.speak(`Committing with: ${message}`);
+      }
+      showProcessing('Committing…');
+      const data = await ocRun('git-commit', { message });
+      hideProcessing();
+      const result = data.output || `Committed: ${message}`;
+      STATE.commits.unshift({ hash: data.hash || '?', msg: message, author: 'you', date: 'now' });
+      renderStats();
+      setLastResult(result);
+      addToHistory(`commit "${message}"`, result);
+      ledBlink('green', 3);
+      await R1.speak(`Committed: ${message}`);
+      break;
+    }
+
+    case 'push': {
+      showProcessing('Pushing…');
+      const data = await ocRun('git-push', {});
+      hideProcessing();
+      const result = data.output || `Pushed to ${STATE.branch}.`;
+      STATE.ciStatus = 'run';
+      renderHeader();
+      updateLEDForState();
+      setLastResult(result);
+      addToHistory('push', result);
+      await R1.speak(result);
+      break;
+    }
+
+    case 'stash': {
+      showProcessing('Stashing changes…');
+      const data = await ocRun('git-stash', {});
+      hideProcessing();
+      STATE.changedFiles = 0;
+      renderStats();
+      const result = data.output || 'Changes stashed.';
+      setLastResult(result);
+      addToHistory('stash', result);
+      await R1.speak(result);
+      break;
+    }
+
+    case 'open-pr': {
+      showProcessing('Opening PR…');
+      const data = await ocRun('gh-pr-create', { branch: STATE.branch });
+      hideProcessing();
+      if (data.prUrl) STATE.prWatchlist.push(data.prNum);
+      STATE.openPRs = (STATE.openPRs || 0) + 1;
+      renderHeader();
+      const result = data.output || `PR opened: ${data.prUrl || 'check GitHub'}`;
+      setLastResult(result);
+      addToHistory('open PR', result);
+      led('blue');
+      await R1.speak(result);
+      break;
+    }
+
+    case 'merge': {
+      const branch = args.branch || STATE.branch;
+      showProcessing(`Merging ${branch}…`);
+      const data = await ocRun('git-merge', { branch });
+      hideProcessing();
+      STATE.branch = data.branch || STATE.branch;
+      renderHeader();
+      const result = data.output || `Merged ${branch}.`;
+      setLastResult(result);
+      addToHistory(`merge ${branch}`, result);
+      ledBlink('green', 3);
+      await R1.speak(result);
+      break;
+    }
+
+    case 'run-tests': {
+      STATE.ciStatus = 'run';
+      renderHeader();
+      updateLEDForState();
+      showProcessing('Running tests…');
+      const data = await ocRun('run-tests', {}, 120000);
+      hideProcessing();
+      STATE.ciStatus = data.passed ? 'pass' : 'fail';
+      renderHeader();
+      updateLEDForState();
+      const result = data.summary || (data.passed ? 'All tests passed.' : 'Tests failed.');
+      setLastResult(result);
+      addToHistory('run tests', result);
+      if (!data.passed) ledBlink('red', 4);
+      else ledBlink('green', 3);
+      await R1.speak(result);
+      break;
+    }
+
+    case 'whats-broken': {
+      showProcessing('Checking CI…');
+      const data = await ocRun('ci-failures', {});
+      hideProcessing();
+      if (data.failures && data.failures.length > 0) {
+        STATE.ciStatus = 'fail';
+        renderHeader();
+        updateLEDForState();
+        const excerpt = data.failures.slice(0, 3).join('. ');
+        const result  = `${data.failures.length} failure(s): ${excerpt}`;
+        setLastResult(result);
+        addToHistory("what's broken", result);
+        ledBlink('red', 4);
+        await R1.speak(result);
+      } else {
+        STATE.ciStatus = 'pass';
+        renderHeader();
+        updateLEDForState();
+        const result = 'CI is clean. Nothing broken.';
+        setLastResult(result);
+        addToHistory("what's broken", result);
+        await R1.speak(result);
+      }
+      break;
+    }
+
+    case 'deploy': {
+      showProcessing('Deploying…');
+      const data = await ocRun('deploy', {}, 120000);
+      hideProcessing();
+      const result = data.output || (data.success ? 'Deploy succeeded.' : 'Deploy failed.');
+      STATE.ciStatus = data.success ? 'pass' : 'fail';
+      renderHeader();
+      updateLEDForState();
+      setLastResult(result);
+      addToHistory('deploy', result);
+      if (!data.success) ledBlink('red', 4);
+      else ledBlink('green', 3);
+      await R1.speak(result);
+      break;
+    }
+
+    case 'list-commits': {
+      showProcessing('Fetching commits…');
+      const data = await ocRun('git-log', { n: 15 });
+      hideProcessing();
+      STATE.commits = (data.commits || []).map(c => ({
+        hash:   c.hash   || '?',
+        msg:    c.msg    || '(no message)',
+        author: c.author || '?',
+        date:   c.date   || '',
+      }));
+      renderStats();
+      showListView('commits');
+      const count = STATE.commits.length;
+      await R1.speak(`${count} recent commit${count !== 1 ? 's' : ''}. Scroll to browse.`);
+      break;
+    }
+
+    case 'list-prs': {
+      showProcessing('Fetching PRs…');
+      const data = await ocRun('gh-pr-list', {});
+      hideProcessing();
+      STATE.prs      = data.prs      || [];
+      STATE.openPRs  = STATE.prs.length;
+      renderHeader();
+      showListView('prs');
+      const count = STATE.prs.length;
+      await R1.speak(`${count} open pull request${count !== 1 ? 's' : ''}. Scroll to browse.`);
+      break;
+    }
+
+    case 'list-branches': {
+      showProcessing('Fetching branches…');
+      const data = await ocRun('git-branches', {});
+      hideProcessing();
+      STATE.branches = data.branches || [];
+      showListView('branches');
+      const count = STATE.branches.length;
+      await R1.speak(`${count} branch${count !== 1 ? 'es' : ''}. Scroll to browse.`);
+      break;
+    }
+
+    default: {
+      // Unknown command — pipe through LLM for help / best-guess response
+      showProcessing('Asking AI…');
+      const answer = await R1.sendToLLM(
+        `You are a git/CI assistant. The user said: "${args.raw}". Reply concisely (1-2 sentences) with what command to run or the answer.`,
+        { speak: false }
+      );
+      hideProcessing();
+      setLastResult(answer);
+      addToHistory(args.raw, answer);
+      await R1.speak(answer);
+    }
+  }
+}
+
+// ── Voice command parser ────────────────────────────────────────────────────
+
+function parseVoiceCommand(transcript) {
+  const t = transcript.trim().toLowerCase();
+
+  // commit [message]
+  const commitMatch = t.match(/^commit\s*(.*)/);
+  if (commitMatch) {
+    const msg = commitMatch[1].trim();
+    return { op: 'commit', args: { message: msg || null } };
+  }
+
+  // push
+  if (/^push(\s+.*)?$/.test(t)) return { op: 'push', args: {} };
+
+  // status
+  if (/^(git\s+)?status/.test(t)) return { op: 'status', args: {} };
+
+  // what's broken / what is broken
+  if (/what('?s|\s+is)\s+broken/.test(t) || /ci\s+failures?/.test(t)) {
+    return { op: 'whats-broken', args: {} };
+  }
+
+  // what changed / show diff / show changes
+  if (/what\s+(changed|is\s+new|did\s+i\s+change)/.test(t) || /show\s+(diff|changes)/.test(t)) {
+    return { op: 'what-changed', args: {} };
+  }
+
+  // open PR / create PR
+  if (/(open|create)\s+(a\s+)?p\.?r\.?/.test(t) || /pull\s+request/.test(t)) {
+    return { op: 'open-pr', args: {} };
+  }
+
+  // merge [branch]
+  const mergeMatch = t.match(/^merge\s+(.*)/);
+  if (mergeMatch) return { op: 'merge', args: { branch: mergeMatch[1].trim() } };
+
+  // run tests / test
+  if (/run\s+tests?/.test(t) || /^tests?$/.test(t)) return { op: 'run-tests', args: {} };
+
+  // deploy
+  if (/^deploy/.test(t)) return { op: 'deploy', args: {} };
+
+  // stash
+  if (/^stash/.test(t)) return { op: 'stash', args: {} };
+
+  // suggest commit message
+  if (/suggest\s+commit/.test(t) || /generate\s+commit\s+message/.test(t)) {
+    return { op: 'suggest-commit', args: {} };
+  }
+
+  // list commits / recent commits / show commits
+  if (/(list|show|recent)\s+commits?/.test(t) || /^commits?$/.test(t)) {
+    return { op: 'list-commits', args: {} };
+  }
+
+  // list PRs / show PRs
+  if (/(list|show)\s+(open\s+)?p\.?r\.?s?/.test(t) || /pull\s+requests?/.test(t)) {
+    return { op: 'list-prs', args: {} };
+  }
+
+  // list branches / show branches
+  if (/(list|show)\s+branches?/.test(t) || /^branches?$/.test(t)) {
+    return { op: 'list-branches', args: {} };
+  }
+
+  // fallback
+  return { op: 'unknown', args: { raw: transcript } };
+}
+
+// ── Destructive action guard ─────────────────────────────────────────────────
+
+const DESTRUCTIVE_OPS = new Set(['push', 'merge', 'deploy']);
+
+async function handleCommand(transcript) {
+  if (STATE.isBusy) return;
+  if (!transcript || !transcript.trim()) {
+    await R1.speak("I didn't catch that. Hold PTT and speak a command.");
+    return;
+  }
+
+  const parsed = parseVoiceCommand(transcript);
+
+  if (DESTRUCTIVE_OPS.has(parsed.op)) {
+    const labels = {
+      push:   `Push to ${STATE.branch}`,
+      merge:  `Merge ${parsed.args.branch || 'branch'}`,
+      deploy: 'Deploy to production',
+    };
+    showConfirm(labels[parsed.op], async () => {
+      STATE.isBusy = true;
+      try { await runGitCommand(parsed); }
+      catch (err) {
+        hideProcessing();
+        showError(err.message || 'Command failed');
+        await R1.speak(`Error: ${err.message || 'Command failed.'}`);
+      }
+      STATE.isBusy = false;
+    }, '🚀');
+    return;
+  }
+
+  STATE.isBusy = true;
+  try {
+    await runGitCommand(parsed);
+  } catch (err) {
+    hideProcessing();
+    showError(err.message || 'Command failed');
+    setLastResult(err.message || 'Command failed', true);
+    addToHistory(transcript, `ERROR: ${err.message}`);
+    await R1.speak(`Error: ${err.message || 'Command failed.'}`);
+  }
+  STATE.isBusy = false;
+}
+
+// ── PTT (Push-To-Talk) ──────────────────────────────────────────────────────
+
+function onPTTPress() {
+  if (STATE.pendingConfirm) {
+    // Single tap in confirm = cancel
+    hideConfirm();
+    R1.speak('Cancelled.');
+    return;
+  }
+  if (STATE.isBusy) return;
+  STATE.isListening = true;
+  showListenOverlay();
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (e) {
+    // STT not available (dev environment) — hide overlay
+    hideListenOverlay();
+    STATE.isListening = false;
+  }
+}
+
+function onPTTLongStart() {
+  if (STATE.pendingConfirm) {
+    // Long-press in confirm = execute destructive action
+    const action = STATE.pendingConfirm.action;
+    hideConfirm();
+    if (typeof action === 'function') action();
+  }
+}
+
+function onPTTRelease() {
+  if (!STATE.isListening) return;
+  STATE.isListening = false;
+  hideListenOverlay();
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (e) {
+    // no-op
+  }
+}
+
+// ── Scroll: navigate list ───────────────────────────────────────────────────
+
+function getListLength() {
+  switch (STATE.listMode) {
+    case 'commits':  return STATE.commits.length;
+    case 'prs':      return STATE.prs.length;
+    case 'branches': return STATE.branches.length;
+    default:         return 0;
+  }
+}
+
+function onScrollUp() {
+  if (STATE.view === 'list') {
+    const len = getListLength();
+    if (len === 0) return;
+    STATE.listIdx = (STATE.listIdx - 1 + len) % len;
+    renderList();
+    announceCurrentItem();
+  } else {
+    // In status view, scroll up = show commits list
+    handleCommand('list commits');
+  }
+}
+
+function onScrollDown() {
+  if (STATE.view === 'list') {
+    const len = getListLength();
+    if (len === 0) return;
+    STATE.listIdx = (STATE.listIdx + 1) % len;
+    renderList();
+    announceCurrentItem();
+  } else {
+    // In status view, scroll down = show PRs list
+    handleCommand('list PRs');
+  }
+}
+
+function announceCurrentItem() {
+  const idx = STATE.listIdx;
+  if (STATE.listMode === 'commits' && STATE.commits[idx]) {
+    const c = STATE.commits[idx];
+    R1.speak(`${c.msg}. By ${c.author}.`);
+  } else if (STATE.listMode === 'prs' && STATE.prs[idx]) {
+    const p = STATE.prs[idx];
+    R1.speak(`PR ${p.num}: ${p.title}. By ${p.author}.`);
+  } else if (STATE.listMode === 'branches' && STATE.branches[idx]) {
+    const b = STATE.branches[idx];
+    R1.speak(`${b.name}${b.current ? ', current branch' : ''}.`);
+  }
+}
+
+// ── STT / LLM message handler ───────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded' && data.transcript) {
+    hideListenOverlay();
+    STATE.isListening = false;
+    handleCommand(data.transcript);
+    return;
+  }
+  if (data && data.type === 'sttError') {
+    hideListenOverlay();
+    STATE.isListening = false;
+    showError('Voice input failed. Try again.');
+    R1.speak('Voice input failed. Try again.');
+  }
+};
+
+// ── Startup / init ──────────────────────────────────────────────────────────
+
+async function init() {
+  await loadPersistedState();
+  renderHeader();
+  renderStats();
+  showStatusView();
+  updateLEDForState();
+
+  // Register input handlers
+  window.addEventListener('sideClick',      onPTTPress);
+  window.addEventListener('longPressStart', onPTTLongStart);
+  window.addEventListener('longPressEnd',   onPTTRelease);
+  window.addEventListener('scrollUp',       onScrollUp);
+  window.addEventListener('scrollDown',     onScrollDown);
+
+  // Auto-fetch status on load (non-blocking)
+  try {
+    showProcessing('Connecting…');
+    const data = await ocRun('git-status', {}, 10000);
+    STATE.branch       = data.branch       || 'main';
+    STATE.changedFiles = data.changedFiles  || 0;
+    STATE.ciStatus     = data.ciStatus     || 'unknown';
+    STATE.openPRs      = data.openPRs      || 0;
+    renderHeader();
+    renderStats();
+    hideProcessing();
+    updateLEDForState();
+    const greeting = `VoiceCommit ready. Branch ${STATE.branch}. ${STATE.changedFiles} changed files.`;
+    setLastResult(greeting);
+    await R1.speak(greeting);
+  } catch (err) {
+    hideProcessing();
+    STATE.branch   = 'not connected';
+    STATE.ciStatus = 'unknown';
+    renderHeader();
+    updateLEDForState();
+    setLastResult('OpenClaw not connected. Hold PTT and speak a command when ready.', false);
+    await R1.speak('VoiceCommit ready. OpenClaw not detected. Hold PTT to speak a command.');
+  }
+}
+
+init();
+</script>
+</body>
+</html>
+
+

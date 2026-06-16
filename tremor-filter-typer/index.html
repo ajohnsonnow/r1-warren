@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tremor Filter Typer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-typing {
+  background: #0d0608;
+  padding: 0;
+}
+
+#typing-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#input-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#completion-bar {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  background: #080305;
+  border-top: 1px solid #1e1015;
+}
+
+.completion-item {
+  flex: 1;
+  padding: 4px;
+  text-align: center;
+  cursor: pointer;
+  color: #6a7a9a;
+  font-size: 12px;
+  border-right: 1px solid #1e1015;
+}
+
+.completion-item:last-child {
+  border-right: none;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Tremor Filter Typer</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">✍️</div>
+    <div id="home-title">Tremor Filter Typer</div>
+    <div id="home-subtitle">
+      Tap the on-screen keyboard to type.
+      Use PTT to submit text.
+      Scroll to navigate predictive completions.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = submit text</div>
+</div>
+
+<!-- TYPING SCREEN -->
+<div id="screen-typing" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Type</div>
+    <div class="hdr-badge"></div>
+  </div>
+
+  <div id="typing-content">
+    <canvas id="keyboard-canvas" width="240" height="282"></canvas>
+    <div id="input-display"></div>
+    <div id="completion-bar"></div>
+  </div>
+
+  <div class="hint" id="typing-hint">PTT = submit · scroll = navigate completions</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Tremor Filter Typer', appIcon: '✍️' };
+
+const S = {
+  screen: 'home',
+  inputText: '',
+  completions: [],
+  completionIndex: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  $('input-display').textContent = S.inputText;
+  renderCompletions();
+}
+
+function renderCompletions() {
+  const bar = $('completion-bar');
+  bar.innerHTML = '';
+  if (S.completions.length > 0) {
+    for (let i = 0; i < S.completions.length; i++) {
+      const item = document.createElement('div');
+      item.className = 'completion-item';
+      item.textContent = S.completions[i];
+      if (i === S.completionIndex) {
+        item.style.backgroundColor = '#1a0d12';
+        item.style.color = '#c8705a';
+      }
+      item.addEventListener('click', () => {
+        S.inputText = S.completions[i];
+        updateDisplay();
+      });
+      bar.appendChild(item);
+    }
+  }
+}
+
+async function saveInput() {
+  try {
+    await R1.storageSet('typing_last', { inputText: S.inputText, completions: S.completions, completionIndex: S.completionIndex });
+  } catch (_) {}
+}
+
+async function loadInput() {
+  try {
+    const last = await R1.storageGet('typing_last');
+    if (last) {
+      S.inputText = last.inputText || '';
+      S.completions = last.completions || [];
+      S.completionIndex = last.completionIndex || 0;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+function debounce(func, wait) {
+  let timeout;
+  return function(...args) {
+    const context = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(context, args), wait);
+  };
+}
+
+const handleTap = debounce(async (x, y) => {
+  const canvas = $('keyboard-canvas');
+  const ctx = canvas.getContext('2d');
+  const keys = [
+    { x: 0, y: 0, width: 80, height: 80, char: 'Q' },
+    { x: 80, y: 0, width: 80, height: 80, char: 'W' },
+    { x: 160, y: 0, width: 80, height: 80, char: 'E' },
+    // Add more keys as needed
+  ];
+
+  for (const key of keys) {
+    if (x >= key.x && x <= key.x + key.width && y >= key.y && y <= key.y + key.height) {
+      S.inputText += key.char;
+      updateDisplay();
+      break;
+    }
+  }
+}, 300);
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('typing');
+    speak('Tap the keyboard to type.');
+  } else if (S.screen === 'typing') {
+    speak(`You typed: ${S.inputText}`);
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'typing' && S.completions.length > 0) {
+    S.completionIndex = Math.max(0, S.completionIndex - 1);
+    updateDisplay();
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'typing' && S.completions.length > 0) {
+    S.completionIndex = Math.min(S.completions.length - 1, S.completionIndex + 1);
+    updateDisplay();
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'typing') {
+    speak(`Submitted: ${S.inputText}`);
+    saveInput();
+    S.inputText = '';
+    S.completions = [];
+    S.completionIndex = 0;
+    updateDisplay();
+  }
+});
+
+function renderKeyboard() {
+  const canvas = $('keyboard-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Draw keys
+}
+
+window.addEventListener('touchstart', (e) => {
+  if (S.screen === 'typing') {
+    const touch = e.touches[0];
+    handleTap(touch.clientX, touch.clientY);
+  }
+});
+
+renderKeyboard();
+led('off');
+speak('Tremor Filter Typer ready. Tap the keyboard to start.');
+loadInput();
+</script>
+
+</html>

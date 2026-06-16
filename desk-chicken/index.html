@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Desk Chicken</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#canvas-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+canvas {
+  border: 1px solid #1e1015;
+}
+</style>
+</head>
+<body>
+
+<div id="screen" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Desk Chicken</div>
+  </div>
+  <div id="canvas-container">
+    <canvas id="chicken-canvas"></canvas>
+  </div>
+  <div class="hint">PTT = squawk · scroll = feed · shake = panic</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Desk Chicken', appIcon: '🐔' };
+
+const $ = (id) => document.getElementById(id);
+
+const canvas = $('chicken-canvas');
+canvas.width = 240;
+canvas.height = 282;
+const ctx = canvas.getContext('2d');
+
+let chicken = {
+  x: 120,
+  y: 141,
+  dx: 0,
+  dy: 0,
+  panic: false
+};
+
+function drawChicken() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'yellow';
+  ctx.beginPath();
+  ctx.arc(chicken.x, chicken.y, 10, 0, Math.PI * 2);
+  ctx.fill();
+  if (chicken.panic) {
+    ctx.fillStyle = 'red';
+    ctx.fillRect(chicken.x - 5, chicken.y - 5, 10, 10);
+  }
+}
+
+function updateChicken() {
+  chicken.x += chicken.dx;
+  chicken.y += chicken.dy;
+  if (chicken.x < 10) chicken.x = 10;
+  if (chicken.x > canvas.width - 10) chicken.x = canvas.width - 10;
+  if (chicken.y < 10) chicken.y = 10;
+  if (chicken.y > canvas.height - 10) chicken.y = canvas.height - 10;
+}
+
+async function saveChickenState() {
+  try {
+    await R1.storageSet('desk_chicken_state', { x: chicken.x, y: chicken.y, panic: chicken.panic });
+  } catch (_) {}
+}
+
+async function loadChickenState() {
+  try {
+    const state = await R1.storageGet('desk_chicken_state');
+    if (state) {
+      chicken.x = state.x || 120;
+      chicken.y = state.y || 141;
+      chicken.panic = state.panic || false;
+    }
+  } catch (_) {}
+}
+
+function squawk() {
+  const audioContext = new AudioContext();
+  const oscillator = audioContext.createOscillator();
+  oscillator.type = 'square';
+  oscillator.frequency.value = 800;
+  oscillator.connect(audioContext.destination);
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + 0.5);
+}
+
+function feed() {
+  chicken.dx += Math.random() * 2 - 1;
+  chicken.dy += Math.random() * 2 - 1;
+}
+
+function panic() {
+  chicken.panic = true;
+  setTimeout(() => { chicken.panic = false; }, 1000);
+}
+
+async function init() {
+  await loadChickenState();
+  requestAnimationFrame(step);
+}
+
+function step() {
+  updateChicken();
+  drawChicken();
+  requestAnimationFrame(step);
+}
+
+window.addEventListener('sideClick', () => {
+  squawk();
+});
+
+window.addEventListener('scrollUp', () => {
+  feed();
+});
+
+window.addEventListener('scrollDown', () => {
+  feed();
+});
+
+window.addEventListener('longPressStart', () => {
+  panic();
+});
+
+window.addEventListener('shake', () => {
+  panic();
+});
+
+init();
+</script>
+
+</html>

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hot Potato Timer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  padding: 0;
+}
+
+#game-canvas {
+  flex: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#game-log {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Hot Potato Timer</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🥔</div>
+    <div id="home-title">Hot Potato Timer</div>
+    <div id="home-subtitle">
+      Press PTT to start the timer.
+      Whoever holds it when it explodes loses.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = start game</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game</div>
+    <div class="hdr-badge" id="game-badge"></div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <div id="game-log"></div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Hot Potato Timer', appIcon: '🥔' };
+
+const S = {
+  screen: 'home',
+  timer: null,
+  startTime: null,
+  duration: 0,
+  log: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveLog() {
+  try {
+    await R1.storageSet('hot_potato_log', S.log);
+  } catch (_) {}
+}
+
+async function loadLog() {
+  try {
+    const log = await R1.storageGet('hot_potato_log');
+    if (log) {
+      S.log = log;
+      updateLog();
+    }
+  } catch (_) {}
+}
+
+function updateLog() {
+  $('game-log').textContent = S.log.join('\n');
+}
+
+async function startGame() {
+  S.duration = Math.floor(Math.random() * 41) + 5; // 5 to 45 seconds
+  S.startTime = Date.now();
+  S.timer = setInterval(updateTimer, 100);
+  showScreen('game');
+  speak(`Timer set for ${S.duration} seconds.`);
+}
+
+function updateTimer() {
+  const elapsed = (Date.now() - S.startTime) / 1000;
+  if (elapsed >= S.duration) {
+    clearInterval(S.timer);
+    explode();
+  } else {
+    drawTimer(Math.floor(S.duration - elapsed));
+  }
+}
+
+function drawTimer(seconds) {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '64px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#c8705a';
+  ctx.fillText(seconds.toString(), canvas.width / 2, canvas.height / 2 + 30);
+}
+
+function explode() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '64px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ff0000';
+  ctx.fillText('BOOM!', canvas.width / 2, canvas.height / 2 + 30);
+
+  try { window.vibrate(500); } catch (_) {}
+
+  S.log.push(`Game over at ${new Date().toLocaleTimeString()}`);
+  saveLog();
+  speak('Boom! Game over.');
+  showScreen('home');
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    startGame();
+  }
+});
+
+loadLog();
+</script>
+
+</html>

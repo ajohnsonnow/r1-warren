@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pocket Compass</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── SCREENS ── */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+/* ── SHARED HEADER ── */
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+/* ── SHARED HINT BAR ── */
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+/* ── HOME SCREEN ── */
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+/* ── COMPASS SCREEN ── */
+#screen-compass {
+  background: #0d0608;
+  flex-direction: column;
+}
+
+#compass-canvas {
+  flex: 1;
+  display: block;
+}
+
+#compass-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  background: #080305;
+  border-top: 1px solid #1e1015;
+  flex-shrink: 0;
+  min-height: 50px;
+}
+
+#bearing-number {
+  font-size: 18px;
+  font-weight: 700;
+  color: #b8a88a;
+  font-variant-numeric: tabular-nums;
+}
+
+#bearing-cardinal {
+  font-size: 11px;
+  color: #5a4a40;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── SAVED BEARINGS SCREEN ── */
+#screen-saved {
+  background: #0d0608;
+  flex-direction: column;
+}
+
+#saved-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.bearing-item {
+  padding: 8px 10px;
+  margin-bottom: 3px;
+  background: #1a0d12;
+  border-radius: 4px;
+  border-left: 3px solid #639922;
+  font-size: 11px;
+  color: #a8a0a0;
+}
+
+.bearing-name {
+  font-weight: 600;
+  color: #c8a8a0;
+  margin-bottom: 2px;
+}
+
+.bearing-value {
+  font-size: 10px;
+  color: #5a4a40;
+  font-variant-numeric: tabular-nums;
+}
+
+#saved-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3a2828;
+  font-size: 11px;
+  text-align: center;
+}
+
+</style>
+</head>
+<body>
+
+<!-- ══ HOME SCREEN ══ -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Pocket Compass</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🧭</div>
+    <div id="home-title">Pocket Compass</div>
+    <div id="home-subtitle">
+      Real-time magnetic heading for hikers.
+      Hold PTT to save waypoints.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = compass · scroll = saved · hold = waypoint</div>
+</div>
+
+<!-- ══ COMPASS SCREEN ══ -->
+<div id="screen-compass" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Live Heading</div>
+    <div class="hdr-badge">---°</div>
+  </div>
+
+  <canvas id="compass-canvas" width="230" height="190"></canvas>
+
+  <div id="compass-reading">
+    <div id="bearing-number">---°</div>
+    <div id="bearing-cardinal">---</div>
+  </div>
+
+  <div class="hint">PTT speaks bearing · scroll back · hold saves</div>
+</div>
+
+<!-- ══ SAVED BEARINGS SCREEN ══ -->
+<div id="screen-saved" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Saved Bearings</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="saved-list"></div>
+  <div id="saved-empty">No saved bearings yet</div>
+
+  <div class="hint">Scroll to review · PTT back to compass</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Pocket Compass',
+  appIcon: '🧭'
+};
+
+// ════════════════════════════════════════════════════════
+// APP STATE
+// ════════════════════════════════════════════════════════
+
+const S = {
+  screen: 'home',
+  heading: null,
+  savedBearings: [],
+  scrollIdx: 0,
+};
+
+// ════════════════════════════════════════════════════════
+// UTILITIES
+// ════════════════════════════════════════════════════════
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.R1.setLED(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { R1.speak(text); } catch (_) {}
+}
+
+function headingToCardinal(h) {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  const idx = Math.round(h / 22.5) % 16;
+  return dirs[idx];
+}
+
+// ════════════════════════════════════════════════════════
+// COMPASS RENDERING
+// ════════════════════════════════════════════════════════
+
+const canvas = $('compass-canvas');
+const ctx = canvas.getContext('2d');
+const CW = canvas.width;
+const CH = canvas.height;
+const cx = CW / 2;
+const cy = CH / 2;
+const radius = Math.min(cx, cy) - 10;
+
+function drawCompass(h) {
+  ctx.fillStyle = '#0d0608';
+  ctx.fillRect(0, 0, CW, CH);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Background circle
+  ctx.fillStyle = '#1a1015';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // North indicator (red)
+  ctx.strokeStyle = '#8a4a4a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Cardinal points
+  ctx.fillStyle = '#6a5a50';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cardinals = ['N', 'E', 'S', 'W'];
+  const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  for (let i = 0; i < 4; i++) {
+    const x = Math.sin(angles[i]) * (radius - 14);
+    const y = -Math.cos(angles[i]) * (radius - 14);
+    if (i === 0) ctx.fillStyle = '#c87070';
+    else ctx.fillStyle = '#6a5a50';
+    ctx.fillText(cardinals[i], x, y);
+  }
+
+  // Degree markers
+  ctx.strokeStyle = '#2a1a10';
+  ctx.lineWidth = 0.8;
+  for (let deg = 0; deg < 360; deg += 10) {
+    const rad = deg * Math.PI / 180;
+    const x1 = Math.sin(rad) * (radius - 4);
+    const y1 = -Math.cos(rad) * (radius - 4);
+    const x2 = Math.sin(rad) * (radius - 8);
+    const y2 = -Math.cos(rad) * (radius - 8);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  // Rotate to current heading
+  const rad = h * Math.PI / 180;
+  ctx.rotate(rad);
+
+  // Compass needle (pointing up, rotated)
+  ctx.fillStyle = '#b87a7a';
+  ctx.beginPath();
+  ctx.moveTo(0, -radius + 20);
+  ctx.lineTo(6, -radius + 35);
+  ctx.lineTo(0, -radius + 30);
+  ctx.lineTo(-6, -radius + 35);
+  ctx.closePath();
+  ctx.fill();
+
+  // Center dot
+  ctx.fillStyle = '#c8a8a0';
+  ctx.beginPath();
+  ctx.arc(0, 0, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════════════════
+// LOAD / SAVE BEARINGS
+// ════════════════════════════════════════════════════════
+
+async function loadBearings() {
+  const data = await R1.storageGet('pc-bearings');
+  if (Array.isArray(data)) {
+    S.savedBearings = data;
+  }
+}
+
+async function saveBearings() {
+  await R1.storageSet('pc-bearings', S.savedBearings);
+}
+
+function addBearing(name, heading) {
+  S.savedBearings.push({
+    name,
+    heading: Math.round(heading),
+    ts: Date.now()
+  });
+  saveBearings();
+  renderSaved();
+}
+
+function renderSaved() {
+  const listEl = $('saved-list');
+  const emptyEl = $('saved-empty');
+
+  if (S.savedBearings.length === 0) {
+    listEl.style.display = 'none';
+    emptyEl.style.display = 'flex';
+    return;
+  }
+
+  listEl.style.display = 'block';
+  emptyEl.style.display = 'none';
+  listEl.innerHTML = S.savedBearings.map((b, i) => `
+    <div class="bearing-item">
+      <div class="bearing-name">${b.name}</div>
+      <div class="bearing-value">${b.heading}° ${headingToCardinal(b.heading)}</div>
+    </div>
+  `).join('');
+}
+
+// ════════════════════════════════════════════════════════
+// HEADING DETECTION
+// ════════════════════════════════════════════════════════
+
+function updateHeading(evt) {
+  // Try webkitCompassHeading first (iOS), then alpha (standard)
+  let h = evt.webkitCompassHeading ?? evt.alpha;
+  if (h !== undefined && h !== null) {
+    h = (h + 360) % 360;
+    S.heading = h;
+    updateCompassDisplay();
+  }
+}
+
+function updateCompassDisplay() {
+  if (S.heading !== null) {
+    const h = Math.round(S.heading);
+    const card = headingToCardinal(h);
+    $('bearing-number').textContent = h + '°';
+    $('bearing-cardinal').textContent = card;
+
+    if (S.screen === 'compass') {
+      drawCompass(S.heading);
+      // Update header badge
+      document.querySelector('#screen-compass .hdr-badge').textContent = h + '°';
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// INPUT HANDLING
+// ════════════════════════════════════════════════════════
+
+window.addEventListener('sideClick', () => {
+  switch (S.screen) {
+    case 'home':
+      showScreen('compass');
+      led('green');
+      break;
+    case 'compass':
+      if (S.heading !== null) {
+        speak(`Heading ${Math.round(S.heading)} degrees ${headingToCardinal(S.heading)}`);
+      }
+      break;
+    case 'saved':
+      showScreen('compass');
+      break;
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'saved') {
+    S.scrollIdx = Math.max(0, S.scrollIdx - 1);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'saved') {
+    S.scrollIdx = Math.min(S.savedBearings.length - 1, S.scrollIdx + 1);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'compass' && S.heading !== null) {
+    // Prompt for waypoint name (for now, use auto-name)
+    const idx = S.savedBearings.length + 1;
+    const name = `Waypoint ${idx}`;
+    addBearing(name, S.heading);
+    speak(`Saved ${name} at ${Math.round(S.heading)} degrees`);
+    led('blue');
+    setTimeout(() => led('green'), 300);
+  }
+});
+
+// ════════════════════════════════════════════════════════
+// INITIALIZATION
+// ════════════════════════════════════════════════════════
+
+async function init() {
+  await loadBearings();
+  renderSaved();
+
+  // Request device orientation permission (iOS 13+)
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const perm = await DeviceOrientationEvent.requestPermission();
+      if (perm === 'granted') {
+        window.addEventListener('deviceorientation', updateHeading);
+      }
+    } catch (e) {
+      console.warn('Compass permission denied', e);
+    }
+  } else {
+    // Non-iOS
+    window.addEventListener('deviceorientation', updateHeading);
+  }
+
+  showScreen('home');
+  led('off');
+  speak('Pocket Compass ready. Press PTT to start.');
+}
+
+init();
+</script>
+
+</html>

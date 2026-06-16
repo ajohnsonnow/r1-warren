@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Salt Tracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-log {
+  background: #0d0608;
+  padding: 0;
+}
+
+#log-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.log-item {
+  font-size: 9px;
+  color: #c0d0f0;
+  margin-bottom: 4px;
+}
+
+#total-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#total-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#percentage-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#percentage-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#log-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Salt Tracker</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🧂</div>
+    <div id="home-title">Salt Tracker</div>
+    <div id="home-subtitle">
+      Log meals via PTT to track sodium intake.
+      See daily total and % of 2300mg target.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = log meal</div>
+</div>
+
+<!-- LOG SCREEN -->
+<div id="screen-log" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Log</div>
+    <div class="hdr-badge" id="log-badge">mg</div>
+  </div>
+
+  <div id="log-content"></div>
+
+  <div id="total-label">Total Sodium</div>
+  <div id="total-display">0 mg</div>
+
+  <div id="percentage-label">% of Target</div>
+  <div id="percentage-display">0%</div>
+
+  <div id="log-hint">PTT = log meal · scroll = navigate · hold = clear</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Salt Tracker', appIcon: '🧂' };
+
+const S = {
+  screen: 'home',
+  log: [],
+  sodiumTarget: 2300,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateLogDisplay() {
+  const logContent = $('#log-content');
+  logContent.innerHTML = '';
+  S.log.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'log-item';
+    div.textContent = `${item.name}: ${item.sodium} mg`;
+    logContent.appendChild(div);
+  });
+  updateTotalDisplay();
+}
+
+function updateTotalDisplay() {
+  const totalSodium = S.log.reduce((acc, item) => acc + item.sodium, 0);
+  $('#total-display').textContent = `${totalSodium} mg`;
+  const percentage = (totalSodium / S.sodiumTarget * 100).toFixed(2);
+  $('#percentage-display').textContent = `${percentage}%`;
+}
+
+async function saveLog() {
+  try {
+    await R1.storageSet('sodium_log', S.log.slice(-7)); // Persist last 7 days
+  } catch (_) {}
+}
+
+async function loadLog() {
+  try {
+    const log = await R1.storageGet('sodium_log');
+    if (log) {
+      S.log = log;
+      updateLogDisplay();
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('log');
+    speak('Log a meal.');
+    startSTT();
+  } else if (S.screen === 'log') {
+    speak('Log a meal.');
+    startSTT();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  // Implement navigation if needed
+});
+
+window.addEventListener('scrollDown', () => {
+  // Implement navigation if needed
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'log') {
+    S.log = [];
+    updateLogDisplay();
+    speak('Log cleared');
+  }
+});
+
+window.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim().toLowerCase();
+    if (S.screen === 'log' && transcript) {
+      const mealData = getMealSodium(transcript);
+      if (mealData) {
+        S.log.push(mealData);
+        updateLogDisplay();
+        saveLog();
+        speak(`Logged ${mealData.name} with ${mealData.sodium} mg of sodium.`);
+      } else {
+        speak('I did not recognize the meal. Try again.');
+      }
+    }
+  }
+};
+
+function startSTT() {
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTT() {
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+function getMealSodium(meal) {
+  const sodiumData = {
+    'hamburger': 400,
+    'pizza slice': 250,
+    'chicken breast': 110,
+    // Add more meal data as needed
+  };
+
+  for (const [name, sodium] of Object.entries(sodiumData)) {
+    if (meal.includes(name)) {
+      return { name: name, sodium: sodium };
+    }
+  }
+
+  return null;
+}
+
+led('off');
+speak('Salt Tracker ready. Press PTT to log a meal.');
+loadLog();
+</script>
+
+</html>

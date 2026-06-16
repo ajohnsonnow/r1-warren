@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Missile Command R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-game {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-canvas {
+  width: 100%;
+  height: 100%;
+  background: #0d0608;
+}
+
+#game-over-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 30px 20px;
+  color: #c8705a;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+#game-over-score {
+  margin-top: 10px;
+  font-size: 24px;
+  color: #c0d0f0;
+}
+</style>
+</head>
+<body>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Missile Command R1</div>
+    <div class="hdr-badge" id="score-badge">0</div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="game-over-screen" class="screen">
+  Game Over
+  <div id="game-over-score">Score: 0</div>
+  <div class="hint" id="game-over-hint">Press PTT to restart</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Missile Command R1', appIcon: '🎯' };
+
+const S = {
+  screen: 'game',
+  score: 0,
+  highScore: 0,
+  bases: [240, 360, 480],
+  missiles: [],
+  interceptors: [],
+  crosshairX: 120,
+  waveSpeed: 1,
+  waveCount: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('missile_high_score', S.highScore);
+  } catch (_) {}
+}
+
+async function loadHighScore() {
+  try {
+    const high = await R1.storageGet('missile_high_score');
+    if (high) {
+      S.highScore = high;
+      updateScoreBadge();
+    }
+  } catch (_) {}
+}
+
+function updateScoreBadge() {
+  $('score-badge').textContent = `Score: ${S.score}`;
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    saveHighScore();
+  }
+}
+
+function drawBase(ctx, x) {
+  ctx.beginPath();
+  ctx.arc(x, 280, 10, 0, Math.PI * 2);
+  ctx.fillStyle = '#c8705a';
+  ctx.fill();
+}
+
+function drawMissile(ctx, missile) {
+  ctx.beginPath();
+  ctx.moveTo(missile.x, missile.y);
+  ctx.lineTo(missile.x, missile.y + 10);
+  ctx.strokeStyle = '#ff0000';
+  ctx.stroke();
+}
+
+function drawInterceptor(ctx, interceptor) {
+  ctx.beginPath();
+  ctx.arc(interceptor.x, interceptor.y, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#00ff00';
+  ctx.fill();
+}
+
+function drawBlastRadius(ctx, x, y) {
+  ctx.beginPath();
+  ctx.arc(x, y, 30, 0, Math.PI * 2);
+  ctx.strokeStyle = '#ff0000';
+  ctx.stroke();
+}
+
+async function initGame() {
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 240;
+  canvas.height = 282;
+
+  await loadHighScore();
+
+  function gameLoop() {
+    if (S.screen !== 'game') return;
+
+    ctx.clearRect(0, 0, 240, 282);
+
+    S.bases.forEach(base => drawBase(ctx, base));
+
+    S.missiles = S.missiles.filter(missile => missile.y < 282);
+    S.interceptors = S.interceptors.filter(interceptor => interceptor.y > 0);
+
+    S.missiles.forEach(missile => {
+      missile.y += S.waveSpeed;
+      drawMissile(ctx, missile);
+    });
+
+    S.interceptors.forEach(interceptor => {
+      interceptor.y -= 5;
+      drawInterceptor(ctx, interceptor);
+    });
+
+    S.interceptors.forEach((interceptor, i) => {
+      const blastRadius = { x: interceptor.x, y: interceptor.y };
+      drawBlastRadius(ctx, blastRadius.x, blastRadius.y);
+
+      S.missiles = S.missiles.filter(missile => {
+        const distance = Math.sqrt(
+          (missile.x - blastRadius.x) ** 2 + (missile.y - blastRadius.y) ** 2
+        );
+        if (distance < 30) {
+          S.score += 1;
+          updateScoreBadge();
+          return false;
+        }
+        return true;
+      });
+    });
+
+    S.bases = S.bases.filter(base => {
+      const missileCount = S.missiles.filter(missile => Math.abs(missile.x - base) < 20).length;
+      if (missileCount > 0) {
+        speak('City hit!');
+        return false;
+      }
+      return true;
+    });
+
+    if (S.bases.length === 0) {
+      showScreen('game-over');
+      $('game-over-score').textContent = `Score: ${S.score}`;
+      speak('Game Over. Press PTT to restart.');
+    }
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  gameLoop();
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'game') {
+    S.interceptors.push({ x: S.crosshairX, y: 280 });
+  } else if (S.screen === 'game-over') {
+    showScreen('game');
+    S.score = 0;
+    updateScoreBadge();
+    S.bases = [240, 360, 480];
+    S.missiles = [];
+    S.interceptors = [];
+    S.waveSpeed = 1;
+    initGame();
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game') {
+    S.crosshairX = Math.max(0, S.crosshairX - 5);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game') {
+    S.crosshairX = Math.min(240, S.crosshairX + 5);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  // No long press action needed for this game
+});
+
+initGame();
+led('off');
+speak('Missile Command R1 ready. Press PTT to start.');
+</script>
+
+</html>

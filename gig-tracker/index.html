@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GigTracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0f1117;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, "SF Pro Text", sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+}
+
+/* ── App shell ── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+#header {
+  flex-shrink: 0;
+  height: 36px;
+  background: #181b25;
+  border-bottom: 1px solid #2a2d3a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#header-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8b4c8;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#header-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #1e2836;
+  color: #6ea8fe;
+}
+
+#header-badge.overdue { background: #3a1212; color: #e24b4a; }
+#header-badge.pending { background: #2e2200; color: #ef9f27; }
+#header-badge.paid    { background: #162210; color: #639922; }
+#header-badge.logging { background: #121a2e; color: #378add; }
+
+/* ── Main content ── */
+#main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Dashboard (home) view ── */
+#dashboard {
+  position: absolute;
+  inset: 0;
+  padding: 6px 8px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#project-hero {
+  background: #181b25;
+  border: 1px solid #2a2d3a;
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-height: 56px;
+}
+
+#project-label {
+  font-size: 10px;
+  color: #5a6070;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+
+#project-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#project-client {
+  font-size: 12px;
+  color: #7a8898;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+}
+
+.stat-tile {
+  background: #181b25;
+  border: 1px solid #2a2d3a;
+  border-radius: 5px;
+  padding: 5px 4px;
+  text-align: center;
+}
+
+.stat-tile .s-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #6ea8fe;
+  display: block;
+  line-height: 1.1;
+}
+
+.stat-tile .s-val.green  { color: #639922; }
+.stat-tile .s-val.amber  { color: #ef9f27; }
+.stat-tile .s-val.red    { color: #e24b4a; }
+
+.stat-tile .s-lbl {
+  font-size: 10px;
+  color: #5a6070;
+  margin-top: 2px;
+  display: block;
+  line-height: 1.2;
+}
+
+#last-action {
+  font-size: 11px;
+  color: #7a8898;
+  min-height: 28px;
+  line-height: 1.4;
+  padding: 0 2px;
+  overflow: hidden;
+}
+
+/* ── List view (projects / clients / entries / invoices) ── */
+#list-view {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+
+#list-view.active { display: flex; }
+
+#list-header {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 8px;
+  background: #181b25;
+  border-bottom: 1px solid #2a2d3a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#list-title { font-size: 12px; font-weight: 600; color: #a8b4c8; }
+#list-count { font-size: 11px; color: #5a6070; }
+
+#list-items {
+  flex: 1;
+  overflow: hidden;
+}
+
+.list-row {
+  padding: 7px 8px;
+  border-bottom: 1px solid #1e2130;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.list-row.sel {
+  background: #1e2836;
+}
+
+.row-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #2a2d3a;
+}
+
+.row-dot.green  { background: #639922; }
+.row-dot.amber  { background: #ef9f27; }
+.row-dot.red    { background: #e24b4a; }
+.row-dot.blue   { background: #378add; }
+
+.row-body { flex: 1; overflow: hidden; }
+
+.row-main {
+  font-size: 13px;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-sub {
+  font-size: 11px;
+  color: #5a6070;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.row-right {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6ea8fe;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.row-right.green { color: #639922; }
+.row-right.amber { color: #ef9f27; }
+.row-right.red   { color: #e24b4a; }
+
+/* ── Listening overlay ── */
+#listen-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 17, 23, 0.96);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#listen-overlay.active { display: flex; }
+
+#mic-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #121a2e;
+  border: 2px solid #378add;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(55,138,221,0.5); }
+  50%       { box-shadow: 0 0 0 12px rgba(55,138,221,0); }
+}
+
+#listen-label {
+  font-size: 14px;
+  color: #6ea8fe;
+  font-weight: 600;
+}
+
+#listen-hint {
+  font-size: 11px;
+  color: #5a6070;
+  text-align: center;
+  padding: 0 12px;
+}
+
+/* ── Processing overlay ── */
+#process-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 17, 23, 0.96);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+#process-overlay.active { display: flex; }
+
+#spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #2a2d3a;
+  border-top-color: #ef9f27;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#process-label {
+  font-size: 13px;
+  color: #ef9f27;
+  text-align: center;
+  max-width: 180px;
+  line-height: 1.4;
+}
+
+/* ── Confirm overlay ── */
+#confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 17, 23, 0.97);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 25;
+  padding: 12px;
+}
+
+#confirm-overlay.active { display: flex; }
+
+#confirm-icon { font-size: 30px; }
+
+#confirm-msg {
+  font-size: 13px;
+  color: #e8eaf0;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 180px;
+}
+
+#confirm-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.c-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 6px;
+  border: none;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.c-btn.yes { background: #162210; color: #639922; border: 1px solid #639922; }
+.c-btn.no  { background: #1e2130; color: #7a8898; }
+
+#confirm-hint {
+  font-size: 10px;
+  color: #5a6070;
+  text-align: center;
+}
+
+/* ── Error banner ── */
+#error-banner {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #2a0e0e;
+  border-top: 1px solid #e24b4a;
+  color: #e24b4a;
+  font-size: 11px;
+  padding: 4px 8px;
+  display: none;
+  z-index: 30;
+  line-height: 1.3;
+  max-height: 44px;
+  overflow: hidden;
+}
+
+#error-banner.active { display: block; }
+
+/* ── Footer ── */
+#footer {
+  flex-shrink: 0;
+  height: 26px;
+  background: #181b25;
+  border-top: 1px solid #2a2d3a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+#footer-hint { font-size: 10px; color: #4a5060; }
+#footer-mode { font-size: 10px; color: #6ea8fe; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="header-title">GigTracker</div>
+    <div id="header-badge" class="paid">— invoices</div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+
+    <!-- Dashboard -->
+    <div id="dashboard">
+      <div id="project-hero">
+        <div id="project-label">Active Project</div>
+        <div id="project-name">No projects yet</div>
+        <div id="project-client">Hold PTT to speak a command</div>
+      </div>
+
+      <div id="stats-grid">
+        <div class="stat-tile">
+          <span class="stat-val" id="stat-week">0h</span>
+          <span class="s-lbl">this week</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-val green" id="stat-month">$0</span>
+          <span class="s-lbl">this month</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-val amber" id="stat-inv">0</span>
+          <span class="s-lbl">unpaid inv.</span>
+        </div>
+      </div>
+
+      <div id="last-action">Hold PTT and speak: "log 2 hours on Acme website"</div>
+    </div>
+
+    <!-- List view -->
+    <div id="list-view">
+      <div id="list-header">
+        <span id="list-title">Projects</span>
+        <span id="list-count">0 / 0</span>
+      </div>
+      <div id="list-items"></div>
+    </div>
+
+    <!-- Listening overlay -->
+    <div id="listen-overlay">
+      <div id="mic-ring">&#x1F3A4;</div>
+      <div id="listen-label">Listening…</div>
+      <div id="listen-hint">Release PTT when done</div>
+    </div>
+
+    <!-- Processing overlay -->
+    <div id="process-overlay">
+      <div id="spinner"></div>
+      <div id="process-label">Working…</div>
+    </div>
+
+    <!-- Confirm gate -->
+    <div id="confirm-overlay">
+      <div id="confirm-icon">&#x26A0;</div>
+      <div id="confirm-msg">Confirm action?</div>
+      <div id="confirm-actions">
+        <div class="c-btn yes">Hold = Yes</div>
+        <div class="c-btn no">Tap = No</div>
+      </div>
+      <div id="confirm-hint">Long-press PTT to confirm · tap to cancel</div>
+    </div>
+
+    <!-- Error banner -->
+    <div id="error-banner"></div>
+  </div>
+
+  <!-- Footer -->
+  <div id="footer">
+    <div id="footer-hint">PTT=speak · scroll=browse</div>
+    <div id="footer-mode">DASHBOARD</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── Constants ──────────────────────────────────────────────────────────────
+
+const SKILL = 'gig-tracker';
+
+const TAX_CATEGORIES = [
+  'Software & Tools', 'Hardware', 'Office Supplies', 'Travel',
+  'Meals & Entertainment', 'Professional Services', 'Education & Training',
+  'Marketing & Advertising', 'Utilities', 'Insurance', 'Other',
+];
+
+// Self-employment tax rate estimate (federal + SE, simplified)
+const SE_TAX_RATE = 0.153;
+const INCOME_TAX_RATE = 0.22;
+const EFFECTIVE_TAX_RATE = SE_TAX_RATE + INCOME_TAX_RATE;
+
+// ── State ──────────────────────────────────────────────────────────────────
+
+const S = {
+  // Data
+  projects:     [],   // { id, name, client, rate, status:'active'|'archived' }
+  clients:      [],   // { id, name, email }
+  timeEntries:  [],   // { id, projectId, client, project, hours, date, note }
+  invoices:     [],   // { id, client, project, amount, status:'draft'|'sent'|'paid'|'overdue', dueDate, sentDate, items:[{desc,hours,rate}] }
+  expenses:     [],   // { id, desc, amount, date, category }
+
+  // UI
+  view:         'dashboard',   // 'dashboard' | 'list'
+  listMode:     'projects',    // 'projects' | 'clients' | 'entries' | 'invoices' | 'expenses'
+  listIdx:      0,
+  activeProjectIdx: 0,
+
+  // Interaction
+  isBusy:       false,
+  isListening:  false,
+  pendingConfirm: null,
+};
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+
+const elBadge        = $('header-badge');
+const elProjectName  = $('project-name');
+const elProjectClient= $('project-client');
+const elStatWeek     = $('stat-week');
+const elStatMonth    = $('stat-month');
+const elStatInv      = $('stat-inv');
+const elLastAction   = $('last-action');
+const elDashboard    = $('dashboard');
+const elListView     = $('list-view');
+const elListTitle    = $('list-title');
+const elListCount    = $('list-count');
+const elListItems    = $('list-items');
+const elListenOvl    = $('listen-overlay');
+const elProcessOvl   = $('process-overlay');
+const elProcessLbl   = $('process-label');
+const elConfirmOvl   = $('confirm-overlay');
+const elConfirmMsg   = $('confirm-msg');
+const elConfirmIcon  = $('confirm-icon');
+const elErrBanner    = $('error-banner');
+const elFooterHint   = $('footer-hint');
+const elFooterMode   = $('footer-mode');
+
+// ── HTML escaping ──────────────────────────────────────────────────────────
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Money / time formatting ────────────────────────────────────────────────
+
+function money(n) {
+  if (n >= 10000) return '$' + Math.round(n / 1000) + 'k';
+  if (n >= 1000)  return '$' + (n / 1000).toFixed(1) + 'k';
+  return '$' + Number(n).toFixed(2);
+}
+
+function hrs(h) {
+  const v = Number(h) || 0;
+  return v % 1 === 0 ? v + 'h' : v.toFixed(1) + 'h';
+}
+
+function dateStr(isoOrMs) {
+  const d = new Date(isoOrMs);
+  if (isNaN(d)) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+// ── Data helpers ───────────────────────────────────────────────────────────
+
+function nowISO() { return new Date().toISOString(); }
+function uid()    { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+function activeProjects() {
+  return S.projects.filter(p => p.status === 'active');
+}
+
+function hoursThisWeek() {
+  const weekAgo = Date.now() - 7 * 86400000;
+  return S.timeEntries
+    .filter(e => new Date(e.date).getTime() >= weekAgo)
+    .reduce((sum, e) => sum + (Number(e.hours) || 0), 0);
+}
+
+function earningsThisMonth() {
+  const now   = new Date();
+  const month = now.getMonth();
+  const year  = now.getFullYear();
+  return S.invoices
+    .filter(inv => {
+      if (inv.status !== 'paid') return false;
+      const d = new Date(inv.sentDate || inv.dueDate);
+      return d.getMonth() === month && d.getFullYear() === year;
+    })
+    .reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
+}
+
+function unpaidInvoices() {
+  return S.invoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue');
+}
+
+function overdueInvoices() {
+  const now = Date.now();
+  return S.invoices.filter(inv => {
+    if (inv.status !== 'sent') return false;
+    return inv.dueDate && new Date(inv.dueDate).getTime() < now;
+  });
+}
+
+function ytdIncome() {
+  const year = new Date().getFullYear();
+  return S.invoices
+    .filter(inv => inv.status === 'paid' && new Date(inv.sentDate || inv.dueDate).getFullYear() === year)
+    .reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
+}
+
+function currentProject() {
+  const active = activeProjects();
+  if (!active.length) return null;
+  return active[S.activeProjectIdx % active.length];
+}
+
+function findClient(name) {
+  if (!name) return null;
+  const n = name.toLowerCase();
+  return S.clients.find(c => c.name.toLowerCase().includes(n)) || null;
+}
+
+function findProject(name, clientHint) {
+  if (!name) return null;
+  const n = name.toLowerCase();
+  let matches = S.projects.filter(p =>
+    p.name.toLowerCase().includes(n) || p.client.toLowerCase().includes(n)
+  );
+  if (clientHint && matches.length > 1) {
+    const ch = clientHint.toLowerCase();
+    const refined = matches.filter(p => p.client.toLowerCase().includes(ch));
+    if (refined.length) matches = refined;
+  }
+  return matches[0] || null;
+}
+
+// ── Persistence ────────────────────────────────────────────────────────────
+
+async function saveAll() {
+  await Promise.all([
+    R1.storageSet('gt:projects',    S.projects),
+    R1.storageSet('gt:clients',     S.clients),
+    R1.storageSet('gt:entries',     S.timeEntries.slice(0, 500)),
+    R1.storageSet('gt:invoices',    S.invoices),
+    R1.storageSet('gt:expenses',    S.expenses.slice(0, 200)),
+    R1.storageSet('gt:activeIdx',   S.activeProjectIdx),
+  ]);
+}
+
+async function loadAll() {
+  const [projects, clients, entries, invoices, expenses, activeIdx] = await Promise.all([
+    R1.storageGet('gt:projects'),
+    R1.storageGet('gt:clients'),
+    R1.storageGet('gt:entries'),
+    R1.storageGet('gt:invoices'),
+    R1.storageGet('gt:expenses'),
+    R1.storageGet('gt:activeIdx'),
+  ]);
+  if (projects)  S.projects      = projects;
+  if (clients)   S.clients       = clients;
+  if (entries)   S.timeEntries   = entries;
+  if (invoices)  S.invoices      = invoices;
+  if (expenses)  S.expenses      = expenses;
+  if (activeIdx != null) S.activeProjectIdx = activeIdx;
+
+  // Auto-mark overdue invoices
+  const now = Date.now();
+  let changed = false;
+  S.invoices.forEach(inv => {
+    if (inv.status === 'sent' && inv.dueDate && new Date(inv.dueDate).getTime() < now) {
+      inv.status = 'overdue';
+      changed = true;
+    }
+  });
+  if (changed) await saveAll();
+}
+
+// ── LED helpers ────────────────────────────────────────────────────────────
+
+function updateLED() {
+  if (overdueInvoices().length > 0) { R1.setLED('red');   return; }
+  if (unpaidInvoices().length  > 0) { R1.setLED('amber'); return; }
+  R1.setLED('green');
+}
+
+// ── UI helpers ─────────────────────────────────────────────────────────────
+
+function showListenOverlay() {
+  elListenOvl.classList.add('active');
+  R1.setLED('blue');
+}
+
+function hideListenOverlay() {
+  elListenOvl.classList.remove('active');
+  updateLED();
+}
+
+function showProcessing(label) {
+  elProcessLbl.textContent = label || 'Working…';
+  elProcessOvl.classList.add('active');
+  R1.setLED('amber');
+}
+
+function hideProcessing() {
+  elProcessOvl.classList.remove('active');
+  updateLED();
+}
+
+function showError(msg, durationMs) {
+  elErrBanner.textContent = msg;
+  elErrBanner.classList.add('active');
+  R1.blinkLED('red', { count: 3, intervalMs: 300 });
+  setTimeout(() => {
+    elErrBanner.classList.remove('active');
+    updateLED();
+  }, durationMs || 4000);
+}
+
+function showConfirm(icon, msg, action) {
+  S.pendingConfirm = { action };
+  elConfirmIcon.textContent = icon;
+  elConfirmMsg.textContent  = msg;
+  elConfirmOvl.classList.add('active');
+  R1.setLED('amber');
+  R1.speak(msg + '. Long-press PTT to confirm, tap to cancel.');
+}
+
+function hideConfirm() {
+  S.pendingConfirm = null;
+  elConfirmOvl.classList.remove('active');
+  updateLED();
+}
+
+// ── Dashboard render ───────────────────────────────────────────────────────
+
+function renderDashboard() {
+  const proj  = currentProject();
+  const week  = hoursThisWeek();
+  const month = earningsThisMonth();
+  const unpaid = unpaidInvoices();
+  const overdue = overdueInvoices();
+
+  if (proj) {
+    elProjectName.textContent   = proj.name;
+    elProjectClient.textContent = proj.client || 'No client';
+  } else {
+    elProjectName.textContent   = 'No projects yet';
+    elProjectClient.textContent = 'Say "add project [name] for [client]"';
+  }
+
+  elStatWeek.textContent  = hrs(week);
+  elStatMonth.textContent = money(month);
+  elStatMonth.className   = 's-val green';
+  elStatInv.textContent   = unpaid.length;
+  elStatInv.className     = 's-val ' + (overdue.length > 0 ? 'red' : unpaid.length > 0 ? 'amber' : 'green');
+
+  // Badge
+  if (overdue.length > 0) {
+    elBadge.textContent  = overdue.length + ' overdue';
+    elBadge.className    = 'overdue';
+  } else if (unpaid.length > 0) {
+    elBadge.textContent  = unpaid.length + ' pending';
+    elBadge.className    = 'pending';
+  } else {
+    elBadge.textContent  = 'all paid';
+    elBadge.className    = 'paid';
+  }
+}
+
+function setLastAction(text) {
+  elLastAction.textContent = text;
+}
+
+// ── List render ────────────────────────────────────────────────────────────
+
+function listData() {
+  switch (S.listMode) {
+    case 'projects':  return activeProjects();
+    case 'clients':   return S.clients;
+    case 'entries':   return S.timeEntries.slice(0, 30);
+    case 'invoices':  return S.invoices.slice().reverse().slice(0, 30);
+    case 'expenses':  return S.expenses.slice(0, 30);
+    default:          return [];
+  }
+}
+
+function renderList() {
+  const data  = listData();
+  const idx   = S.listIdx;
+  const mode  = S.listMode;
+  const titles = {
+    projects: 'Projects', clients: 'Clients',
+    entries: 'Time Entries', invoices: 'Invoices', expenses: 'Expenses',
+  };
+
+  elListTitle.textContent = titles[mode] || mode;
+  elListCount.textContent = data.length > 0 ? `${idx + 1} / ${data.length}` : '0 / 0';
+
+  if (data.length === 0) {
+    elListItems.innerHTML = '<div class="list-row"><div class="row-body"><div class="row-main" style="color:#5a6070">Nothing here yet</div></div></div>';
+    return;
+  }
+
+  elListItems.innerHTML = data.map((item, i) => {
+    const sel = i === idx;
+    let dot = '', main = '', sub = '', right = '', rightCls = '';
+
+    if (mode === 'projects') {
+      dot = 'blue';
+      main = item.name;
+      sub  = item.client + (item.rate ? ' · $' + item.rate + '/h' : '');
+      right = '';
+    } else if (mode === 'clients') {
+      dot = 'green';
+      main = item.name;
+      sub  = item.email || 'no email';
+    } else if (mode === 'entries') {
+      dot = 'blue';
+      main = item.project + ' – ' + item.client;
+      sub  = dateStr(item.date) + (item.note ? ' · ' + item.note : '');
+      right = hrs(item.hours);
+    } else if (mode === 'invoices') {
+      const statusDot = { draft:'blue', sent:'amber', paid:'green', overdue:'red' };
+      dot = statusDot[item.status] || 'blue';
+      main = item.client;
+      sub  = item.project + ' · ' + (item.status === 'paid' ? 'paid' : item.status);
+      right = money(item.amount);
+      rightCls = statusDot[item.status] || '';
+    } else if (mode === 'expenses') {
+      dot = 'amber';
+      main = item.desc;
+      sub  = (item.category || 'Uncategorized') + ' · ' + dateStr(item.date);
+      right = money(item.amount);
+    }
+
+    return `<div class="list-row${sel ? ' sel' : ''}">
+      <div class="row-dot ${dot}"></div>
+      <div class="row-body">
+        <div class="row-main">${esc(main)}</div>
+        ${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}
+      </div>
+      ${right ? `<div class="row-right ${rightCls}">${esc(right)}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// ── View switching ─────────────────────────────────────────────────────────
+
+function showDashboard() {
+  S.view = 'dashboard';
+  elDashboard.style.display = 'flex';
+  elListView.classList.remove('active');
+  elFooterMode.textContent  = 'DASHBOARD';
+  elFooterHint.textContent  = 'PTT=speak · scroll=projects';
+  renderDashboard();
+}
+
+function showListMode(mode) {
+  S.view     = 'list';
+  S.listMode = mode;
+  S.listIdx  = 0;
+  elDashboard.style.display = 'none';
+  elListView.classList.add('active');
+  elFooterMode.textContent  = mode.toUpperCase();
+  elFooterHint.textContent  = 'scroll=navigate · PTT=speak';
+  renderList();
+}
+
+// ── OpenClaw bridge ────────────────────────────────────────────────────────
+
+async function ocRun(command, params, timeoutMs) {
+  await R1.ocSend(SKILL, command, params || {});
+  const resp = await R1.ocReceive({ timeoutMs: timeoutMs || 30000 });
+  if (!resp || !resp.data) throw new Error('No response from local bridge');
+  if (resp.data.error) throw new Error(resp.data.error);
+  return resp.data;
+}
+
+// ── Command: log time ──────────────────────────────────────────────────────
+
+async function cmdLogTime(parsed) {
+  // parsed: { hours, project, client, note, date }
+  let { hours, project, client, note, date } = parsed;
+  hours = Number(hours) || 0;
+  if (hours <= 0) throw new Error('I need a valid number of hours to log.');
+
+  // Resolve project/client
+  let projObj = findProject(project, client);
+  let clientName = client;
+
+  if (!projObj && project) {
+    // Create project on the fly
+    const clientObj = findClient(client) || { id: uid(), name: client || 'Unknown', email: '' };
+    if (!S.clients.find(c => c.id === clientObj.id)) S.clients.push(clientObj);
+    projObj = { id: uid(), name: project, client: clientObj.name, rate: 0, status: 'active' };
+    S.projects.push(projObj);
+  }
+
+  if (!projObj) throw new Error('Which project? Say "log ' + hours + ' hours on [project name]".');
+
+  clientName = projObj.client;
+
+  const entry = {
+    id: uid(),
+    projectId: projObj.id,
+    project:   projObj.name,
+    client:    clientName,
+    hours,
+    date:      date || nowISO(),
+    note:      note || '',
+  };
+  S.timeEntries.unshift(entry);
+
+  // Send to OpenClaw
+  showProcessing('Logging entry…');
+  try {
+    await ocRun('log-time', { entry });
+  } catch (_) {
+    // Local save already done — OpenClaw failure is non-fatal
+  }
+  hideProcessing();
+  await saveAll();
+
+  const msg = `Logged ${hrs(hours)} on ${projObj.name} for ${clientName}.`;
+  setLastAction(msg);
+  renderDashboard();
+  R1.setLED('blue');
+  setTimeout(updateLED, 1500);
+  await R1.speak(msg);
+}
+
+// ── Command: invoice client ────────────────────────────────────────────────
+
+async function cmdInvoice(parsed) {
+  // parsed: { client }
+  const { client } = parsed;
+  if (!client) throw new Error('Which client should I invoice?');
+
+  const clientName = client;
+  const clientObj  = findClient(clientName);
+
+  // Gather unbilled hours for this client
+  const billed = new Set(S.invoices.flatMap(inv => inv.entryIds || []));
+  const entries = S.timeEntries.filter(e =>
+    e.client.toLowerCase().includes(clientName.toLowerCase()) && !billed.has(e.id)
+  );
+
+  if (entries.length === 0) {
+    await R1.speak(`No unbilled hours found for ${clientName}.`);
+    return;
+  }
+
+  // Group by project
+  const byProject = {};
+  entries.forEach(e => {
+    if (!byProject[e.project]) byProject[e.project] = { hours: 0, entries: [] };
+    byProject[e.project].hours += Number(e.hours) || 0;
+    byProject[e.project].entries.push(e.id);
+  });
+
+  const projObj = S.projects.find(p => p.client.toLowerCase().includes(clientName.toLowerCase()));
+  const rate    = (projObj && projObj.rate) || 100;
+  const items   = Object.entries(byProject).map(([proj, data]) => ({
+    desc:  proj,
+    hours: data.hours,
+    rate,
+    total: data.hours * rate,
+  }));
+  const amount  = items.reduce((s, it) => s + it.total, 0);
+  const entryIds = entries.map(e => e.id);
+
+  const invoice = {
+    id:       uid(),
+    client:   clientObj ? clientObj.name : clientName,
+    email:    clientObj ? clientObj.email : '',
+    project:  Object.keys(byProject).join(', '),
+    items,
+    entryIds,
+    amount,
+    status:   'draft',
+    dueDate:  new Date(Date.now() + 30 * 86400000).toISOString(),
+    sentDate: null,
+  };
+
+  showProcessing('Generating invoice…');
+  try {
+    const result = await ocRun('create-invoice', { invoice }, 45000);
+    invoice.pdfPath = result.pdfPath || null;
+    invoice.status  = result.emailed ? 'sent' : 'draft';
+    if (result.emailed) invoice.sentDate = nowISO();
+  } catch (_) {
+    // Fallback: mark draft only
+    invoice.status = 'draft';
+  }
+  hideProcessing();
+
+  S.invoices.push(invoice);
+  await saveAll();
+
+  renderDashboard();
+  updateLED();
+
+  const action = invoice.status === 'sent' ? 'sent to' : 'created for';
+  const msg = `Invoice for ${money(amount)} ${action} ${invoice.client}. Due in 30 days.`;
+  setLastAction(msg);
+  await R1.speak(msg);
+}
+
+// ── Command: outstanding invoices ──────────────────────────────────────────
+
+async function cmdOutstanding() {
+  const unpaid = unpaidInvoices();
+  if (unpaid.length === 0) {
+    const msg = 'No outstanding invoices. All caught up!';
+    setLastAction(msg);
+    await R1.speak(msg);
+    return;
+  }
+  const total  = unpaid.reduce((s, inv) => s + (Number(inv.amount) || 0), 0);
+  const overdue = overdueInvoices().length;
+
+  let msg = `${unpaid.length} outstanding invoice${unpaid.length > 1 ? 's' : ''}, totaling ${money(total)}.`;
+  if (overdue > 0) msg += ` ${overdue} overdue.`;
+
+  // Show list
+  showListMode('invoices');
+  setLastAction(msg);
+  await R1.speak(msg);
+}
+
+// ── Command: monthly earnings ──────────────────────────────────────────────
+
+async function cmdMonthEarnings() {
+  const month = earningsThisMonth();
+  const week  = hoursThisWeek();
+  const active = activeProjects().length;
+  const msg = `This month you've earned ${money(month)} from paid invoices. ${hrs(week)} logged this week. ${active} active project${active !== 1 ? 's' : ''}.`;
+  setLastAction(msg);
+  renderDashboard();
+  await R1.speak(msg);
+}
+
+// ── Command: quarterly tax estimate ───────────────────────────────────────
+
+async function cmdQuarterlyTax() {
+  showProcessing('Calculating tax…');
+  let ytd = ytdIncome();
+  let expTotal = S.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+  let ocData = null;
+  try {
+    ocData = await ocRun('quarterly-tax', { ytdIncome: ytd, expenses: expTotal });
+    if (ocData && ocData.estimate != null) {
+      ytd     = ocData.ytdIncome    || ytd;
+      expTotal = ocData.totalExpenses || expTotal;
+    }
+  } catch (_) { /* use local calc */ }
+  hideProcessing();
+
+  const net      = Math.max(0, ytd - expTotal);
+  const estimate = ocData?.estimate ?? Math.round(net * EFFECTIVE_TAX_RATE / 4);
+
+  const now = new Date();
+  const qtr = Math.ceil((now.getMonth() + 1) / 3);
+  const msg = `Q${qtr} estimated tax: ${money(estimate)}. YTD income ${money(ytd)}, expenses ${money(expTotal)}, net ${money(net)}.`;
+  setLastAction(msg);
+  renderDashboard();
+  await R1.speak(msg);
+}
+
+// ── Command: categorize expense ────────────────────────────────────────────
+
+async function cmdCategorizeExpense(parsed) {
+  // parsed: { desc, amount }
+  const { desc, amount } = parsed;
+  if (!desc) throw new Error('What expense should I categorize?');
+
+  showProcessing('Categorizing…');
+  let category = null;
+  try {
+    const llmResp = await R1.sendToLLM(
+      `You are a freelance tax assistant. Assign one tax category to this expense: "${desc}". ` +
+      `Categories: ${TAX_CATEGORIES.join(', ')}. Reply with only the category name, nothing else.`,
+      { speak: false }
+    );
+    const norm = (llmResp || '').trim();
+    category = TAX_CATEGORIES.find(c => c.toLowerCase() === norm.toLowerCase()) ||
+               TAX_CATEGORIES.find(c => norm.toLowerCase().includes(c.toLowerCase().split(' ')[0].toLowerCase())) ||
+               'Other';
+  } catch (_) {
+    category = 'Other';
+  }
+  hideProcessing();
+
+  const expense = {
+    id:       uid(),
+    desc,
+    amount:   Number(amount) || 0,
+    date:     nowISO(),
+    category,
+  };
+  S.expenses.unshift(expense);
+
+  try {
+    await ocRun('log-expense', { expense });
+  } catch (_) { /* non-fatal */ }
+
+  await saveAll();
+
+  const amtStr = amount ? ` (${money(Number(amount))})` : '';
+  const msg = `"${desc}"${amtStr} categorized as ${category}.`;
+  setLastAction(msg);
+  await R1.speak(msg);
+}
+
+// ── Command: add project ───────────────────────────────────────────────────
+
+async function cmdAddProject(parsed) {
+  const { name, client, rate } = parsed;
+  if (!name) throw new Error('What is the project name?');
+
+  let clientObj = findClient(client || name);
+  if (!clientObj && client) {
+    clientObj = { id: uid(), name: client, email: '' };
+    S.clients.push(clientObj);
+  } else if (!clientObj) {
+    clientObj = { id: uid(), name: name, email: '' };
+    S.clients.push(clientObj);
+  }
+
+  const proj = {
+    id:     uid(),
+    name,
+    client: clientObj.name,
+    rate:   Number(rate) || 0,
+    status: 'active',
+  };
+  S.projects.push(proj);
+  S.activeProjectIdx = S.projects.indexOf(proj);
+
+  await saveAll();
+
+  const rateStr = rate ? ` at $${rate}/hour` : '';
+  const msg = `Project "${name}" for ${clientObj.name} added${rateStr}.`;
+  setLastAction(msg);
+  renderDashboard();
+  await R1.speak(msg);
+}
+
+// ── Command: mark invoice paid ─────────────────────────────────────────────
+
+async function cmdMarkPaid(parsed) {
+  const { client } = parsed;
+  const pending = S.invoices.filter(inv =>
+    (inv.status === 'sent' || inv.status === 'overdue') &&
+    (!client || inv.client.toLowerCase().includes(client.toLowerCase()))
+  );
+  if (pending.length === 0) {
+    await R1.speak('No pending invoices found' + (client ? ' for ' + client : '') + '.');
+    return;
+  }
+  const inv = pending[0];
+  const doMark = async () => {
+    inv.status  = 'paid';
+    inv.paidDate = nowISO();
+    await saveAll();
+    try { await ocRun('mark-paid', { invoiceId: inv.id, client: inv.client }); } catch (_) {}
+    const msg = `Invoice for ${money(inv.amount)} from ${inv.client} marked as paid.`;
+    setLastAction(msg);
+    renderDashboard();
+    updateLED();
+    R1.blinkLED('green', { count: 3, intervalMs: 300 });
+    await R1.speak(msg);
+  };
+
+  if (pending.length > 1) {
+    showConfirm('$', `Mark latest invoice (${money(inv.amount)}) from ${inv.client} as paid?`, doMark);
+  } else {
+    await doMark();
+  }
+}
+
+// ── Command: show active project info ─────────────────────────────────────
+
+async function cmdProjectInfo() {
+  const proj = currentProject();
+  if (!proj) {
+    await R1.speak('No active projects yet. Say "add project [name] for [client]".');
+    return;
+  }
+  const entries = S.timeEntries.filter(e => e.projectId === proj.id);
+  const total   = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
+  const billed  = new Set(S.invoices.flatMap(inv => inv.entryIds || []));
+  const unbilledHrs = entries.filter(e => !billed.has(e.id)).reduce((s, e) => s + (Number(e.hours) || 0), 0);
+  const earnings = total * (proj.rate || 0);
+  const msg = `${proj.name} for ${proj.client}. ${hrs(total)} total, ${hrs(unbilledHrs)} unbilled.` +
+    (proj.rate ? ` At $${proj.rate}/hr, that's ${money(earnings)} billed.` : '');
+  setLastAction(msg);
+  await R1.speak(msg);
+}
+
+// ── LLM-powered intent parser ──────────────────────────────────────────────
+
+async function parseWithLLM(transcript) {
+  const systemPrompt =
+    'You parse voice commands for a freelance time-tracking app. ' +
+    'Return JSON with exactly these fields (use null for missing): ' +
+    '{ "intent": string, "hours": number|null, "project": string|null, "client": string|null, ' +
+    '"note": string|null, "amount": number|null, "desc": string|null, "rate": number|null }. ' +
+    'Intents: log-time, invoice, outstanding, month-earnings, quarterly-tax, ' +
+    'categorize-expense, add-project, mark-paid, list-projects, list-clients, ' +
+    'list-entries, list-invoices, list-expenses, project-info, unknown. ' +
+    'For "log X hours on Y for Z": intent=log-time, hours=X, project=Y, client=Z. ' +
+    'For "invoice Acme": intent=invoice, client=Acme. ' +
+    'For "categorize $50 lunch": intent=categorize-expense, desc=lunch, amount=50. ' +
+    'For "add project Rebrand for Nike at $150": intent=add-project, project=Rebrand, client=Nike, rate=150. ' +
+    'Reply with ONLY raw JSON, no markdown, no explanation.';
+
+  try {
+    const raw = await R1.sendToLLM(transcript, { speak: false, systemPrompt });
+    const cleaned = (raw || '').replace(/```json|```/g, '').trim();
+    const start = cleaned.indexOf('{');
+    const end   = cleaned.lastIndexOf('}');
+    if (start === -1 || end === -1) return { intent: 'unknown' };
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch (_) {
+    return { intent: 'unknown' };
+  }
+}
+
+// ── Local fast parser (regex, no LLM) ─────────────────────────────────────
+
+function quickParse(t) {
+  // log X hours on [project] for [client]
+  let m = t.match(/(?:log|logged?|track)\s+(\d+(?:\.\d+)?)\s+hours?\s+(?:on|for|to)\s+(.+)/i);
+  if (m) {
+    const rest = m[2];
+    const forMatch = rest.match(/^(.+?)\s+for\s+(.+)$/i);
+    return {
+      intent: 'log-time',
+      hours: parseFloat(m[1]),
+      project: forMatch ? forMatch[1].trim() : rest.trim(),
+      client:  forMatch ? forMatch[2].trim() : null,
+      note: null, amount: null, desc: null, rate: null,
+    };
+  }
+
+  // "I just finished X hours on Y for Z"
+  m = t.match(/(?:finished?|completed?|spent)\s+(\d+(?:\.\d+)?)\s+hours?\s+(?:on|working on)\s+(.+)/i);
+  if (m) {
+    const rest = m[2];
+    const forMatch = rest.match(/^(.+?)\s+for\s+(.+)$/i);
+    return {
+      intent: 'log-time',
+      hours: parseFloat(m[1]),
+      project: forMatch ? forMatch[1].trim() : rest.trim(),
+      client:  forMatch ? forMatch[2].trim() : null,
+      note: null, amount: null, desc: null, rate: null,
+    };
+  }
+
+  // invoice [client]
+  m = t.match(/^invoice\s+(.+)/i);
+  if (m) return { intent: 'invoice', client: m[1].trim(), hours: null, project: null, note: null, amount: null, desc: null, rate: null };
+
+  // outstanding
+  if (/outstanding|unpaid|what do i have/i.test(t)) return { intent: 'outstanding', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+
+  // month earnings / how much did I earn
+  if (/how much|earnings?|this month|earned/i.test(t)) return { intent: 'month-earnings', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+
+  // quarterly tax / quarterly estimate
+  if (/quarterly|estimate|tax/i.test(t)) return { intent: 'quarterly-tax', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+
+  // categorize [desc]
+  m = t.match(/categorize\s+(.+)/i);
+  if (m) {
+    const rest   = m[1];
+    const amtM   = rest.match(/\$?([\d,.]+)\s+(.+)|(.+)\s+\$?([\d,.]+)/);
+    const amount = amtM ? parseFloat((amtM[1] || amtM[4]).replace(',', '')) : null;
+    const desc   = amtM ? (amtM[2] || amtM[3] || '').trim() : rest.trim();
+    return { intent: 'categorize-expense', desc, amount, hours: null, project: null, client: null, note: null, rate: null };
+  }
+
+  // add project [name] for [client] at [rate]
+  m = t.match(/(?:add|create|new)\s+project\s+(.+)/i);
+  if (m) {
+    const rest    = m[1];
+    const forM    = rest.match(/^(.+?)\s+for\s+(.+)$/i);
+    const name    = forM ? forM[1].trim() : rest.trim();
+    const remains = forM ? forM[2] : '';
+    const atM     = remains.match(/^(.+?)\s+at\s+\$?([\d.]+)/i);
+    return {
+      intent: 'add-project',
+      project: name,
+      client: atM ? atM[1].trim() : remains.trim() || null,
+      rate:   atM ? parseFloat(atM[2]) : null,
+      hours: null, note: null, amount: null, desc: null,
+    };
+  }
+
+  // mark paid
+  m = t.match(/(?:mark|record|set)\s+(.+?)\s+(?:as\s+)?paid/i);
+  if (m) return { intent: 'mark-paid', client: m[1].trim(), hours: null, project: null, note: null, amount: null, desc: null, rate: null };
+  if (/paid/.test(t)) return { intent: 'mark-paid', client: null, hours: null, project: null, note: null, amount: null, desc: null, rate: null };
+
+  // list *
+  if (/list\s+projects?|show\s+projects?/.test(t))  return { intent: 'list-projects', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+  if (/list\s+clients?|show\s+clients?/.test(t))    return { intent: 'list-clients',  hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+  if (/list\s+(?:time\s+)?entries|show\s+(?:time\s+)?entries/.test(t)) return { intent: 'list-entries', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+  if (/list\s+invoices?|show\s+invoices?/.test(t))  return { intent: 'list-invoices', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+  if (/list\s+expenses?|show\s+expenses?/.test(t))  return { intent: 'list-expenses', hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+  if (/project\s+info|current\s+project/.test(t))   return { intent: 'project-info',  hours: null, project: null, client: null, note: null, amount: null, desc: null, rate: null };
+
+  return null;
+}
+
+// ── Command dispatch ───────────────────────────────────────────────────────
+
+async function dispatch(parsed) {
+  const { intent } = parsed;
+
+  switch (intent) {
+    case 'log-time':
+      await cmdLogTime(parsed);
+      break;
+
+    case 'invoice':
+      await cmdInvoice(parsed);
+      break;
+
+    case 'outstanding':
+      await cmdOutstanding();
+      break;
+
+    case 'month-earnings':
+      await cmdMonthEarnings();
+      break;
+
+    case 'quarterly-tax':
+      await cmdQuarterlyTax();
+      break;
+
+    case 'categorize-expense':
+      await cmdCategorizeExpense(parsed);
+      break;
+
+    case 'add-project':
+      await cmdAddProject(parsed);
+      break;
+
+    case 'mark-paid':
+      await cmdMarkPaid(parsed);
+      break;
+
+    case 'list-projects':
+      showListMode('projects');
+      await R1.speak(activeProjects().length + ' active project' + (activeProjects().length !== 1 ? 's' : '') + '. Scroll to browse.');
+      break;
+
+    case 'list-clients':
+      showListMode('clients');
+      await R1.speak(S.clients.length + ' client' + (S.clients.length !== 1 ? 's' : '') + '. Scroll to browse.');
+      break;
+
+    case 'list-entries':
+      showListMode('entries');
+      await R1.speak(S.timeEntries.length + ' time entr' + (S.timeEntries.length !== 1 ? 'ies' : 'y') + '. Scroll to browse.');
+      break;
+
+    case 'list-invoices':
+      showListMode('invoices');
+      await R1.speak(S.invoices.length + ' invoice' + (S.invoices.length !== 1 ? 's' : '') + '. Scroll to browse.');
+      break;
+
+    case 'list-expenses':
+      showListMode('expenses');
+      await R1.speak(S.expenses.length + ' expense' + (S.expenses.length !== 1 ? 's' : '') + '. Scroll to browse.');
+      break;
+
+    case 'project-info':
+      await cmdProjectInfo();
+      break;
+
+    default: {
+      // Route to LLM for best-effort answer
+      showProcessing('Thinking…');
+      const answer = await R1.sendToLLM(
+        'You are a freelance business assistant. The user said: "' + parsed._raw + '". ' +
+        'Give a helpful, concise 1-2 sentence reply. If it is a time or money question you cannot answer without data, say so briefly.',
+        { speak: false }
+      );
+      hideProcessing();
+      const resp = (answer || 'I did not understand. Try: "log 2 hours on project" or "invoice client".').trim();
+      setLastAction(resp);
+      await R1.speak(resp);
+    }
+  }
+}
+
+// ── Main voice handler ─────────────────────────────────────────────────────
+
+async function handleVoice(transcript) {
+  if (S.isBusy) return;
+  const t = (transcript || '').trim();
+  if (!t) {
+    await R1.speak("I didn't catch that. Hold PTT and speak a command.");
+    return;
+  }
+
+  S.isBusy = true;
+  try {
+    // Try fast local parse first
+    let parsed = quickParse(t.toLowerCase());
+    if (!parsed) {
+      // Fall back to LLM parse
+      showProcessing('Parsing…');
+      parsed = await parseWithLLM(t);
+      hideProcessing();
+    }
+    parsed._raw = t;
+    await dispatch(parsed);
+  } catch (err) {
+    hideProcessing();
+    const msg = err.message || 'Something went wrong.';
+    showError(msg);
+    setLastAction('Error: ' + msg);
+    await R1.speak('Error: ' + msg);
+  } finally {
+    S.isBusy = false;
+  }
+}
+
+// ── PTT handlers ───────────────────────────────────────────────────────────
+
+function onPTTPress() {
+  if (S.pendingConfirm) {
+    hideConfirm();
+    R1.speak('Cancelled.');
+    return;
+  }
+  if (S.isBusy) return;
+  if (S.view === 'list') {
+    // PTT in list view announces selected item
+    announceSelected();
+    return;
+  }
+  S.isListening = true;
+  showListenOverlay();
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (_) {
+    hideListenOverlay();
+    S.isListening = false;
+  }
+}
+
+function onPTTLongStart() {
+  if (S.pendingConfirm) {
+    const action = S.pendingConfirm.action;
+    hideConfirm();
+    if (typeof action === 'function') action();
+    return;
+  }
+  if (S.view === 'list') {
+    // Long-press in list = return to dashboard
+    showDashboard();
+    R1.speak('Dashboard.');
+    return;
+  }
+  // In dashboard: start listening on long press too
+  if (!S.isListening && !S.isBusy) {
+    S.isListening = true;
+    showListenOverlay();
+    try {
+      CreationVoiceHandler.postMessage('start');
+    } catch (_) {
+      hideListenOverlay();
+      S.isListening = false;
+    }
+  }
+}
+
+function onPTTRelease() {
+  if (!S.isListening) return;
+  S.isListening = false;
+  hideListenOverlay();
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (_) {}
+}
+
+// ── Scroll: navigate ───────────────────────────────────────────────────────
+
+function onScrollUp() {
+  if (S.view === 'list') {
+    const data = listData();
+    if (!data.length) return;
+    S.listIdx = (S.listIdx - 1 + data.length) % data.length;
+    renderList();
+    announceSelected();
+  } else {
+    // Dashboard: cycle active project up
+    const active = activeProjects();
+    if (active.length > 1) {
+      S.activeProjectIdx = (S.activeProjectIdx - 1 + active.length) % active.length;
+      renderDashboard();
+      const proj = currentProject();
+      if (proj) R1.speak(proj.name + ' for ' + proj.client + '.');
+    } else {
+      showListMode('projects');
+      R1.speak(activeProjects().length + ' project' + (activeProjects().length !== 1 ? 's' : '') + '.');
+    }
+  }
+}
+
+function onScrollDown() {
+  if (S.view === 'list') {
+    const data = listData();
+    if (!data.length) return;
+    S.listIdx = (S.listIdx + 1) % data.length;
+    renderList();
+    announceSelected();
+  } else {
+    // Dashboard: cycle active project down
+    const active = activeProjects();
+    if (active.length > 1) {
+      S.activeProjectIdx = (S.activeProjectIdx + 1) % active.length;
+      renderDashboard();
+      const proj = currentProject();
+      if (proj) R1.speak(proj.name + ' for ' + proj.client + '.');
+    } else {
+      showListMode('invoices');
+      R1.speak(S.invoices.length + ' invoice' + (S.invoices.length !== 1 ? 's' : '') + '.');
+    }
+  }
+}
+
+function announceSelected() {
+  const data = listData();
+  const item = data[S.listIdx];
+  if (!item) return;
+  switch (S.listMode) {
+    case 'projects':
+      R1.speak(item.name + ' for ' + item.client + (item.rate ? ' at ' + item.rate + ' per hour' : '') + '.');
+      break;
+    case 'clients':
+      R1.speak(item.name + (item.email ? ', ' + item.email : '') + '.');
+      break;
+    case 'entries':
+      R1.speak(hrs(item.hours) + ' on ' + item.project + ' for ' + item.client + ', ' + dateStr(item.date) + '.');
+      break;
+    case 'invoices':
+      R1.speak(money(item.amount) + ' to ' + item.client + ', ' + item.status + '.');
+      break;
+    case 'expenses':
+      R1.speak(item.desc + ', ' + money(item.amount) + ', ' + (item.category || 'uncategorized') + '.');
+      break;
+  }
+}
+
+// ── STT / LLM plugin message ───────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && data.transcript) {
+    hideListenOverlay();
+    S.isListening = false;
+    handleVoice(data.transcript);
+    return;
+  }
+  if (data.type === 'sttError') {
+    hideListenOverlay();
+    S.isListening = false;
+    showError('Voice input failed. Try again.');
+    R1.speak('Voice input failed. Try again.');
+    return;
+  }
+  // LLM response (if R1.sendToLLM triggers onPluginMessage)
+  if (data.message && !data.type) {
+    // handled internally via sendToLLM promise
+  }
+};
+
+// ── Init ───────────────────────────────────────────────────────────────────
+
+async function init() {
+  showProcessing('Loading…');
+  await loadAll();
+  hideProcessing();
+  showDashboard();
+  updateLED();
+
+  window.addEventListener('sideClick',      onPTTPress);
+  window.addEventListener('longPressStart', onPTTLongStart);
+  window.addEventListener('longPressEnd',   onPTTRelease);
+  window.addEventListener('scrollUp',       onScrollUp);
+  window.addEventListener('scrollDown',     onScrollDown);
+
+  // Try to sync with OpenClaw
+  try {
+    const syncData = await ocRun('sync', {}, 8000);
+    if (syncData.projects) {
+      syncData.projects.forEach(p => {
+        if (!S.projects.find(x => x.id === p.id)) S.projects.push(p);
+      });
+    }
+    if (syncData.clients) {
+      syncData.clients.forEach(c => {
+        if (!S.clients.find(x => x.id === c.id)) S.clients.push(c);
+      });
+    }
+    if (syncData.invoices) {
+      syncData.invoices.forEach(inv => {
+        const existing = S.invoices.find(x => x.id === inv.id);
+        if (existing) {
+          Object.assign(existing, inv);
+        } else {
+          S.invoices.push(inv);
+        }
+      });
+    }
+    await saveAll();
+    renderDashboard();
+    updateLED();
+  } catch (_) {
+    // OpenClaw not connected — work offline
+  }
+
+  const overdue = overdueInvoices().length;
+  const unpaid  = unpaidInvoices().length;
+  const projs   = activeProjects().length;
+
+  let greeting = 'GigTracker ready.';
+  if (projs > 0) greeting += ' ' + projs + ' active project' + (projs !== 1 ? 's' : '') + '.';
+  if (overdue > 0) greeting += ' ' + overdue + ' overdue invoice' + (overdue !== 1 ? 's' : '') + '.';
+  else if (unpaid > 0) greeting += ' ' + unpaid + ' invoice' + (unpaid !== 1 ? 's' : '') + ' awaiting payment.';
+
+  setLastAction(greeting);
+  await R1.speak(greeting);
+}
+
+init();
+</script>
+</body>
+</html>
+
+

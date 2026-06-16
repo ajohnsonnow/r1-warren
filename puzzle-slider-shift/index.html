@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slider Shift</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-game {
+  background: #0d0608;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  padding: 10px;
+}
+
+.tile {
+  width: 50px;
+  height: 50px;
+  margin: 2px;
+  background: #1a0d12;
+  border: 1px solid #3a4050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #c8705a;
+  cursor: pointer;
+}
+
+.tile.empty {
+  background: #080305;
+  border-color: #080305;
+  color: transparent;
+}
+
+#game-hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Slider Shift</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">🧩</div>
+    <div id="home-title">Slider Shift</div>
+    <div id="home-subtitle">
+      Slide tiles to solve the puzzle.
+      PTT to move selected tile if adjacent to empty space.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = select tile · scroll = move</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Slider Shift</div>
+    <div class="hdr-badge" id="game-badge">Moves: 0</div>
+  </div>
+
+  <!-- Tiles will be generated here -->
+  <div id="game-content"></div>
+
+  <div id="game-hint">PTT = select tile · scroll = move</div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Slider Shift', appIcon: '🧩' };
+
+const S = {
+  screen: 'home',
+  tiles: [],
+  selectedTile: null,
+  moves: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function createTiles() {
+  const tilesContainer = $('game-content');
+  tilesContainer.innerHTML = '';
+  S.tiles = [];
+  for (let i = 0; i < 15; i++) {
+    const tile = document.createElement('div');
+    tile.classList.add('tile');
+    tile.textContent = i + 1;
+    tile.addEventListener('click', () => selectTile(i));
+    tilesContainer.appendChild(tile);
+    S.tiles.push({ index: i, value: i + 1 });
+  }
+  const emptyTile = document.createElement('div');
+  emptyTile.classList.add('tile', 'empty');
+  tilesContainer.appendChild(emptyTile);
+  S.tiles.push({ index: 15, value: null });
+}
+
+function selectTile(index) {
+  if (S.selectedTile === index) {
+    S.selectedTile = null;
+    speak('Tile deselected.');
+  } else {
+    S.selectedTile = index;
+    speak(`Tile ${S.tiles[index].value} selected.`);
+  }
+}
+
+async function saveGame() {
+  try {
+    await R1.storageSet('slider_shift_game', { tiles: S.tiles, moves: S.moves });
+  } catch (_) {}
+}
+
+async function loadGame() {
+  try {
+    const saved = await R1.storageGet('slider_shift_game');
+    if (saved) {
+      S.tiles = saved.tiles;
+      S.moves = saved.moves;
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+function updateDisplay() {
+  const tilesContainer = $('game-content');
+  tilesContainer.innerHTML = '';
+  S.tiles.forEach(tile => {
+    const tileElement = document.createElement('div');
+    tileElement.classList.add('tile');
+    if (tile.value === null) {
+      tileElement.classList.add('empty');
+    } else {
+      tileElement.textContent = tile.value;
+    }
+    tileElement.addEventListener('click', () => selectTile(tile.index));
+    tilesContainer.appendChild(tileElement);
+  });
+  $('game-badge').textContent = `Moves: ${S.moves}`;
+}
+
+function moveTile(direction) {
+  if (S.selectedTile === null) return;
+
+  const emptyIndex = S.tiles.findIndex(t => t.value === null);
+  const selectedTile = S.tiles[S.selectedTile];
+
+  let newIndex;
+  if (direction === 'up') newIndex = emptyIndex - 4;
+  else if (direction === 'down') newIndex = emptyIndex + 4;
+  else if (direction === 'left') newIndex = emptyIndex - 1;
+  else if (direction === 'right') newIndex = emptyIndex + 1;
+
+  if (newIndex >= 0 && newIndex < S.tiles.length) {
+    const newTile = S.tiles[newIndex];
+    S.tiles[emptyIndex] = selectedTile;
+    S.tiles[S.selectedTile] = newTile;
+    S.moves++;
+    updateDisplay();
+    saveGame();
+    speak(`Moved tile ${selectedTile.value}. Moves: ${S.moves}`);
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('game');
+    createTiles();
+    loadGame();
+    speak('Slider Shift ready. Select a tile and scroll to move.');
+  } else if (S.screen === 'game') {
+    speak('Select a tile and scroll to move.');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'game' && S.selectedTile !== null) {
+    moveTile('up');
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game' && S.selectedTile !== null) {
+    moveTile('down');
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game') {
+    speak('Game reset.');
+    createTiles();
+    updateDisplay();
+    saveGame();
+  }
+});
+
+led('off');
+speak('Slider Shift ready. Press PTT to start.');
+</script>
+
+</html>

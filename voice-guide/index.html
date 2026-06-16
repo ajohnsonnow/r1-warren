@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceGuide</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0d0d;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.35;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;  /* 240 - 10px (two 5px borders) */
+  height: 100%; /* 282 - 10px */
+  padding: 8px;
+  gap: 6px;
+}
+
+/* ── Mode strip ──────────────────────────────────────────────── */
+#mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  min-height: 36px;
+  background: #1a1a1a;
+  border-radius: 6px;
+  padding: 0 10px;
+}
+
+#mode-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+#mode-label {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f0f0f0;
+}
+
+#verbosity-tag {
+  font-size: 11px;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── Category strip (Identify mode) ─────────────────────────── */
+#category-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  min-height: 28px;
+  background: #1c1c28;
+  border-radius: 5px;
+  padding: 0 8px;
+  border: 1px solid #2a2a40;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+#category-bar.visible {
+  visibility: visible;
+  opacity: 1;
+}
+
+#cat-arrow-l, #cat-arrow-r {
+  font-size: 14px;
+  color: #556;
+}
+
+#cat-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a0a0ff;
+  letter-spacing: 0.03em;
+}
+
+/* ── Status / description area ───────────────────────────────── */
+#status-area {
+  flex: 1;
+  background: #141414;
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow: hidden;
+  position: relative;
+}
+
+#status-line {
+  font-size: 12px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 5px;
+}
+
+#description-text {
+  font-size: 16px;
+  line-height: 1.4;
+  color: #e8e8e8;
+  word-break: break-word;
+}
+
+/* scanning animation overlay */
+#scan-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #141414;
+  border-radius: 6px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#scan-overlay.active {
+  display: flex;
+}
+
+#scan-pulse {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: transparent;
+  border: 3px solid #ffffff33;
+  border-top-color: #fff;
+  animation: spin 1.1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#scan-label {
+  font-size: 13px;
+  color: #bbb;
+  letter-spacing: 0.04em;
+}
+
+/* 360 progress */
+#scan-progress {
+  font-size: 11px;
+  color: #888;
+}
+
+/* ── Bottom hint strip ───────────────────────────────────────── */
+#hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-height: 22px;
+}
+
+#hint-text {
+  font-size: 11px;
+  color: #444;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+/* ── Emergency overlay ───────────────────────────────────────── */
+#emergency-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #1a0000;
+  border-radius: 0;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 100;
+}
+
+#emergency-overlay.active {
+  display: flex;
+}
+
+#emer-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+#emer-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ff4444;
+  letter-spacing: 0.05em;
+}
+
+#emer-status {
+  font-size: 14px;
+  color: #cc8888;
+  text-align: center;
+  padding: 0 12px;
+}
+
+/* ── Settings overlay ────────────────────────────────────────── */
+#settings-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #0d0d0d;
+  z-index: 50;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+#settings-overlay.active {
+  display: flex;
+}
+
+#settings-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e0e0e0;
+  border-bottom: 1px solid #222;
+  padding-bottom: 6px;
+}
+
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.setting-label {
+  font-size: 11px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.setting-value {
+  font-size: 14px;
+  color: #ccc;
+  background: #1a1a1a;
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+#settings-nav {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  margin-top: auto;
+}
+
+/* ── Saved locations overlay ─────────────────────────────────── */
+#locations-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #0d0d0d;
+  z-index: 50;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+#locations-overlay.active {
+  display: flex;
+}
+
+#locations-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e0e0e0;
+  border-bottom: 1px solid #222;
+  padding-bottom: 6px;
+}
+
+.location-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #1a1a1a;
+  border-radius: 5px;
+  min-height: 44px;
+}
+
+.location-item.selected {
+  background: #1a2a1a;
+  border: 1px solid #3a6a3a;
+}
+
+.loc-icon { font-size: 18px; }
+.loc-info { flex: 1; }
+.loc-name { font-size: 14px; color: #ddd; }
+.loc-addr { font-size: 11px; color: #666; }
+
+/* ── Hazard flash ────────────────────────────────────────────── */
+@keyframes hazard-flash {
+  0%, 100% { background: #0d0d0d; }
+  50%       { background: #1a0505; }
+}
+
+body.hazard-flash {
+  animation: hazard-flash 0.4s ease-in-out 3;
+}
+</style>
+</head>
+<body>
+
+<!-- Main app layout -->
+<div id="app">
+  <div id="mode-bar">
+    <span id="mode-icon">👁</span>
+    <span id="mode-label">SEE</span>
+    <span id="verbosity-tag">BRIEF</span>
+  </div>
+
+  <div id="category-bar">
+    <span id="cat-arrow-l">◀</span>
+    <span id="cat-name">PEOPLE</span>
+    <span id="cat-arrow-r">▶</span>
+  </div>
+
+  <div id="status-area">
+    <div id="status-line">READY</div>
+    <div id="description-text">Press PTT to describe surroundings. Long press to read text. Scroll to change mode.</div>
+
+    <div id="scan-overlay">
+      <div id="scan-pulse"></div>
+      <div id="scan-label">Scanning...</div>
+      <div id="scan-progress"></div>
+    </div>
+  </div>
+
+  <div id="hint-bar">
+    <div id="hint-text">PTT=see · hold=read · scroll=mode</div>
+  </div>
+</div>
+
+<!-- Emergency overlay -->
+<div id="emergency-overlay">
+  <div id="emer-icon">SOS</div>
+  <div id="emer-title">EMERGENCY</div>
+  <div id="emer-status">Locating position...</div>
+</div>
+
+<!-- Settings overlay -->
+<div id="settings-overlay">
+  <div id="settings-title">SETTINGS</div>
+  <div class="setting-row">
+    <div class="setting-label">Verbosity</div>
+    <div class="setting-value" id="s-verbosity">Brief</div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-label">Emergency Contact</div>
+    <div class="setting-value" id="s-emergency">Not set</div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-label">Saved Locations</div>
+    <div class="setting-value" id="s-locations">0 saved</div>
+  </div>
+  <div id="settings-nav">PTT=cycle values · scroll=exit</div>
+</div>
+
+<!-- Saved locations overlay -->
+<div id="locations-overlay">
+  <div id="locations-title">LOCATIONS</div>
+  <!-- populated dynamically -->
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const MODES = ["SEE", "READ", "IDENTIFY", "LOCATIONS", "SETTINGS"];
+const MODE_ICONS = {
+  SEE:       "👁",
+  READ:      "📖",
+  IDENTIFY:  "🔍",
+  LOCATIONS: "📍",
+  SETTINGS:  "⚙",
+};
+const MODE_HINTS = {
+  SEE:       "PTT=describe · hold=read text · scroll=mode",
+  READ:      "PTT=read text · hold=OCR · scroll=mode",
+  IDENTIFY:  "scroll=category · PTT=identify",
+  LOCATIONS: "PTT=navigate · scroll=exit",
+  SETTINGS:  "PTT=change · scroll=exit",
+};
+
+const IDENTIFY_CATEGORIES = ["PEOPLE", "VEHICLES", "FOOD", "HAZARDS", "EXITS"];
+
+const VERBOSITY_LEVELS = ["brief", "detailed"];
+
+const LED_READY     = "#639922"; // green
+const LED_SCANNING  = "#ffffff"; // white (pulsing)
+const LED_PROCESSING= "#EF9F27"; // amber
+const LED_HAZARD    = "#E24B4A"; // red
+const LED_EMERGENCY = "#E24B4A"; // red
+
+const PTT_DEBOUNCE_MS   = 300;
+const DOUBLE_TAP_MS     = 500;
+const TRIPLE_TAP_MS     = 500;
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+const state = {
+  mode: 0,               // index into MODES
+  catIndex: 0,           // index into IDENTIFY_CATEGORIES
+  verbosity: "brief",    // "brief" | "detailed"
+  emergencyContact: "",  // phone number or name
+  savedLocations: [],    // [{ name, address, coords }]
+
+  scanning: false,
+  inSettings: false,
+  inLocations: false,
+  inEmergency: false,
+  settingsCursor: 0,     // 0=verbosity, 1=emergency, (locations handled separately)
+  locationCursor: 0,
+
+  lastDescription: "Ready.",
+  lastPttAt: 0,
+  tapCount: 0,
+  tapTimer: null,
+
+  pulseLedTimer: null,
+  pulseLedOn: false,
+};
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+const elModeIcon     = document.getElementById("mode-icon");
+const elModeLabel    = document.getElementById("mode-label");
+const elVerbosityTag = document.getElementById("verbosity-tag");
+const elCategoryBar  = document.getElementById("category-bar");
+const elCatName      = document.getElementById("cat-name");
+const elStatusLine   = document.getElementById("status-line");
+const elDescText     = document.getElementById("description-text");
+const elScanOverlay  = document.getElementById("scan-overlay");
+const elScanLabel    = document.getElementById("scan-label");
+const elScanProgress = document.getElementById("scan-progress");
+const elHintText     = document.getElementById("hint-text");
+const elEmOverlay    = document.getElementById("emergency-overlay");
+const elEmerStatus   = document.getElementById("emer-status");
+const elSettingsOvr  = document.getElementById("settings-overlay");
+const elSVerbosity   = document.getElementById("s-verbosity");
+const elSEmergency   = document.getElementById("s-emergency");
+const elSLocations   = document.getElementById("s-locations");
+const elLocOverlay   = document.getElementById("locations-overlay");
+
+// ─── LED control ──────────────────────────────────────────────────────────────
+
+function ledSet(hexColor) {
+  stopPulseLed();
+  document.documentElement.style.border = `5px solid ${hexColor}`;
+}
+
+function ledPulseWhite() {
+  stopPulseLed();
+  state.pulseLedOn = true;
+  function tick() {
+    if (!state.pulseLedOn) return;
+    const c = state.pulseLedTimer % 2 === 0 ? "#ffffff" : "#555555";
+    document.documentElement.style.border = `5px solid ${c}`;
+    state.pulseLedTimer = (state.pulseLedTimer || 0) + 1;
+    // use setTimeout stored on state so it can be cleared
+    state._pulseHandle = setTimeout(tick, 600);
+  }
+  state.pulseLedTimer = 0;
+  tick();
+}
+
+function stopPulseLed() {
+  state.pulseLedOn = false;
+  if (state._pulseHandle) {
+    clearTimeout(state._pulseHandle);
+    state._pulseHandle = null;
+  }
+}
+
+function ledHazardBlink() {
+  stopPulseLed();
+  let i = 0;
+  function step() {
+    document.documentElement.style.border = `5px solid ${i % 2 === 0 ? LED_HAZARD : "#333"}`;
+    i++;
+    if (i < 6) setTimeout(step, 250);
+    else ledSet(LED_READY);
+  }
+  step();
+}
+
+// ─── UI rendering ─────────────────────────────────────────────────────────────
+
+function renderMain() {
+  const modeName = MODES[state.mode];
+  elModeIcon.textContent    = MODE_ICONS[modeName];
+  elModeLabel.textContent   = modeName;
+  elVerbosityTag.textContent= state.verbosity.toUpperCase();
+  elHintText.textContent    = MODE_HINTS[modeName];
+
+  if (modeName === "IDENTIFY") {
+    elCategoryBar.classList.add("visible");
+    elCatName.textContent = IDENTIFY_CATEGORIES[state.catIndex];
+  } else {
+    elCategoryBar.classList.remove("visible");
+  }
+}
+
+function renderDescription(text, statusLabel) {
+  elStatusLine.textContent  = statusLabel || "LAST SCAN";
+  elDescText.textContent    = text || "—";
+  state.lastDescription     = text;
+}
+
+function showScanOverlay(label, progress) {
+  elScanOverlay.classList.add("active");
+  elScanLabel.textContent   = label || "Scanning...";
+  elScanProgress.textContent= progress || "";
+}
+
+function hideScanOverlay() {
+  elScanOverlay.classList.remove("active");
+}
+
+function showEmergency() {
+  state.inEmergency = true;
+  elEmOverlay.classList.add("active");
+  ledSet(LED_EMERGENCY);
+}
+
+function hideEmergency() {
+  state.inEmergency = false;
+  elEmOverlay.classList.remove("active");
+  ledSet(LED_READY);
+}
+
+function showSettings() {
+  state.inSettings = true;
+  state.settingsCursor = 0;
+  syncSettingsDisplay();
+  elSettingsOvr.classList.add("active");
+}
+
+function hideSettings() {
+  state.inSettings = false;
+  elSettingsOvr.classList.remove("active");
+}
+
+function syncSettingsDisplay() {
+  elSVerbosity.textContent = state.verbosity === "brief" ? "Brief" : "Detailed";
+  elSEmergency.textContent = state.emergencyContact || "Not set";
+  elSLocations.textContent = `${state.savedLocations.length} saved`;
+  // highlight active setting
+  document.querySelectorAll(".setting-row").forEach((row, i) => {
+    row.style.opacity = i === state.settingsCursor ? "1" : "0.45";
+  });
+}
+
+function showLocations() {
+  state.inLocations = true;
+  state.locationCursor = 0;
+  renderLocations();
+  elLocOverlay.classList.add("active");
+}
+
+function hideLocations() {
+  state.inLocations = false;
+  elLocOverlay.classList.remove("active");
+}
+
+function renderLocations() {
+  const title = document.getElementById("locations-title");
+  // Remove old items (keep title)
+  while (elLocOverlay.children.length > 1) {
+    elLocOverlay.removeChild(elLocOverlay.lastChild);
+  }
+
+  if (state.savedLocations.length === 0) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "font-size:14px;color:#555;padding:12px 0;text-align:center;";
+    empty.textContent = "No saved locations.\nUse voice to add.";
+    elLocOverlay.appendChild(empty);
+  } else {
+    const ICONS = ["🏠", "💼", "💊", "📍"];
+    state.savedLocations.forEach((loc, i) => {
+      const item = document.createElement("div");
+      item.className = "location-item" + (i === state.locationCursor ? " selected" : "");
+      item.innerHTML = `
+        <span class="loc-icon">${ICONS[i % ICONS.length]}</span>
+        <div class="loc-info">
+          <div class="loc-name">${escHtml(loc.name)}</div>
+          <div class="loc-addr">${escHtml(loc.address || "")}</div>
+        </div>`;
+      elLocOverlay.appendChild(item);
+    });
+  }
+
+  const nav = document.createElement("div");
+  nav.style.cssText = "font-size:11px;color:#444;text-align:center;margin-top:auto;";
+  nav.textContent = "scroll=select · PTT=navigate · hold=delete";
+  elLocOverlay.appendChild(nav);
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ─── OpenClaw calls ───────────────────────────────────────────────────────────
+
+async function ocCameraDescribe(intent, category) {
+  // intent: 'see' | 'read' | 'identify' | 'scan360'
+  await R1.ocSend("voice-guide", "camera-analyze", {
+    intent,
+    category:   category || null,
+    verbosity:  state.verbosity,
+  });
+  const resp = await R1.ocReceive({ timeoutMs: 40000 });
+  return resp.data;
+}
+
+async function ocGetGPS() {
+  await R1.ocSend("voice-guide", "get-gps", {});
+  const resp = await R1.ocReceive({ timeoutMs: 15000 });
+  return resp.data;
+}
+
+async function ocSendEmergencySMS(coords, contact) {
+  await R1.ocSend("voice-guide", "emergency-sms", {
+    coords,
+    contact,
+    message: `EMERGENCY: VoiceGuide user needs help. Location: ${coords.formatted || coords.lat + "," + coords.lon}`,
+  });
+  const resp = await R1.ocReceive({ timeoutMs: 20000 });
+  return resp.data;
+}
+
+// ─── Core action handlers ─────────────────────────────────────────────────────
+
+async function doSeeMode() {
+  if (state.scanning) return;
+  state.scanning = true;
+  ledPulseWhite();
+  showScanOverlay("Scanning surroundings...", "");
+  renderDescription("Scanning...", "SCANNING");
+  await R1.speak("Scanning surroundings.");
+
+  try {
+    const result = await ocCameraDescribe("see", null);
+    hideScanOverlay();
+    state.scanning = false;
+
+    const desc = result?.description || "No scene description available.";
+    const hasHazard = result?.hazard || /hazard|danger|obstacle|step|traffic|caution/i.test(desc);
+
+    renderDescription(desc, "SURROUNDINGS");
+
+    if (hasHazard) {
+      ledHazardBlink();
+      await R1.speak("Hazard detected. " + desc);
+    } else {
+      ledSet(LED_READY);
+      await R1.speak(desc);
+    }
+  } catch (err) {
+    hideScanOverlay();
+    state.scanning = false;
+    ledSet(LED_READY);
+    const msg = "Camera scan failed. Please try again.";
+    renderDescription(msg, "ERROR");
+    await R1.speak(msg);
+  }
+}
+
+async function doReadMode() {
+  if (state.scanning) return;
+  state.scanning = true;
+  ledPulseWhite();
+  showScanOverlay("Reading text...", "");
+  renderDescription("Reading...", "READING");
+  await R1.speak("Reading visible text.");
+
+  try {
+    const result = await ocCameraDescribe("read", null);
+    hideScanOverlay();
+    state.scanning = false;
+
+    const text = result?.text || "No readable text found.";
+    renderDescription(text, "TEXT FOUND");
+    ledSet(LED_READY);
+    await R1.speak(text);
+  } catch (err) {
+    hideScanOverlay();
+    state.scanning = false;
+    ledSet(LED_READY);
+    const msg = "Text scan failed. Please try again.";
+    renderDescription(msg, "ERROR");
+    await R1.speak(msg);
+  }
+}
+
+async function doIdentifyMode() {
+  if (state.scanning) return;
+  state.scanning = true;
+  const cat = IDENTIFY_CATEGORIES[state.catIndex];
+  ledPulseWhite();
+  showScanOverlay(`Identifying ${cat.toLowerCase()}...`, "");
+  renderDescription("Identifying...", cat);
+  await R1.speak(`Identifying ${cat.toLowerCase()}.`);
+
+  try {
+    const result = await ocCameraDescribe("identify", cat.toLowerCase());
+    hideScanOverlay();
+    state.scanning = false;
+
+    const desc = result?.description || `No ${cat.toLowerCase()} found.`;
+    const hasHazard = cat === "HAZARDS" && (result?.hazard || desc !== `No ${cat.toLowerCase()} found.`);
+    renderDescription(desc, cat);
+
+    if (hasHazard) {
+      ledHazardBlink();
+      await R1.speak("Warning. " + desc);
+    } else {
+      ledSet(LED_READY);
+      await R1.speak(desc);
+    }
+  } catch (err) {
+    hideScanOverlay();
+    state.scanning = false;
+    ledSet(LED_READY);
+    const msg = `${cat} identification failed.`;
+    renderDescription(msg, "ERROR");
+    await R1.speak(msg);
+  }
+}
+
+async function do360Scan() {
+  if (state.scanning) return;
+  state.scanning = true;
+  ledPulseWhite();
+  await R1.speak("Starting three-sixty scan. Please rotate slowly.");
+
+  const STEPS = 4;
+  const descriptions = [];
+
+  for (let i = 0; i < STEPS; i++) {
+    const angle = i * 90;
+    const dir   = ["North", "East", "South", "West"][i];
+    showScanOverlay(`360° Scan (${i + 1}/${STEPS})`, `Facing ${dir}...`);
+    renderDescription(`Scanning ${dir}...`, `360° — ${dir}`);
+
+    try {
+      await R1.speak(`Scanning ${dir}.`);
+      const result = await ocCameraDescribe("scan360", null);
+      if (result?.description) descriptions.push(`${dir}: ${result.description}`);
+    } catch (_) {
+      descriptions.push(`${dir}: scan failed`);
+    }
+
+    if (i < STEPS - 1) {
+      await R1.speak(`Turn ninety degrees ${i === 0 ? "right" : "again"}.`);
+      await delay(3000); // give user time to rotate
+    }
+  }
+
+  hideScanOverlay();
+  state.scanning = false;
+
+  const fullDesc = descriptions.join(". ") || "Scan complete. No data returned.";
+  const hasHazard = /hazard|danger|obstacle|step|traffic|caution/i.test(fullDesc);
+
+  renderDescription(fullDesc, "360° SCAN");
+
+  if (hasHazard) {
+    ledHazardBlink();
+    await R1.speak("Scan complete. Hazard detected. " + fullDesc);
+  } else {
+    ledSet(LED_READY);
+    await R1.speak("Scan complete. " + fullDesc);
+  }
+}
+
+async function doEmergency() {
+  showEmergency();
+  elEmerStatus.textContent = "Locating position...";
+  await R1.speak("Emergency mode. Locating your position.");
+
+  let coordsText = "Position unknown";
+  let coords = null;
+
+  try {
+    const gpsResult = await ocGetGPS();
+    coords    = gpsResult;
+    coordsText = gpsResult?.formatted || `Latitude ${gpsResult?.lat}, Longitude ${gpsResult?.lon}`;
+    elEmerStatus.textContent = coordsText;
+    await R1.speak(`Your position is ${coordsText}.`);
+  } catch (_) {
+    elEmerStatus.textContent = "GPS unavailable.";
+    await R1.speak("GPS unavailable. Location unknown.");
+  }
+
+  // Send SMS if contact configured
+  if (state.emergencyContact) {
+    elEmerStatus.textContent = "Alerting contact...";
+    await R1.speak("Sending emergency alert to your contact.");
+    try {
+      await ocSendEmergencySMS(coords || { formatted: "unknown" }, state.emergencyContact);
+      elEmerStatus.textContent = "Alert sent. Help is coming.";
+      await R1.speak("Emergency alert sent. Help is on the way.");
+    } catch (_) {
+      elEmerStatus.textContent = "Alert failed. Call for help.";
+      await R1.speak("Alert failed. Please call for help.");
+    }
+  } else {
+    elEmerStatus.textContent = "No contact set. Call 911.";
+    await R1.speak("No emergency contact set. Please call nine one one.");
+  }
+
+  // Blink red LED repeatedly
+  let blinkCount = 0;
+  const blinkHandle = setInterval(() => {
+    blinkCount++;
+    document.documentElement.style.border = `5px solid ${blinkCount % 2 === 0 ? LED_EMERGENCY : "#330000"}`;
+  }, 500);
+
+  // Stay in emergency mode until long-press to cancel
+  window._emergencyBlinkHandle = blinkHandle;
+}
+
+function cancelEmergency() {
+  if (window._emergencyBlinkHandle) {
+    clearInterval(window._emergencyBlinkHandle);
+    window._emergencyBlinkHandle = null;
+  }
+  hideEmergency();
+  ledSet(LED_READY);
+  R1.speak("Emergency mode cancelled.");
+}
+
+// ─── Settings actions ─────────────────────────────────────────────────────────
+
+async function settingsPttAction() {
+  if (state.settingsCursor === 0) {
+    // cycle verbosity
+    state.verbosity = state.verbosity === "brief" ? "detailed" : "brief";
+    await R1.storageSet("verbosity", state.verbosity);
+    syncSettingsDisplay();
+    await R1.speak(`Verbosity set to ${state.verbosity}.`);
+  } else if (state.settingsCursor === 1) {
+    // read emergency contact — uses voice input
+    await R1.speak("Say your emergency contact's phone number or name.");
+    ledSet("#378ADD"); // blue = listening
+    CreationVoiceHandler.postMessage("start");
+    // response handled in onPluginMessage
+    state._awaitingVoiceFor = "emergency-contact";
+  }
+}
+
+function settingsScrollDown() {
+  // move to next setting
+  const maxCursor = 1; // 0=verbosity, 1=emergency
+  state.settingsCursor = (state.settingsCursor + 1) % (maxCursor + 1);
+  syncSettingsDisplay();
+  const labels = ["verbosity", "emergency contact"];
+  R1.speak(`Setting: ${labels[state.settingsCursor]}.`);
+}
+
+function settingsScrollUp() {
+  const maxCursor = 1;
+  state.settingsCursor = (state.settingsCursor - 1 + maxCursor + 1) % (maxCursor + 1);
+  syncSettingsDisplay();
+  const labels = ["verbosity", "emergency contact"];
+  R1.speak(`Setting: ${labels[state.settingsCursor]}.`);
+}
+
+// ─── Locations actions ────────────────────────────────────────────────────────
+
+async function locationsPttAction() {
+  if (state.savedLocations.length === 0) {
+    await R1.speak("No saved locations. Say a location name to save current position.");
+    state._awaitingVoiceFor = "save-location-name";
+    ledSet("#378ADD");
+    CreationVoiceHandler.postMessage("start");
+    return;
+  }
+
+  const loc = state.savedLocations[state.locationCursor];
+  await R1.speak(`Navigating to ${loc.name}. ${loc.address || "Address not set."}`);
+  // send navigate command via OpenClaw
+  try {
+    await R1.ocSend("voice-guide", "navigate-to", { location: loc });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+    const nav = resp.data?.instructions || "Navigation started.";
+    renderDescription(nav, "NAVIGATING");
+    await R1.speak(nav);
+  } catch (_) {
+    await R1.speak("Navigation unavailable. Address saved for reference.");
+  }
+}
+
+async function locationsLongPressAction() {
+  if (state.savedLocations.length === 0) return;
+  const loc = state.savedLocations[state.locationCursor];
+  // confirm delete
+  await R1.speak(`Delete ${loc.name}? Press PTT again to confirm.`);
+  state._awaitingDeleteConfirm = true;
+}
+
+function locationsScrollUp() {
+  if (state.savedLocations.length === 0) return;
+  state.locationCursor = (state.locationCursor - 1 + state.savedLocations.length) % state.savedLocations.length;
+  renderLocations();
+  const loc = state.savedLocations[state.locationCursor];
+  R1.speak(loc.name);
+}
+
+function locationsScrollDown() {
+  if (state.savedLocations.length === 0) return;
+  state.locationCursor = (state.locationCursor + 1) % state.savedLocations.length;
+  renderLocations();
+  const loc = state.savedLocations[state.locationCursor];
+  R1.speak(loc.name);
+}
+
+// ─── PTT tap counting (debounced) ────────────────────────────────────────────
+
+function handleTap() {
+  const now = Date.now();
+  if (now - state.lastPttAt < PTT_DEBOUNCE_MS) return; // debounce for tremor users
+  state.lastPttAt = now;
+  state.tapCount++;
+
+  if (state.tapTimer) clearTimeout(state.tapTimer);
+
+  state.tapTimer = setTimeout(() => {
+    const taps = state.tapCount;
+    state.tapCount = 0;
+    state.tapTimer = null;
+    dispatchTaps(taps);
+  }, TRIPLE_TAP_MS);
+}
+
+function dispatchTaps(taps) {
+  // Emergency takes priority in all modes
+  if (taps === 3) {
+    doEmergency();
+    return;
+  }
+
+  if (state.inEmergency) {
+    // any tap in emergency = cancel (except triple, handled above)
+    cancelEmergency();
+    return;
+  }
+
+  if (state.inSettings) {
+    settingsPttAction();
+    return;
+  }
+
+  if (state.inLocations) {
+    if (state._awaitingDeleteConfirm && taps === 1) {
+      state._awaitingDeleteConfirm = false;
+      const removed = state.savedLocations.splice(state.locationCursor, 1);
+      if (state.locationCursor >= state.savedLocations.length) {
+        state.locationCursor = Math.max(0, state.savedLocations.length - 1);
+      }
+      R1.storageSet("savedLocations", state.savedLocations);
+      renderLocations();
+      R1.speak(`${removed[0].name} deleted.`);
+    } else {
+      state._awaitingDeleteConfirm = false;
+      locationsPttAction();
+    }
+    return;
+  }
+
+  if (taps === 2) {
+    do360Scan();
+    return;
+  }
+
+  // taps === 1: mode-specific action
+  const modeName = MODES[state.mode];
+  if (modeName === "SEE")      doSeeMode();
+  else if (modeName === "READ") doReadMode();
+  else if (modeName === "IDENTIFY") doIdentifyMode();
+  else if (modeName === "LOCATIONS") locationsPttAction();
+  else if (modeName === "SETTINGS") settingsPttAction();
+}
+
+// ─── PTT event handlers ───────────────────────────────────────────────────────
+
+function onSideClick() {
+  handleTap();
+}
+
+function onLongPressStart() {
+  const now = Date.now();
+  if (now - state.lastPttAt < PTT_DEBOUNCE_MS) return;
+  state.lastPttAt = now;
+
+  if (state.inEmergency) {
+    cancelEmergency();
+    return;
+  }
+
+  if (state.inSettings) {
+    hideSettings();
+    ledSet(LED_READY);
+    R1.speak("Settings closed.");
+    return;
+  }
+
+  if (state.inLocations) {
+    locationsLongPressAction();
+    return;
+  }
+
+  // In main view — long press = READ mode action
+  doReadMode();
+}
+
+function onLongPressEnd() {
+  // no action needed on release
+}
+
+// ─── Scroll handlers ──────────────────────────────────────────────────────────
+
+async function onScrollUp() {
+  if (state.scanning) return;
+
+  if (state.inEmergency) return;
+
+  if (state.inSettings) {
+    settingsScrollUp();
+    return;
+  }
+
+  if (state.inLocations) {
+    locationsScrollUp();
+    return;
+  }
+
+  const modeName = MODES[state.mode];
+
+  if (modeName === "IDENTIFY") {
+    // scroll within identify categories
+    state.catIndex = (state.catIndex - 1 + IDENTIFY_CATEGORIES.length) % IDENTIFY_CATEGORIES.length;
+    renderMain();
+    await R1.speak(IDENTIFY_CATEGORIES[state.catIndex].toLowerCase());
+    return;
+  }
+
+  // exit SETTINGS or LOCATIONS back to previous mode
+  if (modeName === "SETTINGS") {
+    hideSettings();
+    state.mode = state.mode > 0 ? state.mode - 1 : 0;
+    renderMain();
+    ledSet(LED_READY);
+    await R1.speak(MODES[state.mode]);
+    return;
+  }
+
+  if (modeName === "LOCATIONS") {
+    hideLocations();
+    state.mode = state.mode > 0 ? state.mode - 1 : 0;
+    renderMain();
+    ledSet(LED_READY);
+    await R1.speak(MODES[state.mode]);
+    return;
+  }
+
+  // cycle mode up
+  state.mode = (state.mode - 1 + MODES.length) % MODES.length;
+  await enterMode(state.mode);
+}
+
+async function onScrollDown() {
+  if (state.scanning) return;
+
+  if (state.inEmergency) return;
+
+  if (state.inSettings) {
+    settingsScrollDown();
+    return;
+  }
+
+  if (state.inLocations) {
+    locationsScrollDown();
+    return;
+  }
+
+  const modeName = MODES[state.mode];
+
+  if (modeName === "IDENTIFY") {
+    state.catIndex = (state.catIndex + 1) % IDENTIFY_CATEGORIES.length;
+    renderMain();
+    await R1.speak(IDENTIFY_CATEGORIES[state.catIndex].toLowerCase());
+    return;
+  }
+
+  // cycle mode down
+  state.mode = (state.mode + 1) % MODES.length;
+  await enterMode(state.mode);
+}
+
+async function enterMode(modeIndex) {
+  const name = MODES[modeIndex];
+
+  if (name === "SETTINGS") {
+    showSettings();
+    ledSet(LED_PROCESSING);
+    syncSettingsDisplay();
+    await R1.speak("Settings.");
+    return;
+  }
+
+  if (name === "LOCATIONS") {
+    showLocations();
+    ledSet(LED_READY);
+    if (state.savedLocations.length === 0) {
+      await R1.speak("Locations. No saved locations.");
+    } else {
+      await R1.speak(`Locations. ${state.savedLocations.length} saved.`);
+    }
+    return;
+  }
+
+  // Exit settings/locations overlays if open
+  if (state.inSettings)   hideSettings();
+  if (state.inLocations)  hideLocations();
+
+  renderMain();
+  ledSet(LED_READY);
+
+  const announcements = {
+    SEE:      "See mode. Press PTT to describe surroundings.",
+    READ:     "Read mode. Long press to read visible text.",
+    IDENTIFY: `Identify mode. Category: ${IDENTIFY_CATEGORIES[state.catIndex]}. Scroll to change.`,
+  };
+  await R1.speak(announcements[name] || name);
+}
+
+// ─── Voice input handler ──────────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (data.type === "sttEnded" && data.transcript) {
+    handleVoiceTranscript(data.transcript);
+  }
+};
+
+async function handleVoiceTranscript(transcript) {
+  ledSet(LED_READY);
+
+  if (state._awaitingVoiceFor === "emergency-contact") {
+    state._awaitingVoiceFor = null;
+    state.emergencyContact = transcript.trim();
+    await R1.storageSet("emergencyContact", state.emergencyContact);
+    syncSettingsDisplay();
+    await R1.speak(`Emergency contact set to ${state.emergencyContact}.`);
+    return;
+  }
+
+  if (state._awaitingVoiceFor === "save-location-name") {
+    state._awaitingVoiceFor = null;
+    const locName = transcript.trim();
+    await R1.speak(`Saving location as ${locName}. Getting current position.`);
+    ledPulseWhite();
+    try {
+      const gps = await ocGetGPS();
+      stopPulseLed();
+      ledSet(LED_READY);
+      const newLoc = {
+        name:    locName,
+        address: gps?.formatted || gps?.address || "",
+        coords:  { lat: gps?.lat, lon: gps?.lon },
+      };
+      state.savedLocations.push(newLoc);
+      await R1.storageSet("savedLocations", state.savedLocations);
+      renderLocations();
+      await R1.speak(`Location ${locName} saved.`);
+    } catch (_) {
+      stopPulseLed();
+      ledSet(LED_READY);
+      // save without GPS
+      const newLoc = { name: locName, address: "", coords: null };
+      state.savedLocations.push(newLoc);
+      await R1.storageSet("savedLocations", state.savedLocations);
+      renderLocations();
+      await R1.speak(`Location ${locName} saved without GPS.`);
+    }
+  }
+}
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// ─── Storage init ─────────────────────────────────────────────────────────────
+
+async function loadSettings() {
+  const verbosity = await R1.storageGet("verbosity");
+  if (verbosity) state.verbosity = verbosity;
+
+  const contact = await R1.storageGet("emergencyContact");
+  if (contact) state.emergencyContact = contact;
+
+  const locations = await R1.storageGet("savedLocations");
+  if (Array.isArray(locations)) state.savedLocations = locations;
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+async function boot() {
+  // Wire up events
+  window.addEventListener("sideClick",      onSideClick);
+  window.addEventListener("longPressStart", onLongPressStart);
+  window.addEventListener("longPressEnd",   onLongPressEnd);
+  window.addEventListener("scrollUp",       onScrollUp);
+  window.addEventListener("scrollDown",     onScrollDown);
+
+  // Load persisted settings
+  await loadSettings();
+
+  // Initial render
+  renderMain();
+  renderDescription("Press PTT to describe surroundings.", "READY");
+  ledSet(LED_READY);
+
+  // Announce startup
+  await R1.speak("VoiceGuide ready. Press PTT to describe surroundings. Triple tap for emergency.");
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

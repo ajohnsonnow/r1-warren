@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Metronome Pro R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4a2a35;
+}
+.hdr-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1a0d12;
+  color: #5a3040;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  background: #080305;
+}
+
+#screen-home {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#home-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 20px;
+}
+
+#home-icon {
+  font-size: 50px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+#home-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+
+#home-subtitle {
+  font-size: 10px;
+  color: #3a2028;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+#screen-metronome {
+  background: #0d0608;
+  padding: 0;
+}
+
+#metronome-canvas {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+#bpm-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#bpm-display {
+  font-size: 28px;
+  font-weight: 700;
+  color: #c0d0f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#time-signature-label {
+  font-size: 9px;
+  color: #6a7a9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 8px;
+}
+
+#time-signature-display {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f0f4ff;
+}
+
+#tap-tempo-prompt {
+  font-size: 9px;
+  color: #2a1820;
+  text-align: center;
+  padding: 3px 8px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="screen-home" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Metronome Pro R1</div>
+    <div class="hdr-badge">v1</div>
+  </div>
+
+  <div id="home-content">
+    <div id="home-icon">♩</div>
+    <div id="home-title">Metronome Pro R1</div>
+    <div id="home-subtitle">
+      Scroll to set BPM, tap PTT for tap-tempo.
+      Long press cycles time signature.
+    </div>
+  </div>
+
+  <div class="hint" id="home-hint">PTT = tap tempo · scroll = BPM · hold = cycle time signature</div>
+</div>
+
+<!-- METRONOME SCREEN -->
+<div id="screen-metronome" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Metronome</div>
+    <div class="hdr-badge" id="bpm-badge">BPM</div>
+  </div>
+
+  <div id="metronome-canvas">
+    <canvas id="metronome-display"></canvas>
+    <div id="tap-tempo-prompt">Tap PTT for tap-tempo</div>
+  </div>
+</div>
+
+</body>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = { appName: 'Metronome Pro R1', appIcon: '♩' };
+
+const S = {
+  screen: 'home',
+  bpm: 120,
+  timeSignature: '4/4',
+  tapTimes: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveMetronome() {
+  try {
+    await R1.storageSet('metronome_last', { bpm: S.bpm, timeSignature: S.timeSignature });
+  } catch (_) {}
+}
+
+async function loadMetronome() {
+  try {
+    const last = await R1.storageGet('metronome_last');
+    if (last) {
+      S.bpm = last.bpm || 120;
+      S.timeSignature = last.timeSignature || '4/4';
+      updateDisplay();
+    }
+  } catch (_) {}
+}
+
+function updateDisplay() {
+  $('bpm-display').textContent = `${S.bpm}`;
+  $('time-signature-display').textContent = `${S.timeSignature}`;
+  drawCanvas();
+}
+
+function drawCanvas() {
+  const canvas = $('#metronome-display');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 240;
+  canvas.height = 150;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#c0d0f0';
+  ctx.font = '24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`BPM: ${S.bpm}`, canvas.width / 2, canvas.height / 2 - 10);
+  ctx.fillText(`Time Sig: ${S.timeSignature}`, canvas.width / 2, canvas.height / 2 + 10);
+}
+
+let audioContext;
+let oscillator;
+
+function startMetronome() {
+  if (!audioContext) {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (!oscillator) {
+    oscillator = audioContext.createOscillator();
+    oscillator.type = 'square';
+    oscillator.connect(audioContext.destination);
+    oscillator.start();
+  }
+  oscillator.frequency.setValueAtTime(440 * Math.pow(2, (S.bpm - 69) / 12), audioContext.currentTime);
+
+  const interval = 60000 / S.bpm;
+  let count = 0;
+
+  function tick() {
+    if (count % parseInt(S.timeSignature.split('/')[0]) === 0) {
+      oscillator.frequency.setValueAtTime(880 * Math.pow(2, (S.bpm - 69) / 12), audioContext.currentTime);
+    } else {
+      oscillator.frequency.setValueAtTime(440 * Math.pow(2, (S.bpm - 69) / 12), audioContext.currentTime);
+    }
+    count++;
+    setTimeout(tick, interval);
+  }
+
+  tick();
+}
+
+function stopMetronome() {
+  if (oscillator) {
+    oscillator.stop();
+    oscillator = null;
+  }
+}
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'home') {
+    showScreen('metronome');
+    speak('Metronome ready.');
+    startMetronome();
+  } else if (S.screen === 'metronome') {
+    stopMetronome();
+    speak('Metronome stopped.');
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'metronome') {
+    S.bpm = Math.max(60, S.bpm - 1);
+    updateDisplay();
+    speak(`BPM set to ${S.bpm}`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'metronome') {
+    S.bpm = Math.min(220, S.bpm + 1);
+    updateDisplay();
+    speak(`BPM set to ${S.bpm}`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'metronome') {
+    const timeSignatures = ['4/4', '3/4', '6/8'];
+    const index = timeSignatures.indexOf(S.timeSignature);
+    S.timeSignature = timeSignatures[(index + 1) % timeSignatures.length];
+    updateDisplay();
+    speak(`Time signature set to ${S.timeSignature}`);
+  }
+});
+
+window.addEventListener('sideClick', () => {
+  if (S.screen === 'metronome') {
+    stopMetronome();
+    speak('Metronome stopped.');
+  }
+});
+
+let tapStartTime = null;
+
+window.addEventListener('sideClick', async (event) => {
+  const now = Date.now();
+  if (tapStartTime !== null) {
+    S.tapTimes.push(now - tapStartTime);
+    if (S.tapTimes.length > 8) {
+      S.tapTimes.shift();
+    }
+    const averageBpm = 60000 / (S.tapTimes.reduce((a, b) => a + b, 0) / S.tapTimes.length);
+    S.bpm = Math.round(averageBpm);
+    updateDisplay();
+    speak(`BPM set to ${S.bpm}`);
+  }
+  tapStartTime = now;
+});
+
+led('off');
+speak('Metronome Pro R1 ready. Press PTT to start.');
+loadMetronome();
+</script>
+
+</html>

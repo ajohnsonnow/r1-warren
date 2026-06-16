@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EmailTriage</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0a0d12;
+  color: #e8eaf0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #378ADD;
+  user-select: none;
+}
+
+/* ── Screens ──────────────────────────────────────── */
+.screen {
+  width: 100%;
+  height: 100%;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+/* ── Shared header ─────────────────────────────────── */
+.hdr {
+  flex-shrink: 0;
+  background: #111520;
+  border-bottom: 1px solid #1e2433;
+  padding: 5px 8px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+}
+
+.hdr-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #606880;
+  text-transform: uppercase;
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: #1e2433;
+  color: #606880;
+  letter-spacing: 0.04em;
+}
+.badge.blue   { background: #0f2340; color: #378ADD; }
+.badge.amber  { background: #2a1e08; color: #EF9F27; }
+.badge.red    { background: #2a0d0d; color: #E24B4A; }
+.badge.green  { background: #0d1f0a; color: #639922; }
+
+/* ── Bottom hint bar ───────────────────────────────── */
+.hint-bar {
+  flex-shrink: 0;
+  height: 34px;
+  background: #0d1018;
+  border-top: 1px solid #1e2433;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+}
+.hint {
+  font-size: 10px;
+  color: #404860;
+  letter-spacing: 0.02em;
+}
+.hint-center {
+  font-size: 10px;
+  color: #404860;
+}
+
+/* ══ FETCH SCREEN ══════════════════════════════════════ */
+#fetch-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+#fetch-icon {
+  font-size: 34px;
+  opacity: 0.7;
+}
+#fetch-msg {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e0e4f0;
+  text-align: center;
+}
+#fetch-sub {
+  font-size: 12px;
+  color: #505870;
+  text-align: center;
+}
+#fetch-progress-wrap {
+  width: 150px;
+  height: 3px;
+  background: #1e2433;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#fetch-progress {
+  height: 3px;
+  background: #378ADD;
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.4s ease;
+}
+
+/* ══ INBOX SCREEN ═══════════════════════════════════════ */
+#inbox-screen { }
+
+/* Counter row */
+#inbox-counter {
+  flex-shrink: 0;
+  padding: 5px 10px 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border-bottom: 1px solid #1e2433;
+}
+#inbox-count-num {
+  font-size: 26px;
+  font-weight: 700;
+  color: #e8eaf0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+#inbox-count-label {
+  font-size: 12px;
+  color: #505870;
+}
+#inbox-urgent-pill {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #2a0d0d;
+  color: #E24B4A;
+}
+#inbox-urgent-pill.hidden { display: none; }
+
+/* Email card list */
+#email-list {
+  flex: 1;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
+.email-card {
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid #151820;
+  cursor: default;
+  transition: background 0.15s;
+  position: relative;
+}
+.email-card.selected {
+  background: #141a27;
+}
+.email-card-sender {
+  font-size: 14px;
+  font-weight: 700;
+  color: #d8dae8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 188px;
+  padding-right: 22px;
+}
+.email-card-subject {
+  font-size: 12px;
+  color: #808498;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+  margin-top: 1px;
+}
+.email-card-snippet {
+  font-size: 11px;
+  color: #505870;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+  margin-top: 1px;
+}
+.urgency-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.urgency-dot.urgent  { background: #E24B4A; }
+.urgency-dot.today   { background: #EF9F27; }
+.urgency-dot.normal  { background: transparent; }
+
+/* Scroll nav indicator */
+#scroll-nav {
+  flex-shrink: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.nav-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1e2433;
+  transition: background 0.2s;
+}
+.nav-dot.active { background: #378ADD; }
+
+/* ══ EMAIL DETAIL SCREEN ════════════════════════════════ */
+#detail-screen { }
+
+#detail-sender-row {
+  flex-shrink: 0;
+  padding: 7px 10px 3px;
+  border-bottom: 1px solid #1e2433;
+}
+#detail-sender {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e8eaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+#detail-subject {
+  font-size: 12px;
+  color: #808498;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+  margin-top: 2px;
+}
+#detail-meta {
+  font-size: 10px;
+  color: #404860;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#detail-urgency-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+#detail-urgency-badge.urgent { background: #2a0d0d; color: #E24B4A; }
+#detail-urgency-badge.today  { background: #2a1e08; color: #EF9F27; }
+#detail-urgency-badge.normal { display: none; }
+
+#detail-body {
+  flex: 1;
+  overflow: hidden;
+  padding: 6px 10px;
+  position: relative;
+}
+#detail-body-text {
+  font-size: 12px;
+  color: #a0a8c0;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* Reading animation */
+#reading-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: #378ADD;
+  width: 0%;
+  transition: width 0.3s linear;
+}
+
+/* Action tray (scroll up = reply, down = archive) */
+#detail-actions {
+  flex-shrink: 0;
+  display: flex;
+  height: 36px;
+}
+.detail-action-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: none;
+  cursor: default;
+  transition: background 0.15s;
+}
+#btn-reply   { background: #0f2340; color: #378ADD; border-right: 1px solid #1e2433; }
+#btn-archive { background: #1a2010; color: #639922; }
+#btn-reply.hover   { background: #162e52; }
+#btn-archive.hover { background: #1e2a14; }
+
+/* ══ REPLY SCREEN ═══════════════════════════════════════ */
+#reply-screen { }
+
+#reply-to-row {
+  flex-shrink: 0;
+  padding: 7px 10px 4px;
+  border-bottom: 1px solid #1e2433;
+}
+#reply-to-label {
+  font-size: 10px;
+  color: #404860;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+#reply-to-addr {
+  font-size: 13px;
+  font-weight: 600;
+  color: #808498;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+#reply-body {
+  flex: 1;
+  overflow: hidden;
+  padding: 6px 10px;
+}
+#reply-body-text {
+  font-size: 13px;
+  color: #c0c8e0;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+#reply-state-bar {
+  flex-shrink: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  gap: 6px;
+}
+#reply-state-bar.listening { background: #0a1a2a; color: #378ADD; }
+#reply-state-bar.draft     { background: #0a1a2a; color: #EF9F27; }
+#reply-state-bar.ready     { background: #0d1a0a; color: #639922; }
+#reply-state-bar.sending   { background: #0a1a2a; color: #378ADD; }
+
+/* ══ BATCH SCREEN ═══════════════════════════════════════ */
+#batch-screen {
+  align-items: stretch;
+}
+#batch-title {
+  flex-shrink: 0;
+  padding: 8px 10px 5px;
+  border-bottom: 1px solid #1e2433;
+}
+#batch-title-text {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e0e4f0;
+}
+#batch-title-sub {
+  font-size: 11px;
+  color: #505870;
+  margin-top: 1px;
+}
+#batch-option-list {
+  flex: 1;
+  overflow: hidden;
+  padding: 4px 0;
+}
+.batch-option {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #a0a8c0;
+  border-bottom: 1px solid #151820;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.batch-option.selected {
+  background: #141a27;
+  color: #e0e4f0;
+}
+.batch-option::before {
+  content: '  ';
+}
+.batch-option.selected::before {
+  content: '› ';
+  color: #378ADD;
+  font-weight: 700;
+}
+
+/* ══ DONE SCREEN ════════════════════════════════════════ */
+#done-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#done-icon {
+  font-size: 36px;
+  opacity: 0.85;
+}
+#done-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #639922;
+}
+#done-sub {
+  font-size: 12px;
+  color: #505870;
+  text-align: center;
+  line-height: 1.5;
+  padding: 0 16px;
+}
+
+/* ══ ERROR SCREEN ═══════════════════════════════════════ */
+#error-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  text-align: center;
+}
+#error-icon  { font-size: 30px; opacity: 0.8; }
+#error-msg   { font-size: 13px; font-weight: 600; color: #E24B4A; }
+#error-sub   { font-size: 11px; color: #505870; line-height: 1.5; }
+
+/* ══ ANIMATIONS ═════════════════════════════════════════ */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.2; }
+}
+.pulse { animation: pulse-dot 1.1s ease-in-out infinite; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.spin { display: inline-block; animation: spin 1.2s linear infinite; }
+</style>
+</head>
+<body>
+
+<!-- ══ FETCH SCREEN ══════════════════════════════════════ -->
+<div id="fetch-screen" class="screen">
+  <div id="fetch-icon"><span class="spin">⟳</span></div>
+  <div id="fetch-msg">Fetching inbox…</div>
+  <div id="fetch-sub">Checking your email</div>
+  <div id="fetch-progress-wrap">
+    <div id="fetch-progress"></div>
+  </div>
+</div>
+
+<!-- ══ INBOX SCREEN ══════════════════════════════════════ -->
+<div id="inbox-screen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">EmailTriage</span>
+    <span id="inbox-badge" class="badge amber">INBOX</span>
+  </div>
+  <div id="inbox-counter">
+    <span id="inbox-count-num">0</span>
+    <span id="inbox-count-label">unread</span>
+    <span id="inbox-urgent-pill" class="hidden">0 urgent</span>
+  </div>
+  <div id="email-list"></div>
+  <div id="scroll-nav"></div>
+  <div class="hint-bar">
+    <span class="hint">↑↓ browse</span>
+    <span class="hint-center">tap=read</span>
+    <span class="hint">hold=batch</span>
+  </div>
+</div>
+
+<!-- ══ EMAIL DETAIL SCREEN ═══════════════════════════════ -->
+<div id="detail-screen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">Reading</span>
+    <span id="detail-badge" class="badge blue">1/1</span>
+  </div>
+  <div id="detail-sender-row">
+    <div id="detail-sender">Sender</div>
+    <div id="detail-subject">Subject</div>
+    <div id="detail-meta">
+      <span id="detail-time"></span>
+      <span id="detail-urgency-badge" class="normal"></span>
+    </div>
+  </div>
+  <div id="detail-body">
+    <div id="detail-body-text"></div>
+    <div id="reading-bar"></div>
+  </div>
+  <div id="detail-actions">
+    <div class="detail-action-btn" id="btn-reply">↑ REPLY</div>
+    <div class="detail-action-btn" id="btn-archive">↓ ARCHIVE</div>
+  </div>
+</div>
+
+<!-- ══ REPLY SCREEN ══════════════════════════════════════ -->
+<div id="reply-screen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">Reply</span>
+    <span id="reply-badge" class="badge blue">DRAFT</span>
+  </div>
+  <div id="reply-to-row">
+    <div id="reply-to-label">To</div>
+    <div id="reply-to-addr">sender@example.com</div>
+  </div>
+  <div id="reply-body">
+    <div id="reply-body-text">Tap PTT to dictate your reply…</div>
+  </div>
+  <div id="reply-state-bar" class="draft">PTT to dictate · Hold to send</div>
+  <div class="hint-bar">
+    <span class="hint">tap=dictate</span>
+    <span class="hint-center"></span>
+    <span class="hint">hold=send</span>
+  </div>
+</div>
+
+<!-- ══ BATCH SCREEN ══════════════════════════════════════ -->
+<div id="batch-screen" class="screen">
+  <div class="hdr">
+    <span class="hdr-title">Batch</span>
+    <span id="batch-badge" class="badge amber">BATCH</span>
+  </div>
+  <div id="batch-title">
+    <div id="batch-title-text">Batch Actions</div>
+    <div id="batch-title-sub">Select an action</div>
+  </div>
+  <div id="batch-option-list"></div>
+  <div class="hint-bar">
+    <span class="hint">↑↓ choose</span>
+    <span class="hint-center"></span>
+    <span class="hint">tap=run</span>
+  </div>
+</div>
+
+<!-- ══ DONE SCREEN ═══════════════════════════════════════ -->
+<div id="done-screen" class="screen">
+  <div id="done-icon">✓</div>
+  <div id="done-title">Inbox Zero</div>
+  <div id="done-sub" id="done-sub">All emails handled.<br>Tap PTT to refresh.</div>
+</div>
+
+<!-- ══ ERROR SCREEN ══════════════════════════════════════ -->
+<div id="error-screen" class="screen">
+  <div id="error-icon">⚠</div>
+  <div id="error-msg">Connection failed</div>
+  <div id="error-sub">Check OpenClaw is running.<br>Tap PTT to retry.</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ══════════════════════════════════════════════════════════
+// CONSTANTS
+// ══════════════════════════════════════════════════════════
+
+const STATES = {
+  FETCH:   'fetch',
+  INBOX:   'inbox',
+  DETAIL:  'detail',
+  REPLY:   'reply',
+  BATCH:   'batch',
+  DONE:    'done',
+  ERROR:   'error',
+};
+
+const URGENCY = {
+  URGENT: 'urgent',
+  TODAY:  'today',
+  NORMAL: 'normal',
+};
+
+const STORAGE_KEYS = {
+  HANDLED_LOG:    'et_handled_log',
+  REPLY_TEMPLATES:'et_reply_templates',
+  PRIORITY_SENDERS:'et_priority_senders',
+};
+
+// ══════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════
+
+let state            = STATES.FETCH;
+let emails           = [];         // [{id, sender, senderEmail, subject, snippet, body, urgency, time, handled, archived}]
+let currentIndex     = 0;          // selected email in inbox list
+let handledLog       = [];         // [{id, action, ts}]
+let replyTemplates   = [];         // [{subject, body}]
+let prioritySenders  = [];         // email address strings
+let replyDraft       = '';
+let replySubjectOf   = '';
+let replyEmailId     = '';
+let replyPhase       = 'idle';     // 'idle' | 'listening' | 'draft' | 'ready' | 'sending'
+let sttActive        = false;
+let batchOptions     = [];
+let batchIndex       = 0;
+let fetchTimer       = null;
+let readingBarTimer  = null;
+let blinkStop        = null;
+
+// ══════════════════════════════════════════════════════════
+// DOM REFS
+// ══════════════════════════════════════════════════════════
+
+const $screens = {
+  fetch:  document.getElementById('fetch-screen'),
+  inbox:  document.getElementById('inbox-screen'),
+  detail: document.getElementById('detail-screen'),
+  reply:  document.getElementById('reply-screen'),
+  batch:  document.getElementById('batch-screen'),
+  done:   document.getElementById('done-screen'),
+  error:  document.getElementById('error-screen'),
+};
+
+const $fetchProgress  = document.getElementById('fetch-progress');
+const $fetchMsg       = document.getElementById('fetch-msg');
+const $fetchSub       = document.getElementById('fetch-sub');
+
+const $inboxBadge     = document.getElementById('inbox-badge');
+const $inboxCountNum  = document.getElementById('inbox-count-num');
+const $inboxCountLbl  = document.getElementById('inbox-count-label');
+const $inboxUrgent    = document.getElementById('inbox-urgent-pill');
+const $emailList      = document.getElementById('email-list');
+const $scrollNav      = document.getElementById('scroll-nav');
+
+const $detailBadge    = document.getElementById('detail-badge');
+const $detailSender   = document.getElementById('detail-sender');
+const $detailSubject  = document.getElementById('detail-subject');
+const $detailTime     = document.getElementById('detail-time');
+const $detailUrgency  = document.getElementById('detail-urgency-badge');
+const $detailBody     = document.getElementById('detail-body-text');
+const $readingBar     = document.getElementById('reading-bar');
+
+const $replyBadge     = document.getElementById('reply-badge');
+const $replyToAddr    = document.getElementById('reply-to-addr');
+const $replyBodyText  = document.getElementById('reply-body-text');
+const $replyStateBar  = document.getElementById('reply-state-bar');
+
+const $batchBadge     = document.getElementById('batch-badge');
+const $batchTitleText = document.getElementById('batch-title-text');
+const $batchTitleSub  = document.getElementById('batch-title-sub');
+const $batchOptionList= document.getElementById('batch-option-list');
+
+const $doneSub        = document.getElementById('done-sub');
+const $errorMsg       = document.getElementById('error-msg');
+const $errorSub       = document.getElementById('error-sub');
+
+// ══════════════════════════════════════════════════════════
+// SCREEN MANAGER
+// ══════════════════════════════════════════════════════════
+
+function showScreen(name) {
+  Object.values($screens).forEach(s => s.classList.remove('active'));
+  if ($screens[name]) $screens[name].classList.add('active');
+  state = name;
+}
+
+// ══════════════════════════════════════════════════════════
+// EMAIL LIST RENDERER
+// ══════════════════════════════════════════════════════════
+
+const VISIBLE_ROWS = 3;
+
+function renderInbox() {
+  const active = emails.filter(e => !e.archived);
+  $inboxCountNum.textContent = active.length;
+  $inboxCountLbl.textContent = active.length === 1 ? 'unread' : 'unread';
+
+  const urgentCount = active.filter(e => e.urgency === URGENCY.URGENT).length;
+  if (urgentCount > 0) {
+    $inboxUrgent.textContent = urgentCount + ' urgent';
+    $inboxUrgent.classList.remove('hidden');
+  } else {
+    $inboxUrgent.classList.add('hidden');
+  }
+
+  const hasUrgent = urgentCount > 0;
+  const hasRemaining = active.length > 0;
+  if (!hasRemaining) {
+    $inboxBadge.className = 'badge green';
+    $inboxBadge.textContent = 'ZERO';
+    R1.setLED('green');
+  } else if (hasUrgent) {
+    $inboxBadge.className = 'badge red';
+    $inboxBadge.textContent = 'URGENT';
+    R1.setLED('red');
+  } else {
+    $inboxBadge.className = 'badge amber';
+    $inboxBadge.textContent = 'INBOX';
+    R1.setLED('amber');
+  }
+
+  $emailList.innerHTML = '';
+
+  if (active.length === 0) {
+    const el = document.createElement('div');
+    el.style.cssText = 'padding:24px 10px; text-align:center; font-size:12px; color:#404860;';
+    el.textContent = 'Inbox clear';
+    $emailList.appendChild(el);
+    renderScrollNav(0, 0);
+    return;
+  }
+
+  // Clamp index
+  currentIndex = Math.max(0, Math.min(currentIndex, active.length - 1));
+
+  // Show a window of VISIBLE_ROWS around currentIndex
+  const start = Math.max(0, Math.min(currentIndex, active.length - VISIBLE_ROWS));
+  const end   = Math.min(active.length, start + VISIBLE_ROWS);
+
+  for (let i = start; i < end; i++) {
+    const email = active[i];
+    const card  = document.createElement('div');
+    card.className = 'email-card' + (i === currentIndex ? ' selected' : '');
+
+    const senderEl  = document.createElement('div');
+    senderEl.className = 'email-card-sender';
+    senderEl.textContent = R1.truncate(email.sender, 22);
+
+    const subjectEl = document.createElement('div');
+    subjectEl.className = 'email-card-subject';
+    subjectEl.textContent = R1.truncate(email.subject, 28);
+
+    const snippetEl = document.createElement('div');
+    snippetEl.className = 'email-card-snippet';
+    snippetEl.textContent = R1.truncate(email.snippet, 32);
+
+    const dot = document.createElement('div');
+    dot.className = 'urgency-dot ' + email.urgency;
+
+    card.appendChild(senderEl);
+    card.appendChild(subjectEl);
+    card.appendChild(snippetEl);
+    card.appendChild(dot);
+    $emailList.appendChild(card);
+  }
+
+  renderScrollNav(currentIndex, active.length);
+}
+
+function renderScrollNav(idx, total) {
+  $scrollNav.innerHTML = '';
+  if (total <= 1) return;
+  const dots = Math.min(total, 7);
+  const activeDot = Math.round((idx / Math.max(total - 1, 1)) * (dots - 1));
+  for (let i = 0; i < dots; i++) {
+    const d = document.createElement('div');
+    d.className = 'nav-dot' + (i === activeDot ? ' active' : '');
+    $scrollNav.appendChild(d);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// DETAIL RENDERER
+// ══════════════════════════════════════════════════════════
+
+function renderDetail(email) {
+  const active = emails.filter(e => !e.archived);
+  const pos    = active.findIndex(e => e.id === email.id);
+
+  $detailBadge.textContent = (pos + 1) + '/' + active.length;
+  $detailBadge.className   = email.urgency === URGENCY.URGENT ? 'badge red' : 'badge blue';
+
+  $detailSender.textContent  = email.sender;
+  $detailSubject.textContent = email.subject;
+  $detailTime.textContent    = email.time || '';
+
+  $detailUrgency.className = 'detail-urgency-badge ' + email.urgency;
+  if (email.urgency === URGENCY.URGENT) {
+    $detailUrgency.textContent = 'ACTION TODAY';
+  } else if (email.urgency === URGENCY.TODAY) {
+    $detailUrgency.textContent = 'REVIEW TODAY';
+  } else {
+    $detailUrgency.textContent = '';
+  }
+
+  $detailBody.textContent = email.body || email.snippet || '';
+
+  $readingBar.style.width = '0%';
+}
+
+function animateReadingBar(durationMs) {
+  if (readingBarTimer) clearInterval(readingBarTimer);
+  $readingBar.style.width = '0%';
+  const steps   = 60;
+  const stepMs  = durationMs / steps;
+  let   step    = 0;
+  readingBarTimer = setInterval(() => {
+    step++;
+    $readingBar.style.width = Math.min(100, (step / steps) * 100) + '%';
+    if (step >= steps) clearInterval(readingBarTimer);
+  }, stepMs);
+}
+
+// ══════════════════════════════════════════════════════════
+// BATCH OPTIONS RENDERER
+// ══════════════════════════════════════════════════════════
+
+function buildBatchOptions() {
+  const active   = emails.filter(e => !e.archived);
+  const skipped  = emails.filter(e => !e.archived && e.handled === 'skipped');
+  const newsletters = active.filter(e => isNewsletter(e));
+
+  // Build sender groups (3+ emails from same sender)
+  const senderCounts = {};
+  active.forEach(e => {
+    senderCounts[e.senderEmail] = (senderCounts[e.senderEmail] || 0) + 1;
+  });
+  const bulkSenders = Object.keys(senderCounts).filter(k => senderCounts[k] >= 2);
+
+  const opts = [];
+
+  if (skipped.length > 0) {
+    opts.push({
+      label:   `Archive ${skipped.length} skipped`,
+      action:  'archive_skipped',
+    });
+  }
+
+  if (newsletters.length > 0) {
+    opts.push({
+      label:   `Archive ${newsletters.length} newsletters`,
+      action:  'archive_newsletters',
+    });
+  }
+
+  bulkSenders.forEach(addr => {
+    const name  = active.find(e => e.senderEmail === addr)?.sender || addr;
+    const count = senderCounts[addr];
+    opts.push({
+      label:  `Star all from ${R1.truncate(name, 16)} (${count})`,
+      action: 'star_sender',
+      params: { senderEmail: addr, senderName: name },
+    });
+  });
+
+  opts.push({
+    label:  'Mark all read',
+    action: 'mark_all_read',
+  });
+
+  if (prioritySenders.length > 0) {
+    opts.push({
+      label:  'Filter priority only',
+      action: 'filter_priority',
+    });
+  }
+
+  if (opts.length === 0) {
+    opts.push({
+      label:  'Nothing to batch',
+      action: 'noop',
+    });
+  }
+
+  return opts;
+}
+
+function isNewsletter(email) {
+  const subjectLower  = (email.subject || '').toLowerCase();
+  const senderLower   = (email.sender  || '').toLowerCase();
+  const snippetLower  = (email.snippet || '').toLowerCase();
+  return (
+    subjectLower.includes('newsletter') ||
+    subjectLower.includes('unsubscribe') ||
+    snippetLower.includes('unsubscribe') ||
+    senderLower.includes('noreply') ||
+    senderLower.includes('no-reply') ||
+    senderLower.includes('digest') ||
+    senderLower.includes('newsletter')
+  );
+}
+
+function renderBatch() {
+  batchOptions = buildBatchOptions();
+  batchIndex   = 0;
+  $batchOptionList.innerHTML = '';
+
+  const count = emails.filter(e => !e.archived).length;
+  $batchTitleSub.textContent = count + ' email' + (count !== 1 ? 's' : '') + ' in inbox';
+
+  batchOptions.forEach((opt, i) => {
+    const el = document.createElement('div');
+    el.className = 'batch-option' + (i === 0 ? ' selected' : '');
+    el.textContent = opt.label;
+    $batchOptionList.appendChild(el);
+  });
+}
+
+function updateBatchSelection() {
+  const children = $batchOptionList.querySelectorAll('.batch-option');
+  children.forEach((el, i) => {
+    el.className = 'batch-option' + (i === batchIndex ? ' selected' : '');
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// FETCH INBOX
+// ══════════════════════════════════════════════════════════
+
+async function fetchInbox() {
+  showScreen(STATES.FETCH);
+  R1.setLED('blue');
+  $fetchMsg.textContent = 'Fetching inbox…';
+  $fetchSub.textContent = 'Connecting to mail';
+  $fetchProgress.style.width = '0%';
+
+  let progress = 0;
+  fetchTimer = setInterval(() => {
+    progress = Math.min(progress + 3, 80);
+    $fetchProgress.style.width = progress + '%';
+  }, 200);
+
+  try {
+    await R1.ocSend('email-triage', 'fetch_inbox', {});
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+
+    clearInterval(fetchTimer);
+    $fetchProgress.style.width = '100%';
+
+    if (!resp.data || resp.data.error) {
+      throw new Error(resp.data?.error || 'No data from skill');
+    }
+
+    emails       = (resp.data.emails || []).map(normalizeEmail);
+    currentIndex = 0;
+
+    await loadStorage();
+    applyStorageToEmails();
+
+    await transitionToInbox(resp.data);
+
+  } catch (err) {
+    clearInterval(fetchTimer);
+    showError(err.message || 'Fetch failed');
+  }
+}
+
+function normalizeEmail(raw) {
+  return {
+    id:          raw.id || String(Math.random()),
+    sender:      raw.sender || 'Unknown',
+    senderEmail: raw.senderEmail || raw.sender || '',
+    subject:     raw.subject || '(no subject)',
+    snippet:     raw.snippet || '',
+    body:        raw.body || raw.snippet || '',
+    urgency:     raw.urgency || URGENCY.NORMAL,
+    time:        raw.time || '',
+    handled:     null,
+    archived:    false,
+  };
+}
+
+async function transitionToInbox(data) {
+  showScreen(STATES.INBOX);
+  renderInbox();
+
+  const total   = emails.length;
+  const urgent  = emails.filter(e => e.urgency === URGENCY.URGENT).length;
+  const today   = emails.filter(e => e.urgency === URGENCY.TODAY).length;
+
+  let announcement = '';
+  if (total === 0) {
+    announcement = 'Inbox is clear. No unread emails.';
+    R1.setLED('green');
+  } else if (urgent > 0) {
+    announcement = `You have ${total} unread email${total !== 1 ? 's' : ''}. ${urgent} need action today.`;
+    R1.setLED('red');
+  } else if (today > 0) {
+    announcement = `You have ${total} unread email${total !== 1 ? 's' : ''}. ${today} to review today.`;
+    R1.setLED('amber');
+  } else {
+    announcement = `You have ${total} unread email${total !== 1 ? 's' : ''}. None urgent.`;
+    R1.setLED('amber');
+  }
+
+  await R1.speak(announcement);
+}
+
+// ══════════════════════════════════════════════════════════
+// STORAGE HELPERS
+// ══════════════════════════════════════════════════════════
+
+async function loadStorage() {
+  const log  = await R1.storageGet(STORAGE_KEYS.HANDLED_LOG);
+  const tmpl = await R1.storageGet(STORAGE_KEYS.REPLY_TEMPLATES);
+  const prio = await R1.storageGet(STORAGE_KEYS.PRIORITY_SENDERS);
+  handledLog      = Array.isArray(log)  ? log  : [];
+  replyTemplates  = Array.isArray(tmpl) ? tmpl : [];
+  prioritySenders = Array.isArray(prio) ? prio : [];
+}
+
+function applyStorageToEmails() {
+  const handledIds = new Set(handledLog.map(h => h.id));
+  emails.forEach(e => {
+    if (handledIds.has(e.id)) {
+      const record = handledLog.find(h => h.id === e.id);
+      if (record?.action === 'archived') e.archived = true;
+      if (record?.action === 'skipped')  e.handled = 'skipped';
+    }
+  });
+}
+
+async function persistHandledLog() {
+  await R1.storageSet(STORAGE_KEYS.HANDLED_LOG, handledLog);
+}
+
+async function saveReplyTemplate(subject, body) {
+  replyTemplates.unshift({ subject, body, ts: Date.now() });
+  if (replyTemplates.length > 20) replyTemplates.pop();
+  await R1.storageSet(STORAGE_KEYS.REPLY_TEMPLATES, replyTemplates);
+}
+
+// ══════════════════════════════════════════════════════════
+// EMAIL ACTIONS
+// ══════════════════════════════════════════════════════════
+
+function activeEmails() {
+  return emails.filter(e => !e.archived);
+}
+
+function currentEmail() {
+  const active = activeEmails();
+  return active[currentIndex] || null;
+}
+
+function archiveEmail(email) {
+  email.archived = true;
+  email.handled  = 'archived';
+  handledLog.push({ id: email.id, action: 'archived', ts: Date.now() });
+  persistHandledLog();
+
+  const active = activeEmails();
+  currentIndex = Math.max(0, Math.min(currentIndex, active.length - 1));
+}
+
+function skipEmail(email) {
+  email.handled = 'skipped';
+  handledLog.push({ id: email.id, action: 'skipped', ts: Date.now() });
+  persistHandledLog();
+}
+
+// ══════════════════════════════════════════════════════════
+// DETAIL FLOW
+// ══════════════════════════════════════════════════════════
+
+async function openDetail() {
+  const email = currentEmail();
+  if (!email) return;
+
+  showScreen(STATES.DETAIL);
+  renderDetail(email);
+
+  const urgencyPrefix = email.urgency === URGENCY.URGENT
+    ? 'Urgent. '
+    : email.urgency === URGENCY.TODAY
+    ? 'Review today. '
+    : '';
+
+  const announcement = `${urgencyPrefix}From ${email.sender}. ${email.subject}.`;
+  R1.setLED('blue');
+
+  const readMs = Math.max(3000, email.body.length * 50);
+  animateReadingBar(readMs);
+
+  await R1.speak(announcement);
+  await R1.speak(email.body.slice(0, 300));
+}
+
+async function archiveFromDetail() {
+  const email = currentEmail();
+  if (!email) {
+    await backToInbox();
+    return;
+  }
+
+  archiveEmail(email);
+
+  const active = activeEmails();
+  if (active.length === 0) {
+    await triggerDone('archived');
+    return;
+  }
+
+  showScreen(STATES.INBOX);
+  renderInbox();
+  await R1.speak('Archived. Next email.');
+}
+
+async function backToInbox() {
+  showScreen(STATES.INBOX);
+  renderInbox();
+  const email = currentEmail();
+  if (email) {
+    await R1.speak(email.sender + '. ' + email.subject);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// REPLY FLOW
+// ══════════════════════════════════════════════════════════
+
+async function openReply() {
+  const email = currentEmail();
+  if (!email) return;
+
+  replyDraft     = '';
+  replySubjectOf = email.subject;
+  replyEmailId   = email.id;
+  replyPhase     = 'idle';
+
+  $replyToAddr.textContent    = email.senderEmail || email.sender;
+  $replyBodyText.textContent  = 'Tap PTT to dictate your reply…';
+  $replyBadge.className       = 'badge blue';
+  $replyBadge.textContent     = 'DRAFT';
+  $replyStateBar.className    = 'draft';
+  $replyStateBar.textContent  = 'PTT to dictate · Hold to send';
+
+  showScreen(STATES.REPLY);
+  R1.setLED('blue');
+
+  await R1.speak('Reply mode. Tap to dictate. Hold PTT to send.');
+}
+
+async function startDictation() {
+  if (sttActive) return;
+  replyPhase     = 'listening';
+  sttActive      = true;
+
+  $replyStateBar.className   = 'listening';
+  $replyStateBar.textContent = '● Listening…';
+  $replyBadge.className      = 'badge blue';
+  R1.setLED('blue');
+
+  $replyBodyText.textContent = replyDraft || 'Listening…';
+
+  try {
+    CreationVoiceHandler.postMessage('start');
+  } catch (_) {}
+}
+
+function stopDictation() {
+  if (!sttActive) return;
+  sttActive = false;
+  try {
+    CreationVoiceHandler.postMessage('stop');
+  } catch (_) {}
+}
+
+async function handleDictationResult(transcript) {
+  replyDraft = transcript.trim();
+  replyPhase = 'draft';
+
+  $replyBodyText.textContent  = replyDraft || '(empty transcript)';
+  $replyStateBar.className    = 'draft';
+  $replyStateBar.textContent  = 'Draft ready. Tap=re-dictate';
+  $replyBadge.className       = 'badge amber';
+  $replyBadge.textContent     = 'DRAFT';
+  R1.setLED('amber');
+
+  await R1.speak('Draft: ' + replyDraft.slice(0, 120));
+
+  replyPhase = 'ready';
+  $replyStateBar.className   = 'ready';
+  $replyStateBar.textContent = 'Hold PTT to send · Tap to re-dictate';
+}
+
+async function sendReply() {
+  if (!replyDraft) {
+    await R1.speak('Nothing to send. Dictate first.');
+    return;
+  }
+
+  replyPhase = 'sending';
+  $replyStateBar.className   = 'sending';
+  $replyStateBar.textContent = 'Sending…';
+  $replyBadge.className      = 'badge blue';
+  R1.setLED('blue');
+
+  await R1.speak('Sending reply.');
+
+  try {
+    await R1.ocSend('email-triage', 'send_reply', {
+      emailId:  replyEmailId,
+      body:     replyDraft,
+      subject:  'Re: ' + replySubjectOf,
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 20000 });
+
+    if (resp.data?.error) throw new Error(resp.data.error);
+
+    await saveReplyTemplate(replySubjectOf, replyDraft);
+
+    handledLog.push({ id: replyEmailId, action: 'replied', ts: Date.now() });
+    await persistHandledLog();
+
+    const email = emails.find(e => e.id === replyEmailId);
+    if (email) archiveEmail(email);
+
+    const active = activeEmails();
+    if (active.length === 0) {
+      await triggerDone('replied');
+      return;
+    }
+
+    showScreen(STATES.INBOX);
+    renderInbox();
+    await R1.speak('Reply sent. Back to inbox.');
+
+  } catch (err) {
+    R1.setLED('red');
+    $replyStateBar.className   = 'listening';
+    $replyStateBar.textContent = 'Send failed. Tap to retry.';
+    $replyBadge.className      = 'badge red';
+    $replyBadge.textContent    = 'ERROR';
+    await R1.speak('Send failed. Check connection. Tap to retry, hold to cancel.');
+    replyPhase = 'ready';
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// BATCH ACTIONS
+// ══════════════════════════════════════════════════════════
+
+async function openBatch() {
+  renderBatch();
+  showScreen(STATES.BATCH);
+  R1.setLED('amber');
+  await R1.speak('Batch mode. Scroll to choose action, tap to run.');
+}
+
+async function runBatchAction() {
+  const opt = batchOptions[batchIndex];
+  if (!opt || opt.action === 'noop') {
+    await R1.speak('Nothing to batch right now.');
+    await backToInbox();
+    return;
+  }
+
+  R1.setLED('blue');
+  await R1.speak('Running: ' + opt.label);
+
+  try {
+    await R1.ocSend('email-triage', 'batch_action', {
+      action: opt.action,
+      params: opt.params || {},
+      emailIds: getBatchEmailIds(opt),
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    if (resp.data?.error) throw new Error(resp.data.error);
+
+    applyBatchLocally(opt);
+    await persistHandledLog();
+
+    const active = activeEmails();
+    const confirmation = resp.data?.confirmation || (opt.label + ' complete.');
+
+    if (active.length === 0) {
+      await triggerDone('batch');
+      return;
+    }
+
+    showScreen(STATES.INBOX);
+    renderInbox();
+    await R1.speak(confirmation);
+
+  } catch (err) {
+    showError(err.message || 'Batch failed');
+  }
+}
+
+function getBatchEmailIds(opt) {
+  switch (opt.action) {
+    case 'archive_skipped':
+      return emails.filter(e => !e.archived && e.handled === 'skipped').map(e => e.id);
+    case 'archive_newsletters':
+      return emails.filter(e => !e.archived && isNewsletter(e)).map(e => e.id);
+    case 'star_sender':
+      return emails.filter(e => !e.archived && e.senderEmail === opt.params.senderEmail).map(e => e.id);
+    case 'mark_all_read':
+      return emails.filter(e => !e.archived).map(e => e.id);
+    default:
+      return [];
+  }
+}
+
+function applyBatchLocally(opt) {
+  const ids = getBatchEmailIds(opt);
+  const idSet = new Set(ids);
+
+  switch (opt.action) {
+    case 'archive_skipped':
+    case 'archive_newsletters':
+    case 'mark_all_read':
+      emails.forEach(e => {
+        if (idSet.has(e.id)) {
+          e.archived = true;
+          handledLog.push({ id: e.id, action: 'batch_archived', ts: Date.now() });
+        }
+      });
+      break;
+    case 'star_sender':
+      if (!prioritySenders.includes(opt.params.senderEmail)) {
+        prioritySenders.push(opt.params.senderEmail);
+        R1.storageSet(STORAGE_KEYS.PRIORITY_SENDERS, prioritySenders);
+      }
+      break;
+    case 'filter_priority':
+      emails.forEach(e => {
+        if (!prioritySenders.includes(e.senderEmail)) {
+          e.archived = true;
+        }
+      });
+      break;
+  }
+
+  currentIndex = 0;
+}
+
+// ══════════════════════════════════════════════════════════
+// DONE + ERROR
+// ══════════════════════════════════════════════════════════
+
+async function triggerDone(reason) {
+  showScreen(STATES.DONE);
+  R1.setLED('green');
+
+  const messages = {
+    archived: 'All archived. Inbox zero.',
+    replied:  'All replies sent. Inbox zero.',
+    batch:    'Batch complete. Inbox zero.',
+  };
+  const msg = messages[reason] || 'Inbox zero.';
+
+  $doneSub.textContent = msg + '\nTap PTT to refresh.';
+  await R1.speak(msg + ' Inbox is clear.');
+}
+
+function showError(msg) {
+  showScreen(STATES.ERROR);
+  R1.setLED('red');
+  $errorMsg.textContent = msg.length < 50 ? msg : 'Connection failed';
+  $errorSub.textContent = 'Check OpenClaw is running.\nTap PTT to retry.';
+  R1.speak('Error. ' + (msg.length < 60 ? msg : 'Check connection.') + ' Tap to retry.');
+}
+
+// ══════════════════════════════════════════════════════════
+// STT CALLBACK
+// ══════════════════════════════════════════════════════════
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  if (data.type === 'sttEnded') {
+    sttActive = false;
+    if (state === STATES.REPLY && replyPhase === 'listening') {
+      const transcript = (data.transcript || '').trim();
+      if (transcript) {
+        handleDictationResult(transcript);
+      } else {
+        replyPhase = 'idle';
+        $replyStateBar.className   = 'draft';
+        $replyStateBar.textContent = 'No audio. Tap PTT to try again.';
+        R1.speak('No audio captured. Tap to try again.');
+      }
+    }
+  }
+
+  if (data.message) {
+    // Spoken LLM output — handled by ocReceive loop
+  }
+};
+
+// ══════════════════════════════════════════════════════════
+// SCROLL WHEEL HANDLERS
+// ══════════════════════════════════════════════════════════
+
+function handleScrollUp() {
+  switch (state) {
+    case STATES.INBOX: {
+      const active = activeEmails();
+      if (active.length === 0) return;
+      currentIndex = Math.max(0, currentIndex - 1);
+      renderInbox();
+      const email = activeEmails()[currentIndex];
+      if (email) R1.speak(email.sender + '. ' + R1.truncate(email.subject, 30));
+      break;
+    }
+    case STATES.DETAIL:
+      openReply();
+      break;
+    case STATES.BATCH:
+      batchIndex = Math.max(0, batchIndex - 1);
+      updateBatchSelection();
+      R1.speak(batchOptions[batchIndex]?.label || '');
+      break;
+    case STATES.REPLY:
+      // Scroll up in reply = nothing (stay in reply)
+      break;
+  }
+}
+
+function handleScrollDown() {
+  switch (state) {
+    case STATES.INBOX: {
+      const active = activeEmails();
+      if (active.length === 0) return;
+      currentIndex = Math.min(active.length - 1, currentIndex + 1);
+      renderInbox();
+      const email = activeEmails()[currentIndex];
+      if (email) R1.speak(email.sender + '. ' + R1.truncate(email.subject, 30));
+      break;
+    }
+    case STATES.DETAIL:
+      archiveFromDetail();
+      break;
+    case STATES.BATCH:
+      batchIndex = Math.min(batchOptions.length - 1, batchIndex + 1);
+      updateBatchSelection();
+      R1.speak(batchOptions[batchIndex]?.label || '');
+      break;
+    case STATES.REPLY:
+      // Scroll down in reply = nothing (stay in reply)
+      break;
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// PTT HANDLERS
+// ══════════════════════════════════════════════════════════
+
+function handlePTTTap() {
+  switch (state) {
+    case STATES.INBOX: {
+      const email = currentEmail();
+      if (!email) {
+        R1.speak('Inbox is empty. Tap to refresh.');
+        fetchInbox();
+        return;
+      }
+      openDetail();
+      break;
+    }
+
+    case STATES.DETAIL:
+      // Re-read the email
+      (async () => {
+        const email = currentEmail();
+        if (email) {
+          const urgencyPrefix = email.urgency === URGENCY.URGENT
+            ? 'Urgent. '
+            : email.urgency === URGENCY.TODAY ? 'Review today. ' : '';
+          await R1.speak(urgencyPrefix + 'From ' + email.sender + '. ' + email.subject + '. ' + email.body.slice(0, 400));
+        }
+      })();
+      break;
+
+    case STATES.REPLY:
+      if (replyPhase === 'listening') {
+        stopDictation();
+      } else if (replyPhase === 'sending') {
+        // Ignore taps while sending
+      } else {
+        startDictation();
+      }
+      break;
+
+    case STATES.BATCH:
+      runBatchAction();
+      break;
+
+    case STATES.DONE:
+      fetchInbox();
+      break;
+
+    case STATES.ERROR:
+      fetchInbox();
+      break;
+  }
+}
+
+function handleLongPress() {
+  switch (state) {
+    case STATES.INBOX: {
+      const active = activeEmails();
+      if (active.length === 0) {
+        R1.speak('Inbox is empty. Nothing to batch.');
+        return;
+      }
+      openBatch();
+      break;
+    }
+
+    case STATES.DETAIL: {
+      const email = currentEmail();
+      if (email) skipEmail(email);
+      backToInbox();
+      R1.speak('Skipped.');
+      break;
+    }
+
+    case STATES.REPLY:
+      if (replyPhase === 'ready' || replyPhase === 'draft') {
+        sendReply();
+      } else if (replyPhase === 'listening') {
+        stopDictation();
+        replyPhase = 'idle';
+        $replyStateBar.className   = 'draft';
+        $replyStateBar.textContent = 'Cancelled. Tap to re-dictate.';
+        R1.speak('Dictation cancelled.');
+      } else if (replyPhase === 'idle') {
+        // Long-press from reply idle = go back
+        backToInbox();
+        R1.speak('Back to inbox.');
+      }
+      break;
+
+    case STATES.BATCH:
+      backToInbox();
+      R1.speak('Batch cancelled.');
+      break;
+
+    case STATES.DONE:
+      fetchInbox();
+      break;
+  }
+}
+
+function handleLongPressEnd() {
+  // Used for visual feedback only — actions fire on longPressStart
+}
+
+// ══════════════════════════════════════════════════════════
+// EVENT WIRING
+// ══════════════════════════════════════════════════════════
+
+R1.onPTT({
+  onPress:   handlePTTTap,
+  onLong:    handleLongPress,
+  onRelease: handleLongPressEnd,
+});
+
+R1.onScroll({
+  onUp:   handleScrollUp,
+  onDown: handleScrollDown,
+});
+
+// ══════════════════════════════════════════════════════════
+// BOOT
+// ══════════════════════════════════════════════════════════
+
+async function boot() {
+  R1.setLED('blue');
+  showScreen(STATES.FETCH);
+  await fetchInbox();
+}
+
+boot();
+</script>
+</body>
+</html>
+
+

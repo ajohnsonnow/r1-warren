@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stressometer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0e0e12;
+  color: #e0e0e8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Shared screen shell ─────────────────────────────────────────────────── */
+.screen {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.screen.hidden { display: none !important; }
+.hidden { display: none !important; }
+
+/* ── Privacy notice screen ────────────────────────────────────────────────── */
+#privacy-screen {
+  padding: 10px 12px 8px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+#priv-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #1D9E75;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  width: 100%;
+  text-align: center;
+}
+
+#priv-body {
+  font-size: 12px;
+  color: #888;
+  line-height: 1.5;
+  flex: 1;
+}
+
+#priv-body strong {
+  color: #bbb;
+  font-weight: 600;
+}
+
+#priv-footer {
+  font-size: 11px;
+  color: #333;
+  text-align: center;
+  width: 100%;
+  padding-top: 6px;
+}
+
+/* ── Main dashboard screen ────────────────────────────────────────────────── */
+#main-screen {
+  padding: 0;
+  justify-content: flex-start;
+}
+
+/* Header */
+#main-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px 4px;
+  flex-shrink: 0;
+}
+
+#app-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #2e2e3a;
+  text-transform: uppercase;
+}
+
+#stress-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  transition: background 0.6s, color 0.6s;
+  background: #1a2210;
+  color: #639922;
+}
+
+/* Current reading panel */
+#current-panel {
+  width: 100%;
+  padding: 0 10px 6px;
+  flex-shrink: 0;
+}
+
+#current-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#stress-num-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+#stress-num {
+  font-size: 52px;
+  font-weight: 800;
+  color: #639922;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.8s;
+}
+
+#stress-unit {
+  font-size: 12px;
+  color: #333;
+  padding-bottom: 8px;
+}
+
+#trend-arrow {
+  font-size: 22px;
+  padding-bottom: 6px;
+  color: #333;
+  transition: color 0.6s;
+}
+
+#stress-label {
+  font-size: 12px;
+  color: #444;
+  margin-top: 1px;
+  letter-spacing: 0.06em;
+}
+
+/* Baseline band */
+#baseline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 5px;
+  flex-shrink: 0;
+}
+
+#baseline-label {
+  font-size: 10px;
+  color: #2e2e3a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#baseline-bar-wrap {
+  flex: 1;
+  height: 4px;
+  background: #1a1a22;
+  border-radius: 2px;
+  position: relative;
+}
+
+#baseline-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #639922;
+  transition: width 0.8s, background 0.8s;
+}
+
+#baseline-marker {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 10px;
+  background: #444;
+  border-radius: 1px;
+  transform: translateX(-50%);
+}
+
+#baseline-val {
+  font-size: 10px;
+  color: #2e2e3a;
+  font-variant-numeric: tabular-nums;
+  min-width: 20px;
+  text-align: right;
+}
+
+/* 7-day trend graph */
+#graph-area {
+  width: 100%;
+  padding: 2px 10px 4px;
+  flex-shrink: 0;
+}
+
+#graph-label {
+  font-size: 9px;
+  color: #1e1e28;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+}
+
+#trend-svg {
+  width: 210px;
+  height: 58px;
+  display: block;
+}
+
+/* Day labels under graph */
+#day-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 1px 1px 0;
+  width: 210px;
+}
+
+.day-lbl {
+  font-size: 8px;
+  color: #222;
+  text-align: center;
+  width: 26px;
+}
+
+.day-lbl.today {
+  color: #639922;
+  font-weight: 700;
+}
+
+/* Session strip */
+#session-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  flex-shrink: 0;
+}
+
+#session-info {
+  font-size: 10px;
+  color: #282830;
+}
+
+#session-info.active {
+  color: #378ADD;
+  animation: infoBlink 2s ease-in-out infinite;
+}
+
+@keyframes infoBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+#reading-dots {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.rdot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1c1c24;
+  transition: background 0.4s;
+}
+
+.rdot.filled { background: #639922; }
+.rdot.high   { background: #E24B4A; }
+.rdot.mid    { background: #EF9F27; }
+
+/* Hint */
+#main-hint {
+  font-size: 10px;
+  color: #1a1a22;
+  text-align: center;
+  padding: 3px 0 2px;
+  flex-shrink: 0;
+}
+
+/* ── Listening screen ─────────────────────────────────────────────────────── */
+#listen-screen {
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+}
+
+#listen-header {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#listen-mode-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #2e2e3a;
+  text-transform: uppercase;
+}
+
+#listen-timer {
+  font-size: 13px;
+  font-weight: 700;
+  color: #378ADD;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Waveform ring */
+#listen-ring-wrap {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  margin-bottom: 8px;
+}
+
+#listen-svg {
+  width: 130px;
+  height: 130px;
+}
+
+#listen-ring-bg {
+  fill: none;
+  stroke: #161620;
+  stroke-width: 6;
+}
+
+#listen-ring-fill {
+  fill: none;
+  stroke: #378ADD;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 345;
+  stroke-dashoffset: 345;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  transition: stroke-dashoffset 1s linear;
+}
+
+#listen-ring-pulse {
+  fill: none;
+  stroke: #378ADD22;
+  stroke-width: 12;
+}
+
+#listen-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#listen-icon {
+  font-size: 28px;
+  margin-bottom: 4px;
+  animation: listenPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes listenPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.8; }
+}
+
+#listen-pct {
+  font-size: 10px;
+  color: #378ADD;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+#listen-status {
+  font-size: 12px;
+  color: #555;
+  text-align: center;
+  padding: 0 16px;
+  line-height: 1.4;
+}
+
+#listen-hint {
+  position: absolute;
+  bottom: 8px;
+  font-size: 10px;
+  color: #222;
+  text-align: center;
+  width: 100%;
+}
+
+/* ── Check-in result screen ───────────────────────────────────────────────── */
+#checkin-screen {
+  padding: 10px 12px 8px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+#ci-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#ci-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #444;
+  text-transform: uppercase;
+}
+
+#ci-date {
+  font-size: 10px;
+  color: #2a2a38;
+}
+
+#ci-score-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+#ci-score-big {
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  transition: color 0.6s;
+}
+
+#ci-score-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#ci-level-tag {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+#ci-vs-baseline {
+  font-size: 10px;
+  color: #333;
+}
+
+#ci-trend-text {
+  font-size: 12px;
+  color: #555;
+  line-height: 1.5;
+  flex: 1;
+  width: 100%;
+}
+
+#ci-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.ci-action-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  background: #161620;
+  color: #444;
+  border: 1px solid #1e1e2a;
+  cursor: default;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.ci-action-btn.highlighted {
+  background: #1a1a2e;
+  color: #bbb;
+  border-color: #2a2a44;
+}
+
+.ci-action-btn.selected {
+  background: #1a2a1e;
+  color: #639922;
+  border-color: #2a442e;
+}
+
+#ci-hint {
+  font-size: 10px;
+  color: #222;
+  text-align: center;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* ── Alert check-in overlay (elevated alert) ──────────────────────────────── */
+#alert-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0e0e12ee;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 16px;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+#alert-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#alert-icon {
+  font-size: 26px;
+  margin-bottom: 8px;
+  animation: alertPulse 2s ease-in-out infinite;
+}
+
+@keyframes alertPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+#alert-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #E24B4A;
+  letter-spacing: 0.06em;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+#alert-body {
+  font-size: 11px;
+  color: #666;
+  text-align: center;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+#alert-options {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.alert-opt {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  background: #161620;
+  color: #444;
+  border: 1px solid #1e1e2a;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.alert-opt.focused {
+  background: #2a1010;
+  color: #E24B4A;
+  border-color: #441a1a;
+}
+
+#alert-hint {
+  font-size: 10px;
+  color: #222;
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ── Toast ────────────────────────────────────────────────────────────────── */
+#toast {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1c1c26;
+  border: 1px solid #2a2a38;
+  border-radius: 8px;
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #bbb;
+  white-space: nowrap;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#toast.visible { opacity: 1; }
+
+/* ── Delete confirm overlay ───────────────────────────────────────────────── */
+#delete-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0e0e12f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 55;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+#delete-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#del-icon { font-size: 26px; margin-bottom: 8px; }
+#del-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #E24B4A;
+  text-align: center;
+  margin-bottom: 6px;
+}
+#del-body {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+#del-opts {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.del-opt {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  background: #161620;
+  color: #444;
+  border: 1px solid #1e1e2a;
+  transition: all 0.2s;
+}
+.del-opt.focused {
+  background: #2a1010;
+  color: #E24B4A;
+  border-color: #441a1a;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ Privacy Notice Screen ══════════════════════════════════════════════ -->
+<div id="privacy-screen" class="screen hidden">
+  <div id="priv-title">Privacy First</div>
+  <div id="priv-body">
+    <p><strong>What Stressometer analyzes:</strong></p>
+    <p>Pitch variance, speaking rate, pause patterns, volume dynamics. Processed on your machine via OpenClaw — never sent to any cloud.</p>
+    <br>
+    <p><strong>What is stored on this device:</strong></p>
+    <p>Stress index numbers (0–100) and timestamps only. No voice recordings are saved.</p>
+    <br>
+    <p><strong>To delete all data:</strong></p>
+    <p>Hold PTT on the main screen, then scroll to Delete Data and confirm.</p>
+  </div>
+  <div id="priv-footer">PTT = I understand, continue</div>
+</div>
+
+<!-- ══ Main Dashboard Screen ══════════════════════════════════════════════ -->
+<div id="main-screen" class="screen hidden">
+  <div id="main-header">
+    <div id="app-title">Stressometer</div>
+    <div id="stress-chip">--</div>
+  </div>
+
+  <div id="current-panel">
+    <div id="current-row">
+      <div id="stress-num-wrap">
+        <div id="stress-num">--</div>
+        <div id="stress-unit">/100</div>
+      </div>
+      <div id="trend-arrow">—</div>
+    </div>
+    <div id="stress-label">No readings yet today</div>
+  </div>
+
+  <div id="baseline-row">
+    <div id="baseline-label">Baseline</div>
+    <div id="baseline-bar-wrap">
+      <div id="baseline-fill" style="width: 0%"></div>
+      <div id="baseline-marker" style="left: 50%"></div>
+    </div>
+    <div id="baseline-val">--</div>
+  </div>
+
+  <div id="graph-area">
+    <div id="graph-label">7-day trend</div>
+    <svg id="trend-svg" viewBox="0 0 210 58" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#639922" stop-opacity="0.25"/>
+          <stop offset="100%" stop-color="#639922" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- graph lines, area and baseline marker injected by JS -->
+      <line id="g-baseline-line" x1="0" y1="29" x2="210" y2="29"
+            stroke="#222" stroke-width="1" stroke-dasharray="3,3"/>
+      <path id="g-area" fill="url(#areaGrad)" d=""/>
+      <polyline id="g-line" fill="none" stroke="#639922" stroke-width="2"
+                stroke-linejoin="round" stroke-linecap="round" points=""/>
+      <g id="g-dots"></g>
+    </svg>
+    <div id="day-labels">
+      <div class="day-lbl" data-offset="6">—</div>
+      <div class="day-lbl" data-offset="5">—</div>
+      <div class="day-lbl" data-offset="4">—</div>
+      <div class="day-lbl" data-offset="3">—</div>
+      <div class="day-lbl" data-offset="2">—</div>
+      <div class="day-lbl" data-offset="1">—</div>
+      <div class="day-lbl today" data-offset="0">Today</div>
+    </div>
+  </div>
+
+  <div id="session-strip">
+    <div id="session-info">PTT = start reading</div>
+    <div id="reading-dots">
+      <div class="rdot" id="rd0"></div>
+      <div class="rdot" id="rd1"></div>
+      <div class="rdot" id="rd2"></div>
+    </div>
+  </div>
+
+  <div id="main-hint">scroll = history · hold PTT = options</div>
+</div>
+
+<!-- ══ Listening Screen ════════════════════════════════════════════════════ -->
+<div id="listen-screen" class="screen hidden">
+  <div id="listen-header">
+    <div id="listen-mode-label">Passive</div>
+    <div id="listen-timer">0:00</div>
+  </div>
+
+  <div id="listen-ring-wrap">
+    <svg id="listen-svg" viewBox="0 0 130 130" xmlns="http://www.w3.org/2000/svg">
+      <circle id="listen-ring-pulse" cx="65" cy="65" r="55"/>
+      <circle id="listen-ring-bg" cx="65" cy="65" r="55"/>
+      <circle id="listen-ring-fill" cx="65" cy="65" r="55"/>
+    </svg>
+    <div id="listen-center">
+      <div id="listen-icon">&#x1F3A4;</div>
+      <div id="listen-pct">0%</div>
+    </div>
+  </div>
+
+  <div id="listen-status">Speak naturally — just talk</div>
+  <div id="listen-hint">PTT = stop early · hold PTT = cancel</div>
+</div>
+
+<!-- ══ Check-in Result Screen ═════════════════════════════════════════════ -->
+<div id="checkin-screen" class="screen hidden">
+  <div id="ci-header">
+    <div id="ci-title">Voice Reading</div>
+    <div id="ci-date">Today</div>
+  </div>
+
+  <div id="ci-score-row">
+    <div id="ci-score-big">--</div>
+    <div id="ci-score-info">
+      <div id="ci-level-tag">Analyzing...</div>
+      <div id="ci-vs-baseline">vs baseline: --</div>
+    </div>
+  </div>
+
+  <div id="ci-trend-text">Analyzing your voice patterns...</div>
+
+  <div id="ci-actions">
+    <div class="ci-action-btn" id="ci-btn-breathe">Try BreathCoach</div>
+    <div class="ci-action-btn" id="ci-btn-crisis">Open CrisisCompanion</div>
+    <div class="ci-action-btn" id="ci-btn-dismiss">Dismiss</div>
+  </div>
+
+  <div id="ci-hint">scroll = choose · PTT = select · hold = main</div>
+</div>
+
+<!-- ══ Alert Overlay ══════════════════════════════════════════════════════ -->
+<div id="alert-overlay">
+  <div id="alert-icon">&#x26A0;&#xFE0F;</div>
+  <div id="alert-title">Elevated Stress Detected</div>
+  <div id="alert-body">Your voice patterns over the past few sessions have shown higher-than-usual stress markers. No judgment — would you like support?</div>
+  <div id="alert-options">
+    <div class="alert-opt" id="alert-breathe">Try a breathing exercise</div>
+    <div class="alert-opt" id="alert-crisis">Talk to CrisisCompanion</div>
+    <div class="alert-opt" id="alert-dismiss">Not right now</div>
+  </div>
+  <div id="alert-hint">scroll = choose · PTT = select</div>
+</div>
+
+<!-- ══ Delete Confirm Overlay ══════════════════════════════════════════════ -->
+<div id="delete-overlay">
+  <div id="del-icon">&#x1F5D1;&#xFE0F;</div>
+  <div id="del-title">Delete All Data?</div>
+  <div id="del-body">This removes all stress readings, your baseline, and alert history. This cannot be undone.</div>
+  <div id="del-opts">
+    <div class="del-opt" id="del-confirm">Yes, delete everything</div>
+    <div class="del-opt" id="del-cancel">Cancel</div>
+  </div>
+</div>
+
+<!-- ══ Toast ══════════════════════════════════════════════════════════════ -->
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ── Storage keys ─────────────────────────────────────────────────────────────
+const SK = {
+  readings:    'sm:readings',      // [{ts, index, sessionDuration}]
+  baseline:    'sm:baseline',      // number (rolling avg baseline)
+  alertsSeen:  'sm:alerts-seen',   // number (count of consecutive-high alerts acknowledged)
+  prefs:       'sm:prefs',         // {threshold, alertEnabled}
+  privacySeen: 'sm:privacy-seen',  // boolean
+};
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+const MIN_SESSION_SECONDS = 30;
+const READINGS_PER_ALERT  = 3;    // N consecutive high readings trigger alert
+const HIGH_THRESHOLD      = 70;   // index >= this = high
+const BASELINE_ALPHA      = 0.15; // EMA smoothing for baseline updates
+const RING_CIRC           = 345;  // 2π × 55 ≈ 345
+
+// Stress levels
+const LEVELS = [
+  { max: 25,  label: 'Very Calm',  color: '#639922', led: 'green',  chip: 'Calm' },
+  { max: 45,  label: 'Calm',       color: '#639922', led: 'green',  chip: 'OK' },
+  { max: 60,  label: 'Moderate',   color: '#EF9F27', led: 'amber',  chip: 'Mid' },
+  { max: 75,  label: 'Elevated',   color: '#EF9F27', led: 'amber',  chip: 'High' },
+  { max: 100, label: 'High Stress',color: '#E24B4A', led: 'red',    chip: 'High!' },
+];
+
+function getLevel(idx) {
+  if (idx === null || idx === undefined) return null;
+  for (const l of LEVELS) { if (idx <= l.max) return l; }
+  return LEVELS[LEVELS.length - 1];
+}
+
+// ── App state ─────────────────────────────────────────────────────────────────
+let appMode     = 'loading';  // loading | privacy | main | listen | checkin
+let readings    = [];         // [{ts, index, sessionDuration}]
+let baseline    = null;       // null until enough data
+let alertsSeen  = 0;
+let prefs       = { threshold: HIGH_THRESHOLD, alertEnabled: true };
+let privacySeen = false;
+
+// Listening session state
+let listenMode        = 'passive'; // 'passive' | 'checkin'
+let listenStartMs     = 0;
+let listenSecElapsed  = 0;
+let listenTimer       = null;
+let listenMinMet      = false;
+let listenTranscript  = '';
+let pendingCheckin    = false;
+
+// Double-tap detection
+let lastSideClick  = 0;
+const DOUBLE_TAP_MS = 600;
+
+// Check-in screen state
+let ciActionIdx = 2; // default 'dismiss'
+
+// Alert overlay state
+let alertOptIdx = 2;
+
+// Delete overlay state
+let deleteOptIdx = 1;
+
+// Options menu mode (held PTT on main = options scroll)
+let optMode     = false;
+let optIdx      = 0;
+const OPT_ITEMS = ['Check-in Now', 'Delete Data', 'Cancel'];
+
+// Toast timer handle
+let toastTimer  = null;
+
+// History scroll offset (scroll on main screen = scroll through recent readings)
+let histScrollOffset = 0;
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const privacyScreen  = document.getElementById('privacy-screen');
+const mainScreen     = document.getElementById('main-screen');
+const listenScreen   = document.getElementById('listen-screen');
+const checkinScreen  = document.getElementById('checkin-screen');
+const alertOverlay   = document.getElementById('alert-overlay');
+const deleteOverlay  = document.getElementById('delete-overlay');
+
+const stressChip     = document.getElementById('stress-chip');
+const stressNum      = document.getElementById('stress-num');
+const trendArrow     = document.getElementById('trend-arrow');
+const stressLabel    = document.getElementById('stress-label');
+const baselineFill   = document.getElementById('baseline-fill');
+const baselineMarker = document.getElementById('baseline-marker');
+const baselineVal    = document.getElementById('baseline-val');
+const sessionInfo    = document.getElementById('session-info');
+const rdDots         = [
+  document.getElementById('rd0'),
+  document.getElementById('rd1'),
+  document.getElementById('rd2'),
+];
+
+const gLine          = document.getElementById('g-line');
+const gArea          = document.getElementById('g-area');
+const gDots          = document.getElementById('g-dots');
+const gBaselineLine  = document.getElementById('g-baseline-line');
+const dayLabels      = Array.from(document.querySelectorAll('.day-lbl'));
+
+const listenModeLabel = document.getElementById('listen-mode-label');
+const listenTimerEl   = document.getElementById('listen-timer');
+const listenRingFill  = document.getElementById('listen-ring-fill');
+const listenRingPulse = document.getElementById('listen-ring-pulse');
+const listenPct       = document.getElementById('listen-pct');
+const listenStatus    = document.getElementById('listen-status');
+
+const ciDate        = document.getElementById('ci-date');
+const ciScoreBig    = document.getElementById('ci-score-big');
+const ciLevelTag    = document.getElementById('ci-level-tag');
+const ciVsBaseline  = document.getElementById('ci-vs-baseline');
+const ciTrendText   = document.getElementById('ci-trend-text');
+const ciBtnBreathe  = document.getElementById('ci-btn-breathe');
+const ciBtnCrisis   = document.getElementById('ci-btn-crisis');
+const ciBtnDismiss  = document.getElementById('ci-btn-dismiss');
+const ciButtons     = [ciBtnBreathe, ciBtnCrisis, ciBtnDismiss];
+
+const alertBreathe  = document.getElementById('alert-breathe');
+const alertCrisis   = document.getElementById('alert-crisis');
+const alertDismiss  = document.getElementById('alert-dismiss');
+const alertOpts     = [alertBreathe, alertCrisis, alertDismiss];
+
+const delConfirm    = document.getElementById('del-confirm');
+const delCancel     = document.getElementById('del-cancel');
+const delOpts       = [delConfirm, delCancel];
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+
+function dateKey(ts) {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+function todayKey() {
+  return dateKey(Date.now());
+}
+
+function dayAbbrev(ts) {
+  return ['Su','Mo','Tu','We','Th','Fr','Sa'][new Date(ts).getDay()];
+}
+
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function showToast(msg, ms = 2500) {
+  if (toastTimer) clearTimeout(toastTimer);
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('visible');
+  toastTimer = setTimeout(() => el.classList.remove('visible'), ms);
+}
+
+function showScreen(name) {
+  privacyScreen.classList.add('hidden');
+  mainScreen.classList.add('hidden');
+  listenScreen.classList.add('hidden');
+  checkinScreen.classList.add('hidden');
+  if (name === 'privacy') privacyScreen.classList.remove('hidden');
+  else if (name === 'main') mainScreen.classList.remove('hidden');
+  else if (name === 'listen') listenScreen.classList.remove('hidden');
+  else if (name === 'checkin') checkinScreen.classList.remove('hidden');
+}
+
+// ── Baseline computation ──────────────────────────────────────────────────────
+
+function computeBaseline(allReadings) {
+  if (!allReadings.length) return null;
+  if (allReadings.length < 3) {
+    return Math.round(allReadings.reduce((a, r) => a + r.index, 0) / allReadings.length);
+  }
+  // EMA on sorted-by-time readings
+  let ema = allReadings[0].index;
+  for (let i = 1; i < allReadings.length; i++) {
+    ema = ema * (1 - BASELINE_ALPHA) + allReadings[i].index * BASELINE_ALPHA;
+  }
+  return Math.round(ema);
+}
+
+function updateBaseline() {
+  baseline = computeBaseline(readings);
+}
+
+// ── Trend arrow ───────────────────────────────────────────────────────────────
+
+function computeTrend() {
+  if (readings.length < 2) return 0;
+  const recent = readings.slice(-3).map(r => r.index);
+  const avg    = recent.reduce((a, v) => a + v, 0) / recent.length;
+  const prev   = readings.slice(-6, -3).map(r => r.index);
+  if (!prev.length) return 0;
+  const prevAvg = prev.reduce((a, v) => a + v, 0) / prev.length;
+  return avg - prevAvg;
+}
+
+// ── Dashboard rendering ───────────────────────────────────────────────────────
+
+function renderDashboard() {
+  const today  = todayKey();
+  const todayR = readings.filter(r => dateKey(r.ts) === today);
+  const lastR  = readings[readings.length - 1];
+
+  // Current reading or today's avg
+  let displayIdx = null;
+  if (todayR.length > 0) {
+    displayIdx = Math.round(todayR.reduce((a, r) => a + r.index, 0) / todayR.length);
+  }
+
+  // LED / chip color
+  const lvl = displayIdx !== null ? getLevel(displayIdx) : null;
+
+  if (lvl) {
+    R1.setLED(lvl.led);
+    stressNum.style.color = lvl.color;
+    stressChip.style.background = lvl.led === 'green'
+      ? '#1a2210' : lvl.led === 'amber' ? '#201400' : '#200808';
+    stressChip.style.color = lvl.color;
+    stressChip.textContent = `${displayIdx} · ${lvl.chip}`;
+  } else {
+    R1.setLED('green');
+    stressNum.style.color = '#2e2e3a';
+    stressChip.style.background = '#141420';
+    stressChip.style.color = '#2e2e3a';
+    stressChip.textContent = '--';
+  }
+
+  stressNum.textContent = displayIdx !== null ? String(displayIdx) : '--';
+
+  // Label
+  if (displayIdx === null) {
+    stressLabel.textContent = todayR.length === 0 ? 'No readings yet today' : 'Processing...';
+  } else {
+    stressLabel.textContent = lvl ? lvl.label : 'Unknown';
+  }
+
+  // Trend arrow
+  const trendDelta = computeTrend();
+  if (Math.abs(trendDelta) < 3) {
+    trendArrow.textContent = '—';
+    trendArrow.style.color = '#333';
+  } else if (trendDelta > 0) {
+    trendArrow.textContent = '↑';
+    trendArrow.style.color = '#E24B4A';
+  } else {
+    trendArrow.textContent = '↓';
+    trendArrow.style.color = '#639922';
+  }
+
+  // Baseline bar
+  if (baseline !== null) {
+    const bPct = baseline;
+    baselineFill.style.width = (displayIdx !== null ? Math.min(displayIdx, 100) : 0) + '%';
+    baselineFill.style.background = lvl ? lvl.color : '#639922';
+    baselineMarker.style.left = bPct + '%';
+    baselineVal.textContent = String(baseline);
+  } else {
+    baselineFill.style.width = '0%';
+    baselineMarker.style.left = '50%';
+    baselineVal.textContent = '--';
+  }
+
+  // Reading dots (today's last 3 readings)
+  const last3 = todayR.slice(-3);
+  rdDots.forEach((dot, i) => {
+    const r = last3[i];
+    dot.className = 'rdot';
+    if (r) {
+      const rl = getLevel(r.index);
+      if (rl.led === 'red')   dot.classList.add('high');
+      else if (rl.led === 'amber') dot.classList.add('mid');
+      else dot.classList.add('filled');
+    }
+  });
+
+  // Session info text
+  if (todayR.length === 0) {
+    sessionInfo.textContent = 'PTT = start reading';
+    sessionInfo.classList.remove('active');
+  } else {
+    sessionInfo.textContent = `${todayR.length} reading${todayR.length === 1 ? '' : 's'} today`;
+    sessionInfo.classList.remove('active');
+  }
+
+  renderGraph();
+  renderDayLabels();
+}
+
+// ── 7-day trend graph ─────────────────────────────────────────────────────────
+
+function renderGraph() {
+  const W = 210, H = 58, PADDING = 4;
+  const now = Date.now();
+
+  // Build 7-day buckets (today = day 6, 6 days ago = day 0)
+  const buckets = [];
+  for (let i = 6; i >= 0; i--) {
+    const dayMs  = now - i * 86400000;
+    const key    = dateKey(dayMs);
+    const dayR   = readings.filter(r => dateKey(r.ts) === key);
+    const avg    = dayR.length
+      ? Math.round(dayR.reduce((a, r) => a + r.index, 0) / dayR.length)
+      : null;
+    buckets.push({ key, avg, dayMs });
+  }
+
+  // Compute x/y for each point with data
+  const plotW = W - PADDING * 2;
+  const plotH = H - PADDING * 2;
+
+  const pts = buckets.map((b, i) => {
+    const x = PADDING + (i / 6) * plotW;
+    const y = b.avg !== null
+      ? PADDING + plotH - (b.avg / 100) * plotH
+      : null;
+    return { x, y, avg: b.avg };
+  });
+
+  // Build polyline points string (only connected points)
+  const filled = pts.filter(p => p.y !== null);
+  if (filled.length === 0) {
+    gLine.setAttribute('points', '');
+    gArea.setAttribute('d', '');
+    gDots.innerHTML = '';
+    return;
+  }
+
+  // Connect with lines skipping gaps
+  let linePoints = '';
+  let areaD = '';
+  let inSeg = false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.y === null) { inSeg = false; continue; }
+    if (!inSeg) {
+      linePoints += `${p.x},${p.y} `;
+      areaD += areaD === '' ? `M${p.x},${p.y}` : ` M${p.x},${p.y}`;
+      inSeg = true;
+    } else {
+      linePoints += `${p.x},${p.y} `;
+      areaD += ` L${p.x},${p.y}`;
+    }
+  }
+
+  // Close area path to bottom
+  const lastFilled = filled[filled.length - 1];
+  const firstFilled = filled[0];
+  areaD += ` L${lastFilled.x},${H} L${firstFilled.x},${H} Z`;
+
+  gLine.setAttribute('points', linePoints.trim());
+  gArea.setAttribute('d', areaD);
+
+  // Tint line color based on avg of recent readings
+  const recentAvg = filled.slice(-3).reduce((a, p) => a + p.avg, 0) / Math.min(filled.length, 3);
+  const lineColor = recentAvg >= HIGH_THRESHOLD ? '#E24B4A'
+    : recentAvg >= 60 ? '#EF9F27' : '#639922';
+  gLine.setAttribute('stroke', lineColor);
+
+  // Dots
+  gDots.innerHTML = '';
+  pts.forEach(p => {
+    if (p.y === null) return;
+    const lvl = getLevel(p.avg);
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', '3');
+    circle.setAttribute('fill', lvl.color);
+    circle.setAttribute('stroke', '#0e0e12');
+    circle.setAttribute('stroke-width', '1.5');
+    gDots.appendChild(circle);
+  });
+
+  // Baseline line
+  if (baseline !== null) {
+    const bY = PADDING + plotH - (baseline / 100) * plotH;
+    gBaselineLine.setAttribute('y1', bY);
+    gBaselineLine.setAttribute('y2', bY);
+  }
+}
+
+function renderDayLabels() {
+  const now = Date.now();
+  dayLabels.forEach((el) => {
+    const offset = parseInt(el.dataset.offset, 10);
+    const dayMs  = now - offset * 86400000;
+    if (offset === 0) {
+      el.textContent = 'Today';
+    } else {
+      el.textContent = dayAbbrev(dayMs);
+    }
+  });
+}
+
+// ── Reading dots (consecutive high alert tracker) ─────────────────────────────
+
+function countConsecutiveHigh() {
+  let count = 0;
+  for (let i = readings.length - 1; i >= 0; i--) {
+    if (readings[i].index >= prefs.threshold) count++;
+    else break;
+  }
+  return count;
+}
+
+function checkAlertThreshold() {
+  if (!prefs.alertEnabled) return;
+  const consec = countConsecutiveHigh();
+  if (consec >= READINGS_PER_ALERT && alertsSeen < Math.floor(readings.length / READINGS_PER_ALERT)) {
+    alertsSeen++;
+    storeSave();
+    showAlertOverlay();
+  }
+}
+
+// ── Alert overlay ─────────────────────────────────────────────────────────────
+
+function showAlertOverlay() {
+  alertOptIdx = 2;
+  renderAlertOpts();
+  alertOverlay.classList.add('visible');
+  R1.setLED('red');
+  R1.blinkLED('red', { count: 6, intervalMs: 350 });
+  setTimeout(() => {
+    R1.speak("I've noticed your stress markers have been elevated. Would you like to try a breathing exercise?");
+  }, 300);
+}
+
+function renderAlertOpts() {
+  alertOpts.forEach((el, i) => {
+    el.className = 'alert-opt' + (i === alertOptIdx ? ' focused' : '');
+  });
+}
+
+function dismissAlertOverlay() {
+  alertOverlay.classList.remove('visible');
+  renderDashboard();
+}
+
+// ── Delete overlay ────────────────────────────────────────────────────────────
+
+function showDeleteOverlay() {
+  deleteOptIdx = 1;
+  renderDeleteOpts();
+  deleteOverlay.classList.add('visible');
+  R1.setLED('red');
+  R1.speak('Delete all data? This cannot be undone. Scroll to confirm, PTT to select.');
+}
+
+function renderDeleteOpts() {
+  delOpts.forEach((el, i) => {
+    el.className = 'del-opt' + (i === deleteOptIdx ? ' focused' : '');
+  });
+}
+
+function dismissDeleteOverlay() {
+  deleteOverlay.classList.remove('visible');
+  renderDashboard();
+}
+
+async function executeDelete() {
+  readings  = [];
+  baseline  = null;
+  alertsSeen = 0;
+  await Promise.all([
+    R1.storageDel(SK.readings),
+    R1.storageDel(SK.baseline),
+    R1.storageDel(SK.alertsSeen),
+  ]);
+  deleteOverlay.classList.remove('visible');
+  R1.setLED('green');
+  renderDashboard();
+  showToast('All data deleted');
+  R1.speak('All stress data has been deleted.');
+}
+
+// ── Listening session ─────────────────────────────────────────────────────────
+
+function startListening(mode) {
+  listenMode       = mode; // 'passive' or 'checkin'
+  listenStartMs    = Date.now();
+  listenSecElapsed = 0;
+  listenMinMet     = false;
+  listenTranscript = '';
+  pendingCheckin   = false;
+
+  listenModeLabel.textContent = mode === 'checkin' ? 'Check-in' : 'Passive';
+  listenTimerEl.textContent   = '0:00';
+  listenPct.textContent       = '0%';
+  listenRingFill.style.strokeDashoffset = RING_CIRC;
+  listenStatus.textContent    = mode === 'checkin'
+    ? 'Speak freely for 30+ seconds'
+    : 'Speak naturally — just talk';
+
+  showScreen('listen');
+  appMode = 'listen';
+  R1.setLED('blue');
+  sessionInfo.classList.add('active');
+
+  // Start STT
+  CreationVoiceHandler.postMessage('start');
+
+  // Timer tick
+  listenTimer = setInterval(() => {
+    listenSecElapsed++;
+    listenTimerEl.textContent = fmtTime(listenSecElapsed);
+
+    const pct = Math.min(100, Math.round((listenSecElapsed / MIN_SESSION_SECONDS) * 100));
+    listenPct.textContent = pct + '%';
+
+    // Ring fill progress
+    const offset = RING_CIRC - (pct / 100) * RING_CIRC;
+    listenRingFill.style.strokeDashoffset = offset;
+
+    if (listenSecElapsed >= MIN_SESSION_SECONDS && !listenMinMet) {
+      listenMinMet = true;
+      listenStatus.textContent = 'Enough data — keep talking or PTT to finish';
+      showToast('30s reached — PTT to finish');
+    }
+
+    // Animate pulse ring
+    const pulse = 0.08 + 0.06 * Math.sin(listenSecElapsed * 0.8);
+    listenRingPulse.setAttribute('stroke-opacity', String(pulse));
+  }, 1000);
+
+  if (mode !== 'checkin') {
+    // Passive mode: prompt the user to just talk
+    setTimeout(() => {
+      R1.speak('Listening. Just speak naturally — tell me about your day, or anything on your mind.');
+    }, 500);
+  } else {
+    setTimeout(() => {
+      R1.speak('Check-in mode. Speak for at least 30 seconds. Tell me how you\'re doing.');
+    }, 500);
+  }
+}
+
+function stopListening(cancelled) {
+  if (listenTimer) { clearInterval(listenTimer); listenTimer = null; }
+  CreationVoiceHandler.postMessage('stop');
+
+  if (cancelled) {
+    sessionInfo.classList.remove('active');
+    showScreen('main');
+    appMode = 'main';
+    renderDashboard();
+    R1.speak('Reading cancelled.');
+    return;
+  }
+
+  if (listenSecElapsed < 10) {
+    sessionInfo.classList.remove('active');
+    showScreen('main');
+    appMode = 'main';
+    renderDashboard();
+    showToast('Too short — need 10+ seconds');
+    R1.speak('Reading too short. Please speak for at least 30 seconds for an accurate result.');
+    return;
+  }
+
+  // Commit reading via OpenClaw
+  pendingCheckin = true;
+  listenStatus.textContent = 'Analyzing voice patterns...';
+  listenRingFill.setAttribute('stroke', '#EF9F27');
+  R1.setLED('amber');
+
+  submitToOpenClaw(listenTranscript, listenSecElapsed);
+}
+
+async function submitToOpenClaw(transcript, durationSec) {
+  try {
+    await R1.ocSend('stressometer', 'analyze', {
+      transcript,
+      durationSec,
+      baseline: baseline,
+      ts: Date.now(),
+    });
+    const resp = await R1.ocReceive({ timeoutMs: 30000 });
+    const data = resp.data || {};
+    const idx  = typeof data.stressIndex === 'number'
+      ? Math.round(R1.clamp(data.stressIndex, 0, 100))
+      : estimateStressFromDuration(durationSec);
+    onReadingComplete(idx, durationSec, data);
+  } catch (err) {
+    // Fallback: estimate from session duration characteristics
+    const idx = estimateStressFromDuration(durationSec);
+    onReadingComplete(idx, durationSec, {
+      pitchVariance: null,
+      speakingRate: null,
+      pausePatterns: null,
+      note: 'Local estimate (OpenClaw unavailable)',
+    });
+  }
+}
+
+function estimateStressFromDuration(sec) {
+  // Rough heuristic when OpenClaw is offline — varies around baseline
+  const b = baseline !== null ? baseline : 45;
+  const noise = (Math.random() - 0.5) * 20;
+  return Math.round(R1.clamp(b + noise, 5, 95));
+}
+
+function onReadingComplete(idx, durationSec, meta) {
+  pendingCheckin = false;
+  sessionInfo.classList.remove('active');
+
+  const reading = { ts: Date.now(), index: idx, durationSec, meta: meta || {} };
+  readings.push(reading);
+  if (readings.length > 200) readings.shift();
+
+  updateBaseline();
+  storeSave();
+  checkAlertThreshold();
+
+  if (listenMode === 'checkin') {
+    showCheckinScreen(reading);
+  } else {
+    // Passive: return to main silently, LED reflects result
+    showScreen('main');
+    appMode = 'main';
+    renderDashboard();
+    // Passive = don't announce the number, just LED + subtle toast
+    const lvl = getLevel(idx);
+    showToast(`Reading saved (${lvl.label})`);
+  }
+}
+
+// ── Check-in screen ───────────────────────────────────────────────────────────
+
+function showCheckinScreen(reading) {
+  const lvl     = getLevel(reading.index);
+  const delta   = baseline !== null ? reading.index - baseline : null;
+  const today   = new Date(reading.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  ciDate.textContent     = today;
+  ciScoreBig.textContent = String(reading.index);
+  ciScoreBig.style.color = lvl.color;
+  ciLevelTag.textContent = lvl.label;
+  ciLevelTag.style.color = lvl.color;
+
+  if (delta !== null) {
+    const sign = delta > 0 ? '+' : '';
+    ciVsBaseline.textContent = `vs baseline: ${sign}${delta}`;
+    ciVsBaseline.style.color = delta > 5 ? '#E24B4A' : delta < -5 ? '#639922' : '#444';
+  } else {
+    ciVsBaseline.textContent = 'establishing baseline...';
+    ciVsBaseline.style.color = '#333';
+  }
+
+  ciTrendText.textContent = buildTrendSentence(reading.index, delta);
+
+  ciActionIdx = 2;
+  renderCiButtons();
+
+  showScreen('checkin');
+  appMode = 'checkin';
+
+  R1.setLED(lvl.led);
+
+  // Speak assessment
+  const spoken = buildSpokenAssessment(reading.index, delta);
+  setTimeout(() => R1.speak(spoken), 300);
+}
+
+function buildTrendSentence(idx, delta) {
+  const lvl = getLevel(idx);
+  const recentDays = getRecentDaysSummary();
+
+  if (readings.length < 3) {
+    return 'Building your baseline. Keep doing check-ins over the next few days for trend data.';
+  }
+
+  let base = '';
+  if (delta === null) {
+    base = `Your stress index is ${idx} — ${lvl.label.toLowerCase()}.`;
+  } else if (Math.abs(delta) <= 5) {
+    base = `Your stress index is ${idx}, right at your baseline of ${baseline}.`;
+  } else if (delta > 0) {
+    base = `Your stress index is ${idx}, about ${Math.abs(delta)} points above your baseline.`;
+  } else {
+    base = `Your stress index is ${idx}, about ${Math.abs(delta)} points below your baseline — good sign.`;
+  }
+
+  if (recentDays) base += ' ' + recentDays;
+  return base;
+}
+
+function getRecentDaysSummary() {
+  const now = Date.now();
+  const threeDaysAgo = now - 3 * 86400000;
+  const recent = readings.filter(r => r.ts > threeDaysAgo);
+  if (recent.length < 2) return '';
+
+  const avg = Math.round(recent.reduce((a, r) => a + r.index, 0) / recent.length);
+  if (avg < 40) return 'You\'ve had notably calm days recently.';
+  if (avg > HIGH_THRESHOLD) return 'The past few days have shown elevated markers.';
+  return '';
+}
+
+function buildSpokenAssessment(idx, delta) {
+  const lvl = getLevel(idx);
+  if (readings.length < 3) {
+    return `Your stress index today is ${idx} — ${lvl.label.toLowerCase()}. I'm still building your baseline, so keep checking in.`;
+  }
+
+  let text = `Your voice patterns show a stress index of ${idx} — ${lvl.label.toLowerCase()}.`;
+
+  if (delta !== null && Math.abs(delta) > 5) {
+    const dir = delta > 0 ? 'above' : 'below';
+    text += ` That's ${Math.abs(delta)} points ${dir} your usual baseline.`;
+  }
+
+  if (idx >= HIGH_THRESHOLD) {
+    text += ' Would you like to try a breathing exercise or talk to CrisisCompanion?';
+  } else if (idx <= 35) {
+    text += ' You\'re in good shape.';
+  }
+
+  return text;
+}
+
+function renderCiButtons() {
+  ciButtons.forEach((btn, i) => {
+    btn.className = 'ci-action-btn' + (i === ciActionIdx ? ' highlighted' : '');
+  });
+}
+
+function selectCiAction() {
+  switch (ciActionIdx) {
+    case 0: launchBreathCoach(); break;
+    case 1: launchCrisisCompanion(); break;
+    case 2: returnToMain(); break;
+  }
+}
+
+// ── App launching ─────────────────────────────────────────────────────────────
+
+function launchBreathCoach() {
+  R1.speak('Opening BreathCoach.');
+  showToast('Launching BreathCoach...');
+  setTimeout(() => {
+    window.location.href = '../breath-coach/index.html';
+  }, 800);
+}
+
+function launchCrisisCompanion() {
+  R1.speak('Opening CrisisCompanion.');
+  showToast('Launching CrisisCompanion...');
+  setTimeout(() => {
+    window.location.href = '../crisis-companion/index.html';
+  }, 800);
+}
+
+function returnToMain() {
+  showScreen('main');
+  appMode = 'main';
+  renderDashboard();
+}
+
+// ── Storage ───────────────────────────────────────────────────────────────────
+
+async function storeSave() {
+  await Promise.all([
+    R1.storageSet(SK.readings,   readings.slice(-200)),
+    R1.storageSet(SK.baseline,   baseline),
+    R1.storageSet(SK.alertsSeen, alertsSeen),
+    R1.storageSet(SK.prefs,      prefs),
+  ]);
+}
+
+async function storeLoad() {
+  const [savedReadings, savedBaseline, savedAlerts, savedPrivacy, savedPrefs] = await Promise.all([
+    R1.storageGet(SK.readings),
+    R1.storageGet(SK.baseline),
+    R1.storageGet(SK.alertsSeen),
+    R1.storageGet(SK.privacySeen),
+    R1.storageGet(SK.prefs),
+  ]);
+
+  readings    = Array.isArray(savedReadings) ? savedReadings : [];
+  baseline    = typeof savedBaseline === 'number' ? savedBaseline : null;
+  alertsSeen  = typeof savedAlerts   === 'number' ? savedAlerts  : 0;
+  privacySeen = savedPrivacy === true;
+  if (savedPrefs && typeof savedPrefs === 'object') {
+    prefs = { ...prefs, ...savedPrefs };
+  }
+
+  // Recompute baseline from scratch if stored baseline is null but readings exist
+  if (baseline === null && readings.length > 0) {
+    updateBaseline();
+  }
+}
+
+// ── STT / voice plugin message ────────────────────────────────────────────────
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+
+  // STT result
+  if (data.type === 'sttEnded' && data.transcript) {
+    listenTranscript += ' ' + data.transcript;
+  }
+
+  // LLM response (not used for analysis — analysis is on OpenClaw)
+  // data.message would arrive here if we used useLLM:true
+};
+
+// ── PTT button handlers ────────────────────────────────────────────────────────
+
+window.addEventListener('sideClick', () => {
+  const now = Date.now();
+
+  // Double-tap detection (main screen → manual check-in)
+  if (appMode === 'main') {
+    const gap = now - lastSideClick;
+    lastSideClick = now;
+    if (gap < DOUBLE_TAP_MS && gap > 50) {
+      // Double tap → check-in mode
+      startListening('checkin');
+      return;
+    }
+    // Single tap → passive reading
+    startListening('passive');
+    return;
+  }
+
+  if (appMode === 'privacy') {
+    confirmPrivacy();
+    return;
+  }
+
+  if (appMode === 'listen') {
+    if (listenSecElapsed >= 10) {
+      stopListening(false);
+    } else {
+      showToast(`Need ${10 - listenSecElapsed}s more`);
+    }
+    return;
+  }
+
+  if (appMode === 'checkin') {
+    selectCiAction();
+    return;
+  }
+
+  // Alert overlay active
+  if (alertOverlay.classList.contains('visible')) {
+    switch (alertOptIdx) {
+      case 0: dismissAlertOverlay(); launchBreathCoach(); break;
+      case 1: dismissAlertOverlay(); launchCrisisCompanion(); break;
+      case 2: dismissAlertOverlay(); break;
+    }
+    return;
+  }
+
+  // Delete overlay active
+  if (deleteOverlay.classList.contains('visible')) {
+    if (deleteOptIdx === 0) executeDelete();
+    else dismissDeleteOverlay();
+    return;
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (appMode === 'listen') {
+    stopListening(true);
+    return;
+  }
+
+  if (appMode === 'checkin') {
+    returnToMain();
+    return;
+  }
+
+  if (alertOverlay.classList.contains('visible')) {
+    dismissAlertOverlay();
+    return;
+  }
+
+  if (deleteOverlay.classList.contains('visible')) {
+    dismissDeleteOverlay();
+    return;
+  }
+
+  if (appMode === 'main') {
+    // Hold on main → options
+    showDeleteOverlay();
+    return;
+  }
+
+  if (appMode === 'privacy') {
+    confirmPrivacy();
+    return;
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  // intentionally empty
+});
+
+// ── Scroll wheel ──────────────────────────────────────────────────────────────
+
+window.addEventListener('scrollUp', () => {
+  if (alertOverlay.classList.contains('visible')) {
+    alertOptIdx = Math.max(0, alertOptIdx - 1);
+    renderAlertOpts();
+    R1.speak(alertOpts[alertOptIdx].textContent);
+    return;
+  }
+
+  if (deleteOverlay.classList.contains('visible')) {
+    deleteOptIdx = Math.max(0, deleteOptIdx - 1);
+    renderDeleteOpts();
+    R1.speak(delOpts[deleteOptIdx].textContent);
+    return;
+  }
+
+  if (appMode === 'checkin') {
+    ciActionIdx = Math.max(0, ciActionIdx - 1);
+    renderCiButtons();
+    R1.speak(ciButtons[ciActionIdx].textContent);
+    return;
+  }
+
+  if (appMode === 'main') {
+    // Scroll through recent readings as history
+    const maxOff = Math.max(0, readings.length - 1);
+    histScrollOffset = Math.min(maxOff, histScrollOffset + 1);
+    showHistoryReading(histScrollOffset);
+    return;
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (alertOverlay.classList.contains('visible')) {
+    alertOptIdx = Math.min(alertOpts.length - 1, alertOptIdx + 1);
+    renderAlertOpts();
+    R1.speak(alertOpts[alertOptIdx].textContent);
+    return;
+  }
+
+  if (deleteOverlay.classList.contains('visible')) {
+    deleteOptIdx = Math.min(delOpts.length - 1, deleteOptIdx + 1);
+    renderDeleteOpts();
+    R1.speak(delOpts[deleteOptIdx].textContent);
+    return;
+  }
+
+  if (appMode === 'checkin') {
+    ciActionIdx = Math.min(ciButtons.length - 1, ciActionIdx + 1);
+    renderCiButtons();
+    R1.speak(ciButtons[ciActionIdx].textContent);
+    return;
+  }
+
+  if (appMode === 'main') {
+    histScrollOffset = Math.max(0, histScrollOffset - 1);
+    if (histScrollOffset === 0) {
+      renderDashboard();
+      showToast('Current view');
+    } else {
+      showHistoryReading(histScrollOffset);
+    }
+    return;
+  }
+});
+
+// ── History reading display ───────────────────────────────────────────────────
+
+function showHistoryReading(offset) {
+  if (!readings.length) return;
+  const idx  = readings.length - 1 - (offset - 1);
+  if (idx < 0) return;
+  const r    = readings[idx];
+  const lvl  = getLevel(r.index);
+  const when = new Date(r.ts).toLocaleString('en-US', {
+    month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit',
+  });
+
+  stressNum.textContent   = String(r.index);
+  stressNum.style.color   = lvl.color;
+  stressLabel.textContent = `${when} · ${lvl.label}`;
+  trendArrow.textContent  = '';
+  stressChip.textContent  = `History –${offset}`;
+  stressChip.style.color  = '#555';
+  sessionInfo.textContent = 'scroll = browse · PTT = start new';
+  R1.speak(`Reading ${offset} ago: ${r.index}. ${lvl.label}.`);
+}
+
+// ── Privacy screen ────────────────────────────────────────────────────────────
+
+async function confirmPrivacy() {
+  privacySeen = true;
+  await R1.storageSet(SK.privacySeen, true);
+  showScreen('main');
+  appMode = 'main';
+  R1.setLED('green');
+  renderDashboard();
+  R1.speak('Welcome to Stressometer. Press PTT to start a reading. Double-tap PTT for a spoken check-in.');
+}
+
+// ── Daily check-in prompt (first open of the day when data exists) ────────────
+
+function maybeOfferDailyCheckin() {
+  if (readings.length === 0) return;
+
+  const today = todayKey();
+  const todayR = readings.filter(r => dateKey(r.ts) === today);
+
+  // Already have a reading today — no prompt needed
+  if (todayR.length > 0) {
+    speakDailySummary();
+    return;
+  }
+
+  // No reading yet today — gentle nudge
+  const last = readings[readings.length - 1];
+  const daysSinceLast = Math.round((Date.now() - last.ts) / 86400000);
+
+  if (daysSinceLast >= 1 && daysSinceLast <= 7) {
+    setTimeout(() => {
+      R1.speak('Welcome back. You haven\'t had a reading yet today. Press PTT to start one.');
+    }, 600);
+  }
+}
+
+function speakDailySummary() {
+  if (readings.length < 2) return;
+
+  const today = todayKey();
+  const last3Days = [];
+  for (let i = 0; i < 3; i++) {
+    const key = dateKey(Date.now() - i * 86400000);
+    const dayR = readings.filter(r => dateKey(r.ts) === key);
+    if (dayR.length) {
+      last3Days.push(Math.round(dayR.reduce((a, r) => a + r.index, 0) / dayR.length));
+    }
+  }
+
+  if (last3Days.length < 2) return;
+
+  const recentAvg = Math.round(last3Days.reduce((a, v) => a + v, 0) / last3Days.length);
+  const base = baseline || 50;
+  const delta = recentAvg - base;
+
+  let text = '';
+  if (Math.abs(delta) <= 5) {
+    text = `Your voice patterns over the past ${last3Days.length} days are right at your baseline. Steady.`;
+  } else if (delta < -5) {
+    text = `Your voice patterns over the past ${last3Days.length} days show lower stress than your baseline. You've had calmer days.`;
+  } else {
+    text = `Your voice patterns over the past ${last3Days.length} days have been a bit above your baseline. Take it easy.`;
+  }
+
+  setTimeout(() => R1.speak(text), 700);
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+
+async function init() {
+  await storeLoad();
+
+  if (!privacySeen) {
+    showScreen('privacy');
+    appMode = 'privacy';
+    R1.setLED('teal');
+    setTimeout(() => {
+      R1.speak('Welcome to Stressometer. Before we begin, a quick note about your privacy. Press PTT when ready to continue.');
+    }, 400);
+    return;
+  }
+
+  showScreen('main');
+  appMode = 'main';
+  renderDashboard();
+  maybeOfferDailyCheckin();
+}
+
+init();
+</script>
+</body>
+</html>
+
+

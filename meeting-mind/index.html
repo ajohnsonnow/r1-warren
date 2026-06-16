@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MeetingMind</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0e0e12;
+  color: #f0f0f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid transparent;
+  user-select: none;
+}
+
+/* ── Layout shells ─────────────────────────────────────── */
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header bar ────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 4px;
+  background: #16161e;
+  border-bottom: 1px solid #2a2a38;
+  flex-shrink: 0;
+  height: 34px;
+}
+
+#app-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7c7c9a;
+  text-transform: uppercase;
+}
+
+#status-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #2a2a38;
+  color: #7c7c9a;
+  transition: background 0.25s, color 0.25s;
+}
+
+/* ── Timer row ─────────────────────────────────────────── */
+#timer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 10px 4px;
+  flex-shrink: 0;
+}
+
+#elapsed {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f0f0f0;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s;
+}
+
+#participants {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+
+#participant-count {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f0f0f0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#participant-label {
+  font-size: 10px;
+  color: #7c7c9a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── Transcript feed ───────────────────────────────────── */
+#transcript-area {
+  flex: 1;
+  overflow: hidden;
+  padding: 4px 10px 2px;
+  position: relative;
+}
+
+#transcript-feed {
+  position: absolute;
+  bottom: 0;
+  left: 10px;
+  right: 10px;
+}
+
+.transcript-line {
+  font-size: 13px;
+  color: #c0c0d8;
+  line-height: 1.45;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 210px;
+  opacity: 0.5;
+  transition: opacity 0.4s;
+}
+
+.transcript-line.active {
+  opacity: 1;
+  color: #e8e8f8;
+}
+
+.transcript-line.speaker {
+  font-size: 11px;
+  color: #5c9eff;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+/* ── Timestamp pills ───────────────────────────────────── */
+#timestamps-area {
+  padding: 3px 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.ts-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: #252535;
+  color: #8888aa;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.2s, color 0.2s;
+}
+
+.ts-pill.selected {
+  background: #3a3a5c;
+  color: #aaaaee;
+}
+
+/* ── Action items panel ────────────────────────────────── */
+#actions-panel {
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+  padding: 4px 10px;
+}
+
+#actions-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #639922;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+#actions-list {
+  flex: 1;
+  overflow: hidden;
+}
+
+.action-item {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 3px 0 3px 14px;
+  position: relative;
+  color: #d0d0e8;
+  border-bottom: 1px solid #1e1e2e;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 210px;
+  transition: color 0.2s;
+}
+
+.action-item::before {
+  content: '›';
+  position: absolute;
+  left: 2px;
+  color: #639922;
+  font-weight: 700;
+}
+
+.action-item.selected {
+  color: #ffffff;
+  background: #1e1e2e;
+}
+
+/* ── Bottom control bar ────────────────────────────────── */
+#controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 7px;
+  background: #13131a;
+  border-top: 1px solid #2a2a38;
+  flex-shrink: 0;
+  height: 42px;
+}
+
+#hint-left {
+  font-size: 10px;
+  color: #5c5c7a;
+  letter-spacing: 0.03em;
+}
+
+#hint-right {
+  font-size: 10px;
+  color: #5c5c7a;
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+
+#rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+
+/* ── Idle / welcome screen ─────────────────────────────── */
+#idle-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 16px;
+  text-align: center;
+  gap: 10px;
+}
+
+#idle-icon {
+  font-size: 40px;
+  opacity: 0.6;
+}
+
+#idle-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #e0e0f0;
+}
+
+#idle-hint {
+  font-size: 13px;
+  color: #7c7c9a;
+  line-height: 1.5;
+}
+
+/* ── Processing screen ─────────────────────────────────── */
+#processing-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 12px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+#processing-icon {
+  font-size: 36px;
+}
+
+#processing-msg {
+  font-size: 15px;
+  font-weight: 600;
+  color: #e0e0f0;
+}
+
+#processing-sub {
+  font-size: 12px;
+  color: #7c7c9a;
+}
+
+#progress-bar-wrap {
+  width: 160px;
+  height: 4px;
+  background: #2a2a38;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#progress-bar {
+  height: 4px;
+  background: #378ADD;
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.4s ease;
+}
+
+/* ── Error screen ──────────────────────────────────────── */
+#error-screen {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+#error-msg {
+  font-size: 14px;
+  color: #E24B4A;
+  font-weight: 600;
+}
+
+#error-sub {
+  font-size: 12px;
+  color: #7c7c9a;
+}
+
+/* ── History view ──────────────────────────────────────── */
+#history-screen {
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100%;
+}
+
+#history-header {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid #2a2a38;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7c7c9a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+#history-list {
+  flex: 1;
+  overflow: hidden;
+  padding: 4px 10px;
+}
+
+.history-item {
+  padding: 5px 0;
+  border-bottom: 1px solid #1e1e2e;
+  transition: background 0.2s;
+}
+
+.history-item.selected {
+  background: #1e1e2e;
+}
+
+.history-date {
+  font-size: 11px;
+  color: #5c9eff;
+  font-weight: 600;
+}
+
+.history-meta {
+  font-size: 12px;
+  color: #9090aa;
+}
+
+/* ── Animations ────────────────────────────────────────── */
+@keyframes pulse-rec {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.2; }
+}
+
+.recording-pulse {
+  animation: pulse-rec 1.2s ease-in-out infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spinning {
+  display: inline-block;
+  animation: spin 1.2s linear infinite;
+}
+</style>
+</head>
+<body>
+
+<!-- ── IDLE / WELCOME SCREEN ────────────────────────────── -->
+<div id="idle-screen">
+  <div id="idle-icon">🎙</div>
+  <div id="idle-title">MeetingMind</div>
+  <div id="idle-hint">Place flat on table to record.<br>PTT tap = mark moment.<br>Hold PTT = end session.</div>
+</div>
+
+<!-- ── MAIN RECORDING SCREEN ────────────────────────────── -->
+<div id="app" style="display:none">
+  <div id="header">
+    <span id="app-label">MeetingMind</span>
+    <span id="status-badge">IDLE</span>
+  </div>
+
+  <div id="timer-row">
+    <div id="elapsed">00:00</div>
+    <div id="participants">
+      <div id="participant-count">0</div>
+      <div id="participant-label">speakers</div>
+    </div>
+  </div>
+
+  <div id="transcript-area">
+    <div id="transcript-feed">
+      <div class="transcript-line" id="tl-3"></div>
+      <div class="transcript-line" id="tl-2"></div>
+      <div class="transcript-line active" id="tl-1"></div>
+    </div>
+  </div>
+
+  <div id="timestamps-area">
+    <!-- timestamp pills rendered dynamically -->
+  </div>
+
+  <!-- Action items shown when scrolling into summary mode -->
+  <div id="actions-panel">
+    <div id="actions-title">Action Items</div>
+    <div id="actions-list"></div>
+  </div>
+
+  <div id="controls">
+    <span id="hint-left">tap=mark</span>
+    <div id="rec-dot"></div>
+    <span id="hint-right">hold=end</span>
+  </div>
+</div>
+
+<!-- ── PROCESSING SCREEN ─────────────────────────────────── -->
+<div id="processing-screen">
+  <div id="processing-icon"><span class="spinning">⚙</span></div>
+  <div id="processing-msg">Processing session…</div>
+  <div id="processing-sub">Extracting action items</div>
+  <div id="progress-bar-wrap">
+    <div id="progress-bar"></div>
+  </div>
+</div>
+
+<!-- ── ERROR SCREEN ──────────────────────────────────────── -->
+<div id="error-screen">
+  <div style="font-size:32px">⚠</div>
+  <div id="error-msg">Processing failed</div>
+  <div id="error-sub">Check OpenClaw connection.<br>Tap PTT to retry.</div>
+</div>
+
+<!-- ── HISTORY SCREEN ────────────────────────────────────── -->
+<div id="history-screen">
+  <div id="history-header">Past Sessions</div>
+  <div id="history-list"></div>
+  <div id="controls" style="display:flex; padding:5px 10px 7px; background:#13131a; border-top:1px solid #2a2a38; justify-content:space-between; height:42px; flex-shrink:0;">
+    <span style="font-size:10px;color:#5c5c7a">scroll=browse</span>
+    <span style="font-size:10px;color:#5c5c7a">tap=back</span>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+"use strict";
+
+// ──────────────────────────────────────────────────────────
+// STATE
+// ──────────────────────────────────────────────────────────
+const STATE = {
+  IDLE:       'idle',
+  RECORDING:  'recording',
+  PROCESSING: 'processing',
+  SUMMARY:    'summary',
+  HISTORY:    'history',
+  ERROR:      'error',
+};
+
+let currentState    = STATE.IDLE;
+let sessionStart    = null;
+let timerInterval   = null;
+let elapsedSeconds  = 0;
+let timestamps      = [];         // [{sec, label}]
+let transcriptLines = [];         // [{text, isSpeaker}]
+let actionItems     = [];         // strings
+let participantEst  = 0;
+let scrollIndex     = 0;          // for browsing timestamps / action items
+let lastFlatTime    = 0;
+let sessionId       = null;
+let sessionHistory  = [];         // loaded from storage
+let historyIndex    = 0;
+let lastTranscript  = '';
+let processingTimer = null;
+let retryPayload    = null;
+let blinkStop       = null;
+let sttActive       = false;
+
+// ──────────────────────────────────────────────────────────
+// DOM REFS
+// ──────────────────────────────────────────────────────────
+const $idle         = document.getElementById('idle-screen');
+const $app          = document.getElementById('app');
+const $proc         = document.getElementById('processing-screen');
+const $procMsg      = document.getElementById('processing-msg');
+const $procSub      = document.getElementById('processing-sub');
+const $procBar      = document.getElementById('progress-bar');
+const $err          = document.getElementById('error-screen');
+const $errMsg       = document.getElementById('error-msg');
+const $errSub       = document.getElementById('error-sub');
+const $hist         = document.getElementById('history-screen');
+const $elapsed      = document.getElementById('elapsed');
+const $badge        = document.getElementById('status-badge');
+const $partCount    = document.getElementById('participant-count');
+const $tl1          = document.getElementById('tl-1');
+const $tl2          = document.getElementById('tl-2');
+const $tl3          = document.getElementById('tl-3');
+const $tsArea       = document.getElementById('timestamps-area');
+const $actPanel     = document.getElementById('actions-panel');
+const $actList      = document.getElementById('actions-list');
+const $recDot       = document.getElementById('rec-dot');
+const $hintLeft     = document.getElementById('hint-left');
+const $hintRight    = document.getElementById('hint-right');
+const $histList     = document.getElementById('history-list');
+
+// ──────────────────────────────────────────────────────────
+// SCREEN MANAGER
+// ──────────────────────────────────────────────────────────
+function showScreen(name) {
+  $idle.style.display = 'none';
+  $app.style.display  = 'none';
+  $proc.style.display = 'none';
+  $err.style.display  = 'none';
+  $hist.style.display = 'none';
+
+  switch (name) {
+    case 'idle':
+      $idle.style.display = 'flex';
+      break;
+    case 'recording':
+    case 'summary':
+      $app.style.display = 'flex';
+      break;
+    case 'processing':
+      $proc.style.display = 'flex';
+      break;
+    case 'error':
+      $err.style.display = 'flex';
+      break;
+    case 'history':
+      $hist.style.display = 'flex';
+      break;
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// LED + BADGE
+// ──────────────────────────────────────────────────────────
+const BADGE_STYLES = {
+  IDLE:       { text: 'IDLE',     bg: '#2a2a38', color: '#7c7c9a' },
+  RECORDING:  { text: 'REC',      bg: '#3a1818', color: '#E24B4A' },
+  PROCESSING: { text: 'PROC',     bg: '#1a2a3a', color: '#378ADD' },
+  SUMMARY:    { text: 'DONE',     bg: '#1a2a14', color: '#639922' },
+  HISTORY:    { text: 'HISTORY',  bg: '#2a2a38', color: '#7c7c9a' },
+  ERROR:      { text: 'ERROR',    bg: '#3a1818', color: '#E24B4A' },
+};
+
+function applyState(s) {
+  const st = BADGE_STYLES[s] || BADGE_STYLES.IDLE;
+  $badge.textContent       = st.text;
+  $badge.style.background  = st.bg;
+  $badge.style.color       = st.color;
+}
+
+// ──────────────────────────────────────────────────────────
+// TIMER
+// ──────────────────────────────────────────────────────────
+function startTimer() {
+  sessionStart   = Date.now();
+  elapsedSeconds = 0;
+  $elapsed.textContent = '00:00';
+  timerInterval = setInterval(() => {
+    elapsedSeconds = Math.floor((Date.now() - sessionStart) / 1000);
+    $elapsed.textContent = R1.formatTime(elapsedSeconds);
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+
+// ──────────────────────────────────────────────────────────
+// TRANSCRIPT DISPLAY
+// ──────────────────────────────────────────────────────────
+function pushTranscript(text, isSpeaker) {
+  transcriptLines.push({ text, isSpeaker });
+  renderTranscript();
+}
+
+function renderTranscript() {
+  const last3 = transcriptLines.slice(-3);
+  const slots = [$tl3, $tl2, $tl1];
+  for (let i = 0; i < 3; i++) {
+    const entry = last3[i] || null;
+    const el    = slots[i];
+    if (!entry) {
+      el.textContent = '';
+      el.classList.remove('active', 'speaker');
+    } else {
+      el.textContent = entry.isSpeaker
+        ? `▸ ${entry.text}`
+        : entry.text.length > 27 ? entry.text.slice(0, 26) + '…' : entry.text;
+      el.classList.toggle('speaker', entry.isSpeaker);
+      el.classList.toggle('active', i === last3.length - 1);
+    }
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// TIMESTAMPS
+// ──────────────────────────────────────────────────────────
+function addTimestamp() {
+  if (currentState !== STATE.RECORDING) return;
+  const idx = timestamps.length + 1;
+  const sec = elapsedSeconds;
+  const label = R1.formatTime(sec);
+  timestamps.push({ sec, label, index: idx });
+  renderTimestamps();
+  scrollIndex = timestamps.length - 1;
+}
+
+function renderTimestamps() {
+  $tsArea.innerHTML = '';
+  const start = Math.max(0, timestamps.length - 5);
+  for (let i = start; i < timestamps.length; i++) {
+    const ts  = timestamps[i];
+    const el  = document.createElement('div');
+    el.className = 'ts-pill' + (i === scrollIndex ? ' selected' : '');
+    el.textContent = ts.label;
+    $tsArea.appendChild(el);
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// PARTICIPANT ESTIMATION
+// Rough heuristic: speaker-change markers bump the count
+// ──────────────────────────────────────────────────────────
+function bumpParticipant() {
+  participantEst = Math.min(participantEst + 1, 12);
+  $partCount.textContent = participantEst;
+}
+
+// ──────────────────────────────────────────────────────────
+// STT — live capture loop
+// Each PTT tap during recording fires a STT burst
+// ──────────────────────────────────────────────────────────
+function startSTTBurst() {
+  if (sttActive) return;
+  sttActive = true;
+  try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+}
+
+function stopSTTBurst() {
+  if (!sttActive) return;
+  sttActive = false;
+  try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+}
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && data.transcript) {
+    lastTranscript += ' ' + data.transcript;
+    const snippet = data.transcript.trim().slice(0, 30);
+    if (snippet) pushTranscript(snippet, false);
+    if (currentState === STATE.RECORDING) {
+      startSTTBurst();
+    }
+  }
+  if (data.message && currentState === STATE.SUMMARY) {
+    // LLM summaries piped back — no-op here, handled by ocReceive
+  }
+};
+
+// ──────────────────────────────────────────────────────────
+// SESSION START
+// ──────────────────────────────────────────────────────────
+async function startSession() {
+  if (currentState === STATE.RECORDING) return;
+
+  currentState    = STATE.RECORDING;
+  timestamps      = [];
+  transcriptLines = [];
+  actionItems     = [];
+  participantEst  = 1;
+  scrollIndex     = 0;
+  lastTranscript  = '';
+  sessionId       = 'session_' + Date.now();
+
+  applyState('RECORDING');
+  showScreen('recording');
+  R1.setLED('amber');
+
+  $partCount.textContent = '1';
+  $tsArea.innerHTML = '';
+  $actPanel.style.display = 'none';
+  $recDot.style.background = '#E24B4A';
+  $recDot.classList.add('recording-pulse');
+  $hintLeft.textContent  = 'tap=mark';
+  $hintRight.textContent = 'hold=end';
+  $elapsed.style.color = '#f0f0f0';
+
+  $tl1.textContent = ''; $tl2.textContent = ''; $tl3.textContent = '';
+
+  startTimer();
+
+  pushTranscript('Recording started…', true);
+
+  await R1.speak('Recording started');
+
+  startSTTBurst();
+}
+
+// ──────────────────────────────────────────────────────────
+// SESSION END → PROCESS
+// ──────────────────────────────────────────────────────────
+async function endSession() {
+  if (currentState !== STATE.RECORDING) return;
+
+  currentState = STATE.PROCESSING;
+  stopTimer();
+  stopSTTBurst();
+
+  applyState('PROCESSING');
+  showScreen('processing');
+  R1.setLED('blue');
+
+  $procMsg.textContent = 'Processing session…';
+  $procSub.textContent = 'Extracting action items';
+  $procBar.style.width = '0%';
+
+  await R1.speak('Session ended, processing');
+
+  // Animate progress bar while waiting
+  let progress = 0;
+  processingTimer = setInterval(() => {
+    progress = Math.min(progress + 2, 85);
+    $procBar.style.width = progress + '%';
+  }, 400);
+
+  const payload = {
+    sessionId,
+    durationSec: elapsedSeconds,
+    timestamps:  timestamps.map(t => ({ sec: t.sec, label: t.label })),
+    transcript:  lastTranscript.trim() || '[No transcript captured]',
+    participantEst,
+  };
+  retryPayload = payload;
+
+  try {
+    await R1.ocSend('meeting-mind', 'process_session', payload);
+    const resp = await R1.ocReceive({ timeoutMs: 90000 });
+    clearInterval(processingTimer);
+    $procBar.style.width = '100%';
+    await handleProcessingResult(resp.data);
+  } catch (err) {
+    clearInterval(processingTimer);
+    showError(err && err.message ? err.message : 'OpenClaw timeout');
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// HANDLE PROCESSED RESULT
+// ──────────────────────────────────────────────────────────
+async function handleProcessingResult(data) {
+  if (!data || data.error) {
+    showError(data && data.error ? data.error : 'Unknown error from skill');
+    return;
+  }
+
+  currentState = STATE.SUMMARY;
+
+  actionItems = data.actionItems || [];
+  const speakers = data.speakers || participantEst;
+
+  const sessionRecord = {
+    id:           sessionId,
+    date:         new Date().toISOString(),
+    durationSec:  elapsedSeconds,
+    participants: speakers,
+    actionItems,
+    timestamps,
+    exported:     data.exported || false,
+    exportUrl:    data.exportUrl || null,
+  };
+
+  sessionHistory.unshift(sessionRecord);
+  if (sessionHistory.length > 20) sessionHistory.pop();
+  await R1.storageSet('mm_history', sessionHistory);
+
+  applyState('SUMMARY');
+  showScreen('summary');
+  R1.setLED('green');
+
+  scrollIndex = 0;
+  $partCount.textContent = String(speakers);
+  $elapsed.textContent = R1.formatTime(elapsedSeconds);
+  $elapsed.style.color = '#639922';
+  $recDot.classList.remove('recording-pulse');
+  $recDot.style.background = '#639922';
+  $hintLeft.textContent  = 'scroll=browse';
+  $hintRight.textContent = 'hold=history';
+
+  $tsArea.innerHTML = '';
+  $actPanel.style.display = 'flex';
+  renderActionItems();
+
+  const itemCount = actionItems.length;
+  const exportNote = data.exported ? ' Exported to Notion.' : '';
+  await R1.speak(`Done. ${itemCount} action item${itemCount !== 1 ? 's' : ''} found.${exportNote}`);
+}
+
+// ──────────────────────────────────────────────────────────
+// ACTION ITEMS RENDER
+// ──────────────────────────────────────────────────────────
+function renderActionItems() {
+  $actList.innerHTML = '';
+  if (actionItems.length === 0) {
+    const el = document.createElement('div');
+    el.className = 'action-item';
+    el.textContent = 'No action items found';
+    el.style.color = '#5c5c7a';
+    $actList.appendChild(el);
+    return;
+  }
+
+  const visible = actionItems.slice(0, 4);
+  visible.forEach((item, i) => {
+    const el = document.createElement('div');
+    el.className = 'action-item' + (i === scrollIndex ? ' selected' : '');
+    el.textContent = item.length > 28 ? item.slice(0, 27) + '…' : item;
+    $actList.appendChild(el);
+  });
+}
+
+// ──────────────────────────────────────────────────────────
+// ERROR SCREEN
+// ──────────────────────────────────────────────────────────
+async function showError(msg) {
+  currentState = STATE.ERROR;
+  applyState('ERROR');
+  showScreen('error');
+  R1.setLED('red');
+
+  $errMsg.textContent = msg && msg.length < 40 ? msg : 'Processing failed';
+  $errSub.textContent = 'Check OpenClaw.\nTap PTT to retry.';
+
+  await R1.speak('Error. Check connection and tap to retry.');
+}
+
+// ──────────────────────────────────────────────────────────
+// HISTORY SCREEN
+// ──────────────────────────────────────────────────────────
+async function showHistory() {
+  currentState = STATE.HISTORY;
+  historyIndex = 0;
+  applyState('HISTORY');
+  showScreen('history');
+  R1.setLED('off');
+
+  renderHistory();
+  await R1.speak('Session history');
+}
+
+function renderHistory() {
+  $histList.innerHTML = '';
+  if (sessionHistory.length === 0) {
+    const el = document.createElement('div');
+    el.style.cssText = 'padding:12px;font-size:13px;color:#5c5c7a;text-align:center;';
+    el.textContent = 'No sessions yet';
+    $histList.appendChild(el);
+    return;
+  }
+
+  const visible = sessionHistory.slice(0, 5);
+  visible.forEach((s, i) => {
+    const d      = new Date(s.date);
+    const label  = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                 + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const el     = document.createElement('div');
+    el.className = 'history-item' + (i === historyIndex ? ' selected' : '');
+
+    const dateEl = document.createElement('div');
+    dateEl.className = 'history-date';
+    dateEl.textContent = label;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'history-meta';
+    metaEl.textContent = R1.formatTime(s.durationSec)
+      + ' · ' + s.participants + ' spkr'
+      + ' · ' + s.actionItems.length + ' items';
+
+    el.appendChild(dateEl);
+    el.appendChild(metaEl);
+    $histList.appendChild(el);
+  });
+}
+
+// ──────────────────────────────────────────────────────────
+// SCROLL BROWSING
+// ──────────────────────────────────────────────────────────
+function scrollUp() {
+  if (currentState === STATE.RECORDING) {
+    if (timestamps.length === 0) return;
+    scrollIndex = Math.max(0, scrollIndex - 1);
+    renderTimestamps();
+    announceTimestamp();
+  } else if (currentState === STATE.SUMMARY) {
+    scrollIndex = Math.max(0, scrollIndex - 1);
+    renderActionItems();
+    announceActionItem();
+  } else if (currentState === STATE.HISTORY) {
+    historyIndex = Math.max(0, historyIndex - 1);
+    renderHistory();
+  }
+}
+
+function scrollDown() {
+  if (currentState === STATE.RECORDING) {
+    if (timestamps.length === 0) return;
+    scrollIndex = Math.min(timestamps.length - 1, scrollIndex + 1);
+    renderTimestamps();
+    announceTimestamp();
+  } else if (currentState === STATE.SUMMARY) {
+    scrollIndex = Math.min(actionItems.length - 1, scrollIndex + 1);
+    renderActionItems();
+    announceActionItem();
+  } else if (currentState === STATE.HISTORY) {
+    historyIndex = Math.min(sessionHistory.length - 1, historyIndex + 1);
+    renderHistory();
+  }
+}
+
+function announceTimestamp() {
+  const ts = timestamps[scrollIndex];
+  if (ts) R1.speak('Mark at ' + ts.label);
+}
+
+function announceActionItem() {
+  const item = actionItems[scrollIndex];
+  if (item) R1.speak(item.slice(0, 60));
+}
+
+// ──────────────────────────────────────────────────────────
+// PTT HANDLERS
+// ──────────────────────────────────────────────────────────
+function handlePTTTap() {
+  switch (currentState) {
+    case STATE.IDLE:
+      // Manual start (flat detection is primary but tap also works)
+      startSession();
+      break;
+
+    case STATE.RECORDING:
+      // Mark a moment + estimate new speaker
+      addTimestamp();
+      bumpParticipant();
+      pushTranscript('Speaker ' + participantEst, true);
+      R1.setLED('amber');
+      R1.speak('Mark ' + R1.formatTime(elapsedSeconds));
+      break;
+
+    case STATE.SUMMARY:
+      // Read selected action item aloud
+      announceActionItem();
+      break;
+
+    case STATE.ERROR:
+      // Retry processing
+      if (retryPayload) retryProcessing();
+      break;
+
+    case STATE.HISTORY:
+      // Exit history back to idle
+      currentState = STATE.IDLE;
+      applyState('IDLE');
+      showScreen('idle');
+      R1.setLED('off');
+      break;
+  }
+}
+
+function handleLongPress() {
+  switch (currentState) {
+    case STATE.RECORDING:
+      endSession();
+      break;
+
+    case STATE.SUMMARY:
+      showHistory();
+      break;
+
+    case STATE.IDLE:
+      showHistory();
+      break;
+
+    case STATE.ERROR:
+      // Give up, go back to idle
+      currentState = STATE.IDLE;
+      applyState('IDLE');
+      showScreen('idle');
+      R1.setLED('off');
+      break;
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// RETRY PROCESSING
+// ──────────────────────────────────────────────────────────
+async function retryProcessing() {
+  currentState = STATE.PROCESSING;
+  applyState('PROCESSING');
+  showScreen('processing');
+  R1.setLED('blue');
+
+  $procMsg.textContent = 'Retrying…';
+  $procSub.textContent = 'Reconnecting to OpenClaw';
+  $procBar.style.width = '0%';
+
+  let progress = 0;
+  processingTimer = setInterval(() => {
+    progress = Math.min(progress + 3, 85);
+    $procBar.style.width = progress + '%';
+  }, 400);
+
+  await R1.speak('Retrying');
+
+  try {
+    await R1.ocSend('meeting-mind', 'process_session', retryPayload);
+    const resp = await R1.ocReceive({ timeoutMs: 90000 });
+    clearInterval(processingTimer);
+    $procBar.style.width = '100%';
+    await handleProcessingResult(resp.data);
+  } catch (err) {
+    clearInterval(processingTimer);
+    showError(err && err.message ? err.message : 'Retry failed');
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// ACCELEROMETER — flat detection
+// ──────────────────────────────────────────────────────────
+function setupAccelerometer() {
+  R1.onFlatChange(
+    // placed flat on table
+    function onFlat() {
+      lastFlatTime = Date.now();
+      if (currentState === STATE.IDLE) {
+        // 800ms debounce — don't fire on a brief table touch
+        setTimeout(() => {
+          if (currentState === STATE.IDLE && Date.now() - lastFlatTime >= 700) {
+            startSession();
+          }
+        }, 800);
+      }
+    },
+    // lifted off table
+    function onLift() {
+      // lifting during recording is fine; don't auto-stop
+      if (currentState === STATE.IDLE) {
+        R1.setLED('off');
+      }
+    }
+  );
+}
+
+// ──────────────────────────────────────────────────────────
+// EVENT WIRING
+// ──────────────────────────────────────────────────────────
+R1.onPTT({
+  onPress:   handlePTTTap,
+  onLong:    handleLongPress,
+});
+
+R1.onScroll({
+  onUp:   scrollUp,
+  onDown: scrollDown,
+});
+
+// ──────────────────────────────────────────────────────────
+// STORAGE — load history on boot
+// ──────────────────────────────────────────────────────────
+async function loadHistory() {
+  const stored = await R1.storageGet('mm_history');
+  if (Array.isArray(stored)) {
+    sessionHistory = stored;
+  }
+}
+
+// ──────────────────────────────────────────────────────────
+// BOOT
+// ──────────────────────────────────────────────────────────
+async function boot() {
+  R1.setLED('off');
+  showScreen('idle');
+  applyState('IDLE');
+
+  await loadHistory();
+  setupAccelerometer();
+
+  // Brief green pulse to signal ready
+  R1.setLED('green');
+  setTimeout(() => R1.setLED('off'), 1200);
+}
+
+boot();
+</script>
+</body>
+</html>
+
+
