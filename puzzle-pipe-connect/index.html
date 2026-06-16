@@ -192,6 +192,10 @@ const S = {
   cursorPos: 0,
   pipes: [],
   bestTime: null,
+  startTime: null,
+  level: 1,
+  solved: false,
+  bestTimes: {},
 };
 
 const $ = (id) => document.getElementById(id);
@@ -230,43 +234,64 @@ function updateCursor() {
   }
 }
 
-async function saveBestTime(time) {
+async function saveBestTime(level, time) {
   try {
-    await R1.storageSet('pipe_best_time', time);
+    S.bestTimes[level] = Math.min(S.bestTimes[level] || Infinity, time);
+    await R1.storageSet('pipe_best_times', S.bestTimes);
   } catch (_) {}
 }
 
-async function loadBestTime() {
+async function loadBestTimes() {
   try {
-    const best = await R1.storageGet('pipe_best_time');
-    if (best) {
-      S.bestTime = best;
-      $('#game-time').textContent = `Best: ${S.bestTime}s`;
-    }
+    const times = await R1.storageGet('pipe_best_times') || {};
+    S.bestTimes = times;
   } catch (_) {}
+}
+
+function updateTimeDisplay() {
+  const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+  const best = S.bestTimes[S.level] || '--';
+  $('#game-time').textContent = `${elapsed}s | L${S.level} Best: ${best}s`;
 }
 
 function rotatePipe() {
   const segments = $('#game-board').children;
   const segment = segments[S.cursorPos];
-  let current = segment.textContent;
-  switch (current) {
-    case '│': segment.textContent = '─'; break;
-    case '─': segment.textContent = '┐'; break;
-    case '┐': segment.textContent = '└'; break;
-    case '└': segment.textContent = '│'; break;
+  const current = segment.textContent;
+  const pipes = { '│': '─', '─': '┐', '┐': '└', '└': '│' };
+  segment.textContent = pipes[current] || '│';
+}
+
+function checkCompletion() {
+  const allPipes = Array.from($('#game-board').children).map(c => c.textContent);
+  const start = allPipes[0];
+  const end = allPipes[allPipes.length - 1];
+  if (start === '├' || start === '┤' || start === '┼') {
+    if (end === '├' || end === '┤' || end === '┼') {
+      S.solved = true;
+      const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+      saveBestTime(S.level, elapsed);
+      speak(`Level ${S.level} complete in ${elapsed}s!`);
+      S.level++;
+      generateBoard();
+      S.startTime = Date.now();
+      S.solved = false;
+    }
   }
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
+    S.level = 1;
+    S.startTime = Date.now();
     showScreen('game');
-    speak('Game started.');
+    speak('Level 1. Connect pipes. Rotate with PTT.');
     generateBoard();
-    loadBestTime();
+    loadBestTimes();
   } else if (S.screen === 'game') {
-    speak('New game.');
-    generateBoard();
+    rotatePipe();
+    checkCompletion();
+    updateTimeDisplay();
   }
 });
 
@@ -274,7 +299,6 @@ window.addEventListener('scrollUp', () => {
   if (S.screen === 'game') {
     S.cursorPos = (S.cursorPos - 1 + S.boardSize * S.boardSize) % (S.boardSize * S.boardSize);
     updateCursor();
-    speak(`Position ${S.cursorPos}`);
   }
 });
 
@@ -282,20 +306,13 @@ window.addEventListener('scrollDown', () => {
   if (S.screen === 'game') {
     S.cursorPos = (S.cursorPos + 1) % (S.boardSize * S.boardSize);
     updateCursor();
-    speak(`Position ${S.cursorPos}`);
   }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    speak('New game.');
-    generateBoard();
-  }
-});
-
-window.addEventListener('sideClick', () => {
-  if (S.screen === 'game') {
-    rotatePipe();
+    showScreen('home');
+    speak('Game ended.');
   }
 });
 

@@ -109,6 +109,49 @@ html, body {
   max-width: 240px;
 }
 
+#interval-display {
+  font-size: 18px;
+  color: #c8705a;
+  font-weight: 700;
+  margin-top: 10px;
+  letter-spacing: 0.05em;
+}
+
+#countdown-text {
+  font-size: 10px;
+  color: #7a5a65;
+  margin-top: 8px;
+  letter-spacing: 0.06em;
+}
+
+#session-stats {
+  font-size: 9px;
+  color: #3a2028;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.led-status {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.led-ok {
+  background: #4a7c4e;
+}
+
+.led-due {
+  background: #a8884a;
+}
+
+.led-alert {
+  background: #8a3a3a;
+}
+
 canvas {
   width: 100%;
   height: 100%;
@@ -130,13 +173,12 @@ canvas {
   <div id="home-content">
     <div id="home-icon">📐</div>
     <div id="home-title">Posture Alarm</div>
-    <div id="home-subtitle">
-      Monitor your posture with the accelerometer.
-      Adjust the tilt threshold using the scroll wheel.
-    </div>
+    <div id="interval-display">20 min</div>
+    <div id="countdown-text">Not active</div>
+    <div id="session-stats"></div>
   </div>
 
-  <div class="hint" id="home-hint">Scroll to adjust threshold · PTT = start monitoring</div>
+  <div class="hint" id="home-hint">Scroll = interval · PTT = start · Long = snooze</div>
 </div>
 
 <canvas id="posture-canvas"></canvas>
@@ -153,10 +195,23 @@ canvas {
 window.R1StatsConfig = { appName: 'Posture Alarm', appIcon: '📐' };
 
 const S = {
-  threshold: 60,
+  interval: 20,
+  intervals: [15, 20, 30, 45, 60],
   tiltAngle: 0,
-  timer: null,
-  postureTime: 0,
+  checkTimer: null,
+  reminderTimer: null,
+  sessionCount: 0,
+  checkinCount: 0,
+  lastReminder: 0,
+  reminding: false,
+};
+
+const INTERVALS_MS = {
+  15: 15 * 60 * 1000,
+  20: 20 * 60 * 1000,
+  30: 30 * 60 * 1000,
+  45: 45 * 60 * 1000,
+  60: 60 * 60 * 1000
 };
 
 const $ = (id) => document.getElementById(id);
@@ -169,80 +224,156 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function savePostureTime() {
+async function saveSessionData() {
   const today = new Date().toISOString().split('T')[0];
-  await R1.storageSet(`posture_time_${today}`, S.postureTime);
+  await R1.storageSet(`posture_sess_${today}`, JSON.stringify({
+    reminders: S.sessionCount,
+    checkins: S.checkinCount
+  }));
 }
 
-async function loadPostureTime() {
+async function loadSessionData() {
   const today = new Date().toISOString().split('T')[0];
-  const time = await R1.storageGet(`posture_time_${today}`);
-  if (time) {
-    S.postureTime = time;
+  const data = await R1.storageGet(`posture_sess_${today}`);
+  if (data) {
+    const parsed = JSON.parse(data);
+    S.sessionCount = parsed.reminders || 0;
+    S.checkinCount = parsed.checkins || 0;
   }
 }
 
-function updateCanvas() {
+function updateDisplay() {
+  $('interval-display').textContent = `${S.interval} min`;
+
+  if (S.checkTimer) {
+    const elapsed = Date.now() - S.lastReminder;
+    const remain = Math.max(0, INTERVALS_MS[S.interval] - elapsed);
+    const mins = Math.ceil(remain / 60000);
+
+    let ledClass = 'led-ok';
+    if (remain < 60000) ledClass = 'led-alert';
+    else if (remain < 5 * 60000) ledClass = 'led-due';
+
+    $('countdown-text').innerHTML = `<span class="led-status ${ledClass}"></span>${mins}m`;
+  } else {
+    $('countdown-text').textContent = 'Not active';
+  }
+
+  $('session-stats').textContent = `${S.sessionCount} reminders · ${S.checkinCount} check-ins`;
+}
+
+function startSession() {
+  if (S.checkTimer) {
+    clearTimeout(S.checkTimer);
+  }
+  S.lastReminder = Date.now();
+  S.checkTimer = setTimeout(() => {
+    triggerReminder();
+  }, INTERVALS_MS[S.interval]);
+  updateDisplay();
+  speak(`Posture monitoring started. ${S.interval} minute interval.`);
+  led('green');
+}
+
+function triggerReminder() {
+  if (S.reminding) return;
+  S.reminding = true;
+  S.sessionCount++;
+  saveSessionData();
+
+  led('red');
+  speak('Check your posture.');
+
   const canvas = $('posture-canvas');
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (Math.abs(S.tiltAngle) > S.threshold) {
-    ctx.fillStyle = 'red';
+  const pulse = () => {
+    ctx.fillStyle = 'rgba(200, 60, 60, 0.4)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => pulse(), i * 200);
   }
+
+  S.checkTimer = setTimeout(() => {
+    S.reminding = false;
+    S.lastReminder = Date.now();
+    S.checkTimer = setTimeout(() => triggerReminder(), INTERVALS_MS[S.interval]);
+    led('green');
+    updateDisplay();
+  }, 3000);
 }
 
 window.addEventListener('sideClick', () => {
-  speak('Posture monitoring started.');
+  startSession();
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.threshold > 10) {
-    S.threshold -= 5;
-    speak(`Threshold set to ${S.threshold} degrees.`);
+  const idx = S.intervals.indexOf(S.interval);
+  if (idx > 0) {
+    S.interval = S.intervals[idx - 1];
+    updateDisplay();
+    speak(`${S.interval} minutes.`);
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.threshold < 90) {
-    S.threshold += 5;
-    speak(`Threshold set to ${S.threshold} degrees.`);
+  const idx = S.intervals.indexOf(S.interval);
+  if (idx < S.intervals.length - 1) {
+    S.interval = S.intervals[idx + 1];
+    updateDisplay();
+    speak(`${S.interval} minutes.`);
   }
 });
 
-window.addEventListener('longPressStart', async () => {
-  await savePostureTime();
-  speak(`Today's posture time: ${S.postureTime} seconds.`);
+window.addEventListener('longPressEnd', () => {
+  if (S.checkTimer && !S.reminding) {
+    if (S.checkTimer) {
+      clearTimeout(S.checkTimer);
+      S.checkTimer = null;
+    }
+    speak('Snoozed.');
+    led('teal');
+    updateDisplay();
+  } else if (S.reminding) {
+    S.checkinCount++;
+    saveSessionData();
+    speak('Good posture logged.');
+    led('green');
+  }
 });
 
 function handleAccelerometer(event) {
-  const { alpha, beta, gamma } = event;
-  S.tiltAngle = Math.max(Math.abs(alpha), Math.abs(beta), Math.abs(gamma));
-  updateCanvas();
+  if (!window.creationSensors?.accelerometer) return;
 
-  if (Math.abs(S.tiltAngle) > S.threshold) {
-    if (!S.timer) {
-      S.timer = setInterval(() => {
-        S.postureTime++;
-      }, 1000);
-    }
-  } else {
-    if (S.timer) {
-      clearInterval(S.timer);
-      S.timer = null;
-    }
+  const accel = event;
+  const tiltY = accel.y || 0;
+
+  let ledColor = 'green';
+  if (S.checkTimer && !S.reminding) {
+    const elapsed = Date.now() - S.lastReminder;
+    const remain = INTERVALS_MS[S.interval] - elapsed;
+    if (remain < 60000) ledColor = 'red';
+    else if (remain < 5 * 60000) ledColor = 'amber';
   }
 
-  if (Math.abs(S.tiltAngle) > S.threshold && !S.timer) {
-    speak('Adjust your posture.');
+  if (tiltY > 0.5) {
+    ledColor = 'amber';
   }
+  if (tiltY > 0.8) {
+    ledColor = 'red';
+  }
+
+  led(ledColor);
 }
 
-window.addEventListener('devicemotion', handleAccelerometer);
+if (window.creationSensors?.accelerometer) {
+  window.addEventListener('devicemotion', handleAccelerometer);
+}
 
-led('off');
-speak('Posture Alarm ready. Scroll to adjust threshold. Press PTT to start monitoring.');
-loadPostureTime();
+led('green');
+speak('Posture Alarm ready. Scroll for interval, press PTT to start.');
+loadSessionData();
+updateDisplay();
 </script>
 
 </body>

@@ -154,6 +154,28 @@ html, body {
   flex-shrink: 0;
   background: #080305;
 }
+
+#screen-gameover {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+}
+
+#gameover-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 20px;
+}
+
+#gameover-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #c8705a;
+  letter-spacing: 0.1em;
+}
 </style>
 </head>
 <body>
@@ -180,12 +202,31 @@ html, body {
 <div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Minesweeper R1</div>
-    <div class="hdr-badge" id="game-badge"></div>
+    <div class="hdr-badge" id="game-badge">Easy</div>
   </div>
 
   <div id="game-board"></div>
 
   <div id="game-hint">PTT = reveal · scroll = move · hold = flag</div>
+</div>
+
+<!-- GAMEOVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Game Over</div>
+    <div class="hdr-badge" id="gameover-badge">v1</div>
+  </div>
+
+  <div id="gameover-content">
+    <div id="gameover-title">Game Over</div>
+    <div style="font-size: 12px; color: #8a6a5a; margin-top: 8px;">
+      <div id="gameover-msg">You hit a mine!</div>
+      <div id="gameover-stat" style="margin-top: 6px; font-size: 10px; color: #5a4a40;"></div>
+    </div>
+    <div style="margin-top: 12px; font-size: 10px; color: #5a4a40; letter-spacing: 0.05em;">PTT to play again</div>
+  </div>
+
+  <div class="hint">PTT = new game · scroll = home</div>
 </div>
 
 </body>
@@ -204,10 +245,14 @@ window.R1StatsConfig = { appName: 'Minesweeper R1', appIcon: '💣' };
 const S = {
   screen: 'home',
   difficulty: 'easy',
-  boardSize: { rows: 8, cols: 10 },
+  boardSize: { rows: 8, cols: 8 },
   mines: 0,
   board: [],
   cursor: { row: 0, col: 0 },
+  gameOver: false,
+  gameWon: false,
+  revealedCount: 0,
+  safeCells: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -292,23 +337,54 @@ function renderBoard() {
 }
 
 function revealCell(row, col) {
-  if (S.board[row][col].revealed || S.board[row][col].flagged) return;
+  if (S.board[row][col].revealed || S.board[row][col].flagged || S.gameOver || S.gameWon) return;
   S.board[row][col].revealed = true;
+  S.revealedCount++;
+
   if (S.board[row][col].mine) {
-    speak('BOOM!');
+    S.gameOver = true;
     renderBoard();
     led('red');
-    setTimeout(() => showScreen('home'), 2000);
+    speak('BOOM!');
+    setTimeout(() => endGame(false), 1000);
   } else {
     const minesAround = countMinesAround(row, col);
     if (minesAround === 0) {
       for (let i = -1; i <= 1; i++) {
         for (let j = -1; j <= 1; j++) {
-          revealCell(row + i, col + j);
+          if (row + i >= 0 && row + i < S.boardSize.rows &&
+              col + j >= 0 && col + j < S.boardSize.cols) {
+            revealCell(row + i, col + j);
+          }
         }
       }
     }
+    if (S.revealedCount === S.safeCells) {
+      S.gameWon = true;
+      renderBoard();
+      led('green');
+      speak('You won!');
+      setTimeout(() => endGame(true), 1500);
+    }
   }
+}
+
+function endGame(won) {
+  const badge = $('#gameover-badge');
+  const msg = $('#gameover-msg');
+  const stat = $('#gameover-stat');
+
+  if (won) {
+    badge.textContent = 'Won';
+    msg.textContent = 'You Won!';
+    stat.textContent = `Revealed all ${S.safeCells} safe cells`;
+  } else {
+    badge.textContent = 'Lost';
+    msg.textContent = 'You Hit a Mine!';
+    stat.textContent = `Revealed ${S.revealedCount} cells`;
+  }
+
+  showScreen('gameover');
 }
 
 function flagCell(row, col) {
@@ -337,46 +413,66 @@ async function loadStats() {
   } catch (_) {}
 }
 
+function startNewGame() {
+  const diffSettings = { easy: 10, medium: 20, hard: 35 };
+  S.mines = diffSettings[S.difficulty];
+  S.board = createBoard();
+  S.safeCells = (S.boardSize.rows * S.boardSize.cols) - S.mines;
+  S.revealedCount = 0;
+  S.gameOver = false;
+  S.gameWon = false;
+  S.cursor = { row: 0, col: 0 };
+  placeMines();
+  renderBoard();
+  $('game-badge').textContent = S.difficulty;
+  showScreen('game');
+  led('green');
+  speak(`${S.difficulty} mode. ${S.mines} mines. Start playing.`);
+}
+
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
-    showScreen('game');
-    S.difficulty = 'easy';
-    S.mines = 10;
-    S.board = createBoard();
-    placeMines();
+    startNewGame();
+  } else if (S.screen === 'game') {
+    revealCell(S.cursor.row, S.cursor.col);
     renderBoard();
-    speak('Easy mode. Start playing.');
-    led('green');
+    saveStats();
+  } else if (S.screen === 'gameover') {
+    startNewGame();
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game') {
+  if (S.screen === 'home') {
+    const diffs = ['easy', 'medium', 'hard'];
+    const idx = diffs.indexOf(S.difficulty);
+    S.difficulty = diffs[(idx + 1) % diffs.length];
+    speak(S.difficulty);
+  } else if (S.screen === 'game') {
     S.cursor.row = Math.max(0, S.cursor.row - 1);
     renderBoard();
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game') {
+  if (S.screen === 'home') {
+    const diffs = ['easy', 'medium', 'hard'];
+    const idx = diffs.indexOf(S.difficulty);
+    S.difficulty = diffs[(idx - 1 + diffs.length) % diffs.length];
+    speak(S.difficulty);
+  } else if (S.screen === 'game') {
     S.cursor.row = Math.min(S.boardSize.rows - 1, S.cursor.row + 1);
     renderBoard();
+  } else if (S.screen === 'gameover') {
+    showScreen('home');
   }
 });
 
-window.addEventListener('longPressStart', async () => {
+window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
     flagCell(S.cursor.row, S.cursor.col);
     renderBoard();
-    speak(`Flagged cell at ${S.cursor.row + 1}, ${S.cursor.col + 1}`);
-  }
-});
-
-window.addEventListener('sideClick', () => {
-  if (S.screen === 'game') {
-    revealCell(S.cursor.row, S.cursor.col);
-    renderBoard();
-    saveStats();
+    speak('Flagged');
   }
 });
 

@@ -68,10 +68,40 @@ html, body {
   background: #080305;
 }
 
+#screen-start, #screen-game-over {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+#screen-start-content, #screen-gameover-content {
+  text-align: center;
+}
+
+#screen-start-content h1 {
+  font-size: 24px;
+  margin-bottom: 20px;
+  color: #e8ddd4;
+}
+
+#screen-start-content p, #screen-gameover-content p {
+  font-size: 12px;
+  margin: 8px 0;
+  color: #a8a8a8;
+}
+
+#screen-start-content .info, #screen-gameover-content .info {
+  margin-top: 20px;
+  font-size: 11px;
+  color: #707070;
+}
+
 #screen-game {
   background: #0d0608;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
 }
 
 #game-canvas {
@@ -94,8 +124,19 @@ html, body {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div id="screen-start-content">
+    <h1>🌙 Lander</h1>
+    <p>Land safely on the moon!</p>
+    <p class="info">PTT = thruster · tilt = steer</p>
+    <p class="info" id="start-high-score"></p>
+    <p style="margin-top: 30px; font-size: 10px; color: #505050;">Press PTT to start</p>
+  </div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Lunar Lander R1</div>
     <div class="hdr-badge" id="score-badge">0</div>
@@ -104,6 +145,18 @@ html, body {
   <canvas id="game-canvas"></canvas>
 
   <div class="hint" id="game-hint">PTT = fire thruster · tilt to steer</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-game-over" class="screen">
+  <div id="screen-gameover-content">
+    <h1>🌙 Mission End</h1>
+    <p id="end-status">Crash Landing</p>
+    <p>Score: <span id="final-score">0</span></p>
+    <p>Best: <span id="final-high-score">0</span></p>
+    <p id="new-best-msg" style="display: none; color: #ffaa00; font-weight: bold; margin-top: 15px;">🏆 NEW BEST! 🏆</p>
+    <p class="info" style="margin-top: 30px;">Press PTT to try again</p>
+  </div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -118,10 +171,16 @@ html, body {
 window.R1StatsConfig = { appName: 'Lunar Lander R1', appIcon: '🌙' };
 
 const S = {
+  screen: 'start',
   level: 1,
   fuel: 100,
   score: 0,
+  highScore: 0,
   gravity: 0.5,
+  gameRunning: false,
+  gameLoopId: null,
+  isNewBest: false,
+  lastTimestamp: 0,
   lander: {
     x: 120,
     y: 100,
@@ -133,26 +192,44 @@ const S = {
 };
 
 const $ = (id) => document.getElementById(id);
+const canvas = $('game-canvas');
+const ctx = canvas.getContext('2d');
+
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
 
 function updateScore() {
   S.score = Math.floor(S.fuel * S.level);
   $('score-badge').textContent = S.score;
 }
 
-async function saveHighScore() {
-  try {
-    const highScore = await R1.storageGet('high_score');
-    if (S.score > highScore) {
-      await R1.storageSet('high_score', S.score);
-    }
-  } catch (_) {}
+async function updateHighScore() {
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    S.isNewBest = true;
+    led('teal');
+    speak('New best score!');
+    try { await R1.storageSet('lunar_lander_high_score', S.highScore); } catch (_) {}
+  }
 }
 
 async function loadHighScore() {
   try {
-    const highScore = await R1.storageGet('high_score') || 0;
-    $('score-badge').textContent = highScore;
+    const hs = await R1.storageGet('lunar_lander_high_score');
+    if (hs) S.highScore = hs;
   } catch (_) {}
+}
+
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = $(`screen-${name}`);
+  if (el) el.classList.add('active');
+  S.screen = name;
 }
 
 function generateTerrain() {
@@ -188,10 +265,14 @@ function drawTerrain(ctx, terrain) {
 }
 
 function drawFuelBar(ctx, fuel) {
-  ctx.fillStyle = '#ff6347';
+  ctx.fillStyle = fuel < 20 ? '#ff2222' : '#ff6347';
   ctx.fillRect(10, 10, Math.min(fuel, 100), 10);
   ctx.strokeStyle = '#ffffff';
   ctx.strokeRect(10, 10, 100, 10);
+  ctx.font = '9px sans-serif';
+  ctx.fillStyle = '#e8ddd4';
+  ctx.fillText(`Fuel: ${Math.floor(fuel)}`, 115, 17);
+  ctx.fillText(`Level: ${S.level}`, 180, 17);
 }
 
 function checkCollision(lander, terrain) {
@@ -204,16 +285,8 @@ function checkCollision(lander, terrain) {
   return false;
 }
 
-async function initGame() {
-  generateTerrain();
-  updateScore();
-  loadHighScore();
-  requestAnimationFrame(gameLoop);
-}
-
 function gameLoop(timestamp) {
-  const canvas = $('game-canvas');
-  const ctx = canvas.getContext('2d');
+  if (!S.gameRunning) return;
   canvas.width = 240;
   canvas.height = 282;
 
@@ -224,17 +297,24 @@ function gameLoop(timestamp) {
   drawFuelBar(ctx, S.fuel);
 
   if (S.fuel <= 0 || checkCollision(S.lander, S.terrain)) {
-    speak('Crash!');
-    saveHighScore();
-    initGame();
+    if (checkCollision(S.lander, S.terrain) && S.lander.vy < 1 && Math.abs(S.lander.vx) < 1) {
+      speak('Safe landing!');
+      led('green');
+    } else {
+      speak('Crash!');
+      led('red');
+    }
+    S.gameRunning = false;
+    updateHighScore();
+    endGame();
     return;
   }
 
-  const dt = timestamp - lastTimestamp;
-  lastTimestamp = timestamp;
+  const dt = timestamp - S.lastTimestamp;
+  S.lastTimestamp = timestamp;
 
   S.lander.vy += S.gravity * dt / 1000;
-  S.lander.vx *= 0.99; // air resistance
+  S.lander.vx *= 0.99;
   S.lander.x += S.lander.vx * dt / 1000;
   S.lander.y += S.lander.vy * dt / 1000;
 
@@ -246,25 +326,68 @@ function gameLoop(timestamp) {
     S.lander.vx *= -0.5;
   }
 
-  requestAnimationFrame(gameLoop);
+  updateScore();
+
+  S.gameLoopId = requestAnimationFrame(gameLoop);
 }
 
-let lastTimestamp = performance.now();
+function startGame() {
+  S.screen = 'game';
+  S.level = 1;
+  S.fuel = 100;
+  S.score = 0;
+  S.gameRunning = true;
+  S.isNewBest = false;
+  S.lastTimestamp = performance.now();
+  S.lander = { x: 120, y: 100, vy: 0, vx: 0, angle: 0 };
+  generateTerrain();
+  led('blue');
+  speak('Lunar Lander R1. Land safely. Use thruster and tilt to steer.');
+  switchScreen('game');
+  gameLoop(performance.now());
+}
+
+function endGame() {
+  if (S.gameLoopId) cancelAnimationFrame(S.gameLoopId);
+  $('final-score').textContent = S.score;
+  $('final-high-score').textContent = S.highScore;
+  $('end-status').textContent = (S.score > S.highScore * 0.9) ? 'Good Landing' : 'Crash Landing';
+  if (S.isNewBest) {
+    $('new-best-msg').style.display = 'block';
+  } else {
+    $('new-best-msg').style.display = 'none';
+  }
+  switchScreen('game-over');
+}
 
 window.addEventListener('sideClick', () => {
-  if (S.fuel > 0) {
-    S.lander.vy -= 1; // thruster
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'game-over') {
+    startGame();
+  } else if (S.screen === 'game' && S.gameRunning && S.fuel > 0) {
+    S.lander.vy -= 1;
     S.fuel -= 1;
     updateScore();
   }
 });
 
 window.addEventListener('devicemotion', (event) => {
-  const acceleration = event.accelerationIncludingGravity.x * 0.5;
-  S.lander.angle = Math.atan2(acceleration, -S.lander.vy);
+  if (S.screen === 'game' && S.gameRunning) {
+    const acceleration = event.accelerationIncludingGravity.x * 0.5;
+    S.lander.angle = Math.atan2(acceleration, -S.lander.vy);
+  }
 });
 
-initGame();
+async function init() {
+  await loadHighScore();
+  const hs = S.highScore > 0 ? `Best Score: ${S.highScore}` : 'No landings yet';
+  $('start-high-score').textContent = hs;
+  led('green');
+  speak('Lunar Lander R1 ready. Press PTT to start.');
+}
+
+init();
 </script>
 
 </body>

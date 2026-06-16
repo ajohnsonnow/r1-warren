@@ -68,11 +68,46 @@ html, body {
   background: #080305;
 }
 
+#screen-start, #screen-game-over {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+#screen-start-content, #screen-gameover-content {
+  text-align: center;
+}
+
+#screen-start-content h1 {
+  font-size: 24px;
+  margin-bottom: 20px;
+  color: #e8ddd4;
+}
+
+#screen-start-content p, #screen-gameover-content p {
+  font-size: 12px;
+  margin: 8px 0;
+  color: #a8a8a8;
+}
+
+#screen-start-content .info, #screen-gameover-content .info {
+  margin-top: 20px;
+  font-size: 11px;
+  color: #707070;
+}
+
 #screen-game {
   background: #0d0608;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
+}
+
+#game-canvas {
+  width: 100%;
+  height: calc(100% - 26px);
 }
 
 canvas {
@@ -83,14 +118,37 @@ canvas {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div id="screen-start-content">
+    <h1>🏃 Runner</h1>
+    <p>Jump and duck to survive!</p>
+    <p class="info">PTT = jump · long-press = duck</p>
+    <p class="info" id="start-high-score"></p>
+    <p style="margin-top: 30px; font-size: 10px; color: #505050;">Press PTT to start</p>
+  </div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Infinite Runner R1</div>
     <div class="hdr-badge" id="score-display">0</div>
   </div>
 
   <canvas id="game-canvas"></canvas>
+  <div class="hint" id="game-hint">PTT = jump · long-press = duck</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-game-over" class="screen">
+  <div id="screen-gameover-content">
+    <h1>🏃 Game Over</h1>
+    <p>Distance: <span id="final-score">0</span>m</p>
+    <p>Best: <span id="final-high-score">0</span>m</p>
+    <p id="new-best-msg" style="display: none; color: #ffaa00; font-weight: bold; margin-top: 15px;">🏆 NEW BEST! 🏆</p>
+    <p class="info" style="margin-top: 30px;">Press PTT to play again</p>
+  </div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -105,66 +163,67 @@ canvas {
 window.R1StatsConfig = { appName: 'Infinite Runner R1', appIcon: '🏃' };
 
 const S = {
+  screen: 'start',
   score: 0,
   highScore: 0,
+  level: 1,
   speed: 2,
+  playerX: 10,
   playerY: 140,
   playerDucking: false,
   gameRunning: false,
+  gameLoopId: null,
+  platforms: [],
+  obstacles: [],
+  isNewBest: false,
 };
 
 const $ = (id) => document.getElementById(id);
+const canvas = $('game-canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
 
-function updateHighScore() {
-  if (S.score > S.highScore) {
-    S.highScore = S.score;
-    $('score-display').textContent = `Score: ${S.score} | High Score: ${S.highScore}`;
-    R1.storageSet('infinite_runner_high_score', S.highScore);
-  }
-}
-
-async function loadHighScore() {
-  try {
-    const highScore = await R1.storageGet('infinite_runner_high_score');
-    if (highScore) {
-      S.highScore = highScore;
-      $('score-display').textContent = `Score: ${S.score} | High Score: ${S.highScore}`;
-    }
-  } catch (_) {}
-}
-
-function led(color) {
-  try { window.led(color); } catch (_) {}
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
 }
 
 function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-const canvas = $('game-canvas');
-const ctx = canvas.getContext('2d');
+async function updateHighScore() {
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    S.isNewBest = true;
+    led('teal');
+    speak('New best distance!');
+    try { await R1.storageSet('infinite_runner_high_score', S.highScore); } catch (_) {}
+  }
+}
 
-canvas.width = 240;
-canvas.height = 282;
+async function loadHighScore() {
+  try {
+    const hs = await R1.storageGet('infinite_runner_high_score');
+    if (hs) S.highScore = hs;
+  } catch (_) {}
+}
 
-let platforms = [];
-let obstacles = [];
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = $(`screen-${name}`);
+  if (el) el.classList.add('active');
+  S.screen = name;
+}
 
 function generatePlatform() {
   const y = Math.random() * (canvas.height - 50) + 25;
-  platforms.push({ x: canvas.width, y });
+  S.platforms.push({ x: canvas.width, y });
 }
 
 function generateObstacle() {
   const y = Math.random() * (canvas.height - 50) + 25;
-  obstacles.push({ x: canvas.width, y });
-}
-
-async function initGame() {
-  await loadHighScore();
-  S.gameRunning = true;
-  speak('Infinite Runner R1 ready. Press PTT to jump and tilt forward to duck.');
-  led('green');
+  S.obstacles.push({ x: canvas.width, y });
 }
 
 function updateGame() {
@@ -172,93 +231,137 @@ function updateGame() {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Move platforms
-  for (let p of platforms) {
+  for (let p of S.platforms) {
     p.x -= S.speed;
-    if (p.x < -50) platforms.shift();
+    if (p.x < -50) S.platforms.shift();
   }
 
-  // Move obstacles
-  for (let o of obstacles) {
-    o.x -= S.speed * 1.2; // Obstacles move faster
-    if (o.x < -50) obstacles.shift();
+  for (let o of S.obstacles) {
+    o.x -= S.speed * 1.2;
+    if (o.x < -50) S.obstacles.shift();
   }
 
-  // Generate new platforms and obstacles
   if (Math.random() < 0.05) generatePlatform();
-  if (Math.random() < 0.03) generateObstacle();
+  if (Math.random() < (0.03 + S.level * 0.01)) generateObstacle();
 
-  // Draw platforms
   ctx.fillStyle = '#4a2a35';
-  for (let p of platforms) {
+  for (let p of S.platforms) {
     ctx.fillRect(p.x, p.y, 100, 20);
   }
 
-  // Draw obstacles
   ctx.fillStyle = '#c8705a';
-  for (let o of obstacles) {
+  for (let o of S.obstacles) {
     ctx.fillRect(o.x, o.y, 30, 20);
   }
 
-  // Draw player
   if (S.playerDucking) {
     ctx.fillStyle = '#6ea8fe';
-    ctx.fillRect(10, S.playerY + 20, 20, 10); // Ducking position
+    ctx.fillRect(S.playerX, S.playerY + 20, 20, 10);
   } else {
     ctx.fillStyle = '#c0d0f0';
-    ctx.fillRect(10, S.playerY, 20, 30); // Standing position
+    ctx.fillRect(S.playerX, S.playerY, 20, 30);
   }
 
-  // Check for collisions
-  for (let o of obstacles) {
+  ctx.font = '12px sans-serif';
+  ctx.fillStyle = '#e8ddd4';
+  ctx.fillText(`Distance: ${Math.floor(S.score / 10)}m`, 10, 25);
+  ctx.fillText(`Lvl: ${S.level}`, 180, 25);
+
+  for (let o of S.obstacles) {
     if (
       S.playerX < o.x + 30 &&
       S.playerX + 20 > o.x &&
       S.playerY < o.y + 20 &&
       S.playerY + (S.playerDucking ? 10 : 30) > o.y
     ) {
-      speak('Game Over!');
       led('red');
+      speak('Game Over!');
       S.gameRunning = false;
-      setTimeout(() => {
-        initGame();
-      }, 3000);
+      updateHighScore();
+      endGame();
+      return;
     }
   }
 
-  // Update score
   S.score++;
-  updateHighScore();
+  if (S.score % 200 === 0 && S.speed < 6) {
+    S.speed += 0.3;
+    S.level = Math.floor(S.score / 200) + 1;
+    if (S.score % 400 === 0) {
+      led('amber');
+      speak('Level up!');
+    }
+  }
+
+  $('score-display').textContent = `Distance: ${Math.floor(S.score / 10)}m / Best: ${Math.floor(S.highScore / 10)}m`;
 
   requestAnimationFrame(updateGame);
 }
 
+function startGame() {
+  S.screen = 'game';
+  S.score = 0;
+  S.level = 1;
+  S.speed = 2;
+  S.playerX = 10;
+  S.playerY = 140;
+  S.playerDucking = false;
+  S.gameRunning = true;
+  S.platforms = [];
+  S.obstacles = [];
+  S.isNewBest = false;
+  led('blue');
+  speak('Infinite Runner R1. Jump and duck!');
+  switchScreen('game');
+  updateGame();
+}
+
+function endGame() {
+  if (S.gameLoopId) cancelAnimationFrame(S.gameLoopId);
+  $('final-score').textContent = `${Math.floor(S.score / 10)}m`;
+  $('final-high-score').textContent = `${Math.floor(S.highScore / 10)}m`;
+  if (S.isNewBest) {
+    $('new-best-msg').style.display = 'block';
+  } else {
+    $('new-best-msg').style.display = 'none';
+  }
+  switchScreen('game-over');
+}
+
 window.addEventListener('sideClick', () => {
-  if (S.playerDucking) return;
-
-  S.playerY -= 50;
-  setTimeout(() => {
-    S.playerY += 50;
-  }, 200);
-
-  // Play jump sound
-  try { CreationAudioHandler.postMessage({ type: 'playSound', sound: 'jump' }); } catch (_) {}
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'game-over') {
+    startGame();
+  } else if (S.screen === 'game' && S.gameRunning) {
+    if (S.playerDucking) return;
+    S.playerY -= 50;
+    setTimeout(() => { S.playerY += 50; }, 200);
+    try { CreationAudioHandler.postMessage({ type: 'playSound', sound: 'jump' }); } catch (_) {}
+  }
 });
 
 window.addEventListener('longPressStart', () => {
-  if (S.gameRunning) {
+  if (S.screen === 'game' && S.gameRunning) {
     S.playerDucking = true;
   }
 });
 
 window.addEventListener('longPressEnd', () => {
-  if (S.gameRunning) {
+  if (S.screen === 'game' && S.gameRunning) {
     S.playerDucking = false;
   }
 });
 
-initGame();
-updateGame();
+async function init() {
+  await loadHighScore();
+  const hs = S.highScore > 0 ? `Best: ${Math.floor(S.highScore / 10)}m` : 'No games yet';
+  $('start-high-score').textContent = hs;
+  led('green');
+  speak('Runner R1 ready. Press PTT to start.');
+}
+
+init();
 </script>
 
 </body>

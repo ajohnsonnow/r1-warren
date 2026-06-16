@@ -287,6 +287,8 @@ const S = {
   skipped: 0,
   listening: false,
   currentWord: '',
+  roundScore: 0,
+  bestRound: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -294,7 +296,7 @@ const $ = (id) => document.getElementById(id);
 async function saveWords() {
   try {
     await R1.storageSet('vocab_words', JSON.stringify(S.words));
-    await R1.storageSet('vocab_score', JSON.stringify({ correct: S.correct, skipped: S.skipped }));
+    await R1.storageSet('vocab_score', JSON.stringify({ correct: S.correct, skipped: S.skipped, bestRound: S.bestRound }));
   } catch (_) {}
 }
 
@@ -307,6 +309,7 @@ async function loadWords() {
       const data = JSON.parse(sc);
       S.correct = data.correct || 0;
       S.skipped = data.skipped || 0;
+      S.bestRound = data.bestRound || 0;
     }
   } catch (_) {}
 }
@@ -324,6 +327,23 @@ function led(color) {
 
 function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function parseWordDef(transcript) {
+  let split = null;
+  if (transcript.includes(' means ')) {
+    split = transcript.split(' means ');
+  } else if (transcript.includes(' is ')) {
+    split = transcript.split(' is ');
+  }
+  if (split && split.length === 2) {
+    const word = split[0].trim();
+    const def = split[1].trim();
+    if (word && def) {
+      return { word, def };
+    }
+  }
+  return null;
 }
 
 function renderCard() {
@@ -354,13 +374,17 @@ function renderCard() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('quiz');
-    speak('Say a word to add to your list.');
+    speak('Say a word. Say it like: cat means a feline.');
     startSTT();
   } else if (S.screen === 'quiz') {
     if (S.words.length > 0) {
       S.correct++;
+      S.roundScore++;
       S.cardIdx++;
       S.isFlipped = false;
+      if (S.roundScore > S.bestRound) {
+        S.bestRound = S.roundScore;
+      }
       renderCard();
       saveWords();
       speak('Correct. Next word.');
@@ -370,13 +394,14 @@ window.addEventListener('sideClick', () => {
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'quiz') {
+    S.roundScore = 0;
     S.correct = 0;
     S.skipped = 0;
     S.cardIdx = 0;
     S.isFlipped = false;
     renderCard();
     saveWords();
-    speak('Score reset.');
+    speak('Round reset. New score: zero.');
   }
 });
 
@@ -402,20 +427,19 @@ window.onPluginMessage = function(data) {
     const transcript = (data.transcript || '').trim();
     if (S.screen === 'quiz' && S.listening) {
       S.listening = false;
-      if (transcript) {
-        const parts = transcript.split(' means ');
-        if (parts.length === 2) {
-          S.words.push({ word: parts[0].trim(), def: parts[1].trim() });
-          S.correct = 0;
-          S.skipped = 0;
-          S.cardIdx = 0;
-          S.isFlipped = false;
-          renderCard();
-          saveWords();
-          speak('Added ' + parts[0] + '. Keep going or press scroll to review.');
-        } else {
-          speak('Say it like: cat means a feline animal.');
-        }
+      const parsed = parseWordDef(transcript);
+      if (parsed) {
+        S.words.push(parsed);
+        S.correct = 0;
+        S.skipped = 0;
+        S.roundScore = 0;
+        S.cardIdx = 0;
+        S.isFlipped = false;
+        renderCard();
+        saveWords();
+        speak('Added ' + parsed.word + '.');
+      } else {
+        speak('Try: apple means a fruit.');
       }
     }
   }

@@ -95,7 +95,7 @@ html, body {
     <canvas id="canvas" width="200" height="200"></canvas>
   </div>
 
-  <div class="hint" id="home-hint">PTT = dance · scroll = move · tilt = mood</div>
+  <div class="hint" id="home-hint">PTT = play · scroll = mood · age: <span id="age-val">0h</span></div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -114,10 +114,68 @@ const S = {
   y: 100,
   dx: 0,
   dy: 0,
-  mood: 0, // -1 (sad), 0 (neutral), 1 (happy)
+  mood: 0,
+  happiness: 60,
+  hunger: 40,
+  energy: 80,
+  age: 0,
+  lastSeen: new Date().toISOString(),
+  action: 'idle'
 };
 
+let actionCycle = 0;
+
 const $ = (id) => document.getElementById(id);
+
+function led(c) {
+  if (typeof R1 !== 'undefined' && R1.setLED) {
+    R1.setLED(c);
+  }
+}
+
+function updateLED() {
+  if (S.happiness < 20) {
+    led('#ff0000');
+  } else if (S.hunger > 70) {
+    led('#ffaa00');
+  } else if (S.happiness > 75) {
+    led('#00ccff');
+  } else {
+    led('#00aa00');
+  }
+}
+
+async function saveState() {
+  S.lastSeen = new Date().toISOString();
+  await R1.storageSet('tiny_friend_state', {
+    happiness: S.happiness,
+    hunger: S.hunger,
+    energy: S.energy,
+    age: S.age,
+    lastSeen: S.lastSeen
+  });
+}
+
+async function loadState() {
+  const state = await R1.storageGet('tiny_friend_state');
+  if (state) {
+    S.happiness = state.happiness || 60;
+    S.hunger = state.hunger || 40;
+    S.energy = state.energy || 80;
+    S.age = state.age || 0;
+    S.lastSeen = state.lastSeen || new Date().toISOString();
+
+    const elapsed = (Date.now() - new Date(S.lastSeen).getTime()) / 1000;
+    if (elapsed > 0) {
+      S.hunger = Math.min(100, S.hunger + Math.floor(elapsed / 60));
+      S.happiness = Math.max(0, S.happiness - Math.floor(elapsed / 120));
+      S.energy = Math.max(0, S.energy - Math.floor(elapsed / 180));
+      S.age += Math.floor(elapsed / 3600);
+    }
+
+    updateLED();
+  }
+}
 
 function drawFriend() {
   const canvas = $('canvas');
@@ -146,15 +204,27 @@ function drawFriend() {
   ctx.quadraticCurveTo(S.x, S.y + 20, S.x + 20, S.y + 10);
   ctx.stroke();
 
-  // Mood indicator
+  // Mood indicator (based on happiness)
   ctx.fillStyle = '#e8ddd4';
   ctx.font = '16px sans-serif';
-  ctx.fillText(['😊', '😐', '😢'][S.mood + 1], S.x - 5, S.y + 30);
+  let moodChar = '😐';
+  if (S.happiness < 20) moodChar = '😢';
+  else if (S.happiness < 40) moodChar = '😟';
+  else if (S.happiness > 75) moodChar = '😄';
+  else if (S.happiness > 60) moodChar = '😊';
+  ctx.fillText(moodChar, S.x - 5, S.y + 30);
+
+  // Hunger indicator
+  if (S.hunger > 70) {
+    ctx.fillText('Z', S.x + 30, S.y - 30);
+  }
 }
 
-window.addEventListener('sideClick', async () => {
-  speak('Dance!');
-  for (let i = 0; i < 10; i++) {
+async function play() {
+  S.happiness = Math.min(100, S.happiness + 20);
+  S.action = 'playing';
+  speak('wheee');
+  for (let i = 0; i < 8; i++) {
     S.dx = Math.random() * 20 - 10;
     S.dy = Math.random() * 20 - 10;
     drawFriend();
@@ -162,28 +232,66 @@ window.addEventListener('sideClick', async () => {
   }
   S.dx = 0;
   S.dy = 0;
+  S.action = 'idle';
+  updateLED();
+  saveState();
+}
+
+window.addEventListener('sideClick', () => {
+  play();
 });
 
 window.addEventListener('scrollUp', () => {
-  S.x -= 5;
-  if (S.x < 20) S.x = 20;
+  actionCycle = (actionCycle + 1) % 3;
+  S.happiness = [90, 50, 20][actionCycle];
   drawFriend();
 });
 
 window.addEventListener('scrollDown', () => {
-  S.x += 5;
-  if (S.x > 180) S.x = 180;
+  actionCycle = (actionCycle - 1 + 3) % 3;
+  S.happiness = [90, 50, 20][actionCycle];
   drawFriend();
 });
 
-window.addEventListener('deviceorientation', (event) => {
-  const alpha = event.alpha || 0;
-  S.mood = Math.floor((alpha - 90) / 60);
-  drawFriend();
+if (globalThis.creationSensors?.accelerometer?.start) {
+  globalThis.creationSensors.accelerometer.start((acc) => {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 15) {
+      S.happiness = Math.min(100, S.happiness + 5);
+      drawFriend();
+    }
+  }, { frequency: 30 });
+}
+
+window.addEventListener('devicemotion', (e) => {
+  const acc = e.accelerationIncludingGravity;
+  if (acc) {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 20) {
+      S.happiness = Math.min(100, S.happiness + 5);
+      drawFriend();
+    }
+  }
 });
 
-drawFriend();
-speak('Tiny Friend ready. Press PTT to dance.');
+setInterval(() => {
+  S.hunger = Math.min(100, S.hunger + 0.8);
+  S.happiness = Math.max(0, S.happiness - 0.4);
+  S.energy = Math.max(0, S.energy - 0.2);
+  S.age += 1 / 3600;
+  $('age-val').textContent = `${Math.floor(S.age)}h`;
+  updateLED();
+  saveState();
+}, 1000);
+
+async function init() {
+  await loadState();
+  $('age-val').textContent = `${Math.floor(S.age)}h`;
+  drawFriend();
+  speak('Tiny Friend ready');
+}
+
+init();
 </script>
 
 </body>

@@ -104,12 +104,71 @@ html, body {
   font-weight: 700;
   color: #f0f4ff;
 }
+
+#screen-start {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.start-title {
+  font-size: 32px;
+  font-weight: 700;
+  color: #e8ddd4;
+}
+
+.start-subtitle {
+  font-size: 12px;
+  color: #7a6a5a;
+}
+
+#screen-gameover {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+}
+
+.gameover-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #ff6a5a;
+}
+
+.gameover-score {
+  font-size: 14px;
+  color: #e8ddd4;
+}
+
+.gameover-hiscore {
+  font-size: 12px;
+  color: #6a7a9a;
+}
+
+.new-best-badge {
+  font-size: 13px;
+  color: #5eff5a;
+  font-weight: 700;
+  margin-top: 5px;
+}
 </style>
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="start-title">Simon</div>
+  <div class="start-subtitle">Repeat the pattern</div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press long to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Simon Says R1</div>
     <div class="hdr-badge" id="score-display">0</div>
@@ -122,7 +181,16 @@ html, body {
     <div id="q4" class="quadrant" style="background-color: #6ea8fe;"></div>
   </div>
 
-  <div class="hint" id="game-hint">PTT = confirm · scroll = select quadrant</div>
+  <div class="hint" id="game-hint">Scroll = select · PTT = confirm</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="gameover-title">Game Over</div>
+  <div class="gameover-score">Sequence length: <span id="gameover-length">1</span></div>
+  <div class="gameover-hiscore">Best: <span id="gameover-hiscore">0</span></div>
+  <div id="gameover-new-best" class="new-best-badge" style="display: none;">NEW RECORD!</div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press long to try again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -137,18 +205,26 @@ html, body {
 window.R1StatsConfig = { appName: 'Simon Says R1', appIcon: '🎨' };
 
 const S = {
-  screen: 'game',
+  screen: 'start',
   sequence: [],
   playerSequence: [],
   currentStep: 0,
   score: 0,
   highScore: 0,
+  gameActive: false,
+  selectedQuadrant: 0,
 };
 
 const $ = (id) => document.getElementById(id);
 
-function led(color) {
-  try { window.led(color); } catch (_) {}
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
 }
 
 function speak(text) {
@@ -210,71 +286,101 @@ async function showSequence() {
 }
 
 function startGame() {
+  S.gameActive = true;
   S.sequence = [];
   S.playerSequence = [];
   S.currentStep = 0;
+  S.selectedQuadrant = 0;
+  switchScreen('game');
+  led('blue');
+  speak('Game started. Watch the sequence.');
   addNewStep();
 }
 
-function addNewStep() {
+async function addNewStep() {
   const nextIndex = Math.floor(Math.random() * 4);
   S.sequence.push(nextIndex);
-  showSequence();
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await showSequence();
+}
+
+async function endGame() {
+  S.gameActive = false;
+  led('red');
+  const isNewBest = S.sequence.length > S.highScore;
+  if (isNewBest) {
+    S.highScore = S.sequence.length;
+    await saveHighScore();
+    led('amber');
+    speak('New record! ' + S.sequence.length);
+    $('gameover-new-best').style.display = 'block';
+  } else {
+    speak('Game over. Sequence was ' + S.sequence.length);
+    $('gameover-new-best').style.display = 'none';
+  }
+  $('gameover-length').textContent = S.sequence.length;
+  $('gameover-hiscore').textContent = S.highScore;
+  switchScreen('gameover');
 }
 
 window.addEventListener('sideClick', () => {
-  if (S.screen === 'game') {
+  if (S.screen === 'game' && S.gameActive) {
     if (S.playerSequence.length === S.currentStep) {
       if (S.playerSequence[S.currentStep] === S.sequence[S.currentStep]) {
         S.currentStep++;
         if (S.currentStep === S.sequence.length) {
+          speak('Perfect! Next level.');
           addNewStep();
-          speak('Correct! Next round.');
         } else {
-          speak('Good job. Keep going.');
+          speak('Good.');
         }
       } else {
-        speak('Wrong sequence. Game over.');
-        if (S.sequence.length > S.highScore) {
-          S.highScore = S.sequence.length;
-          $('#score-display').textContent = S.highScore;
-          saveHighScore();
-        }
-        startGame();
+        speak('Wrong!');
+        endGame();
       }
     }
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game') {
-    const selectedQuadrant = Math.max(0, S.playerSequence.length - 1);
-    S.playerSequence[selectedQuadrant] = (S.playerSequence[selectedQuadrant] || 0) + 1;
-    if (S.playerSequence[selectedQuadrant] > 3) {
-      S.playerSequence[selectedQuadrant] = 0;
+  if (S.screen === 'game' && S.gameActive) {
+    const idx = S.playerSequence.length;
+    S.playerSequence[idx] = (S.playerSequence[idx] || 0) + 1;
+    if (S.playerSequence[idx] > 3) {
+      S.playerSequence[idx] = 0;
     }
-    highlightQuadrant(S.playerSequence[selectedQuadrant]);
+    S.selectedQuadrant = S.playerSequence[idx];
+    highlightQuadrant(S.selectedQuadrant);
+    playTone(S.selectedQuadrant);
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game') {
-    const selectedQuadrant = Math.max(0, S.playerSequence.length - 1);
-    S.playerSequence[selectedQuadrant] = (S.playerSequence[selectedQuadrant] || 3) - 1;
-    highlightQuadrant(S.playerSequence[selectedQuadrant]);
+  if (S.screen === 'game' && S.gameActive) {
+    const idx = S.playerSequence.length;
+    S.playerSequence[idx] = (S.playerSequence[idx] || 3) - 1;
+    S.selectedQuadrant = S.playerSequence[idx];
+    highlightQuadrant(S.selectedQuadrant);
+    playTone(S.selectedQuadrant);
   }
 });
 
 window.addEventListener('longPressStart', () => {
-  if (S.screen === 'game') {
+  if (S.screen === 'start') {
     startGame();
-    speak('New game started. Sequence will begin.');
+  } else if (S.screen === 'gameover') {
+    startGame();
   }
 });
 
-led('off');
-speak('Simon Says R1 ready. Press PTT to start a new game.');
-loadHighScore();
+async function init() {
+  await loadHighScore();
+  switchScreen('start');
+  led('green');
+  speak('Simon Says ready. Press and hold to start.');
+}
+
+init();
 </script>
 
 </html>

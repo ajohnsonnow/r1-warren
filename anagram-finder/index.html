@@ -182,6 +182,10 @@ window.R1StatsConfig = { appName: 'Anagram Finder', appIcon: '🔤' };
 const S = {
   screen: 'home',
   word: '',
+  score: 0,
+  streak: 0,
+  highScore: 0,
+  difficulty: 'medium',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -204,13 +208,17 @@ function updateAnagrams() {
   const anagrams = findAnagrams(S.word);
   const content = $('#anagram-content');
   content.innerHTML = '';
+  if (anagrams.length > 0) {
+    updateScore(anagrams.length);
+  }
   anagrams.forEach(anagram => {
     const item = document.createElement('div');
     item.className = 'anagram-item';
     item.textContent = anagram;
     content.appendChild(item);
   });
-  $('anagram-badge').textContent = anagrams.length + ' anagrams';
+  const scoreDisplay = S.highScore > 0 ? ` HI:${S.highScore}` : '';
+  $('anagram-badge').textContent = `${anagrams.length} • S:${S.score}${scoreDisplay}`;
 }
 
 function findAnagrams(word) {
@@ -228,14 +236,40 @@ async function loadDictionary() {
       dictionary = JSON.parse(dict);
     } else {
       dictionary = [
-        // Bundle a small sample of words here
         'listen', 'silent', 'enlist', 'inlets', 'triangle', 'integral',
         'elbow', 'below', 'stressed', 'desserts', 'dusty', 'study',
-        'night', 'thing', 'evil', 'live', 'state', 'taste'
+        'night', 'thing', 'evil', 'live', 'state', 'taste',
+        'cart', 'trac', 'act', 'tar', 'art', 'rat', 'care', 'race',
+        'arc', 'car', 'dear', 'read', 'dare', 'dares', 'rared',
+        'tea', 'eat', 'ate', 'eater', 'rate', 'tare', 'tear',
+        'loop', 'pool', 'polo', 'lop', 'post', 'stop', 'tops',
+        'spot', 'pots', 'opt', 'opts', 'sop', 'stop'
       ];
       await R1.storageSet('dictionary', JSON.stringify(dictionary));
     }
   } catch (_) {}
+}
+
+async function loadScore() {
+  try {
+    const saved = await R1.storageGet('anagram_score');
+    if (saved) {
+      S.highScore = saved.highScore || 0;
+    }
+  } catch (_) {}
+}
+
+async function updateScore(wordCount) {
+  if (wordCount > 1) {
+    S.score += wordCount;
+    S.streak++;
+  } else {
+    S.streak = 0;
+  }
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    await R1.storageSet('anagram_score', { highScore: S.highScore });
+  }
 }
 
 window.addEventListener('sideClick', () => {
@@ -304,6 +338,7 @@ window.onPluginMessage = function(data) {
 led('off');
 speak('Anagram Finder ready. Press PTT to start.');
 loadDictionary();
+loadScore();
 </script>
 
 </html>

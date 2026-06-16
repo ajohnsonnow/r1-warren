@@ -86,7 +86,7 @@ canvas {
     <canvas id="slimeCanvas"></canvas>
   </div>
 
-  <div class="hint" id="home-hint">PTT = bloop</div>
+  <div class="hint" id="home-hint">PTT = play · scroll = feed · age: <span id="age-val">0h</span></div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -103,28 +103,76 @@ window.R1StatsConfig = { appName: 'Slime Pet', appIcon: '💚' };
 const S = {
   size: 50,
   collectionCount: 0,
+  happiness: 60,
+  hunger: 40,
+  energy: 80,
+  age: 0,
+  lastSeen: new Date().toISOString(),
+  action: 'idle'
 };
+
+let actionCycle = 0;
 
 const $ = (id) => document.getElementById(id);
 
 function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+  if (typeof CreationAudioHandler !== 'undefined') {
+    CreationAudioHandler.postMessage({ type: 'speak', text });
+  }
+}
+
+function led(c) {
+  if (typeof R1 !== 'undefined' && R1.setLED) {
+    R1.setLED(c);
+  }
+}
+
+function updateLED() {
+  if (S.happiness < 20) {
+    led('#ff0000');
+  } else if (S.hunger > 70) {
+    led('#ffaa00');
+  } else if (S.happiness > 75) {
+    led('#00ccff');
+  } else {
+    led('#8bc34a');
+  }
 }
 
 async function saveState() {
-  try {
-    await R1.storageSet('slime_pet_state', S);
-  } catch (_) {}
+  S.lastSeen = new Date().toISOString();
+  await R1.storageSet('slime_pet_state', {
+    size: S.size,
+    collectionCount: S.collectionCount,
+    happiness: S.happiness,
+    hunger: S.hunger,
+    energy: S.energy,
+    age: S.age,
+    lastSeen: S.lastSeen
+  });
 }
 
 async function loadState() {
-  try {
-    const state = await R1.storageGet('slime_pet_state');
-    if (state) {
-      S.size = state.size || 50;
-      S.collectionCount = state.collectionCount || 0;
+  const state = await R1.storageGet('slime_pet_state');
+  if (state) {
+    S.size = state.size || 50;
+    S.collectionCount = state.collectionCount || 0;
+    S.happiness = state.happiness || 60;
+    S.hunger = state.hunger || 40;
+    S.energy = state.energy || 80;
+    S.age = state.age || 0;
+    S.lastSeen = state.lastSeen || new Date().toISOString();
+
+    const elapsed = (Date.now() - new Date(S.lastSeen).getTime()) / 1000;
+    if (elapsed > 0) {
+      S.hunger = Math.min(100, S.hunger + Math.floor(elapsed / 60));
+      S.happiness = Math.max(0, S.happiness - Math.floor(elapsed / 120));
+      S.energy = Math.max(0, S.energy - Math.floor(elapsed / 180));
+      S.age += Math.floor(elapsed / 3600);
     }
-  } catch (_) {}
+
+    updateLED();
+  }
 }
 
 let canvas, ctx, slimeX, slimeY, velocityX, velocityY, gravity, bounceFactor;
@@ -148,11 +196,18 @@ function initCanvas() {
 function drawSlime() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  // Slime color varies by mood
+  let slimeColor = '#8bc34a';
+  if (S.happiness < 20) slimeColor = '#cc4444';
+  else if (S.happiness < 40) slimeColor = '#aa8844';
+  else if (S.happiness > 75) slimeColor = '#44ff44';
+
   ctx.beginPath();
   ctx.arc(slimeX, slimeY, S.size, 0, Math.PI * 2);
-  ctx.fillStyle = '#8bc34a';
+  ctx.fillStyle = slimeColor;
   ctx.fill();
 
+  // Eyes
   ctx.beginPath();
   ctx.arc(slimeX - S.size / 4, slimeY - S.size / 4, S.size / 10, 0, Math.PI * 2);
   ctx.fillStyle = 'white';
@@ -162,6 +217,13 @@ function drawSlime() {
   ctx.arc(slimeX + S.size / 4, slimeY - S.size / 4, S.size / 10, 0, Math.PI * 2);
   ctx.fillStyle = 'white';
   ctx.fill();
+
+  // Hunger indicator
+  if (S.hunger > 70) {
+    ctx.fillStyle = 'white';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('Z', slimeX - 5, slimeY - S.size - 10);
+  }
 
   updatePhysics();
   requestAnimationFrame(drawSlime);
@@ -183,21 +245,73 @@ function updatePhysics() {
   }
 }
 
-window.addEventListener('sideClick', () => {
+function play() {
+  S.happiness = Math.min(100, S.happiness + 15);
+  velocityY = -20;
   speak('bloop');
+  updateLED();
+}
+
+function feed() {
+  S.hunger = Math.max(0, S.hunger - 30);
+  S.happiness = Math.min(100, S.happiness + 10);
+  speak('nom');
+  updateLED();
+}
+
+window.addEventListener('sideClick', () => {
+  if (actionCycle === 0) {
+    play();
+  } else {
+    feed();
+  }
+  saveState();
 });
 
 window.addEventListener('scrollUp', () => {
-  slimeY -= 10;
+  actionCycle = (actionCycle + 1) % 2;
+  $('home-hint').innerHTML = actionCycle === 0 ? 'PTT = play · scroll = feed · age: <span id="age-val">0h</span>' : 'PTT = feed · scroll = play · age: <span id="age-val">0h</span>';
+  $('age-val').textContent = `${Math.floor(S.age)}h`;
 });
 
 window.addEventListener('scrollDown', () => {
-  slimeY += 10;
+  actionCycle = (actionCycle + 1) % 2;
+  $('home-hint').innerHTML = actionCycle === 0 ? 'PTT = play · scroll = feed · age: <span id="age-val">0h</span>' : 'PTT = feed · scroll = play · age: <span id="age-val">0h</span>';
+  $('age-val').textContent = `${Math.floor(S.age)}h`;
 });
 
-window.addEventListener('accelerometerChange', (event) => {
-  velocityX = event.x * 2;
+if (globalThis.creationSensors?.accelerometer?.start) {
+  globalThis.creationSensors.accelerometer.start((acc) => {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 15) {
+      velocityX += acc.x * 2;
+      S.happiness = Math.min(100, S.happiness + 3);
+      updateLED();
+    }
+  }, { frequency: 30 });
+}
+
+window.addEventListener('devicemotion', (e) => {
+  const acc = e.accelerationIncludingGravity;
+  if (acc) {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 20) {
+      velocityX += acc.x * 2;
+      S.happiness = Math.min(100, S.happiness + 3);
+      updateLED();
+    }
+  }
 });
+
+setInterval(() => {
+  S.hunger = Math.min(100, S.hunger + 0.8);
+  S.happiness = Math.max(0, S.happiness - 0.4);
+  S.energy = Math.max(0, S.energy - 0.2);
+  S.age += 1 / 3600;
+  $('age-val').textContent = `${Math.floor(S.age)}h`;
+  updateLED();
+  saveState();
+}, 1000);
 
 initCanvas();
 loadState();

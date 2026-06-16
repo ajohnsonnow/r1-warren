@@ -21,6 +21,32 @@ html, body {
   -webkit-user-select: none;
 }
 
+#gameContainer {
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+#startScreen, #gameOverScreen {
+  display: none;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-size: 20px;
+  text-align: center;
+  padding: 20px;
+  position: absolute;
+  z-index: 10;
+}
+
+#startScreen.active, #gameOverScreen.active {
+  display: flex;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -30,7 +56,22 @@ canvas {
 </head>
 <body>
 
-<canvas id="gameCanvas"></canvas>
+<div id="startScreen" class="active">
+  <div>👾 SPACE INVADERS 👾</div>
+  <div style="margin-top: 20px; font-size: 16px;">Press PTT to start</div>
+</div>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<div id="gameOverScreen">
+  <div style="font-size: 24px; margin-bottom: 20px;">GAME OVER</div>
+  <div>Score: <span id="finalScore">0</span></div>
+  <div style="margin-top: 10px;">High Score: <span id="finalHighScore">0</span></div>
+  <div id="newBestMsg" style="margin-top: 15px; color: #00ff00; font-weight: bold;"></div>
+  <div style="margin-top: 20px; font-size: 14px;">Press PTT to play again</div>
+</div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
 <script src="../../shared/r1-tipjar.js"></script>
@@ -58,13 +99,44 @@ let shipSpeed = 5;
 let aliens = [];
 let bullets = [];
 let alienSpeed = 1;
-let fireRate = 1000; // milliseconds
+let fireRate = 1000;
 let lastFireTime = Date.now();
+let gameState = 'start';
+let newBestAchieved = false;
 
-function init() {
-  loadHighScore();
-  createAliens();
-  requestAnimationFrame(gameLoop);
+function led(c) {
+  try {
+    R1.setLED(c);
+  } catch (_) {}
+}
+
+function showScreen(screenName) {
+  document.getElementById('startScreen').classList.remove('active');
+  document.getElementById('gameOverScreen').classList.remove('active');
+  document.getElementById('gameContainer').style.display = 'none';
+
+  if (screenName === 'start') {
+    document.getElementById('startScreen').classList.add('active');
+    gameState = 'start';
+    led('green');
+  } else if (screenName === 'playing') {
+    document.getElementById('gameContainer').style.display = 'block';
+    gameState = 'playing';
+    led('blue');
+  } else if (screenName === 'gameOver') {
+    document.getElementById('gameOverScreen').classList.add('active');
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalHighScore').textContent = highScore;
+    const newBestMsg = document.getElementById('newBestMsg');
+    newBestMsg.textContent = newBestAchieved ? '★ NEW BEST ★' : '';
+    gameState = 'gameOver';
+    led(newBestAchieved ? 'teal' : 'red');
+  }
+}
+
+async function init() {
+  await loadHighScore();
+  showScreen('start');
 }
 
 async function loadHighScore() {
@@ -126,8 +198,7 @@ function updateAliens() {
   });
 
   if (aliens.some(alien => alien.y + alien.height >= canvas.height)) {
-    speak('Game Over!');
-    resetGame();
+    endGame();
   }
 }
 
@@ -165,24 +236,46 @@ function checkCollisions() {
     if (hit) {
       playExplosionSound();
       score += 10 * wave;
+      const oldHigh = highScore;
       highScore = Math.max(highScore, score);
+      if (highScore > oldHigh) {
+        newBestAchieved = true;
+        led('amber');
+      }
       saveHighScore();
-      speak(`Score: ${score}`);
     }
 
     return !hit;
   });
 }
 
+function updateDifficulty() {
+  const levelProgression = Math.floor(score / 100);
+  wave = Math.max(1, levelProgression + 1);
+  alienSpeed = 1 + (wave - 1) * 0.3;
+  fireRate = Math.max(400, 1000 - (wave - 1) * 50);
+}
+
+function drawScore() {
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillStyle = '#00ff00';
+  ctx.fillText(`Score: ${score}`, 8, 16);
+  ctx.fillText(`Wave: ${wave}`, 8, 32);
+}
+
 function gameLoop() {
+  if (gameState !== 'playing') return;
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   drawShip();
   drawAliens();
   drawBullets();
+  drawScore();
 
   updateAliens();
   updateBullets();
+  updateDifficulty();
 
   requestAnimationFrame(gameLoop);
 }
@@ -192,19 +285,43 @@ function resetGame() {
   wave = 1;
   alienSpeed = 1;
   fireRate = 1000;
+  bullets = [];
+  newBestAchieved = false;
   createAliens();
+  showScreen('playing');
+  speak('Game started. Scroll to move, press PTT to fire.');
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  if (newBestAchieved) {
+    speak('New best score!');
+  } else {
+    speak('Game over.');
+  }
+  showScreen('gameOver');
 }
 
 window.addEventListener('sideClick', () => {
-  fireBullet();
+  if (gameState === 'start') {
+    resetGame();
+  } else if (gameState === 'gameOver') {
+    resetGame();
+  } else if (gameState === 'playing') {
+    fireBullet();
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  moveShip(-1);
+  if (gameState === 'playing') {
+    moveShip(-1);
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  moveShip(1);
+  if (gameState === 'playing') {
+    moveShip(1);
+  }
 });
 
 function playLaserSound() {

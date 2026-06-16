@@ -212,6 +212,9 @@ const S = {
   items: [],
   currentAngle: 0,
   spinning: false,
+  spins: 0,
+  lastWinner: null,
+  preset: 'party',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -265,6 +268,7 @@ function updateItemsDisplay() {
     itemDiv.textContent = item;
     itemsList.appendChild(itemDiv);
   });
+  $('#wheel-badge').textContent = S.items.length + ' items';
 }
 
 async function saveWheel() {
@@ -276,12 +280,29 @@ async function saveWheel() {
 async function loadWheel() {
   try {
     const savedItems = await R1.storageGet('spin_wheel');
-    if (savedItems) {
+    if (savedItems && savedItems.length > 0) {
       S.items = savedItems;
       updateWheel();
       updateItemsDisplay();
+    } else {
+      loadPreset('party');
     }
-  } catch (_) {}
+  } catch (_) {
+    loadPreset('party');
+  }
+}
+
+function loadPreset(type) {
+  const presets = {
+    party: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank'],
+    drinks: ['Beer', 'Wine', 'Soda', 'Juice', 'Water', 'Coffee'],
+    games: ['Charades', 'Trivia', 'Dare', 'Truth', 'Karaoke', 'Dance'],
+  };
+  S.items = (presets[type] || presets.party).slice();
+  S.preset = type;
+  updateWheel();
+  updateItemsDisplay();
+  speak(`Loaded ${type} preset`);
 }
 
 window.addEventListener('sideClick', () => {
@@ -293,26 +314,6 @@ window.addEventListener('sideClick', () => {
   }
 });
 
-window.addEventListener('scrollUp', async () => {
-  if (S.screen === 'wheel' && S.items.length < 8) {
-    const newItem = `Item ${S.items.length + 1}`;
-    S.items.push(newItem);
-    updateWheel();
-    updateItemsDisplay();
-    await saveWheel();
-    speak(`Added ${newItem}`);
-  }
-});
-
-window.addEventListener('scrollDown', async () => {
-  if (S.screen === 'wheel' && S.items.length > 0) {
-    const removedItem = S.items.pop();
-    updateWheel();
-    updateItemsDisplay();
-    await saveWheel();
-    speak(`Removed ${removedItem}`);
-  }
-});
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'wheel') {
@@ -321,7 +322,7 @@ window.addEventListener('longPressStart', () => {
       let angle = Math.random() * 2 * Math.PI;
       const duration = 3000; // 3 seconds
       const startTime = Date.now();
-      
+
       function spin() {
         const elapsedTime = Date.now() - startTime;
         if (elapsedTime < duration) {
@@ -332,14 +333,38 @@ window.addEventListener('longPressStart', () => {
           S.currentAngle += angle;
           S.spinning = false;
           const index = Math.floor(S.currentAngle / ((Math.PI * 2) / S.items.length)) % S.items.length;
-          speak(`Landed on ${S.items[index]}`);
+          S.lastWinner = S.items[index];
+          S.spins++;
+          led('blue');
+          setTimeout(() => led('off'), 100);
+          speak(`Landed on ${S.lastWinner}`);
         }
       }
-      
+
       spin();
     } else {
       speak('Already spinning');
     }
+  }
+});
+
+window.addEventListener('scrollUp', async () => {
+  if (S.screen === 'wheel') {
+    const presets = ['party', 'drinks', 'games'];
+    const idx = presets.indexOf(S.preset);
+    const next = presets[(idx + 1) % presets.length];
+    loadPreset(next);
+    await saveWheel();
+  }
+});
+
+window.addEventListener('scrollDown', async () => {
+  if (S.screen === 'wheel') {
+    const presets = ['party', 'drinks', 'games'];
+    const idx = presets.indexOf(S.preset);
+    const prev = presets[(idx - 1 + presets.length) % presets.length];
+    loadPreset(prev);
+    await saveWheel();
   }
 });
 

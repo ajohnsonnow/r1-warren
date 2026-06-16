@@ -215,22 +215,23 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function loadDictionary() {
-  const dictText = `...`; // 500-word dictionary text here
-  S.dictionary = new Set(dictText.split('\n').map(word => word.trim().toLowerCase()));
+function initDictionary() {
+  const words = ["apple", "brain", "chair", "dance", "earth", "flame", "grant", "house", "image", "joker", "knife", "lemon", "music", "noble", "ocean", "peace", "queen", "radio", "stone", "table", "ultra", "video", "wheat", "yacht", "zebra", "abode", "angel", "badge", "cable", "dance", "eagle", "fancy", "grace", "happy", "ideal", "jumbo", "karma", "label", "magic", "noble", "offer", "plain", "quest", "reach", "shame", "touch", "unity", "voice", "wager", "yacht"];
+  S.dictionary = new Set(words);
 }
 
-function drawLetters(ctx, letters) {
+function drawLetters(ctx, canvas, letters) {
+  if (!ctx || !canvas) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = '24px Arial';
+  ctx.font = '20px monospace';
   ctx.fillStyle = '#e8ddd4';
   const padding = 10;
-  const cellSize = Math.min(canvas.width / 9, canvas.height / 9);
-  letters.forEach((letter, index) => {
-    const row = Math.floor(index / 9);
-    const col = index % 9;
-    ctx.fillText(letter, col * cellSize + padding, row * cellSize + padding + 24);
-  });
+  const cellSize = Math.min(canvas.width / 9, canvas.height / 8);
+  for (let i = 0; i < Math.min(letters.length, 72); i++) {
+    const row = Math.floor(i / 9);
+    const col = i % 9;
+    ctx.fillText(letters[i], col * cellSize + padding, row * cellSize + padding + 18);
+  }
 }
 
 function highlightWord(ctx, word, letters) {
@@ -248,17 +249,17 @@ function highlightWord(ctx, word, letters) {
   }
 }
 
-async function startGame() {
-  S.letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').sort(() => Math.random() - 0.5).slice(0, 81);
+function startGame(canvas, ctx) {
+  S.letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').sort(() => Math.random() - 0.5).slice(0, 72);
   S.score = 0;
   S.timeLeft = 90;
   updateGameInfo();
-  drawLetters(ctx, S.letters);
+  drawLetters(ctx, canvas, S.letters);
   const intervalId = setInterval(() => {
-    if (S.timeLeft > 0) {
+    if (S.screen === 'game' && S.timeLeft > 0) {
       S.timeLeft--;
       updateGameInfo();
-    } else {
+    } else if (S.timeLeft <= 0) {
       clearInterval(intervalId);
       endGame();
     }
@@ -272,22 +273,40 @@ function updateGameInfo() {
 
 async function endGame() {
   showScreen('home');
-  speak(`Game over. Your score was ${S.score}.`);
-  await R1.storageSet('letter_blast_score', S.score);
+  speak(`Game over. Score: ${S.score}`);
+  try {
+    await R1.storageSet('letter_blast_score', S.score);
+  } catch (_) {}
+}
+
+function checkWord(letter) {
+  const index = S.letters.indexOf(letter.toUpperCase());
+  if (index !== -1) {
+    S.score += 10;
+    updateGameInfo();
+  }
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
+    const canvas = $('game-canvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
+    if (canvas && ctx) {
+      canvas.width = 240;
+      canvas.height = 225;
+    }
     showScreen('game');
-    startGame();
-    speak('Tap PTT to call out a letter.');
+    startGame(canvas, ctx);
+    speak('Call out letters to score points.');
   }
 });
 
-window.addEventListener('longPressStart', async () => {
+window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    S.letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').sort(() => Math.random() - 0.5).slice(0, 81);
-    drawLetters(ctx, S.letters);
+    const canvas = $('game-canvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
+    S.letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').sort(() => Math.random() - 0.5).slice(0, 72);
+    if (ctx && canvas) drawLetters(ctx, canvas, S.letters);
     speak('Board shuffled.');
   }
 });
@@ -316,10 +335,8 @@ function stopSTT() {
   try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
 }
 
-async function init() {
-  const canvas = $('game-canvas');
-  const ctx = canvas.getContext('2d');
-  await loadDictionary();
+function init() {
+  initDictionary();
   led('off');
   speak('Letter Blast ready. Press PTT to start.');
 }

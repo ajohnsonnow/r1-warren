@@ -71,6 +71,17 @@ html, body {
 canvas {
   border: 1px solid #1e1015;
 }
+
+.stats-bar {
+  display: flex;
+  justify-content: space-around;
+  padding: 3px 0;
+  font-size: 8px;
+  background: #080305;
+  border-top: 1px solid #1e1015;
+  color: #b89a9f;
+  flex-shrink: 0;
+}
 </style>
 </head>
 <body>
@@ -82,7 +93,12 @@ canvas {
   <div id="canvas-container">
     <canvas id="chicken-canvas"></canvas>
   </div>
-  <div class="hint">PTT = squawk · scroll = feed · shake = panic</div>
+  <div id="stats" class="stats-bar">
+    <span id="stat-mood">😐</span>
+    <span id="stat-hunger">🍗</span>
+    <span id="stat-age">📅</span>
+  </div>
+  <div class="hint" id="hint-text">PTT = squawk · scroll = feed/pet</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -108,18 +124,54 @@ let chicken = {
   y: 141,
   dx: 0,
   dy: 0,
-  panic: false
+  panic: false,
+  hunger: 50,
+  happiness: 50,
+  energy: 100,
+  age: 0,
+  lastSeen: new Date().toISOString(),
+  action: 'idle' // 'idle' | 'eating' | 'playing'
 };
+
+let actionCycle = 0;
+
+function getMoodEmoji() {
+  if (chicken.happiness < 20) return '😢';
+  if (chicken.happiness < 40) return '😟';
+  if (chicken.happiness < 60) return '😐';
+  if (chicken.happiness < 80) return '😊';
+  return '😄';
+}
 
 function drawChicken() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = 'yellow';
+
+  // Body
+  ctx.fillStyle = chicken.panic ? '#ff6b6b' : 'yellow';
   ctx.beginPath();
   ctx.arc(chicken.x, chicken.y, 10, 0, Math.PI * 2);
   ctx.fill();
-  if (chicken.panic) {
-    ctx.fillStyle = 'red';
-    ctx.fillRect(chicken.x - 5, chicken.y - 5, 10, 10);
+
+  // Head
+  ctx.fillStyle = chicken.panic ? '#ff6b6b' : 'orange';
+  ctx.beginPath();
+  ctx.arc(chicken.x + 5, chicken.y - 8, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = 'black';
+  ctx.beginPath();
+  ctx.arc(chicken.x + 7, chicken.y - 10, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mood indicator
+  ctx.font = '12px sans-serif';
+  ctx.fillText(getMoodEmoji(), chicken.x - 5, chicken.y + 15);
+
+  // Hunger indicator
+  if (chicken.hunger > 70) {
+    ctx.fillStyle = '#ffcc00';
+    ctx.fillText('Z', chicken.x + 10, chicken.y - 15);
   }
 }
 
@@ -134,19 +186,56 @@ function updateChicken() {
 
 async function saveChickenState() {
   try {
-    await R1.storageSet('desk_chicken_state', { x: chicken.x, y: chicken.y, panic: chicken.panic });
+    chicken.lastSeen = new Date().toISOString();
+    await R1.storageSet('desk_chicken_state', {
+      hunger: chicken.hunger,
+      happiness: chicken.happiness,
+      energy: chicken.energy,
+      age: chicken.age,
+      lastSeen: chicken.lastSeen
+    });
   } catch (_) {}
 }
 
 async function loadChickenState() {
-  try {
-    const state = await R1.storageGet('desk_chicken_state');
-    if (state) {
-      chicken.x = state.x || 120;
-      chicken.y = state.y || 141;
-      chicken.panic = state.panic || false;
+  const state = await R1.storageGet('desk_chicken_state');
+  if (state) {
+    chicken.hunger = state.hunger || 50;
+    chicken.happiness = state.happiness || 50;
+    chicken.energy = state.energy || 100;
+    chicken.age = state.age || 0;
+    chicken.lastSeen = state.lastSeen || new Date().toISOString();
+
+    const elapsed = (Date.now() - new Date(chicken.lastSeen).getTime()) / 1000;
+    if (elapsed > 0) {
+      chicken.hunger = Math.min(100, chicken.hunger + Math.floor(elapsed / 60));
+      chicken.happiness = Math.max(0, chicken.happiness - Math.floor(elapsed / 120));
+      chicken.energy = Math.max(0, chicken.energy - Math.floor(elapsed / 180));
+      chicken.age += Math.floor(elapsed / 3600);
     }
-  } catch (_) {}
+  }
+}
+
+function updateStats() {
+  $('stat-mood').textContent = getMoodEmoji();
+  $('stat-hunger').textContent = chicken.hunger > 70 ? '🍗!' : '🍗';
+  $('stat-age').textContent = `📅 ${chicken.age}h`;
+}
+
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
+}
+
+function updateLED() {
+  if (chicken.happiness < 20) {
+    led('#ff0000');
+  } else if (chicken.hunger > 70) {
+    led('#ffaa00');
+  } else if (chicken.happiness > 75) {
+    led('#00ccff');
+  } else {
+    led('#00aa00');
+  }
 }
 
 function squawk() {
@@ -160,18 +249,45 @@ function squawk() {
 }
 
 function feed() {
-  chicken.dx += Math.random() * 2 - 1;
-  chicken.dy += Math.random() * 2 - 1;
+  chicken.hunger = Math.max(0, chicken.hunger - 20);
+  chicken.happiness = Math.min(100, chicken.happiness + 15);
+  chicken.action = 'eating';
+  speak('cluck cluck');
+  setTimeout(() => { chicken.action = 'idle'; }, 800);
+}
+
+function pet() {
+  chicken.happiness = Math.min(100, chicken.happiness + 10);
+  chicken.action = 'playing';
+  speak('bawk!');
+  setTimeout(() => { chicken.action = 'idle'; }, 600);
 }
 
 function panic() {
   chicken.panic = true;
-  setTimeout(() => { chicken.panic = false; }, 1000);
+  chicken.happiness = Math.max(0, chicken.happiness - 10);
+  speak('screeeee');
+  led('#ff0000');
+  setTimeout(() => {
+    chicken.panic = false;
+    updateLED();
+  }, 1000);
 }
 
 async function init() {
   await loadChickenState();
+  updateStats();
+  updateLED();
   requestAnimationFrame(step);
+
+  setInterval(() => {
+    chicken.hunger = Math.min(100, chicken.hunger + 1);
+    chicken.happiness = Math.max(0, chicken.happiness - 0.5);
+    chicken.energy = Math.max(0, chicken.energy - 0.3);
+    chicken.age += 1 / 3600;
+    updateStats();
+    saveChickenState();
+  }, 1000);
 }
 
 function step() {
@@ -182,22 +298,33 @@ function step() {
 
 window.addEventListener('sideClick', () => {
   squawk();
+  feed();
+  saveChickenState();
 });
 
 window.addEventListener('scrollUp', () => {
-  feed();
+  actionCycle = (actionCycle + 1) % 2;
+  $('hint-text').textContent = actionCycle === 0 ? 'PTT = feed' : 'PTT = pet';
 });
 
 window.addEventListener('scrollDown', () => {
-  feed();
+  actionCycle = (actionCycle + 1) % 2;
+  $('hint-text').textContent = actionCycle === 0 ? 'PTT = feed' : 'PTT = pet';
 });
 
-window.addEventListener('longPressStart', () => {
-  panic();
-});
+if (globalThis.creationSensors?.accelerometer?.start) {
+  globalThis.creationSensors.accelerometer.start((acc) => {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 15) panic();
+  }, { frequency: 30 });
+}
 
-window.addEventListener('shake', () => {
-  panic();
+window.addEventListener('devicemotion', (e) => {
+  const acc = e.accelerationIncludingGravity;
+  if (acc) {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 20) panic();
+  }
 });
 
 init();

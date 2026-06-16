@@ -228,6 +228,10 @@ const S = {
   screen: 'home',
   sentence: '',
   lettersUsed: new Set(),
+  wordIndex: 0,
+  words: ['the', 'quick', 'brown', 'fox', 'jumps', 'over', 'lazy', 'dog', 'pack', 'my', 'box', 'five', 'quartz', 'jug', 'sphinx', 'waltz', 'nymph', 'glyph', 'myth', 'cwm'],
+  highScore: 0,
+  roundsWon: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -249,30 +253,33 @@ function speak(text) {
 function updateDisplay() {
   $('sentence-display').textContent = S.sentence || '';
   const uniqueLettersCount = S.lettersUsed.size;
-  $('status-display').textContent = `${uniqueLettersCount}/26 letters used`;
+  $('status-display').textContent = `${uniqueLettersCount}/26 W:${S.roundsWon}`;
   $('status-badge').textContent = `${uniqueLettersCount}/26`;
-
-  if (S.lettersUsed.size === 26) {
-    speak('Congratulations! You have a pangram.');
-  } else {
-    const missingLetters = 'abcdefghijklmnopqrstuvwxyz'.split('').filter(l => !S.lettersUsed.has(l)).join(', ');
-    speak(`Missing letters: ${missingLetters}`);
-  }
 }
 
-async function saveSentence() {
+function checkPangram() {
+  if (S.lettersUsed.size === 26) {
+    S.roundsWon++;
+    S.highScore = Math.max(S.highScore, S.roundsWon);
+    speak('Pangram complete!');
+    saveScore();
+    return true;
+  }
+  return false;
+}
+
+async function saveScore() {
   try {
-    await R1.storageSet('pangram_sentence', { sentence: S.sentence, lettersUsed: Array.from(S.lettersUsed) });
+    await R1.storageSet('pangram_score', { highScore: S.highScore, roundsWon: S.roundsWon });
   } catch (_) {}
 }
 
-async function loadSentence() {
+async function loadScore() {
   try {
-    const saved = await R1.storageGet('pangram_sentence');
+    const saved = await R1.storageGet('pangram_score');
     if (saved) {
-      S.sentence = saved.sentence || '';
-      S.lettersUsed = new Set(saved.lettersUsed || []);
-      updateDisplay();
+      S.highScore = saved.highScore || 0;
+      S.roundsWon = saved.roundsWon || 0;
     }
   } catch (_) {}
 }
@@ -280,50 +287,55 @@ async function loadSentence() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('builder');
-    speak('Build your pangram sentence.');
+    S.sentence = '';
+    S.lettersUsed.clear();
+    S.wordIndex = 0;
+    updateDisplay();
+    speak(`Add word: ${S.words[0]}`);
   } else if (S.screen === 'builder') {
-    speak('Build your pangram sentence.');
+    const word = S.words[S.wordIndex];
+    S.sentence += (S.sentence ? ' ' : '') + word;
+    for (const char of word) {
+      if (char >= 'a' && char <= 'z') {
+        S.lettersUsed.add(char);
+      }
+    }
+    updateDisplay();
+    if (checkPangram()) {
+      setTimeout(() => showScreen('home'), 1500);
+    } else {
+      speak(word);
+    }
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  // Placeholder for scroll logic
-  speak('Scroll up selected');
+  if (S.screen === 'builder') {
+    S.wordIndex = Math.max(0, S.wordIndex - 1);
+    speak(S.words[S.wordIndex]);
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  // Placeholder for scroll logic
-  speak('Scroll down selected');
+  if (S.screen === 'builder') {
+    S.wordIndex = Math.min(S.words.length - 1, S.wordIndex + 1);
+    speak(S.words[S.wordIndex]);
+  }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'builder') {
     S.sentence = '';
     S.lettersUsed.clear();
+    S.wordIndex = 0;
     updateDisplay();
-    speak('Pangram cleared');
+    speak('Cleared');
   }
 });
 
-window.onPluginMessage = function(data) {
-  if (data && data.type === 'sttEnded') {
-    const transcript = (data.transcript || '').trim().toLowerCase();
-    if (S.screen === 'builder' && transcript) {
-      S.sentence += (S.sentence ? ' ' : '') + transcript;
-      for (const char of transcript) {
-        if (char >= 'a' && char <= 'z') {
-          S.lettersUsed.add(char);
-        }
-      }
-      updateDisplay();
-      saveSentence();
-    }
-  }
-};
-
 led('off');
 speak('Pangram Maker ready. Press PTT to start.');
-loadSentence();
+loadScore();
 </script>
 
 </html>

@@ -199,9 +199,12 @@ window.R1StatsConfig = { appName: 'Memory Match R1', appIcon: '🎴' };
 const S = {
   screen: 'home',
   flips: 0,
-  selectedCardIndex: null,
+  selectedCardIndex: 0,
   board: [],
+  flipped: [],
+  matched: new Set(),
   emojis: ['🌟', '🔥', '🌈', '🎈', '💎', '🚀', '🎁', '🎉'],
+  highScore: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -244,36 +247,79 @@ function renderBoard() {
     card.classList.add('card');
     if (index === S.selectedCardIndex) {
       card.style.border = '2px solid #639922';
+    } else {
+      card.style.border = '1px solid #1e1015';
     }
-    card.textContent = emojiIndex !== null ? '' : '';
-    card.addEventListener('click', () => flipCard(index));
+    const isFlipped = S.flipped.includes(index) || S.matched.has(index);
+    const isMatched = S.matched.has(index);
+    if (isFlipped) {
+      card.classList.add('flipped');
+      card.textContent = S.emojis[emojiIndex];
+      if (isMatched) {
+        card.style.opacity = '0.5';
+      }
+    } else {
+      card.textContent = '';
+    }
     boardElement.appendChild(card);
   });
 }
 
 function flipCard(index) {
-  if (S.screen === 'game' && S.board[index] !== null) {
-    S.flips++;
-    $('#flip-counter').textContent = `Flips: ${S.flips}`;
-    S.selectedCardIndex = index;
-    renderBoard();
-    speak(`Flipped card at position ${index + 1}`);
+  if (S.screen !== 'game' || S.matched.has(index) || S.flipped.length >= 2) return;
+  if (S.flipped.includes(index)) return;
+  S.flipped.push(index);
+  S.flips++;
+  renderBoard();
+  speak(`Card ${index + 1}`);
+  if (S.flipped.length === 2) {
+    checkMatch();
   }
 }
 
-async function saveGame() {
+function checkMatch() {
+  const [idx1, idx2] = S.flipped;
+  if (S.board[idx1] === S.board[idx2]) {
+    S.matched.add(idx1);
+    S.matched.add(idx2);
+    speak('Match!');
+    S.flipped = [];
+    if (S.matched.size === S.board.length) {
+      winGame();
+    } else {
+      renderBoard();
+    }
+  } else {
+    speak('No match');
+    setTimeout(() => {
+      S.flipped = [];
+      renderBoard();
+    }, 800);
+  }
+}
+
+function winGame() {
+  if (S.flips < S.highScore || S.highScore === 0) {
+    S.highScore = S.flips;
+    saveScore();
+  }
+  setTimeout(() => {
+    speak(`You win in ${S.flips} flips!`);
+    showScreen('home');
+  }, 500);
+}
+
+async function saveScore() {
   try {
-    await R1.storageSet('memory_match_last', { flips: S.flips, board: S.board });
+    await R1.storageSet('memory_match_score', { highScore: S.highScore });
   } catch (_) {}
 }
 
-async function loadGame() {
+async function loadScore() {
   try {
-    const last = await R1.storageGet('memory_match_last');
-    if (last) {
-      S.flips = last.flips || 0;
-      S.board = last.board || createBoard();
-      renderBoard();
+    const saved = await R1.storageGet('memory_match_score');
+    if (saved) {
+      S.highScore = saved.highScore || 0;
     }
   } catch (_) {}
 }
@@ -284,8 +330,13 @@ window.addEventListener('sideClick', () => {
     speak('Start the game. Scroll to select, PTT to flip.');
     S.board = createBoard();
     S.flips = 0;
-    $('#flip-counter').textContent = `Flips: ${S.flips}`;
+    S.flipped = [];
+    S.matched.clear();
+    S.selectedCardIndex = 0;
+    $('#flip-counter').textContent = `Flips: 0 HI:${S.highScore}`;
     renderBoard();
+  } else if (S.screen === 'game' && S.flipped.length < 2) {
+    flipCard(S.selectedCardIndex);
   }
 });
 
@@ -293,7 +344,6 @@ window.addEventListener('scrollUp', () => {
   if (S.screen === 'game') {
     S.selectedCardIndex = Math.max(0, S.selectedCardIndex - 1);
     renderBoard();
-    speak(`Selected card at position ${S.selectedCardIndex + 1}`);
   }
 });
 
@@ -301,19 +351,18 @@ window.addEventListener('scrollDown', () => {
   if (S.screen === 'game') {
     S.selectedCardIndex = Math.min(S.board.length - 1, S.selectedCardIndex + 1);
     renderBoard();
-    speak(`Selected card at position ${S.selectedCardIndex + 1}`);
   }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    // Implement long press functionality if needed
+    showScreen('home');
   }
 });
 
 led('off');
 speak('Memory Match R1 ready. Press PTT to start.');
-loadGame();
+loadScore();
 </script>
 
 </html>

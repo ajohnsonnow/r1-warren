@@ -238,6 +238,9 @@ const S = {
   happiness: 100,
   energy: 100,
   health: 100,
+  mood: 'happy',
+  age: 0,
+  lastAction: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -257,11 +260,26 @@ function speak(text) {
 }
 
 function updateDisplay() {
-  $('species-display').textContent = S.species.toUpperCase();
-  $('hunger').textContent = `Hunger: ${S.hunger}%`;
-  $('happiness').textContent = `Happiness: ${S.happiness}%`;
-  $('energy').textContent = `Energy: ${S.energy}%`;
-  $('health').textContent = `Health: ${S.health}%`;
+  $('species-display').textContent = `${S.species.toUpperCase()} (${S.age}h)`;
+  $('hunger').textContent = `Hunger: ${Math.max(0, S.hunger)}%`;
+  $('happiness').textContent = `Happiness: ${Math.max(0, S.happiness)}%`;
+  $('energy').textContent = `Energy: ${Math.max(0, S.energy)}%`;
+  $('health').textContent = `Health: ${Math.max(0, S.health)}%`;
+  updateMood();
+}
+
+function updateMood() {
+  if (S.health <= 20) {
+    S.mood = 'sick';
+  } else if (S.happiness < 30) {
+    S.mood = 'sad';
+  } else if (S.hunger > 80) {
+    S.mood = 'hungry';
+  } else if (S.energy < 30) {
+    S.mood = 'tired';
+  } else {
+    S.mood = 'happy';
+  }
 }
 
 async function saveTamagotchi() {
@@ -286,11 +304,27 @@ function drawTamagotchi() {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Simple drawing based on species
-  ctx.fillStyle = 'white';
-  ctx.font = '30px Arial';
+  const emojis = {
+    cow: '🐄', cat: '🐱', dog: '🐕',
+    dragon: '🐉', frog: '🐸'
+  };
+  const emoji = emojis[S.species] || '🐄';
+
+  let displayEmoji = emoji;
+  if (S.mood === 'happy') displayEmoji = emoji;
+  else if (S.mood === 'sad') displayEmoji = '😢';
+  else if (S.mood === 'hungry') displayEmoji = '😋';
+  else if (S.mood === 'tired') displayEmoji = '😴';
+  else if (S.mood === 'sick') displayEmoji = '🤒';
+
+  ctx.font = '48px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(S.species[0].toUpperCase(), canvas.width / 2, canvas.height / 2);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(displayEmoji, canvas.width / 2, canvas.height / 2 - 20);
+
+  ctx.font = '14px Arial';
+  ctx.fillStyle = '#a0a0a0';
+  ctx.fillText(S.mood.toUpperCase(), canvas.width / 2, canvas.height / 2 + 40);
 }
 
 window.addEventListener('sideClick', () => {
@@ -304,28 +338,45 @@ window.addEventListener('sideClick', () => {
 
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'game') {
-    S.hunger = Math.min(100, S.hunger + 20);
-    S.energy = Math.min(100, S.energy + 10);
+    S.hunger = Math.max(0, S.hunger - 25);
+    S.energy = Math.max(0, S.energy - 15);
+    S.health = Math.min(100, S.health + 5);
+    S.lastAction = 'feed';
+    drawTamagotchi();
     updateDisplay();
-    speak('Fed!');
+    speak('Nom nom!');
+    led('green');
   }
 });
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'game') {
-    S.happiness = Math.min(100, S.happiness + 20);
+    S.happiness = Math.min(100, S.happiness + 30);
+    S.energy = Math.max(0, S.energy - 20);
+    S.hunger = Math.min(100, S.hunger + 10);
     S.health = Math.min(100, S.health + 10);
+    S.lastAction = 'play';
+    drawTamagotchi();
     updateDisplay();
-    speak('Played!');
+    speak('Wheee!');
+    led('blue');
   }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    S.species = ['cow', 'cat', 'dog', 'dragon', 'frog'][(Math.random() * 5) | 0];
-    drawTamagotchi();
-    updateDisplay();
-    speak(`New species: ${S.species}`);
+    if (S.energy >= 50) {
+      S.energy = Math.max(0, S.energy - 30);
+      S.health = Math.min(100, S.health + 15);
+      S.hunger = Math.min(100, S.hunger + 5);
+      S.lastAction = 'rest';
+      drawTamagotchi();
+      updateDisplay();
+      speak('Zzz...');
+      led('amber');
+    } else {
+      speak('Too tired to rest more');
+    }
   }
 });
 

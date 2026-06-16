@@ -177,9 +177,14 @@ window.R1StatsConfig = { appName: 'Rhythm Tap', appIcon: '🥁' };
 const S = {
   screen: 'home',
   score: 0,
+  highScore: 0,
   currentSong: 0,
   notes: [],
   noteSpeed: 2,
+  difficulty: 1,
+  combo: 0,
+  maxCombo: 0,
+  gameActive: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -199,7 +204,12 @@ function speak(text) {
 }
 
 function updateScore() {
-  $('score-display').textContent = `Score: ${S.score}`;
+  $('score-display').textContent = `Score: ${S.score} | Combo: ${S.combo}`;
+}
+
+function updateDifficulty() {
+  S.noteSpeed = 2 + (S.difficulty * 0.5);
+  $('game-badge').textContent = `Level ${S.difficulty} | Best: ${S.highScore}`;
 }
 
 async function saveHighScore(song, score) {
@@ -218,13 +228,31 @@ async function loadHighScore(song) {
   }
 }
 
+async function loadGlobalHighScore() {
+  try {
+    S.highScore = await R1.storageGet('rhythm-tap-global-high') || 0;
+  } catch (_) {}
+}
+
+async function saveGlobalHighScore() {
+  if (S.score > S.highScore) {
+    S.highScore = S.score;
+    try {
+      await R1.storageSet('rhythm-tap-global-high', S.highScore);
+    } catch (_) {}
+  }
+}
+
 function startGame() {
   S.score = 0;
-  S.currentSong = 0;
+  S.combo = 0;
+  S.difficulty = 1;
   S.notes = [];
+  S.gameActive = true;
   updateScore();
+  updateDifficulty();
   showScreen('game');
-  speak('Starting game. Tap to the beat.');
+  speak(`Starting level 1. Tap to the beat.`);
   requestAnimationFrame(gameLoop);
 }
 
@@ -236,18 +264,28 @@ async function loadHighScores() {
 }
 
 function gameLoop(timestamp) {
+  if (!S.gameActive) return;
+
   if (!S.notes.length || S.notes[S.notes.length - 1].y > 280) {
     addNote();
   }
 
   S.notes.forEach(note => {
     note.y += S.noteSpeed;
-    if (note.y > 240 && note.y < 260) {
-      speak('Miss');
+    if (note.y > 240 && note.y < 260 && !note.missed) {
+      note.missed = true;
+      S.combo = 0;
     }
   });
 
   S.notes = S.notes.filter(note => note.y < 280);
+
+  const scoreTarget = S.difficulty * 50;
+  if (S.score >= scoreTarget && S.score % 50 === 0 && S.score > scoreTarget - 50) {
+    S.difficulty++;
+    updateDifficulty();
+    speak(`Level ${S.difficulty}`);
+  }
 
   draw();
   requestAnimationFrame(gameLoop);
@@ -270,39 +308,54 @@ function draw() {
   });
 }
 
+function scorePoints() {
+  const note = S.notes.find(n => n.y > 240 && n.y < 260 && !n.hit);
+  if (!note) {
+    S.combo = 0;
+    updateScore();
+    return;
+  }
+  note.hit = true;
+  S.combo++;
+  let pts = 10;
+  if (S.combo > 20) pts = 20;
+  else if (S.combo > 10) pts = 15;
+  speak(S.combo > 5 ? 'Combo!' : 'Hit');
+  S.score += pts;
+  updateScore();
+  if (S.combo > 15) led('#00ff00');
+  else led('#ffff00');
+}
+
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     startGame();
+  } else if (S.screen === 'game') {
+    scorePoints();
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  // No scroll up action needed for this game
+  // No scroll up action needed
 });
 
 window.addEventListener('scrollDown', () => {
-  // No scroll down action needed for this game
+  // No scroll down action needed
 });
 
-window.addEventListener('longPressStart', () => {
-  // No long press action needed for this game
-});
-
-window.addEventListener('sideClick', async () => {
+window.addEventListener('longPressEnd', () => {
   if (S.screen === 'game') {
-    const note = S.notes.find(n => n.y > 240 && n.y < 260);
-    if (note) {
-      speak('Perfect');
-      S.score += 10;
-      updateScore();
-      S.notes = S.notes.filter(n => n !== note);
-    }
+    saveGlobalHighScore();
+    S.gameActive = false;
+    showScreen('home');
+    speak(`Game over. Score: ${S.score}`);
   }
 });
 
 led('off');
 speak('Rhythm Tap ready. Press PTT to start.');
 loadHighScores();
+loadGlobalHighScore();
 </script>
 
 </html>

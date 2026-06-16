@@ -78,17 +78,116 @@ html, body {
 canvas {
   border: 1px solid #1e1015;
 }
+
+.screen-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+
+.start-emoji {
+  font-size: 48px;
+  margin-bottom: 20px;
+}
+
+.start-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.start-desc {
+  font-size: 11px;
+  color: #8a7560;
+  margin-bottom: 20px;
+}
+
+.start-score {
+  font-size: 12px;
+  color: #5a7040;
+  margin-top: 15px;
+}
+
+.gameover-emoji {
+  font-size: 28px;
+  margin-bottom: 10px;
+}
+
+.gameover-label {
+  font-size: 11px;
+  color: #c8705a;
+  font-weight: 600;
+  margin-bottom: 15px;
+}
+
+.gameover-level {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.gameover-score {
+  font-size: 14px;
+  color: #5a7040;
+  margin-bottom: 15px;
+}
+
+.gameover-best {
+  font-size: 11px;
+  color: #8a7560;
+  margin-top: 15px;
+}
+
+.hdr-badges {
+  display: flex;
+  gap: 10px;
+}
 </style>
 </head>
 <body>
 
-<div id="screen-game" class="screen active">
+<div id="screen-start" class="screen active">
   <div class="hdr">
     <div class="hdr-title">Frogger R1</div>
-    <div class="hdr-badge" id="level-badge">Level 1</div>
+    <div class="hdr-badge" id="start-badge">🐸</div>
+  </div>
+  <div class="screen-content">
+    <div class="start-emoji">🐸</div>
+    <div class="start-title">FROGGER R1</div>
+    <div class="start-desc">Guide the frog across traffic and water</div>
+    <div id="start-highscore" class="start-score">High Score: 0</div>
+  </div>
+  <div class="hint">Press PTT to start</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Frogger R1</div>
+    <div class="hdr-badges">
+      <div class="hdr-badge" id="level-badge">L1</div>
+      <div class="hdr-badge" id="score-badge">S0</div>
+    </div>
   </div>
   <canvas id="gameCanvas"></canvas>
   <div class="hint" id="game-hint">PTT = hop sideways · scroll = hop forward/backward</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Frogger R1</div>
+    <div class="hdr-badge">Game Over</div>
+  </div>
+  <div class="screen-content">
+    <div class="gameover-label">GAME OVER</div>
+    <div class="gameover-emoji">📊</div>
+    <div id="gameover-level" class="gameover-level">Level: 1</div>
+    <div id="gameover-score" class="gameover-score">Score: 0</div>
+    <div id="gameover-best" class="gameover-best">Best: 0</div>
+  </div>
+  <div class="hint">Press PTT to restart</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -102,12 +201,19 @@ canvas {
 
 window.R1StatsConfig = { appName: 'Frogger R1', appIcon: '🐸' };
 
-const canvas = document.getElementById('gameCanvas');
+const $ = (id) => document.getElementById(id);
+const canvas = $('gameCanvas');
 const ctx = canvas.getContext('2d');
 canvas.width = 240;
 canvas.height = 282;
 
+let gameRunning = false;
+let gameLoopId = null;
+
 const S = {
+  screen: 'start',
+  score: 0,
+  highScore: 0,
   level: 1,
   lives: 3,
   frogX: 120,
@@ -126,19 +232,35 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function saveScore() {
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+async function loadHighScore() {
   try {
-    await R1.storageSet('frogger_highscore', S.level * S.lives);
+    const stored = await R1.storageGet('frogger_high_score');
+    if (stored) S.highScore = stored;
+    $('start-highscore').textContent = `High Score: ${S.highScore}`;
   } catch (_) {}
 }
 
-async function loadScore() {
+async function saveHighScore() {
   try {
-    const highscore = await R1.storageGet('frogger_highscore');
-    if (highscore) {
-      speak(`High score: ${highscore}`);
+    if (S.score > S.highScore) {
+      S.highScore = S.score;
+      await R1.storageSet('frogger_high_score', S.highScore);
+      speak('New best!');
+      led('teal');
+      setTimeout(() => { led('red'); }, 800);
     }
   } catch (_) {}
+}
+
+function updateScoreBadge() {
+  $('level-badge').textContent = `L${S.level}`;
+  $('score-badge').textContent = `S${S.score}`;
 }
 
 function drawFrog() {
@@ -187,7 +309,7 @@ function checkCollisions() {
 }
 
 function isCollision(rect1, rect2) {
-  return !(rect1.x > rect2.x + rect2.width || 
+  return !(rect1.x > rect2.x + rect2.width ||
            rect1.x + rect1.width < rect2.x ||
            rect1.y > rect2.y + rect2.height ||
            rect1.y + rect1.height < rect2.y);
@@ -198,17 +320,14 @@ function resetFrog() {
   S.frogY = 260;
   S.lives--;
   if (S.lives <= 0) {
+    gameRunning = false;
+    led('red');
     speak('Game Over!');
-    saveScore();
-    setTimeout(() => {
-      S.level = 1;
-      S.lives = 3;
-      S.carSpeed = 2;
-      S.logSpeed = 1;
-      S.obstacles = [];
-      S.logs = [];
-      $('level-badge').textContent = `Level ${S.level}`;
-    }, 3000);
+    saveHighScore();
+    $('gameover-level').textContent = `Level: ${S.level}`;
+    $('gameover-score').textContent = `Score: ${S.score}`;
+    $('gameover-best').textContent = `Best: ${S.highScore}`;
+    setTimeout(() => { showScreen('gameover'); }, 800);
   } else {
     speak(`Lives left: ${S.lives}`);
   }
@@ -216,45 +335,80 @@ function resetFrog() {
 
 function advanceLevel() {
   S.level++;
-  S.carSpeed += 1;
-  S.logSpeed += 0.5;
-  $('level-badge').textContent = `Level ${S.level}`;
-  speak(`Level up!`);
+  S.score += 100;
+  S.carSpeed += 0.5;
+  S.logSpeed += 0.3;
+  updateScoreBadge();
+  led('amber');
+  speak(`Level ${S.level}!`);
+  setTimeout(() => { led('blue'); }, 600);
 }
 
-async function initGame() {
-  await loadScore();
-  setInterval(() => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawFrog();
-    drawObstacles();
-    drawLogs();
-    updateObstacles();
-    updateLogs();
-    checkCollisions();
-    if (S.frogY < 20) {
-      speak('Level complete!');
-      advanceLevel();
-      resetFrog();
-    }
-  }, 16);
+function gameLoop() {
+  if (!gameRunning) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawFrog();
+  drawObstacles();
+  drawLogs();
+  updateObstacles();
+  updateLogs();
+  checkCollisions();
+  if (S.frogY < 20) {
+    advanceLevel();
+    resetFrog();
+  }
+  gameLoopId = requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  gameRunning = true;
+  S.screen = 'game';
+  S.score = 0;
+  S.level = 1;
+  S.lives = 3;
+  S.carSpeed = 2;
+  S.logSpeed = 1;
+  S.frogX = 120;
+  S.frogY = 260;
+  S.obstacles = [];
+  S.logs = [];
+  updateScoreBadge();
+  showScreen('game');
+  led('green');
+  speak('Game started!');
+  setTimeout(() => { led('blue'); }, 600);
+  gameLoop();
 }
 
 window.addEventListener('sideClick', () => {
-  S.frogX += Math.random() > 0.5 ? -20 : 20;
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'game' && gameRunning) {
+    S.frogX += Math.random() > 0.5 ? -20 : 20;
+  } else if (S.screen === 'gameover') {
+    startGame();
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.frogY > 20) S.frogY -= 20;
+  if (S.screen === 'game' && gameRunning && S.frogY > 20) {
+    S.frogY -= 20;
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.frogY < canvas.height - 40) S.frogY += 20;
+  if (S.screen === 'game' && gameRunning && S.frogY < canvas.height - 40) {
+    S.frogY += 20;
+  }
 });
 
-initGame();
-led('off');
-speak('Frogger R1 ready. Press PTT to hop sideways.');
+async function init() {
+  await loadHighScore();
+  led('green');
+  speak('Frogger ready. Press PTT to start.');
+}
+
+init();
 </script>
 
 </body>

@@ -21,6 +21,32 @@ html, body {
   -webkit-user-select: none;
 }
 
+#gameContainer {
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+#startScreen, #gameOverScreen {
+  display: none;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-size: 20px;
+  text-align: center;
+  padding: 20px;
+  position: absolute;
+  z-index: 10;
+}
+
+#startScreen.active, #gameOverScreen.active {
+  display: flex;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -30,7 +56,22 @@ canvas {
 </head>
 <body>
 
-<canvas id="gameCanvas"></canvas>
+<div id="startScreen" class="active">
+  <div>🐛 CENTIPEDE 🐛</div>
+  <div style="margin-top: 20px; font-size: 16px;">Press PTT to start</div>
+</div>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<div id="gameOverScreen">
+  <div style="font-size: 24px; margin-bottom: 20px;">GAME OVER</div>
+  <div>Score: <span id="finalScore">0</span></div>
+  <div style="margin-top: 10px;">High Score: <span id="finalHighScore">0</span></div>
+  <div id="newBestMsg" style="margin-top: 15px; color: #00ff00; font-weight: bold;"></div>
+  <div style="margin-top: 20px; font-size: 14px;">Press PTT to play again</div>
+</div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
 <script src="../../shared/r1-tipjar.js"></script>
@@ -57,12 +98,39 @@ let mushrooms = [];
 let bullets = [];
 let cannonX = canvas.width / 2;
 let gameRunning = true;
+let gameState = 'start';
+let newBestAchieved = false;
+let centipedeSpeed = 2;
 
-const SFX = {
-  fire: new Audio('fire.wav'),
-  hit: new Audio('hit.wav'),
-  fanfare: new Audio('fanfare.wav')
-};
+function led(c) {
+  try {
+    R1.setLED(c);
+  } catch (_) {}
+}
+
+function showScreen(screenName) {
+  document.getElementById('startScreen').classList.remove('active');
+  document.getElementById('gameOverScreen').classList.remove('active');
+  document.getElementById('gameContainer').style.display = 'none';
+
+  if (screenName === 'start') {
+    document.getElementById('startScreen').classList.add('active');
+    gameState = 'start';
+    led('green');
+  } else if (screenName === 'playing') {
+    document.getElementById('gameContainer').style.display = 'block';
+    gameState = 'playing';
+    led('blue');
+  } else if (screenName === 'gameOver') {
+    document.getElementById('gameOverScreen').classList.add('active');
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalHighScore').textContent = highScore;
+    const newBestMsg = document.getElementById('newBestMsg');
+    newBestMsg.textContent = newBestAchieved ? '★ NEW BEST ★' : '';
+    gameState = 'gameOver';
+    led(newBestAchieved ? 'teal' : 'red');
+  }
+}
 
 async function loadHighScore() {
   try {
@@ -87,7 +155,21 @@ function resetGame() {
   bullets = [];
   cannonX = canvas.width / 2;
   gameRunning = true;
+  newBestAchieved = false;
+  centipedeSpeed = 2;
   spawnCentipede();
+  showScreen('playing');
+  speak('Centipede. Scroll to move, press PTT to fire.');
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  if (newBestAchieved) {
+    speak('New best score!');
+  } else {
+    speak('Game over.');
+  }
+  showScreen('gameOver');
 }
 
 function spawnCentipede() {
@@ -100,8 +182,12 @@ function spawnMushroom() {
   mushrooms.push({ x, y: canvas.height - 20 });
 }
 
+function updateDifficulty() {
+  centipedeSpeed = Math.min(6, 2 + (wave - 1) * 0.4);
+}
+
 function updateGame() {
-  if (!gameRunning) return;
+  if (!gameRunning || gameState !== 'playing') return;
 
   // Move bullets
   for (let i = bullets.length - 1; i >= 0; i--) {
@@ -113,9 +199,10 @@ function updateGame() {
 
   // Move centipedes
   for (let i = centipedes.length - 1; i >= 0; i--) {
-    centipedes[i].y += 2;
+    centipedes[i].y += centipedeSpeed;
     if (centipedes[i].y > canvas.height) {
       gameRunning = false;
+      endGame();
     }
   }
 
@@ -124,8 +211,12 @@ function updateGame() {
     for (let j = centipedes.length - 1; j >= 0; j--) {
       if (bullets[i].x > centipedes[j].x && bullets[i].x < centipedes[j].x + 5 &&
           bullets[i].y > centipedes[j].y && bullets[i].y < centipedes[j].y + 10) {
-        SFX.hit.play();
         score += centipedes[j].length;
+        if (score > highScore) {
+          highScore = score;
+          newBestAchieved = true;
+          led('amber');
+        }
         saveHighScore();
         if (centipedes[j].length > 1) {
           const half = Math.floor(centipedes[j].length / 2);
@@ -140,8 +231,9 @@ function updateGame() {
 
   // Spawn new wave
   if (centipedes.length === 0) {
-    SFX.fanfare.play();
     wave++;
+    led('amber');
+    speak(`Wave ${wave}`);
     spawnCentipede();
   }
 
@@ -178,37 +270,51 @@ function drawGame() {
   ctx.fillStyle = 'blue';
   ctx.fillRect(cannonX - 10, canvas.height - 20, 20, 10);
 
-  // Draw score and high score
+  // Draw score and wave
   ctx.fillStyle = '#e8ddd4';
-  ctx.font = '16px sans-serif';
-  ctx.fillText(`Score: ${score}`, 10, 20);
-  ctx.fillText(`High Score: ${highScore}`, 10, 40);
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(`Score: ${score}`, 8, 16);
+  ctx.fillText(`Wave: ${wave}`, 8, 32);
 }
 
 function gameLoop() {
   updateGame();
+  updateDifficulty();
   drawGame();
-  if (gameRunning) {
+  if (gameRunning && gameState === 'playing') {
     requestAnimationFrame(gameLoop);
   }
 }
 
 window.addEventListener('sideClick', () => {
-  SFX.fire.play();
-  bullets.push({ x: cannonX, y: canvas.height - 20 });
+  if (gameState === 'start') {
+    resetGame();
+  } else if (gameState === 'gameOver') {
+    resetGame();
+  } else if (gameState === 'playing') {
+    bullets.push({ x: cannonX, y: canvas.height - 20 });
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  cannonX = Math.max(10, cannonX - 5);
+  if (gameState === 'playing') {
+    cannonX = Math.max(10, cannonX - 5);
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  cannonX = Math.min(canvas.width - 10, cannonX + 5);
+  if (gameState === 'playing') {
+    cannonX = Math.min(canvas.width - 10, cannonX + 5);
+  }
 });
 
-loadHighScore();
-resetGame();
-gameLoop();
+async function init() {
+  await loadHighScore();
+  showScreen('start');
+  requestAnimationFrame(gameLoop);
+}
+
+init();
 </script>
 
 </html>

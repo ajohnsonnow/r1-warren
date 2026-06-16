@@ -68,6 +68,35 @@ html, body {
   background: #080305;
 }
 
+#screen-start, #screen-game-over {
+  background: #0d0608;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+#screen-start-content, #screen-gameover-content {
+  text-align: center;
+}
+
+#screen-start-content h1 {
+  font-size: 24px;
+  margin-bottom: 20px;
+  color: #e8ddd4;
+}
+
+#screen-start-content p, #screen-gameover-content p {
+  font-size: 12px;
+  margin: 8px 0;
+  color: #a8a8a8;
+}
+
+#screen-start-content .info, #screen-gameover-content .info {
+  margin-top: 20px;
+  font-size: 11px;
+  color: #707070;
+}
+
 #screen-game {
   background: #0d0608;
   display: flex;
@@ -84,14 +113,36 @@ canvas {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div id="screen-start-content">
+    <h1>⬇️ Dodger</h1>
+    <p>Dodge incoming obstacles!</p>
+    <p class="info">Hold PTT to activate shield.</p>
+    <p class="info" id="start-high-score"></p>
+    <p style="margin-top: 30px; font-size: 10px; color: #505050;">Press PTT to start</p>
+  </div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Dodger R1</div>
     <div class="hdr-badge" id="score-badge">0</div>
   </div>
   <canvas id="game-canvas"></canvas>
   <div class="hint" id="game-hint">PTT = shield · scroll = fine adjust</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-game-over" class="screen">
+  <div id="screen-gameover-content">
+    <h1>⬇️ Game Over</h1>
+    <p>Score: <span id="final-score">0</span></p>
+    <p>High Score: <span id="final-high-score">0</span></p>
+    <p id="new-best-msg" style="display: none; color: #ffaa00; font-weight: bold; margin-top: 15px;">🏆 NEW BEST! 🏆</p>
+    <p class="info" style="margin-top: 30px;">Press PTT to play again</p>
+  </div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -106,39 +157,58 @@ canvas {
 window.R1StatsConfig = { appName: 'Dodger R1', appIcon: '⬇️' };
 
 const S = {
-  screen: 'game',
+  screen: 'start',
   score: 0,
   highScore: 0,
+  level: 1,
   shieldActive: false,
   shieldCooldown: 0,
   speed: 1,
+  spawnRate: 0.05,
   objects: [],
   avatarX: 120,
+  gameRunning: false,
+  gameLoopId: null,
+  isNewBest: false,
 };
 
 const $ = (id) => document.getElementById(id);
 
-function updateHighScore() {
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function updateHighScore() {
   if (S.score > S.highScore) {
     S.highScore = S.score;
-    $('score-badge').textContent = `${S.score} / ${S.highScore}`;
-    R1.storageSet('dodger_high_score', S.highScore);
+    S.isNewBest = true;
+    led('teal');
+    speak('New best score!');
+    try { await R1.storageSet('dodger_high_score', S.highScore); } catch (_) {}
   }
 }
 
 async function loadHighScore() {
   try {
-    const highScore = await R1.storageGet('dodger_high_score');
-    if (highScore) {
-      S.highScore = highScore;
-      $('score-badge').textContent = `0 / ${S.highScore}`;
-    }
+    const hs = await R1.storageGet('dodger_high_score');
+    if (hs) S.highScore = hs;
   } catch (_) {}
 }
 
-function drawObject(ctx, obj) {
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = $(`screen-${name}`);
+  if (el) el.classList.add('active');
+  S.screen = name;
+}
+
+function drawObjects(ctx) {
   ctx.fillStyle = '#ff6347';
-  ctx.fillRect(obj.x, obj.y, 10, 10);
+  S.objects.forEach(obj => ctx.fillRect(obj.x, obj.y, 10, 10));
 }
 
 function drawAvatar(ctx) {
@@ -154,28 +224,26 @@ function drawShieldEffect(ctx) {
 }
 
 function drawScore(ctx) {
-  ctx.font = '16px sans-serif';
+  ctx.font = '14px sans-serif';
   ctx.fillStyle = '#e8ddd4';
   ctx.fillText(`Score: ${S.score}`, 10, 25);
-  ctx.fillText(`High Score: ${S.highScore}`, 10, 40);
+  ctx.fillText(`Level: ${S.level}`, 10, 42);
 }
 
 function updateGame() {
+  if (!S.gameRunning) return;
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
 
   ctx.clearRect(0, 0, 240, 282);
 
-  // Update objects
   S.objects.forEach(obj => obj.y += S.speed);
   S.objects = S.objects.filter(obj => obj.y < 282);
 
-  // Add new object
-  if (Math.random() > 0.95) {
+  if (Math.random() > (1 - S.spawnRate)) {
     S.objects.push({ x: Math.random() * 230, y: -10 });
   }
 
-  // Check collision
   const avatar = { x: S.avatarX, y: 260, width: 10, height: 10 };
   for (const obj of S.objects) {
     if (
@@ -185,65 +253,111 @@ function updateGame() {
       obj.y + 10 > avatar.y
     ) {
       if (!S.shieldActive) {
+        led('red');
         speak('Game Over!');
-        S.score = 0;
+        S.gameRunning = false;
         updateHighScore();
-        loadHighScore();
-        S.objects = [];
-        S.speed = 1;
+        endGame();
+        return;
       }
     }
   }
 
-  // Draw objects, avatar, shield effect, score
   drawObjects(ctx);
   drawAvatar(ctx);
   drawShieldEffect(ctx);
   drawScore(ctx);
 
-  // Update shield cooldown
-  if (S.shieldCooldown > 0) {
-    S.shieldCooldown -= 1;
+  if (S.shieldCooldown > 0) S.shieldCooldown -= 1;
+
+  S.score++;
+  if (S.score % 100 === 0 && S.speed < 6) {
+    S.speed += 0.2;
+    S.level = Math.floor(S.score / 100) + 1;
+    S.spawnRate = Math.min(0.15, 0.05 + S.score * 0.0001);
+    if (S.score % 200 === 0) {
+      led('amber');
+      speak('Level up!');
+    }
   }
 
-  // Increase speed over time
-  if (S.objects.length % 5 === 0 && S.speed < 5) {
-    S.speed += 0.1;
-  }
+  $('score-badge').textContent = `${S.score} / ${S.highScore}`;
 }
 
 function startGame() {
-  setInterval(updateGame, 30);
+  S.screen = 'game';
+  S.score = 0;
+  S.level = 1;
+  S.speed = 1;
+  S.spawnRate = 0.05;
+  S.objects = [];
+  S.avatarX = 120;
+  S.shieldActive = false;
+  S.shieldCooldown = 0;
+  S.gameRunning = true;
+  S.isNewBest = false;
+  led('blue');
+  speak('Dodger R1. Dodge incoming obstacles!');
+  switchScreen('game');
+  if (S.gameLoopId) clearInterval(S.gameLoopId);
+  S.gameLoopId = setInterval(updateGame, 30);
+}
+
+function endGame() {
+  if (S.gameLoopId) clearInterval(S.gameLoopId);
+  $('final-score').textContent = S.score;
+  $('final-high-score').textContent = S.highScore;
+  if (S.isNewBest) {
+    $('new-best-msg').style.display = 'block';
+  } else {
+    $('new-best-msg').style.display = 'none';
+  }
+  switchScreen('game-over');
 }
 
 window.addEventListener('sideClick', () => {
-  if (!S.shieldActive && S.shieldCooldown === 0) {
-    S.shieldActive = true;
-    speak('Shield activated!');
-    setTimeout(() => { S.shieldActive = false; }, 10000);
-    S.shieldCooldown = 100;
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'game-over') {
+    startGame();
+  } else if (S.screen === 'game') {
+    if (!S.shieldActive && S.shieldCooldown === 0 && S.gameRunning) {
+      S.shieldActive = true;
+      speak('Shield activated!');
+      setTimeout(() => { S.shieldActive = false; }, 2000);
+      S.shieldCooldown = 150;
+    }
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  S.avatarX = Math.max(5, S.avatarX - 2);
+  if (S.screen === 'game' && S.gameRunning) {
+    S.avatarX = Math.max(5, S.avatarX - 2);
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  S.avatarX = Math.min(235, S.avatarX + 2);
+  if (S.screen === 'game' && S.gameRunning) {
+    S.avatarX = Math.min(235, S.avatarX + 2);
+  }
 });
 
 window.addEventListener('accelerometerChange', (event) => {
-  const deltaX = event.x * 10;
-  S.avatarX = Math.max(5, Math.min(235, S.avatarX + deltaX));
+  if (S.screen === 'game' && S.gameRunning) {
+    const deltaX = event.x * 10;
+    S.avatarX = Math.max(5, Math.min(235, S.avatarX + deltaX));
+  }
 });
 
-function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+async function init() {
+  await loadHighScore();
+  const hs = S.highScore > 0 ? `High Score: ${S.highScore}` : 'No games yet';
+  $('start-high-score').textContent = hs;
+  led('green');
+  speak('Dodger R1 ready. Press PTT to start.');
 }
 
-loadHighScore();
-startGame();
+init();
 </script>
 
 </html>

@@ -195,11 +195,20 @@ html, body {
 
 window.R1StatsConfig = { appName: 'Sudoku Daily', appIcon: '9️⃣' };
 
+const puzzles = [
+  [5,3,0,0,7,0,0,0,0,6,0,0,1,9,5,0,0,0,0,9,8,0,0,0,0,6,0,8,0,0,0,6,0,0,0,3,4,0,0,8,0,3,0,0,1,7,0,0,0,2,0,0,0,6,0,6,0,0,0,0,2,8,0,0,0,0,4,1,9,0,0,5,0,0,0,0,8,0,0,7,9],
+  [0,0,3,0,2,0,6,0,0,9,0,0,3,0,5,0,0,1,0,0,1,8,0,6,4,0,0,0,0,8,1,0,2,9,0,0,7,0,0,0,0,0,0,0,8,0,0,6,7,0,8,2,0,0,0,0,2,6,0,9,5,0,0,8,0,0,2,0,1,0,0,9,0,0,0,0,0,0,1,0,2],
+];
+
 const S = {
   screen: 'home',
   grid: Array(81).fill(null),
-  selectedCell: null,
+  solution: Array(81).fill(null),
+  selectedCell: 0,
   currentDigit: 1,
+  puzzleIndex: 0,
+  solved: false,
+  startTime: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -224,10 +233,12 @@ function renderGrid() {
   S.grid.forEach((value, index) => {
     const cell = document.createElement('div');
     cell.classList.add('cell');
-    if (index === S.selectedCell) {
-      cell.classList.add('active');
-    }
-    if (value !== null) {
+    if (index === S.selectedCell) cell.classList.add('active');
+    if (S.solution[index] !== null && S.solution[index] !== 0) {
+      cell.textContent = S.solution[index];
+      cell.style.color = '#6a7a9a';
+      cell.style.fontStyle = 'italic';
+    } else if (value) {
       cell.textContent = value;
     }
     gridElement.appendChild(cell);
@@ -236,49 +247,63 @@ function renderGrid() {
 
 function updateSelectedCell() {
   const cells = document.querySelectorAll('.cell');
-  cells.forEach((cell, index) => {
-    if (index === S.selectedCell) {
-      cell.classList.add('active');
-    } else {
-      cell.classList.remove('active');
-    }
+  cells.forEach((cell, idx) => {
+    if (idx === S.selectedCell) cell.classList.add('active');
+    else cell.classList.remove('active');
   });
 }
 
-async function saveGrid() {
-  try {
-    await R1.storageSet('sudoku_grid', S.grid);
-  } catch (_) {}
+function startNewPuzzle() {
+  S.puzzleIndex = Math.floor(Math.random() * puzzles.length);
+  S.solution = [...puzzles[S.puzzleIndex]];
+  S.grid = S.solution.map((n, i) => n > 0 ? n : null);
+  S.selectedCell = 0;
+  S.solved = false;
+  S.startTime = Date.now();
+  renderGrid();
+  updateSelectedCell();
 }
 
-async function loadGrid() {
-  try {
-    const savedGrid = await R1.storageGet('sudoku_grid');
-    if (savedGrid) {
-      S.grid = savedGrid;
-      renderGrid();
+function checkSolved() {
+  for (let i = 0; i < 81; i++) {
+    if (!S.grid[i] || S.grid[i] !== S.solution[i]) return false;
+  }
+  return true;
+}
+
+function placeDigit() {
+  if (S.solution[S.selectedCell] === 0) {
+    S.currentDigit = (S.currentDigit % 9) + 1;
+    S.grid[S.selectedCell] = S.currentDigit;
+    renderGrid();
+    if (checkSolved()) {
+      S.solved = true;
+      const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+      speak(`Solved in ${elapsed} seconds!`);
+      setTimeout(() => startNewPuzzle(), 2000);
     }
-  } catch (_) {}
+  }
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
+    startNewPuzzle();
     showScreen('game');
-    speak('Select a cell and cycle digits.');
+    speak('Solve the puzzle. PTT cycles digits. Scroll moves.');
   } else if (S.screen === 'game') {
-    speak('Select a cell and cycle digits.');
+    placeDigit();
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game' && S.selectedCell !== null) {
+  if (S.screen === 'game') {
     S.selectedCell = (S.selectedCell - 1 + 81) % 81;
     updateSelectedCell();
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game' && S.selectedCell !== null) {
+  if (S.screen === 'game') {
     S.selectedCell = (S.selectedCell + 1) % 81;
     updateSelectedCell();
   }
@@ -286,32 +311,15 @@ window.addEventListener('scrollDown', () => {
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    S.grid.fill(null);
+    S.grid[S.selectedCell] = null;
     renderGrid();
-    speak('Grid cleared');
-  }
-});
-
-window.addEventListener('sideClick', () => {
-  if (S.screen === 'game' && S.selectedCell !== null) {
-    S.grid[S.selectedCell] = S.currentDigit;
-    renderGrid();
-    saveGrid();
-    speak(`Placed ${S.currentDigit}`);
-  }
-});
-
-window.addEventListener('longPressStart', () => {
-  if (S.screen === 'game') {
-    S.grid.fill(null);
-    renderGrid();
-    speak('Grid cleared');
+    speak('Cleared');
   }
 });
 
 led('off');
 speak('Sudoku Daily ready. Press PTT to start.');
-loadGrid();
+startNewPuzzle();
 </script>
 
 </html>

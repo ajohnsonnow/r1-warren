@@ -78,18 +78,105 @@ canvas {
   width: 100%;
   height: 100%;
 }
+
+.screen-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+
+.start-emoji {
+  font-size: 48px;
+  margin-bottom: 20px;
+}
+
+.start-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.start-desc {
+  font-size: 11px;
+  color: #8a7560;
+  margin-bottom: 20px;
+}
+
+.start-score {
+  font-size: 12px;
+  color: #5a7040;
+  margin-top: 15px;
+}
+
+.gameover-label {
+  font-size: 11px;
+  color: #c8705a;
+  font-weight: 600;
+  margin-bottom: 15px;
+}
+
+.gameover-emoji {
+  font-size: 28px;
+  margin-bottom: 10px;
+}
+
+.gameover-score {
+  font-size: 14px;
+  color: #5a7040;
+  margin-bottom: 8px;
+}
+
+.gameover-best {
+  font-size: 11px;
+  color: #8a7560;
+  margin-top: 15px;
+}
 </style>
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Flappy R1</div>
+    <div class="hdr-badge" id="start-badge">🐦</div>
+  </div>
+  <div class="screen-content">
+    <div class="start-emoji">🐦</div>
+    <div class="start-title">FLAPPY R1</div>
+    <div class="start-desc">Tap to flap and avoid the pipes</div>
+    <div id="start-highscore" class="start-score">High Score: 0</div>
+  </div>
+  <div class="hint">Press PTT to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Flappy R1</div>
     <div class="hdr-badge" id="score-badge">0</div>
   </div>
   <canvas id="gameCanvas"></canvas>
-  <div class="hint" id="game-hint">PTT = flap · scroll = nothing</div>
+  <div class="hint" id="game-hint">PTT = flap</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Flappy R1</div>
+    <div class="hdr-badge">Game Over</div>
+  </div>
+  <div class="screen-content">
+    <div class="gameover-label">GAME OVER</div>
+    <div class="gameover-emoji">💥</div>
+    <div id="gameover-score" class="gameover-score">Score: 0</div>
+    <div id="gameover-best" class="gameover-best">Best: 0</div>
+  </div>
+  <div class="hint">Press PTT to restart</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -103,10 +190,14 @@ canvas {
 
 window.R1StatsConfig = { appName: 'Flappy R1', appIcon: '🐦' };
 
-const canvas = document.getElementById('gameCanvas');
+const $ = (id) => document.getElementById(id);
+const canvas = $('gameCanvas');
 const ctx = canvas.getContext('2d');
 canvas.width = 240;
 canvas.height = 282;
+
+let gameRunning = false;
+let gameLoopId = null;
 
 let score = 0;
 let highScore = 0;
@@ -118,31 +209,41 @@ let gravity = 0.5;
 const gapSize = 100;
 const pipeWidth = 30;
 
-function loadHighScore() {
-  R1.storageGet('flappy_high_score').then((storedScore) => {
-    highScore = storedScore || 0;
-    updateScoreBadge();
-  });
+function led(color) {
+  try { window.led(color); } catch (_) {}
 }
 
-function saveHighScore() {
-  if (score > highScore) {
-    highScore = score;
-    R1.storageSet('flappy_high_score', highScore);
-  }
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+}
+
+async function loadHighScore() {
+  try {
+    const stored = await R1.storageGet('flappy_high_score');
+    if (stored) highScore = stored;
+    $('start-highscore').textContent = `High Score: ${highScore}`;
+  } catch (_) {}
+}
+
+async function saveHighScore() {
+  try {
+    if (score > highScore) {
+      highScore = score;
+      await R1.storageSet('flappy_high_score', highScore);
+      speak('New best!');
+      led('teal');
+      setTimeout(() => { led('red'); }, 800);
+    }
+  } catch (_) {}
 }
 
 function updateScoreBadge() {
-  document.getElementById('score-badge').textContent = `Score: ${score} High Score: ${highScore}`;
-}
-
-function resetGame() {
-  score = 0;
-  birdY = canvas.height / 2;
-  birdVelocity = 0;
-  pipes = [];
-  pipeSpeed = 2;
-  updateScoreBadge();
+  $('score-badge').textContent = `${score}`;
 }
 
 function drawBird() {
@@ -158,19 +259,13 @@ function drawPipes() {
   });
 }
 
-function drawScore() {
-  ctx.fillStyle = '#c8705a';
-  ctx.font = '16px sans-serif';
-  ctx.fillText(`Score: ${score}`, 10, 20);
-}
-
 function updatePipes() {
   pipes.forEach(pipe => pipe.x -= pipeSpeed);
   if (pipes.length > 0 && pipes[0].x + pipeWidth < 0) {
     pipes.shift();
   }
-  if (Math.random() < 0.05) {
-    const height = Math.floor(Math.random() * (canvas.height - gapSize));
+  if (Math.random() < 0.05 && pipes.length < 3) {
+    const height = Math.floor(Math.random() * (canvas.height - gapSize - 40) + 20);
     pipes.push({ x: canvas.width, height });
   }
 }
@@ -178,57 +273,95 @@ function updatePipes() {
 function checkCollision() {
   if (birdY <= 0 || birdY >= canvas.height) return true;
   for (const pipe of pipes) {
-    if (
-      birdY < pipe.height ||
-      birdY > pipe.height + gapSize
-    ) {
-      if (10 + 10 > pipe.x && 10 < pipe.x + pipeWidth) {
-        return true;
-      }
+    if ((birdY < pipe.height || birdY > pipe.height + gapSize) &&
+        (10 + 10 > pipe.x && 10 < pipe.x + pipeWidth)) {
+      return true;
     }
   }
   return false;
 }
 
+function scorePoint() {
+  score += 1;
+  pipeSpeed += 0.1;
+  updateScoreBadge();
+  if (score % 5 === 0) {
+    led('amber');
+    speak(`Score ${score}!`);
+    setTimeout(() => { led('blue'); }, 600);
+  }
+}
+
 function gameLoop() {
+  if (!gameRunning) return;
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   birdVelocity += gravity;
   birdY += birdVelocity;
 
   if (checkCollision()) {
+    gameRunning = false;
+    led('red');
     speak('Game Over!');
-    resetGame();
+    saveHighScore();
+    $('gameover-score').textContent = `Score: ${score}`;
+    $('gameover-best').textContent = `Best: ${highScore}`;
+    setTimeout(() => { showScreen('gameover'); }, 800);
+    return;
   }
 
   updatePipes();
+  pipes.forEach(pipe => {
+    if (pipe.x + pipeWidth === 10) scorePoint();
+  });
+
   drawBird();
   drawPipes();
-  drawScore();
 
-  requestAnimationFrame(gameLoop);
+  gameLoopId = requestAnimationFrame(gameLoop);
 }
 
-function flap() {
-  birdVelocity = -10;
-  const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-  const oscillator = audioContext.createOscillator();
-  oscillator.type = 'square';
-  oscillator.frequency.value = 440; // A4 note
-  oscillator.connect(audioContext.destination);
-  oscillator.start();
-  oscillator.stop(audioContext.currentTime + 0.1); // Beep for 0.1 seconds
+function startGame() {
+  gameRunning = true;
+  score = 0;
+  birdY = canvas.height / 2;
+  birdVelocity = 0;
+  pipes = [];
+  pipeSpeed = 2;
+  updateScoreBadge();
+  showScreen('game');
+  led('green');
+  speak('Game started!');
+  setTimeout(() => { led('blue'); }, 600);
+  gameLoop();
 }
 
 window.addEventListener('sideClick', () => {
-  flap();
+  if (gameRunning) {
+    birdVelocity = -10;
+    try {
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      oscillator.type = 'square';
+      oscillator.frequency.value = 440;
+      oscillator.connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + 0.1);
+    } catch (_) {}
+  } else if (document.querySelector('.screen.active').id === 'screen-start') {
+    startGame();
+  } else if (document.querySelector('.screen.active').id === 'screen-gameover') {
+    startGame();
+  }
 });
 
-window.addEventListener('longPressStart', () => {
-  resetGame();
-});
+async function init() {
+  await loadHighScore();
+  led('green');
+  speak('Flappy ready. Press PTT to start.');
+}
 
-loadHighScore();
-gameLoop();
+init();
 </script>
 
 </html>

@@ -88,13 +88,82 @@ canvas {
   font-size: 12px;
   color: #e8ddd4;
 }
+
+#screen-start {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.start-title {
+  font-size: 32px;
+  font-weight: 700;
+  color: #e8ddd4;
+}
+
+.start-subtitle {
+  font-size: 12px;
+  color: #7a6a5a;
+}
+
+#screen-gameover {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+}
+
+.gameover-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #ff6a5a;
+}
+
+.gameover-score {
+  font-size: 14px;
+  color: #e8ddd4;
+}
+
+.gameover-hiscore {
+  font-size: 12px;
+  color: #6a7a9a;
+}
+
+.new-best-badge {
+  font-size: 13px;
+  color: #5eff5a;
+  font-weight: 700;
+  margin-top: 5px;
+}
 </style>
 </head>
 <body>
 
-<div id="screen-game" class="screen active">
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="start-title">Whack!</div>
+  <div class="start-subtitle">Hit the targets</div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press PTT to start</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
   <canvas id="gameCanvas"></canvas>
-  <div class="score-timer" id="scoreTimer">Score: 0 | Time: 60</div>
+  <div class="score-timer" id="scoreTimer">Hits: 0 | Time: 30</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="gameover-title">Game Over</div>
+  <div class="gameover-score">Hits: <span id="gameover-hits">0</span></div>
+  <div class="gameover-hiscore">High score: <span id="gameover-hiscore">0</span></div>
+  <div id="gameover-new-best" class="new-best-badge" style="display: none;">NEW BEST!</div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press PTT to play again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -113,32 +182,33 @@ const ctx = canvas.getContext('2d');
 canvas.width = 240;
 canvas.height = 282;
 
-let score = 0;
-let timeLeft = 60;
-let gameInterval;
-let molePositions = [];
-let reticleY = canvas.height / 2;
-let speed = 1000; // milliseconds
-
-const SOUNDS = {
-  hit: new Audio('hit.mp3'),
-  miss: new Audio('miss.mp3')
+const S = {
+  screen: 'start',
+  hits: 0,
+  highScore: 0,
+  timeLeft: 30,
+  gameInterval: null,
+  molePositions: [],
+  reticleY: canvas.height / 2,
+  speed: 1000,
+  gameActive: false,
+  startTime: 0,
 };
 
-function initSounds() {
-  for (const sound in SOUNDS) {
-    SOUNDS[sound].preload = 'auto';
-    SOUNDS[sound].load();
-  }
+const $ = (id) => document.getElementById(id);
+
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
 }
 
-async function loadHighScore() {
-  try {
-    const highScore = await R1.storageGet('whack-a-mole-high-score');
-    if (highScore !== null) {
-      document.getElementById('scoreTimer').textContent += ` | High Score: ${highScore}`;
-    }
-  } catch (_) {}
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
 function drawReticle(y) {
@@ -147,7 +217,7 @@ function drawReticle(y) {
 }
 
 function drawMoles() {
-  molePositions.forEach(pos => {
+  S.molePositions.forEach(pos => {
     ctx.fillStyle = '#e8ddd4';
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, 10, 0, Math.PI * 2);
@@ -156,82 +226,126 @@ function drawMoles() {
 }
 
 function updateDisplay() {
-  document.getElementById('scoreTimer').textContent = `Score: ${score} | Time: ${timeLeft}`;
+  $('scoreTimer').textContent = `Hits: ${S.hits} | Time: ${S.timeLeft}`;
 }
 
 async function saveHighScore() {
   try {
-    const highScore = await R1.storageGet('whack-a-mole-high-score') || 0;
-    if (score > highScore) {
-      await R1.storageSet('whack-a-mole-high-score', score);
+    const highScore = await R1.storageGet('whack-mole-high') || 0;
+    if (S.hits > highScore) {
+      await R1.storageSet('whack-mole-high', S.hits);
     }
   } catch (_) {}
 }
 
-function resetGame() {
-  score = 0;
-  timeLeft = 60;
-  molePositions = [];
-  reticleY = canvas.height / 2;
-  speed = 1000;
+async function loadHighScore() {
+  try {
+    const high = await R1.storageGet('whack-mole-high');
+    if (high) {
+      S.highScore = high;
+    }
+  } catch (_) {}
+}
+
+function spawnMole() {
+  if (S.gameActive) {
+    const mole = { x: Math.random() * 200 + 20, y: Math.random() * 250 + 30 };
+    S.molePositions.push(mole);
+    if (S.hits > 10) {
+      S.speed = Math.max(600, 1000 - S.hits * 20);
+    }
+  }
+}
+
+async function endGame() {
+  S.gameActive = false;
+  clearInterval(S.gameInterval);
+  led('red');
+  const isNewBest = S.hits > S.highScore;
+  if (isNewBest) {
+    S.highScore = S.hits;
+    await saveHighScore();
+    led('amber');
+    speak('New best! ' + S.hits + ' hits');
+    $('gameover-new-best').style.display = 'block';
+  } else {
+    speak('Game over. ' + S.hits + ' hits.');
+    $('gameover-new-best').style.display = 'none';
+  }
+  $('gameover-hits').textContent = S.hits;
+  $('gameover-hiscore').textContent = S.highScore;
+  switchScreen('gameover');
+}
+
+async function gameLoop() {
+  if (!S.gameActive) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawReticle(S.reticleY);
+  drawMoles();
   updateDisplay();
+
+  S.timeLeft--;
+  if (S.timeLeft <= 0) {
+    await endGame();
+  }
 }
 
 async function startGame() {
-  await loadHighScore();
-  gameInterval = setInterval(gameLoop, speed);
-  speak('Whack a Mole! Get ready!');
+  S.gameActive = true;
+  S.hits = 0;
+  S.timeLeft = 30;
+  S.molePositions = [];
+  S.reticleY = canvas.height / 2;
+  S.speed = 1000;
+  switchScreen('game');
+  led('blue');
+  speak('Go! Tap long to hit moles!');
+  S.gameInterval = setInterval(gameLoop, 100);
+  let spawnInterval = setInterval(() => {
+    if (S.gameActive) spawnMole();
+    else clearInterval(spawnInterval);
+  }, S.speed);
 }
 
-function gameLoop() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawReticle(reticleY);
-  drawMoles();
-
-  if (timeLeft > 0) {
-    timeLeft--;
-    updateDisplay();
-  } else {
-    clearInterval(gameInterval);
-    speak('Game over!');
-    saveHighScore();
-    resetGame();
+window.addEventListener('sideClick', async () => {
+  if (S.screen === 'start') {
+    await startGame();
+  } else if (S.screen === 'gameover') {
+    await startGame();
   }
-}
-
-window.addEventListener('sideClick', () => {
-  startGame();
 });
 
 window.addEventListener('scrollUp', () => {
-  reticleY = Math.max(10, reticleY - 5);
-});
-
-window.addEventListener('scrollDown', () => {
-  reticleY = Math.min(canvas.height - 10, reticleY + 5);
-});
-
-window.addEventListener('longPressStart', async () => {
-  if (timeLeft > 0) {
-    const hitMoleIndex = molePositions.findIndex(pos => pos.y === reticleY && Math.abs(pos.x - 120) < 10);
-    if (hitMoleIndex !== -1) {
-      score++;
-      SOUNDS.hit.play();
-      molePositions.splice(hitMoleIndex, 1);
-    } else {
-      SOUNDS.miss.play();
-    }
-    updateDisplay();
+  if (S.screen === 'game') {
+    S.reticleY = Math.max(10, S.reticleY - 5);
   }
 });
 
-window.addEventListener('longPressEnd', () => {
-  clearInterval(gameInterval);
-  startGame();
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'game') {
+    S.reticleY = Math.min(canvas.height - 10, S.reticleY + 5);
+  }
 });
 
-initSounds();
-resetGame();
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game' && S.gameActive) {
+    const hitIndex = S.molePositions.findIndex(pos => Math.abs(pos.y - S.reticleY) < 15 && Math.abs(pos.x - 120) < 15);
+    if (hitIndex !== -1) {
+      S.hits++;
+      S.molePositions.splice(hitIndex, 1);
+      updateDisplay();
+    }
+  }
+});
+
+async function init() {
+  await loadHighScore();
+  switchScreen('start');
+  led('green');
+  speak('Whack a Mole ready. Press PTT to start.');
+}
+
+init();
 </script>
 
 </html>

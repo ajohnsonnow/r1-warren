@@ -86,11 +86,12 @@ html, body {
   <canvas id="canvas"></canvas>
 
   <div class="status" id="status">
-    <span id="happiness">Happiness: 0</span>
-    <span id="grass-eaten">Grass Eaten: 0</span>
+    <span id="mood-emoji">😐</span>
+    <span id="hunger-emoji">🌾</span>
+    <span id="age-display">📅 0h</span>
   </div>
 
-  <div class="hint">PTT = moo · scroll = feed grass</div>
+  <div class="hint" id="hint-text">PTT = moo · scroll = feed</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -105,10 +106,16 @@ html, body {
 window.R1StatsConfig = { appName: 'Desk Cow', appIcon: '🐄' };
 
 const S = {
-  happiness: 0,
+  happiness: 50,
+  hunger: 50,
+  energy: 100,
   grassEaten: 0,
+  age: 0,
   lastSeen: new Date().toISOString(),
+  action: 'idle'
 };
+
+let actionCycle = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -144,25 +151,71 @@ function drawGrass() {
   }
 }
 
+function getMoodEmoji() {
+  if (S.happiness < 20) return '😢';
+  if (S.happiness < 40) return '😟';
+  if (S.happiness < 60) return '😐';
+  if (S.happiness < 80) return '😊';
+  return '😄';
+}
+
 function updateStatus() {
-  $('happiness').textContent = `Happiness: ${S.happiness}`;
-  $('grass-eaten').textContent = `Grass Eaten: ${S.grassEaten}`;
+  $('mood-emoji').textContent = getMoodEmoji();
+  $('hunger-emoji').textContent = S.hunger > 70 ? '🌾!' : '🌾';
+  $('age-display').textContent = `📅 ${Math.floor(S.age)}h`;
+}
+
+function led(c) {
+  if (typeof R1 !== 'undefined' && R1.setLED) {
+    R1.setLED(c);
+  }
+}
+
+function updateLED() {
+  if (S.happiness < 20) {
+    led('#ff0000');
+  } else if (S.hunger > 70) {
+    led('#ffaa00');
+  } else if (S.happiness > 75) {
+    led('#00ccff');
+  } else {
+    led('#00aa00');
+  }
 }
 
 async function saveState() {
-  try {
-    await R1.storageSet('deskCow_state', S);
-  } catch (_) {}
+  S.lastSeen = new Date().toISOString();
+  await R1.storageSet('deskCow_state', {
+    happiness: S.happiness,
+    hunger: S.hunger,
+    energy: S.energy,
+    grassEaten: S.grassEaten,
+    age: S.age,
+    lastSeen: S.lastSeen
+  });
 }
 
 async function loadState() {
-  try {
-    const state = await R1.storageGet('deskCow_state');
-    if (state) {
-      Object.assign(S, state);
-      updateStatus();
+  const state = await R1.storageGet('deskCow_state');
+  if (state) {
+    S.happiness = state.happiness || 50;
+    S.hunger = state.hunger || 50;
+    S.energy = state.energy || 100;
+    S.grassEaten = state.grassEaten || 0;
+    S.age = state.age || 0;
+    S.lastSeen = state.lastSeen || new Date().toISOString();
+
+    const elapsed = (Date.now() - new Date(S.lastSeen).getTime()) / 1000;
+    if (elapsed > 0) {
+      S.hunger = Math.min(100, S.hunger + Math.floor(elapsed / 60));
+      S.happiness = Math.max(0, S.happiness - Math.floor(elapsed / 120));
+      S.energy = Math.max(0, S.energy - Math.floor(elapsed / 180));
+      S.age += Math.floor(elapsed / 3600);
     }
-  } catch (_) {}
+
+    updateStatus();
+    updateLED();
+  }
 }
 
 let cowX = canvas.width / 2;
@@ -185,23 +238,73 @@ function animate() {
   requestAnimationFrame(animate);
 }
 
-window.addEventListener('sideClick', () => {
+function feed() {
+  S.hunger = Math.max(0, S.hunger - 25);
+  S.happiness = Math.min(100, S.happiness + 12);
+  S.grassEaten++;
+  S.action = 'eating';
+  speak('nom nom');
+  setTimeout(() => { S.action = 'idle'; }, 800);
+}
+
+function pet() {
+  S.happiness = Math.min(100, S.happiness + 15);
+  S.action = 'playing';
   speak('moooo');
+  setTimeout(() => { S.action = 'idle'; }, 600);
+}
+
+window.addEventListener('sideClick', () => {
+  if (actionCycle === 0) {
+    feed();
+  } else {
+    pet();
+  }
+  updateStatus();
+  updateLED();
+  saveState();
 });
 
 window.addEventListener('scrollUp', () => {
-  S.happiness = Math.min(10, S.happiness + 1);
-  S.grassEaten++;
-  updateStatus();
-  saveState();
+  actionCycle = (actionCycle + 1) % 2;
+  $('hint-text').textContent = actionCycle === 0 ? 'PTT = feed' : 'PTT = pet';
 });
 
-window.addEventListener('longPressStart', () => {
-  S.happiness = 0;
-  S.grassEaten = 0;
-  updateStatus();
-  saveState();
+window.addEventListener('scrollDown', () => {
+  actionCycle = (actionCycle + 1) % 2;
+  $('hint-text').textContent = actionCycle === 0 ? 'PTT = feed' : 'PTT = pet';
 });
+
+if (globalThis.creationSensors?.accelerometer?.start) {
+  globalThis.creationSensors.accelerometer.start((acc) => {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 15) {
+      S.happiness = Math.max(0, S.happiness - 5);
+      updateLED();
+    }
+  }, { frequency: 30 });
+}
+
+window.addEventListener('devicemotion', (e) => {
+  const acc = e.accelerationIncludingGravity;
+  if (acc) {
+    const mag = Math.hypot(acc.x, acc.y, acc.z);
+    if (mag > 20) {
+      S.happiness = Math.max(0, S.happiness - 5);
+      updateLED();
+    }
+  }
+});
+
+setInterval(() => {
+  S.hunger = Math.min(100, S.hunger + 1);
+  S.happiness = Math.max(0, S.happiness - 0.5);
+  S.energy = Math.max(0, S.energy - 0.3);
+  S.age += 1 / 3600;
+  updateStatus();
+  updateLED();
+  saveState();
+}, 1000);
 
 animate();
 loadState();

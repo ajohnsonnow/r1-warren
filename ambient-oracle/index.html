@@ -109,6 +109,34 @@ html, body {
   max-width: 240px;
 }
 
+#mode-name {
+  font-size: 11px;
+  color: #7a5a65;
+  letter-spacing: 0.08em;
+  margin-top: 10px;
+}
+
+#card-display {
+  font-size: 12px;
+  color: #b8a89d;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  padding: 20px 15px;
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#history-text {
+  font-size: 8px;
+  color: #3a2028;
+  text-align: center;
+  padding: 5px 10px;
+  line-height: 1.3;
+}
+
 canvas {
   position: absolute;
   top: 0;
@@ -130,13 +158,12 @@ canvas {
   <div id="home-content">
     <div id="home-icon">🔮</div>
     <div id="home-title">Ambient Oracle</div>
-    <div id="home-subtitle">
-      Pick up the device to trigger a daily affirmation.
-      Tilt to refine the reading.
-    </div>
+    <div id="mode-name">Affirmation</div>
+    <div id="card-display">Ready for your message</div>
+    <div id="history-text"></div>
   </div>
 
-  <div class="hint" id="home-hint">Pick up = new affirmation · Tilt = refine</div>
+  <div class="hint" id="home-hint">Scroll = mode · PTT = draw · Hold = history</div>
 </div>
 
 <canvas></canvas>
@@ -155,13 +182,63 @@ window.R1StatsConfig = { appName: 'Ambient Oracle', appIcon: '🔮' };
 const S = {
   screen: 'home',
   lastDate: null,
-  affirmations: [
-    "You have the strength to overcome any obstacle.",
-    "Your creativity knows no bounds.",
-    "Today is a new beginning.",
-    "You attract abundance and prosperity.",
-    "Your wisdom guides your every step."
-  ],
+  currentMode: 0,
+  cardOfDay: null,
+  history: [],
+  modes: [
+    {
+      name: 'Affirmation',
+      messages: [
+        "You have the strength to overcome any obstacle.",
+        "Your creativity knows no bounds.",
+        "Today is a new beginning.",
+        "You attract abundance and prosperity.",
+        "Your wisdom guides your every step.",
+        "You are capable of great things.",
+        "Your potential is limitless.",
+        "Each day brings new opportunities."
+      ]
+    },
+    {
+      name: 'Oracle',
+      messages: [
+        "Trust the journey.",
+        "Embrace change.",
+        "Seek wisdom within.",
+        "The answer lies within you.",
+        "Listen to your intuition.",
+        "Growth comes from challenges.",
+        "You are exactly where you need to be.",
+        "Everything happens for a reason."
+      ]
+    },
+    {
+      name: 'Daily Draw',
+      messages: [
+        "Focus on what you can control.",
+        "Be kind to yourself today.",
+        "Celebrate small wins.",
+        "Rest is productive.",
+        "Your voice matters.",
+        "You deserve good things.",
+        "Take one step at a time.",
+        "Today is an opportunity to shine."
+      ]
+    },
+    {
+      name: 'Focus',
+      messages: [
+        "Stay present.",
+        "One task at a time.",
+        "You've got this.",
+        "Progress over perfection.",
+        "Focus creates clarity.",
+        "Distractions pass.",
+        "Your effort matters.",
+        "Consistency builds momentum."
+      ]
+    }
+  ]
 };
 
 const $ = (id) => document.getElementById(id);
@@ -180,63 +257,90 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function saveLastDate(date) {
+async function saveCardOfDay() {
   try {
-    await R1.storageSet('oracle_last_date', date);
+    const today = new Date().toISOString().split('T')[0];
+    await R1.storageSet('oracle_card_day', today);
+    await R1.storageSet('oracle_card_msg', S.cardOfDay);
+    await R1.storageSet('oracle_history', JSON.stringify(S.history));
   } catch (_) {}
 }
 
-async function loadLastDate() {
+async function loadCardOfDay() {
   try {
-    S.lastDate = await R1.storageGet('oracle_last_date');
+    const today = new Date().toISOString().split('T')[0];
+    const savedDay = await R1.storageGet('oracle_card_day');
+    const savedMsg = await R1.storageGet('oracle_card_msg');
+    const savedHist = await R1.storageGet('oracle_history');
+    if (savedDay === today && savedMsg) {
+      S.cardOfDay = savedMsg;
+    }
+    if (savedHist) {
+      S.history = JSON.parse(savedHist);
+    }
   } catch (_) {}
 }
 
-function getRandomAffirmation() {
+function drawNewCard() {
+  const mode = S.modes[S.currentMode];
+  const msg = mode.messages[Math.floor(Math.random() * mode.messages.length)];
   const today = new Date().toISOString().split('T')[0];
-  if (S.lastDate !== today) {
-    S.lastDate = today;
-    saveLastDate(today);
-  }
-  return S.affirmations[Math.floor(Math.random() * S.affirmations.length)];
+  S.cardOfDay = msg;
+  saveCardOfDay();
+  S.history.unshift({ date: today, msg: msg, mode: mode.name });
+  if (S.history.length > 7) S.history.pop();
+  saveCardOfDay();
+  renderDisplay();
+  return msg;
 }
 
-function drawGlow(ctx, intensity) {
-  ctx.clearRect(0, 0, 240, 282);
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 50; i++) {
-    const x = Math.random() * 240;
-    const y = Math.random() * 282;
-    const radius = Math.random() * 10 + 5;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, 255, 255, ${intensity})`;
-    ctx.fill();
+function renderDisplay() {
+  $('mode-name').textContent = S.modes[S.currentMode].name;
+  $('card-display').textContent = S.cardOfDay || 'Ready for your message';
+  let histText = '';
+  if (S.history.length > 0) {
+    histText = S.history.slice(0, 3).map(h => {
+      const d = new Date(h.date);
+      const short = (d.getMonth() + 1) + '/' + d.getDate();
+      return short;
+    }).join(' · ');
   }
+  $('history-text').textContent = histText;
 }
 
-let canvas = document.querySelector('canvas');
-let ctx = canvas.getContext('2d');
+window.addEventListener('sideClick', async () => {
+  const msg = drawNewCard();
+  speak(msg);
+  led('blue');
+  setTimeout(() => led('teal'), 800);
+});
 
-window.addEventListener('accelerometerSpike', async () => {
-  if (S.screen === 'home') {
-    const affirmation = getRandomAffirmation();
-    speak(affirmation);
-    showScreen('split');
-    drawGlow(ctx, 0.5);
+window.addEventListener('scrollUp', () => {
+  S.currentMode = (S.currentMode - 1 + S.modes.length) % S.modes.length;
+  renderDisplay();
+  led('teal');
+  speak(S.modes[S.currentMode].name);
+});
+
+window.addEventListener('scrollDown', () => {
+  S.currentMode = (S.currentMode + 1) % S.modes.length;
+  renderDisplay();
+  led('teal');
+  speak(S.modes[S.currentMode].name);
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (S.history.length === 0) {
+    speak('No history yet.');
+  } else {
+    const cnt = S.history.length;
+    speak(`${cnt} card${cnt > 1 ? 's' : ''} this week.`);
   }
 });
 
-window.addEventListener('rotate', (event) => {
-  if (S.screen === 'split') {
-    let intensity = Math.abs(event.rotation) / 90;
-    drawGlow(ctx, Math.min(1, intensity));
-  }
-});
-
-led('off');
-speak('Ambient Oracle ready. Pick up the device for an affirmation.');
-loadLastDate();
+led('teal');
+speak('Ambient Oracle ready. Scroll for modes, press PTT to draw.');
+loadCardOfDay();
 </script>
 
 </body>

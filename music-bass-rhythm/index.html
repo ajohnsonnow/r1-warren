@@ -242,12 +242,15 @@ window.R1StatsConfig = { appName: 'Bass Drop', appIcon: '🎸' };
 
 const S = {
   screen: 'home',
-  notes: ['C', 'F', 'G', 'D'],
+  notes: ['C', 'F', 'G', 'D', 'A', 'E'],
   currentNoteIndex: 0,
   score: 0,
   level: 1,
+  highScore: 0,
   startTime: null,
   endTime: null,
+  streak: 0,
+  maxStreak: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -268,67 +271,89 @@ function speak(text) {
 
 function updateDisplay() {
   $('note-display').textContent = S.notes[S.currentNoteIndex];
-  $('score-display').textContent = S.score;
-  $('level-display').textContent = S.level;
+  $('score-display').textContent = `${S.score} (${S.maxStreak})`;
+  $('level-display').textContent = `L${S.level}`;
 }
 
-async function saveGame() {
+async function saveStats() {
   try {
-    await R1.storageSet('bass_game', { score: S.score, level: S.level });
+    await R1.storageSet('bass_stats', {
+      highScore: S.highScore,
+      maxStreak: S.maxStreak,
+    });
   } catch (_) {}
 }
 
-async function loadGame() {
+async function loadStats() {
   try {
-    const saved = await R1.storageGet('bass_game');
-    if (saved) {
-      S.score = saved.score || 0;
-      S.level = saved.level || 1;
-      updateDisplay();
+    const stats = await R1.storageGet('bass_stats');
+    if (stats) {
+      S.highScore = stats.highScore || 0;
+      S.maxStreak = stats.maxStreak || 0;
     }
   } catch (_) {}
 }
 
 function startRound() {
-  S.currentNoteIndex = Math.floor(Math.random() * S.notes.length);
+  S.currentNoteIndex = Math.floor(Math.random() * Math.min(S.level + 3, S.notes.length));
   S.startTime = Date.now();
-  speak(`Listen for ${S.notes[S.currentNoteIndex]}`);
+  const note = S.notes[S.currentNoteIndex];
+  speak(`${note}`);
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
+    S.score = 0;
+    S.level = 1;
+    S.streak = 0;
     showScreen('game');
+    speak('Listen for bass notes.');
     startRound();
   } else if (S.screen === 'game') {
-    const now = Date.now();
-    S.endTime = now;
-    const timeTaken = S.endTime - S.startTime;
-    if (timeTaken < 1000) {
-      S.score += 3;
+    const timeTaken = Date.now() - S.startTime;
+    let pts = 0;
+    if (timeTaken < 800) {
+      pts = 5;
+      S.streak++;
       speak('Perfect!');
-    } else if (timeTaken < 2000) {
-      S.score += 2;
-      speak('Great!');
+    } else if (timeTaken < 1500) {
+      pts = 3;
+      S.streak++;
+      speak('Good!');
+    } else if (timeTaken < 2500) {
+      pts = 1;
+      S.streak++;
+      speak('OK');
     } else {
-      S.score += 1;
+      S.streak = 0;
       speak('Miss');
     }
+    S.score += pts;
+    S.maxStreak = Math.max(S.maxStreak, S.streak);
+    if (S.score % 20 === 0 && S.score > 0) {
+      S.level++;
+      speak(`Level ${S.level}`);
+    }
+    if (S.score > S.highScore) {
+      S.highScore = S.score;
+      saveStats();
+    }
     updateDisplay();
-    saveGame();
     startRound();
   }
 });
 
-window.addEventListener('longPressStart', () => {
+window.addEventListener('longPressEnd', () => {
   if (S.screen === 'game') {
+    saveStats();
     showScreen('home');
-    speak('Restarting game.');
+    speak(`Game over. Score: ${S.score}`);
   }
 });
 
 led('off');
-speak('Bass Drop ready. Press PTT to play notes.');
-loadGame();
+speak('Bass Drop ready. Press PTT to start.');
+loadStats();
 </script>
 
 </html>

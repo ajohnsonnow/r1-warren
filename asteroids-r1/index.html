@@ -21,6 +21,32 @@ html, body {
   -webkit-user-select: none;
 }
 
+#gameContainer {
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+#startScreen, #gameOverScreen {
+  display: none;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-size: 20px;
+  text-align: center;
+  padding: 20px;
+  position: absolute;
+  z-index: 10;
+}
+
+#startScreen.active, #gameOverScreen.active {
+  display: flex;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -30,7 +56,22 @@ canvas {
 </head>
 <body>
 
-<canvas id="gameCanvas"></canvas>
+<div id="startScreen" class="active">
+  <div>🪨 ASTEROIDS 🪨</div>
+  <div style="margin-top: 20px; font-size: 16px;">Press PTT to start</div>
+</div>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<div id="gameOverScreen">
+  <div style="font-size: 24px; margin-bottom: 20px;">GAME OVER</div>
+  <div>Score: <span id="finalScore">0</span></div>
+  <div style="margin-top: 10px;">High Score: <span id="finalHighScore">0</span></div>
+  <div id="newBestMsg" style="margin-top: 15px; color: #00ff00; font-weight: bold;"></div>
+  <div style="margin-top: 20px; font-size: 14px;">Press PTT to play again</div>
+</div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
 <script src="../../shared/r1-tipjar.js"></script>
@@ -65,6 +106,38 @@ let lives = 3;
 let score = 0;
 let highScore = 0;
 let wave = 1;
+let gameState = 'start';
+let newBestAchieved = false;
+
+function led(c) {
+  try {
+    R1.setLED(c);
+  } catch (_) {}
+}
+
+function showScreen(screenName) {
+  document.getElementById('startScreen').classList.remove('active');
+  document.getElementById('gameOverScreen').classList.remove('active');
+  document.getElementById('gameContainer').style.display = 'none';
+
+  if (screenName === 'start') {
+    document.getElementById('startScreen').classList.add('active');
+    gameState = 'start';
+    led('green');
+  } else if (screenName === 'playing') {
+    document.getElementById('gameContainer').style.display = 'block';
+    gameState = 'playing';
+    led('blue');
+  } else if (screenName === 'gameOver') {
+    document.getElementById('gameOverScreen').classList.add('active');
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalHighScore').textContent = highScore;
+    const newBestMsg = document.getElementById('newBestMsg');
+    newBestMsg.textContent = newBestAchieved ? '★ NEW BEST ★' : '';
+    gameState = 'gameOver';
+    led(newBestAchieved ? 'teal' : 'red');
+  }
+}
 
 async function loadHighScore() {
   try {
@@ -87,7 +160,15 @@ function resetGame() {
   wave = 1;
   asteroids = [];
   bullets = [];
+  newBestAchieved = false;
+  ship.x = canvas.width / 2;
+  ship.y = canvas.height / 2;
+  ship.angle = Math.PI / 2;
+  ship.speed = 0;
   spawnAsteroids();
+  showScreen('playing');
+  speak('Asteroids. Press PTT to thrust, scroll to rotate, double-tap to shoot.');
+  requestAnimationFrame(gameLoop);
 }
 
 function spawnAsteroids() {
@@ -145,10 +226,11 @@ function updateAsteroids() {
       if (lives <= 0) {
         if (score > highScore) {
           highScore = score;
+          newBestAchieved = true;
+          led('amber');
           saveHighScore();
         }
-        speak(`Game Over. High Score: ${highScore}`);
-        resetGame();
+        endGame();
       } else {
         speak(`Lives left: ${lives}`);
       }
@@ -167,9 +249,19 @@ function updateAsteroids() {
 
   if (asteroids.length === 0) {
     wave++;
-    spawnAsteroids();
+    led('amber');
     speak(`Wave ${wave}`);
+    spawnAsteroids();
   }
+}
+
+function endGame() {
+  if (newBestAchieved) {
+    speak('New best score!');
+  } else {
+    speak('Game over.');
+  }
+  showScreen('gameOver');
 }
 
 function splitAsteroid(asteroid) {
@@ -232,20 +324,27 @@ function drawAsteroids() {
   });
 }
 
+function updateDifficulty() {
+  ship.maxSpeed = Math.min(8, 5 + (wave - 1) * 0.3);
+}
+
 function drawScore() {
-  ctx.font = '14px sans-serif';
+  ctx.font = 'bold 12px sans-serif';
   ctx.fillStyle = '#e8ddd4';
-  ctx.fillText(`Score: ${score}`, 10, 20);
-  ctx.fillText(`High Score: ${highScore}`, 10, 40);
-  ctx.fillText(`Lives: ${lives}`, 10, 60);
+  ctx.fillText(`Score: ${score}`, 10, 16);
+  ctx.fillText(`Wave: ${wave}`, 10, 32);
+  ctx.fillText(`Lives: ${lives}`, 10, 48);
 }
 
 function gameLoop() {
+  if (gameState !== 'playing') return;
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   updateShip();
   updateBullets();
   updateAsteroids();
+  updateDifficulty();
 
   drawShip();
   drawBullets();
@@ -256,30 +355,45 @@ function gameLoop() {
 }
 
 window.addEventListener('sideClick', () => {
-  ship.speed = Math.min(ship.maxSpeed, ship.speed + 0.5);
+  if (gameState === 'start') {
+    resetGame();
+  } else if (gameState === 'gameOver') {
+    resetGame();
+  } else if (gameState === 'playing') {
+    ship.speed = Math.min(ship.maxSpeed, ship.speed + 0.5);
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  ship.angle -= ship.turnSpeed;
+  if (gameState === 'playing') {
+    ship.angle -= ship.turnSpeed;
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  ship.angle += ship.turnSpeed;
+  if (gameState === 'playing') {
+    ship.angle += ship.turnSpeed;
+  }
 });
 
 window.addEventListener('doubleTap', () => {
-  bullets.push({
-    x: ship.x,
-    y: ship.y,
-    speedX: Math.cos(ship.angle) * 10,
-    speedY: Math.sin(ship.angle) * 10
-  });
+  if (gameState === 'playing') {
+    bullets.push({
+      x: ship.x,
+      y: ship.y,
+      speedX: Math.cos(ship.angle) * 10,
+      speedY: Math.sin(ship.angle) * 10
+    });
+  }
 });
 
-loadHighScore();
-gameLoop();
+async function init() {
+  await loadHighScore();
+  showScreen('start');
+  requestAnimationFrame(gameLoop);
+}
 
-speak('Asteroids R1 ready. Press PTT to thrust and double-tap to shoot.');
+init();
 </script>
 
 </html>

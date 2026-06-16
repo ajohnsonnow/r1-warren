@@ -254,6 +254,8 @@ const S = {
   diceType: 6,
   count: 1,
   rolls: [],
+  highRoll: 0,
+  selectMode: 'dice',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -276,23 +278,22 @@ function updateDisplay() {
   $('dice-display').textContent = `d${S.diceType}`;
   $('count-display').textContent = S.count;
   const sum = S.rolls.reduce((acc, roll) => acc + roll, 0);
-  $('sum-display').textContent = `$${sum.toFixed(2)}`;
+  $('sum-display').textContent = sum > 0 ? sum.toString() : '0';
+  const modeIndicator = S.selectMode === 'dice' ? '[D]' : '[C]';
+  $('roll-badge').textContent = `${modeIndicator} HI:${S.highRoll}`;
 }
 
-async function saveRolls() {
+async function saveHighRoll() {
   try {
-    await R1.storageSet('dice_rolls', { rolls: S.rolls, diceType: S.diceType, count: S.count });
+    await R1.storageSet('dice_high_roll', { highRoll: S.highRoll });
   } catch (_) {}
 }
 
-async function loadRolls() {
+async function loadHighRoll() {
   try {
-    const last = await R1.storageGet('dice_rolls');
-    if (last) {
-      S.rolls = last.rolls || [];
-      S.diceType = last.diceType || 6;
-      S.count = last.count || 1;
-      updateDisplay();
+    const saved = await R1.storageGet('dice_high_roll');
+    if (saved) {
+      S.highRoll = saved.highRoll || 0;
     }
   } catch (_) {}
 }
@@ -300,53 +301,68 @@ async function loadRolls() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('roll');
-    speak(`Select dice type and count. Press PTT to roll.`);
+    S.selectMode = 'dice';
+    S.rolls = [];
+    updateDisplay();
+    speak(`Select dice type, press side click to roll.`);
   } else if (S.screen === 'roll') {
-    speak(`Rolling ${S.count} d${S.diceType}.`);
     rollDice();
   }
 });
 
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'roll') {
-    S.diceType = Math.max(4, S.diceType - 1);
+    if (S.selectMode === 'dice') {
+      S.diceType = Math.max(4, S.diceType - 1);
+    } else {
+      S.count = Math.max(1, S.count - 1);
+    }
     updateDisplay();
-    speak(`d${S.diceType}`);
-  } else if (S.screen === 'home') {
-    // No action needed
+    const msg = S.selectMode === 'dice' ? `d${S.diceType}` : `${S.count}x`;
+    speak(msg);
   }
 });
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'roll') {
-    S.diceType = Math.min(100, S.diceType + 1);
+    if (S.selectMode === 'dice') {
+      S.diceType = Math.min(100, S.diceType + 1);
+    } else {
+      S.count = Math.min(20, S.count + 1);
+    }
     updateDisplay();
-    speak(`d${S.diceType}`);
-  } else if (S.screen === 'home') {
-    // No action needed
+    const msg = S.selectMode === 'dice' ? `d${S.diceType}` : `${S.count}x`;
+    speak(msg);
   }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'roll') {
-    S.rolls = [];
-    S.count = 1;
+    if (S.selectMode === 'dice') {
+      S.selectMode = 'count';
+      speak('Count mode');
+    } else {
+      S.selectMode = 'dice';
+      speak('Dice mode');
+    }
     updateDisplay();
-    speak('Rolls cleared');
   }
 });
 
 function rollDice() {
   S.rolls = Array.from({ length: S.count }, () => Math.floor(Math.random() * S.diceType) + 1);
   updateDisplay();
-  saveRolls();
   const sum = S.rolls.reduce((acc, roll) => acc + roll, 0);
-  speak(`Rolled ${S.count} d${S.diceType}. Sum is $${sum.toFixed(2)}.`);
+  if (sum > S.highRoll) {
+    S.highRoll = sum;
+    saveHighRoll();
+  }
+  speak(`Sum: ${sum}`);
 }
 
 led('off');
 speak('Dice Advanced ready. Press PTT to start.');
-loadRolls();
+loadHighRoll();
 </script>
 
 </html>

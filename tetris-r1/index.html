@@ -72,22 +72,60 @@ html, body {
   background: #0d0608;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
+}
+
+#screen-start,
+#screen-gameover {
+  background: #0d0608;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.screen-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #FFD700;
+  margin-bottom: 20px;
+}
+
+.screen-text {
+  font-size: 14px;
+  color: #f0f4ff;
+  margin-bottom: 15px;
+}
+
+.screen-badge {
+  display: inline-block;
+  background: #1a0d12;
+  border: 1px solid #4a2a35;
+  border-radius: 4px;
+  padding: 8px 16px;
+  margin: 10px 0;
+  font-size: 12px;
+  color: #FFD700;
 }
 
 #game-canvas {
   width: 240px;
-  height: 282px;
+  height: 200px;
   background: #0d0608;
   border: 1px solid #1e1015;
 }
 
 #game-info {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 20px;
   text-align: center;
-  padding: 20px;
+  padding: 10px;
+  font-size: 9px;
+  color: #6a7a9a;
 }
 
 #score-label {
@@ -98,7 +136,7 @@ html, body {
 }
 
 #score-display {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #f0f4ff;
 }
@@ -111,7 +149,7 @@ html, body {
 }
 
 #level-display {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #f0f4ff;
 }
@@ -119,23 +157,46 @@ html, body {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="screen-title">🧱 Tetris R1</div>
+  <div class="screen-text">Rotate and stack blocks</div>
+  <div class="screen-text">Complete rows to clear</div>
+  <div class="screen-badge">Press PTT to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Tetris R1</div>
-    <div class="hdr-badge" id="level-display">1</div>
+    <div class="hdr-badge" id="level-badge">1</div>
   </div>
 
   <canvas id="game-canvas"></canvas>
 
   <div id="game-info">
-    <div id="score-label">Score</div>
-    <div id="score-display">0</div>
-    <div id="level-label">Level</div>
-    <div id="level-display">1</div>
+    <div>
+      <div id="score-label">Score</div>
+      <div id="score-display">0</div>
+    </div>
+    <div>
+      <div id="level-label">Level</div>
+      <div id="level-display">1</div>
+    </div>
   </div>
 
   <div class="hint" id="game-hint">PTT = rotate · scroll = move · hold = hard drop</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="screen-title">Game Over</div>
+  <div class="screen-text">Score</div>
+  <div class="screen-badge" id="gameover-score">0</div>
+  <div class="screen-text">High Score</div>
+  <div class="screen-badge" id="gameover-high">0</div>
+  <div class="screen-badge" id="new-best-badge" style="display:none;color:#00ff00;">NEW BEST!</div>
+  <div class="screen-text" style="margin-top:20px;">Press PTT to play again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -166,20 +227,61 @@ const S = {
   nextTetromino: null,
   position: { x: 3, y: 0 },
   score: 0,
+  highScore: 0,
   level: 1,
   dropInterval: 1000,
+  baseDropInterval: 1000,
   gameLoopId: null,
+  screen: 'start',
+  isPlaying: false,
+  newBest: false,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { R1.setLED(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('tetris_high_score', S.highScore);
+  } catch (_) {}
+}
+
+async function loadHighScore() {
+  try {
+    const high = await R1.storageGet('tetris_high_score');
+    if (high) {
+      S.highScore = high;
+    }
+  } catch (_) {}
+}
 
 function initGame() {
   S.canvas = $('game-canvas');
   S.ctx = S.canvas.getContext('2d');
   S.ctx.scale(24, 24);
+}
+
+function resetGame() {
+  S.grid = Array.from({ length: 20 }, () => Array(10).fill(0));
+  S.score = 0;
+  S.level = 1;
+  S.dropInterval = S.baseDropInterval;
+  S.newBest = false;
   newTetromino();
   updateDisplay();
-  startGameLoop();
 }
 
 function newTetromino() {
@@ -243,39 +345,38 @@ function clearLines() {
   for (let y = S.grid.length - 1; y >= 0; y--) {
     if (S.grid[y].every(cell => cell !== 0)) {
       S.grid.splice(y, 1);
-      S.grid.unshift(Array(10).fill(0));
+      S.grid.unshift(new Array(10).fill(0));
       linesCleared++;
+      S.score += 100;
+      if (S.score > S.highScore) {
+        S.highScore = S.score;
+        S.newBest = true;
+        led('teal');
+        speak('New best!');
+        saveHighScore();
+      }
     }
+  }
+  if (linesCleared > 0) {
+    S.level = Math.floor(S.score / 500) + 1;
+    S.dropInterval = Math.max(200, S.baseDropInterval - (S.level - 1) * 50);
   }
   return linesCleared;
 }
 
 function updateDisplay() {
+  if (!S.isPlaying) return;
   S.ctx.clearRect(0, 0, S.canvas.width, S.canvas.height);
   drawGrid();
   drawTetromino(S.currentTetromino, S.position);
   $('score-display').textContent = S.score;
   $('level-display').textContent = S.level;
-}
-
-async function saveScore() {
-  try {
-    await R1.storageSet('tetris_high_score', { score: S.score });
-  } catch (_) {}
-}
-
-async function loadHighScore() {
-  try {
-    const highScore = await R1.storageGet('tetris_high_score');
-    if (highScore) {
-      $('score-display').textContent = highScore.score;
-    }
-  } catch (_) {}
+  $('level-badge').textContent = S.level;
 }
 
 function startGameLoop() {
   S.gameLoopId = setInterval(() => {
-    if (!moveTetrominoDown()) {
+    if (S.isPlaying && !moveTetrominoDown()) {
       placeTetromino();
       clearLines();
       newTetromino();
@@ -289,9 +390,8 @@ function moveTetrominoDown() {
   if (isValidPosition(S.currentTetromino, newPos)) {
     S.position = newPos;
     return true;
-  } else {
-    return false;
   }
+  return false;
 }
 
 function placeTetromino() {
@@ -310,48 +410,77 @@ function rotateTetromino() {
   );
   if (isValidPosition(rotated, S.position)) {
     S.currentTetromino = rotated;
+    updateDisplay();
   }
 }
 
 function endGame() {
-  clearInterval(S.gameLoopId);
-  speak('Game Over!');
-  saveScore();
+  S.isPlaying = false;
+  if (S.gameLoopId) clearInterval(S.gameLoopId);
+  led('red');
+  speak('Game over');
+  $('gameover-score').textContent = S.score;
+  $('gameover-high').textContent = S.highScore;
+  if (S.newBest) {
+    $('new-best-badge').style.display = 'inline-block';
+  } else {
+    $('new-best-badge').style.display = 'none';
+  }
+  showScreen('gameover');
+}
+
+function startGame() {
+  resetGame();
+  showScreen('game');
+  S.isPlaying = true;
+  led('blue');
+  speak('Game start');
+  startGameLoop();
 }
 
 window.addEventListener('sideClick', () => {
-  rotateTetromino();
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'gameover') {
+    startGame();
+  } else if (S.isPlaying) {
+    rotateTetromino();
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  const newPos = { x: S.position.x - 1, y: S.position.y };
-  if (isValidPosition(S.currentTetromino, newPos)) {
-    S.position = newPos;
-    updateDisplay();
+  if (S.isPlaying) {
+    const newPos = { x: S.position.x - 1, y: S.position.y };
+    if (isValidPosition(S.currentTetromino, newPos)) {
+      S.position = newPos;
+      updateDisplay();
+    }
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  const newPos = { x: S.position.x + 1, y: S.position.y };
-  if (isValidPosition(S.currentTetromino, newPos)) {
-    S.position = newPos;
-    updateDisplay();
+  if (S.isPlaying) {
+    const newPos = { x: S.position.x + 1, y: S.position.y };
+    if (isValidPosition(S.currentTetromino, newPos)) {
+      S.position = newPos;
+      updateDisplay();
+    }
   }
 });
 
 window.addEventListener('longPressStart', () => {
-  while (moveTetrominoDown());
-  placeTetromino();
-  clearLines();
-  newTetromino();
-  updateDisplay();
+  if (S.isPlaying) {
+    while (moveTetrominoDown());
+    placeTetromino();
+    clearLines();
+    newTetromino();
+    updateDisplay();
+  }
 });
 
-function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
-}
-
 initGame();
+led('green');
+speak('Tetris R1 ready');
 loadHighScore();
 </script>
 

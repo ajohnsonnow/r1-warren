@@ -268,6 +268,7 @@ const S = {
   playerHp: 50,
   enemyHp: 20,
   floor: 1,
+  highFloor: 0,
   deck: ['Attack', 'Block'],
   hand: [],
   selectedCardIndex: 0,
@@ -306,7 +307,7 @@ function updateGameDisplay() {
 }
 
 function updateRewardDisplay() {
-  const rewardCards = ['Attack', 'Block', 'Upgrade'];
+  const rewardCards = ['Str+', 'Blk+', 'Gold', 'Heal'];
   const rewardContent = $('reward-content');
   rewardContent.innerHTML = '';
   rewardCards.forEach((card, i) => {
@@ -322,7 +323,7 @@ function updateRewardDisplay() {
 
 async function saveGame() {
   try {
-    await R1.storageSet('rogue_cards_game', { playerHp: S.playerHp, enemyHp: S.enemyHp, floor: S.floor, deck: S.deck });
+    await R1.storageSet('rogue_cards_game', { playerHp: S.playerHp, enemyHp: S.enemyHp, floor: S.floor, deck: S.deck, highFloor: S.highFloor });
   } catch (_) {}
 }
 
@@ -334,6 +335,7 @@ async function loadGame() {
       S.enemyHp = saved.enemyHp || 20;
       S.floor = saved.floor || 1;
       S.deck = saved.deck || ['Attack', 'Block'];
+      S.highFloor = saved.highFloor || 0;
       updateGameDisplay();
     }
   } catch (_) {}
@@ -349,11 +351,15 @@ function drawHand() {
 }
 
 async function startNewFloor() {
-  S.enemyHp += 5;
+  S.floor++;
+  if (S.floor > S.highFloor) {
+    S.highFloor = S.floor;
+  }
+  S.enemyHp = 20 + (S.floor - 1) * 5;
   S.selectedCardIndex = 0;
   drawHand();
   showScreen('game');
-  speak(`Floor ${S.floor}. Draw your hand.`);
+  speak(`Floor ${S.floor}. Enemy HP ${S.enemyHp}.`);
   saveGame();
 }
 
@@ -373,17 +379,29 @@ function playCard() {
   }
 }
 
-window.addEventListener('sideClick', () => {
+window.addEventListener('sideClick', async () => {
   if (S.screen === 'home') {
-    startNewFloor();
+    await startNewFloor();
   } else if (S.screen === 'game') {
     playCard();
   } else if (S.screen === 'reward') {
-    const card = S.deck[S.selectedCardIndex];
-    S.deck.push(card);
-    speak(`You added ${card} to your deck.`);
-    showScreen('game');
-    startNewFloor();
+    const rewards = ['Str+', 'Blk+', 'Gold', 'Heal'];
+    const chosen = rewards[S.selectedCardIndex];
+    if (chosen === 'Str+') {
+      S.deck.push('Attack');
+      speak('Attack added.');
+    } else if (chosen === 'Blk+') {
+      S.deck.push('Block');
+      speak('Block added.');
+    } else if (chosen === 'Gold') {
+      S.playerHp = Math.min(100, S.playerHp + 10);
+      speak('Health restored.');
+    } else if (chosen === 'Heal') {
+      S.playerHp = 50;
+      speak('Full heal.');
+    }
+    updateGameDisplay();
+    await startNewFloor();
   }
 });
 

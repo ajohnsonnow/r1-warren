@@ -71,8 +71,44 @@ html, body {
 #screen-game {
   background: #0d0608;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+
+#screen-start,
+#screen-gameover {
+  background: #0d0608;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.screen-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #6ea8fe;
+  margin-bottom: 20px;
+}
+
+.screen-text {
+  font-size: 14px;
+  color: #c0d0f0;
+  margin-bottom: 15px;
+}
+
+.screen-badge {
+  display: inline-block;
+  background: #1a0d12;
+  border: 1px solid #4a2a35;
+  border-radius: 4px;
+  padding: 8px 16px;
+  margin: 10px 0;
+  font-size: 12px;
+  color: #6ea8fe;
 }
 
 canvas {
@@ -82,8 +118,16 @@ canvas {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="screen-title">🐍 Snake R1</div>
+  <div class="screen-text">Guide the snake to the food</div>
+  <div class="screen-text">Grow longer with each bite</div>
+  <div class="screen-badge">Press PTT to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Snake R1</div>
     <div class="hdr-badge" id="score-badge">0</div>
@@ -92,6 +136,17 @@ canvas {
   <canvas id="gameCanvas" width="240" height="282"></canvas>
 
   <div class="hint" id="game-hint">PTT = speed boost · scroll = turn</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="screen-title">Game Over</div>
+  <div class="screen-text">Score</div>
+  <div class="screen-badge" id="gameover-score">0</div>
+  <div class="screen-text">High Score</div>
+  <div class="screen-badge" id="gameover-high">0</div>
+  <div class="screen-badge" id="new-best-badge" style="display:none;color:#00ff00;">NEW BEST!</div>
+  <div class="screen-text" style="margin-top:20px;">Press PTT to play again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -106,13 +161,18 @@ canvas {
 window.R1StatsConfig = { appName: 'Snake R1', appIcon: '🐍' };
 
 const S = {
-  screen: 'game',
+  screen: 'start',
   score: 0,
   highScore: 0,
   snake: [{ x: 12, y: 14 }],
   direction: { dx: 0, dy: -1 },
+  nextDirection: { dx: 0, dy: -1 },
   apple: { x: Math.floor(Math.random() * 24), y: Math.floor(Math.random() * 28) },
   speed: 100,
+  baseSpeed: 100,
+  gameLoopId: null,
+  isPlaying: false,
+  newBest: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -124,7 +184,7 @@ function showScreen(name) {
 }
 
 function led(color) {
-  try { window.led(color); } catch (_) {}
+  try { R1.setLED(color); } catch (_) {}
 }
 
 function speak(text) {
@@ -142,13 +202,23 @@ async function loadHighScore() {
     const high = await R1.storageGet('snake_high_score');
     if (high) {
       S.highScore = high;
-      updateScoreBadge();
     }
   } catch (_) {}
 }
 
 function updateScoreBadge() {
-  $('score-badge').textContent = `Score: ${S.score} · High: ${S.highScore}`;
+  $('score-badge').textContent = `${S.score}`;
+}
+
+function resetGame() {
+  S.snake = [{ x: 12, y: 14 }];
+  S.direction = { dx: 0, dy: -1 };
+  S.nextDirection = { dx: 0, dy: -1 };
+  S.score = 0;
+  S.speed = S.baseSpeed;
+  S.newBest = false;
+  S.apple = { x: Math.floor(Math.random() * 24), y: Math.floor(Math.random() * 28) };
+  updateScoreBadge();
 }
 
 function drawGrid(ctx, width, height) {
@@ -180,6 +250,8 @@ function drawApple(ctx, apple) {
 }
 
 async function gameLoop() {
+  if (!S.isPlaying) return;
+
   const canvas = $('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -190,23 +262,26 @@ async function gameLoop() {
 
   if (S.snake[0].x === S.apple.x && S.snake[0].y === S.apple.y) {
     S.score++;
-    S.highScore = Math.max(S.highScore, S.score);
+    if (S.score > S.highScore) {
+      S.highScore = S.score;
+      S.newBest = true;
+      led('teal');
+      speak('New best!');
+      saveHighScore();
+    }
     updateScoreBadge();
-    saveHighScore();
+    S.speed = Math.max(40, S.baseSpeed - Math.floor(S.score / 5) * 5);
     S.apple = { x: Math.floor(Math.random() * 24), y: Math.floor(Math.random() * 28) };
   }
 
+  S.direction = S.nextDirection;
   const head = { x: S.snake[0].x + S.direction.dx, y: S.snake[0].y + S.direction.dy };
 
   if (head.x < 0 || head.x >= 24 || head.y < 0 || head.y >= 28 || S.snake.some(segment => segment.x === head.x && segment.y === head.y)) {
-    speak('Game Over!');
-    setTimeout(() => {
-      S.snake = [{ x: 12, y: 14 }];
-      S.direction = { dx: 0, dy: -1 };
-      S.score = 0;
-      updateScoreBadge();
-      gameLoop();
-    }, 2000);
+    S.isPlaying = false;
+    led('red');
+    speak('Game over');
+    endGame();
     return;
   }
 
@@ -216,37 +291,69 @@ async function gameLoop() {
     S.snake.pop();
   }
 
-  setTimeout(gameLoop, S.speed);
+  S.gameLoopId = setTimeout(gameLoop, S.speed);
+}
+
+function endGame() {
+  if (S.gameLoopId) clearTimeout(S.gameLoopId);
+  $('gameover-score').textContent = S.score;
+  $('gameover-high').textContent = S.highScore;
+  if (S.newBest) {
+    $('new-best-badge').style.display = 'inline-block';
+  } else {
+    $('new-best-badge').style.display = 'none';
+  }
+  showScreen('gameover');
+}
+
+function startGame() {
+  resetGame();
+  showScreen('game');
+  S.isPlaying = true;
+  led('blue');
+  speak('Game start');
+  gameLoop();
 }
 
 window.addEventListener('sideClick', () => {
-  // No side click action needed for this game
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'gameover') {
+    startGame();
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.direction.dx === 0) {
-    S.direction = { dx: -1, dy: 0 };
-  } else {
-    S.direction = { dx: 0, dy: -1 };
+  if (S.isPlaying && S.direction.dx === 0) {
+    S.nextDirection = { dx: -1, dy: 0 };
+  } else if (S.isPlaying) {
+    S.nextDirection = { dx: 0, dy: -1 };
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.direction.dx === 0) {
-    S.direction = { dx: 1, dy: 0 };
-  } else {
-    S.direction = { dx: 0, dy: 1 };
+  if (S.isPlaying && S.direction.dx === 0) {
+    S.nextDirection = { dx: 1, dy: 0 };
+  } else if (S.isPlaying) {
+    S.nextDirection = { dx: 0, dy: 1 };
   }
 });
 
 window.addEventListener('longPressStart', () => {
-  // No long press action needed for this game
+  if (S.isPlaying) {
+    S.speed = 50;
+  }
 });
 
-led('off');
-speak('Snake R1 ready. Start scrolling to turn and PTT for speed boost.');
+window.addEventListener('longPressEnd', () => {
+  if (S.isPlaying) {
+    S.speed = S.baseSpeed - Math.floor(S.score / 5) * 5;
+  }
+});
+
+led('green');
+speak('Snake R1 ready');
 loadHighScore();
-gameLoop();
 </script>
 
 </html>

@@ -80,12 +80,78 @@ canvas {
   border: 1px solid #1e1015;
   background: #080305;
 }
+
+#screen-start {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.start-title {
+  font-size: 32px;
+  font-weight: 700;
+  color: #e8ddd4;
+}
+
+.start-subtitle {
+  font-size: 12px;
+  color: #7a6a5a;
+}
+
+.start-hiscore {
+  font-size: 11px;
+  color: #5a7a9a;
+  margin-top: 10px;
+}
+
+#screen-gameover {
+  background: #0d0608;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+}
+
+.gameover-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #ff6a5a;
+}
+
+.gameover-score {
+  font-size: 14px;
+  color: #e8ddd4;
+}
+
+.gameover-hiscore {
+  font-size: 12px;
+  color: #6a7a9a;
+}
+
+.new-best-badge {
+  font-size: 13px;
+  color: #5eff5a;
+  font-weight: 700;
+  margin-top: 5px;
+}
 </style>
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="start-title">2048</div>
+  <div class="start-subtitle">Merge the tiles</div>
+  <div class="start-hiscore">Best tile: <span id="start-best">0</span></div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press PTT to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">2048 R1</div>
     <div class="hdr-badge" id="score-display">0</div>
@@ -94,6 +160,15 @@ canvas {
   <canvas id="game-canvas" width="240" height="240"></canvas>
 
   <div class="hint" id="game-hint">PTT = horizontal merge · scroll = vertical merge</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="gameover-title">Game Over</div>
+  <div class="gameover-score">Best tile: <span id="gameover-best">0</span></div>
+  <div class="gameover-hiscore">High score: <span id="gameover-hiscore">0</span></div>
+  <div id="gameover-new-best" class="new-best-badge" style="display: none;">NEW BEST!</div>
+  <div class="start-subtitle" style="margin-top: 10px; font-size: 10px; color: #4a6a7a;">Press PTT to play again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -108,13 +183,26 @@ canvas {
 window.R1StatsConfig = { appName: '2048 R1', appIcon: '🔢' };
 
 const S = {
+  screen: 'start',
   grid: Array.from({ length: 4 }, () => Array(4).fill(0)),
   score: 0,
   bestTile: 0,
+  highScore: 0,
   axis: 'vertical',
+  gameActive: false,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function switchScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+  $(` screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(c) {
+  try { R1.setLED(c); } catch (_) {}
+}
 
 function drawGrid() {
   const canvas = $('game-canvas');
@@ -208,34 +296,66 @@ async function loadGame() {
 }
 
 window.addEventListener('sideClick', async () => {
-  if (S.axis === 'vertical') {
-    S.axis = 'horizontal';
-    speak('Horizontal merge');
-  } else {
-    S.axis = 'vertical';
-    speak('Vertical merge');
+  if (S.screen === 'start') {
+    S.gameActive = true;
+    S.grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+    S.score = 0;
+    S.bestTile = 0;
+    addRandomTile();
+    addRandomTile();
+    drawGrid();
+    $('score-display').textContent = S.score;
+    switchScreen('game');
+    led('blue');
+    speak('2048 started. Merge tiles!');
+  } else if (S.screen === 'game' && S.gameActive) {
+    if (S.axis === 'vertical') {
+      S.axis = 'horizontal';
+      speak('Horizontal');
+    } else {
+      S.axis = 'vertical';
+      speak('Vertical');
+    }
+  } else if (S.screen === 'gameover') {
+    S.gameActive = true;
+    S.grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+    S.score = 0;
+    S.bestTile = 0;
+    addRandomTile();
+    addRandomTile();
+    drawGrid();
+    $('score-display').textContent = S.score;
+    switchScreen('game');
+    led('blue');
+    speak('New game. Go!');
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (merge(S.axis)) {
-    addRandomTile();
-    drawGrid();
-    saveGame();
-  }
-  if (!canMove()) {
-    speak('Game over. No valid moves left.');
+  if (S.screen === 'game' && S.gameActive) {
+    if (merge(S.axis)) {
+      addRandomTile();
+      drawGrid();
+      saveGame();
+    }
+    $('score-display').textContent = S.score;
+    if (!canMove()) {
+      endGame();
+    }
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (merge(S.axis)) {
-    addRandomTile();
-    drawGrid();
-    saveGame();
-  }
-  if (!canMove()) {
-    speak('Game over. No valid moves left.');
+  if (S.screen === 'game' && S.gameActive) {
+    if (merge(S.axis)) {
+      addRandomTile();
+      drawGrid();
+      saveGame();
+    }
+    $('score-display').textContent = S.score;
+    if (!canMove()) {
+      endGame();
+    }
   }
 });
 
@@ -243,11 +363,46 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
+async function endGame() {
+  S.gameActive = false;
+  led('red');
+  const isNewBest = S.bestTile > S.highScore;
+  if (isNewBest) {
+    S.highScore = S.bestTile;
+    await saveHighScore();
+    led('amber');
+    speak('New best! ' + S.bestTile);
+    $('gameover-new-best').style.display = 'block';
+  } else {
+    speak('Game over. Best tile: ' + S.bestTile);
+    $('gameover-new-best').style.display = 'none';
+  }
+  $('gameover-best').textContent = S.bestTile;
+  $('gameover-hiscore').textContent = S.highScore;
+  switchScreen('gameover');
+}
+
+async function saveHighScore() {
+  try {
+    await R1.storageSet('2048_high_score', S.highScore);
+  } catch (_) {}
+}
+
+async function loadHighScore() {
+  try {
+    const high = await R1.storageGet('2048_high_score');
+    if (high) {
+      S.highScore = high;
+      $('start-best').textContent = S.highScore;
+    }
+  } catch (_) {}
+}
+
 async function init() {
-  await loadGame();
-  addRandomTile();
-  drawGrid();
-  speak('2048 R1 ready. Use PTT to switch axis and scroll to merge.');
+  await loadHighScore();
+  switchScreen('start');
+  led('green');
+  speak('2048 ready. Press PTT to start.');
 }
 
 init();

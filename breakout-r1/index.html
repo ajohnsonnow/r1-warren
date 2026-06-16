@@ -72,6 +72,42 @@ html, body {
   background: #0d0608;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
+}
+
+#screen-start,
+#screen-gameover {
+  background: #0d0608;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.screen-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #c8705a;
+  margin-bottom: 20px;
+}
+
+.screen-text {
+  font-size: 14px;
+  color: #f0f4ff;
+  margin-bottom: 15px;
+}
+
+.screen-badge {
+  display: inline-block;
+  background: #1a0d12;
+  border: 1px solid #4a2a35;
+  border-radius: 4px;
+  padding: 8px 16px;
+  margin: 10px 0;
+  font-size: 12px;
+  color: #c8705a;
 }
 
 canvas {
@@ -83,16 +119,35 @@ canvas {
 </head>
 <body>
 
+<!-- START SCREEN -->
+<div id="screen-start" class="screen active">
+  <div class="screen-title">🧱 Breakout R1</div>
+  <div class="screen-text">Destroy all the bricks</div>
+  <div class="screen-text">Keep the ball in play</div>
+  <div class="screen-badge">Press PTT to start</div>
+</div>
+
 <!-- GAME SCREEN -->
-<div id="screen-game" class="screen active">
+<div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Breakout R1</div>
-    <div class="hdr-badge" id="score-badge">Score: 0</div>
+    <div class="hdr-badge" id="score-badge">0</div>
   </div>
 
-  <canvas id="game-canvas"></canvas>
+  <canvas id="game-canvas" width="240" height="256"></canvas>
 
-  <div class="hint" id="game-hint">PTT = launch ball · scroll = move paddle</div>
+  <div class="hint" id="game-hint">PTT = launch · scroll = move paddle</div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="screen-gameover" class="screen">
+  <div class="screen-title">Game Over</div>
+  <div class="screen-text">Score</div>
+  <div class="screen-badge" id="gameover-score">0</div>
+  <div class="screen-text">High Score</div>
+  <div class="screen-badge" id="gameover-high">0</div>
+  <div class="screen-badge" id="new-best-badge" style="display:none;color:#00ff00;">NEW BEST!</div>
+  <div class="screen-text" style="margin-top:20px;">Press PTT to play again</div>
 </div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
@@ -107,15 +162,20 @@ canvas {
 window.R1StatsConfig = { appName: 'Breakout R1', appIcon: '🧱' };
 
 const S = {
-  screen: 'game',
+  screen: 'start',
   score: 0,
-  level: 3,
+  highScore: 0,
+  level: 1,
   paddleX: 120,
   ballX: 120,
-  ballY: 240,
+  ballY: 230,
   ballSpeedX: 2,
   ballSpeedY: -2,
+  ballLaunched: false,
   bricks: [],
+  gameLoopId: null,
+  isPlaying: false,
+  newBest: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -127,55 +187,76 @@ function showScreen(name) {
 }
 
 function led(color) {
-  try { window.led(color); } catch (_) {}
+  try { R1.setLED(color); } catch (_) {}
 }
 
 function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function saveGame() {
+async function saveHighScore() {
   try {
-    await R1.storageSet('breakout_game', { score: S.score, level: S.level });
+    await R1.storageSet('breakout_high_score', S.highScore);
   } catch (_) {}
 }
 
-async function loadGame() {
+async function loadHighScore() {
   try {
-    const saved = await R1.storageGet('breakout_game');
-    if (saved) {
-      S.score = saved.score || 0;
-      S.level = saved.level || 3;
-      updateScore();
+    const high = await R1.storageGet('breakout_high_score');
+    if (high) {
+      S.highScore = high;
     }
   } catch (_) {}
 }
 
 function updateScore() {
-  $('score-badge').textContent = `Score: ${S.score}`;
+  $('score-badge').textContent = S.score;
 }
 
 function resetBall() {
   S.ballX = 120;
-  S.ballY = 240;
+  S.ballY = 230;
   S.ballSpeedX = 2;
   S.ballSpeedY = -2;
+  S.ballLaunched = false;
 }
 
-function drawBricks(ctx) {
-  ctx.fillStyle = '#639922';
+function initBricks() {
+  S.bricks = [];
   for (let row = 0; row < S.level; row++) {
     for (let col = 0; col < 10; col++) {
-      const brickX = col * 24 + 12;
-      const brickY = row * 16 + 32;
-      ctx.fillRect(brickX, brickY, 20, 12);
+      S.bricks.push({
+        x: col * 24 + 12,
+        y: row * 16 + 32,
+        w: 20,
+        h: 12,
+        active: true,
+      });
     }
   }
 }
 
+function resetGame() {
+  S.score = 0;
+  S.level = 1;
+  S.newBest = false;
+  resetBall();
+  initBricks();
+  updateScore();
+}
+
+function drawBricks(ctx) {
+  S.bricks.forEach(brick => {
+    if (brick.active) {
+      ctx.fillStyle = '#639922';
+      ctx.fillRect(brick.x, brick.y, brick.w, brick.h);
+    }
+  });
+}
+
 function drawPaddle(ctx) {
   ctx.fillStyle = '#c8705a';
-  ctx.fillRect(S.paddleX - 40, 270, 80, 6);
+  ctx.fillRect(S.paddleX - 40, 245, 80, 6);
 }
 
 function drawBall(ctx) {
@@ -185,7 +266,34 @@ function drawBall(ctx) {
   ctx.fill();
 }
 
+function checkBrickCollisions() {
+  S.bricks.forEach(brick => {
+    if (!brick.active) return;
+    if (S.ballX > brick.x && S.ballX < brick.x + brick.w &&
+        S.ballY > brick.y && S.ballY < brick.y + brick.h) {
+      brick.active = false;
+      S.ballSpeedY = -S.ballSpeedY;
+      S.score += 10;
+      if (S.score > S.highScore) {
+        S.highScore = S.score;
+        S.newBest = true;
+        led('teal');
+        speak('New best!');
+        saveHighScore();
+      }
+      updateScore();
+      const activeBricks = S.bricks.filter(b => b.active).length;
+      if (activeBricks === 0) {
+        S.level++;
+        initBricks();
+      }
+    }
+  });
+}
+
 function updateGame() {
+  if (!S.isPlaying) return;
+
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -194,49 +302,80 @@ function updateGame() {
   drawPaddle(ctx);
   drawBall(ctx);
 
-  S.ballX += S.ballSpeedX;
-  S.ballY += S.ballSpeedY;
+  if (S.ballLaunched) {
+    S.ballX += S.ballSpeedX;
+    S.ballY += S.ballSpeedY;
 
-  if (S.ballX < 4 || S.ballX > 236) {
-    S.ballSpeedX = -S.ballSpeedX;
-  }
-  if (S.ballY < 4) {
-    S.ballSpeedY = -S.ballSpeedY;
-  }
-  if (S.ballY > 270 && S.ballX >= S.paddleX - 40 && S.ballX <= S.paddleX + 40) {
-    S.ballSpeedY = -S.ballSpeedY;
-  }
+    if (S.ballX < 4 || S.ballX > 236) {
+      S.ballSpeedX = -S.ballSpeedX;
+    }
+    if (S.ballY < 4) {
+      S.ballSpeedY = -S.ballSpeedY;
+    }
+    if (S.ballY > 245 && S.ballX >= S.paddleX - 40 && S.ballX <= S.paddleX + 40) {
+      S.ballSpeedY = -S.ballSpeedY;
+    }
 
-  if (S.ballY > 280) {
-    speak('Game Over');
-    resetBall();
-    saveGame();
+    checkBrickCollisions();
+
+    if (S.ballY > 256) {
+      S.isPlaying = false;
+      led('red');
+      speak('Game over');
+      endGame();
+    }
+  } else {
+    S.ballX = S.paddleX;
+    S.ballY = 230;
   }
 }
 
+function endGame() {
+  if (S.gameLoopId) clearInterval(S.gameLoopId);
+  $('gameover-score').textContent = S.score;
+  $('gameover-high').textContent = S.highScore;
+  if (S.newBest) {
+    $('new-best-badge').style.display = 'inline-block';
+  } else {
+    $('new-best-badge').style.display = 'none';
+  }
+  showScreen('gameover');
+}
+
+function startGame() {
+  resetGame();
+  showScreen('game');
+  S.isPlaying = true;
+  led('blue');
+  speak('Game start');
+  S.gameLoopId = setInterval(updateGame, 16);
+}
+
 window.addEventListener('sideClick', () => {
-  if (S.screen === 'game') {
-    S.ballSpeedY = -S.ballSpeedY;
+  if (S.screen === 'start') {
+    startGame();
+  } else if (S.screen === 'gameover') {
+    startGame();
+  } else if (S.isPlaying && !S.ballLaunched) {
+    S.ballLaunched = true;
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game') {
+  if (S.isPlaying) {
     S.paddleX = Math.max(40, S.paddleX - 5);
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game') {
+  if (S.isPlaying) {
     S.paddleX = Math.min(200, S.paddleX + 5);
   }
 });
 
-setInterval(updateGame, 16);
-
-led('off');
-speak('Breakout R1 ready. Press PTT to launch the ball.');
-loadGame();
+led('green');
+speak('Breakout R1 ready');
+loadHighScore();
 </script>
 
 </body>

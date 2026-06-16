@@ -180,6 +180,8 @@ window.R1StatsConfig = { appName: 'Horse Race', appIcon: '🐎' };
 const S = {
   screen: 'home',
   bet: 0,
+  wins: 0,
+  losses: 0,
   horses: [
     { name: 'Your Horse', speed: 5, position: 0 },
     { name: 'AI Horse 1', speed: 3, position: 0 },
@@ -187,7 +189,9 @@ const S = {
     { name: 'AI Horse 3', speed: 2, position: 0 }
   ],
   raceDuration: 0,
-  raceStartTime: null
+  raceStartTime: null,
+  raceActive: false,
+  finishLine: 200
 };
 
 const $ = (id) => document.getElementById(id);
@@ -212,22 +216,24 @@ function updateDisplay() {
   const width = canvas.width;
   const height = canvas.height;
 
-  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#0d0608';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#639922';
+  ctx.fillRect(S.finishLine, 0, 2, height);
 
   S.horses.forEach((horse, index) => {
-    const horseY = (index + 1) * (height / 5);
-    ctx.fillStyle = '#e8ddd4';
-    ctx.fillRect(horse.position, horseY - 5, 2, 10);
-    ctx.fillText(horse.name, 10, horseY + 3);
+    const horseY = 30 + (index * 50);
+    const clampedX = Math.max(0, Math.min(horse.position, S.finishLine));
+    ctx.fillStyle = index === 0 ? '#6ea8fe' : '#e8ddd4';
+    ctx.font = '18px system-ui';
+    ctx.fillText('🐎', clampedX, horseY);
+    ctx.font = '9px system-ui';
+    ctx.fillStyle = '#6a7a9a';
+    ctx.fillText(horse.name, 5, horseY);
   });
 
-  if (S.raceStartTime && S.raceDuration > 0) {
-    const elapsedTime = Date.now() - S.raceStartTime;
-    if (elapsedTime < S.raceDuration * 1000) {
-      requestAnimationFrame(updateDisplay);
-    } else {
-      endRace();
-    }
+  if (S.raceActive) {
+    requestAnimationFrame(updateDisplay);
   }
 }
 
@@ -246,18 +252,47 @@ async function loadBet() {
   } catch (_) {}
 }
 
+async function saveRaceStats() {
+  try {
+    await R1.storageSet('horse_stats', { wins: S.wins, losses: S.losses });
+  } catch (_) {}
+}
+
+async function loadRaceStats() {
+  try {
+    const stats = await R1.storageGet('horse_stats');
+    if (stats) {
+      S.wins = stats.wins || 0;
+      S.losses = stats.losses || 0;
+    }
+  } catch (_) {}
+}
+
+function updateRaceStats() {
+  $('race-badge').textContent = `W:${S.wins} L:${S.losses}`;
+  saveRaceStats();
+}
+
 function startRace() {
+  S.horses.forEach(h => { h.position = 0; });
+  S.raceActive = true;
   S.raceStartTime = Date.now();
-  S.raceDuration = Math.random() * 8 + 2; // Random duration between 2 and 10 seconds
   updateDisplay();
 }
 
 function endRace() {
-  S.horses.sort((a, b) => b.position - a.position);
-  const winner = S.horses[0];
-  speak(`The race is over! ${winner.name} wins.`);
-  S.raceStartTime = null;
-  S.raceDuration = 0;
+  S.raceActive = false;
+  const winner = S.horses.reduce((a, b) => a.position > b.position ? a : b);
+  const isPlayerWin = winner.name === 'Your Horse';
+  if (isPlayerWin) {
+    S.wins++;
+    speak(`You win! ${S.bet} dollars earned.`);
+  } else {
+    S.losses++;
+    speak(`${winner.name} wins. Better luck next time.`);
+  }
+  updateRaceStats();
+  setTimeout(() => { showScreen('home'); }, 1500);
 }
 
 window.addEventListener('sideClick', () => {
@@ -295,19 +330,22 @@ window.addEventListener('longPressStart', () => {
 });
 
 setInterval(() => {
-  if (S.screen === 'race' && S.raceStartTime) {
-    const elapsedTime = Date.now() - S.raceStartTime;
-    if (elapsedTime < S.raceDuration * 1000) {
-      S.horses.forEach(horse => {
-        horse.position += horse.speed + (horse.name === 'Your Horse' ? 5 : 0);
-      });
-    }
+  if (S.screen === 'race' && S.raceActive) {
+    S.horses.forEach(horse => {
+      const speedBoost = horse.name === 'Your Horse' ? 0 : Math.random() * 2;
+      horse.position += horse.speed + speedBoost;
+      if (horse.position >= S.finishLine) {
+        S.raceActive = false;
+        endRace();
+      }
+    });
   }
-}, 100);
+}, 80);
 
 led('off');
 speak('Horse Race ready. Press PTT to start.');
 loadBet();
+loadRaceStats();
 </script>
 
 </html>

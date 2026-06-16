@@ -212,6 +212,11 @@ window.R1StatsConfig = { appName: 'Hamster Run', appIcon: '🐹' };
 const S = {
   screen: 'home',
   energy: 100,
+  mood: 'happy',
+  totalDistance: 0,
+  sessionCount: 0,
+  happiness: 100,
+  lastUpdate: Date.now(),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -230,75 +235,91 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-async function saveSession() {
+async function saveStats() {
   try {
-    const now = new Date().toISOString();
-    await R1.storageSet(`session-${now}`, { energy: S.energy });
+    await R1.storageSet('hamster_stats', {
+      totalDistance: S.totalDistance,
+      sessionCount: S.sessionCount,
+      happiness: S.happiness,
+    });
   } catch (_) {}
 }
 
-async function loadSessions() {
+async function loadStats() {
   try {
-    const keys = await R1.storageKeys();
-    const sessions = keys.filter(k => k.startsWith('session-')).map(async k => await R1.storageGet(k));
-    const data = await Promise.all(sessions);
-    console.log(data); // Log play sessions for debugging
+    const stats = await R1.storageGet('hamster_stats');
+    if (stats) {
+      S.totalDistance = stats.totalDistance || 0;
+      S.sessionCount = stats.sessionCount || 0;
+      S.happiness = stats.happiness || 100;
+    }
   } catch (_) {}
+}
+
+function updateMood() {
+  if (S.energy < 20) S.mood = 'tired';
+  else if (S.energy < 50) S.mood = 'restless';
+  else S.mood = 'happy';
+  const moods = { tired: '😴', restless: '🐹', happy: '😊' };
+  $('hamster-icon').textContent = moods[S.mood] || '🐹';
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
+    S.sessionCount++;
     showScreen('game');
-    speak('Shake or tilt to make your hamster run.');
+    speak('Play with your hamster. Hold PTT to rest.');
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  // No action needed for scroll up
+  if (S.screen === 'game' && S.energy > 0) {
+    S.energy = Math.max(0, S.energy - 5);
+    S.totalDistance += 2;
+    S.happiness = Math.max(50, S.happiness - 3);
+    updateMood();
+    $('energy-display').textContent = `${S.energy}%`;
+    if (S.energy === 0) speak('Exhausted');
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  // No action needed for scroll down
+  if (S.screen === 'game' && S.energy > 0) {
+    S.energy = Math.max(0, S.energy - 5);
+    S.totalDistance += 2;
+    S.happiness = Math.max(50, S.happiness - 3);
+    updateMood();
+    $('energy-display').textContent = `${S.energy}%`;
+    if (S.energy === 0) speak('Tired');
+  }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    S.energy = Math.min(100, S.energy + 20);
+    S.energy = Math.min(100, S.energy + 15);
+    S.happiness = Math.min(100, S.happiness + 5);
+    updateMood();
     $('energy-display').textContent = `${S.energy}%`;
-    speak(`Hamster is resting. Energy restored to ${S.energy}%.`);
-    saveSession();
+    speak('Hamster resting');
   }
 });
 
 window.addEventListener('longPressEnd', () => {
-  // No action needed for long press end
+  if (S.screen === 'game') {
+    saveStats();
+    showScreen('home');
+    speak(`Ran ${S.totalDistance} units. ${S.sessionCount} sessions.`);
+  }
 });
 
-function startGame() {
-  if (S.screen === 'game') {
-    S.energy = Math.max(0, S.energy - 10);
-    $('energy-display').textContent = `${S.energy}%`;
-    speak(`Hamster is running. Energy decreased to ${S.energy}%.`);
-    saveSession();
-    if (S.energy <= 20) {
-      speak('Hamster is tired. Hold PTT to let it rest.');
-    }
-  }
+function init() {
+  loadStats();
+  updateMood();
+  led('off');
+  speak('Hamster Run ready. Press PTT to start.');
 }
 
-window.addEventListener('deviceMotion', (event) => {
-  const { accelerationIncludingGravity } = event;
-  const threshold = 10; // Adjust this value for sensitivity
-  if (Math.abs(accelerationIncludingGravity.x) > threshold ||
-      Math.abs(accelerationIncludingGravity.y) > threshold ||
-      Math.abs(accelerationIncludingGravity.z) > threshold) {
-    startGame();
-  }
-});
-
-led('off');
-speak('Hamster Run ready. Shake or tilt to start.');
-loadSessions();
+init();
 </script>
 
 </html>

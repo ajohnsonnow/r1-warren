@@ -226,6 +226,12 @@ const S = {
   playerHand: 0,
   dealerHand: 0,
   bet: 0,
+  balance: 100,
+  wins: 0,
+  losses: 0,
+  highestWin: 0,
+  gameOver: false,
+  winner: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -247,22 +253,28 @@ function speak(text) {
 function updateDisplay() {
   $('player-hand').textContent = S.playerHand;
   $('dealer-hand').textContent = S.dealerHand;
-  $('bet-display').textContent = `$${S.bet}`;
+  $('bet-display').textContent = `$${S.balance}`;
 }
 
-async function saveGame() {
+async function saveStats() {
   try {
-    await R1.storageSet('dice_blackjack_game', { playerHand: S.playerHand, dealerHand: S.dealerHand, bet: S.bet });
+    await R1.storageSet('dice_blackjack_stats', {
+      balance: S.balance,
+      wins: S.wins,
+      losses: S.losses,
+      highestWin: S.highestWin,
+    });
   } catch (_) {}
 }
 
-async function loadGame() {
+async function loadStats() {
   try {
-    const last = await R1.storageGet('dice_blackjack_game');
-    if (last) {
-      S.playerHand = last.playerHand || 0;
-      S.dealerHand = last.dealerHand || 0;
-      S.bet = last.bet || 0;
+    const stats = await R1.storageGet('dice_blackjack_stats');
+    if (stats) {
+      S.balance = stats.balance || 100;
+      S.wins = stats.wins || 0;
+      S.losses = stats.losses || 0;
+      S.highestWin = stats.highestWin || 0;
       updateDisplay();
     }
   } catch (_) {}
@@ -272,42 +284,83 @@ function rollDice() {
   return Math.floor(Math.random() * 6) + 1 + Math.floor(Math.random() * 6) + 1;
 }
 
+function determineWinner() {
+  const pOver = S.playerHand > 21;
+  const dOver = S.dealerHand > 21;
+  if (pOver && dOver) return 'tie';
+  if (pOver) return 'dealer';
+  if (dOver) return 'player';
+  if (S.playerHand > S.dealerHand) return 'player';
+  if (S.dealerHand > S.playerHand) return 'dealer';
+  return 'tie';
+}
+
+function endRound() {
+  S.gameOver = true;
+  S.winner = determineWinner();
+  let msg = '';
+  if (S.winner === 'player') {
+    S.balance += 10;
+    S.wins++;
+    S.highestWin = Math.max(S.highestWin, 10);
+    msg = 'You win!';
+  } else if (S.winner === 'dealer') {
+    S.balance = Math.max(0, S.balance - 10);
+    S.losses++;
+    msg = 'Dealer wins.';
+  } else {
+    msg = 'It\'s a tie.';
+  }
+  speak(msg);
+  updateDisplay();
+  saveStats();
+}
+
 async function startGame() {
   S.playerHand = rollDice();
   S.dealerHand = rollDice();
+  S.gameOver = false;
+  S.winner = null;
   updateDisplay();
-  speak(`You rolled ${S.playerHand}. Dealer rolled ${S.dealerHand}.`);
+  speak(`You: ${S.playerHand}. Dealer: ${S.dealerHand}. Scroll to hit or stay.`);
   showScreen('game');
 }
 
-window.addEventListener('sideClick', async () => {
+window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     startGame();
-  } else if (S.screen === 'game') {
-    // Confirm game logic
-    speak('Game confirmed.');
-    await saveGame();
+  } else if (S.screen === 'game' && S.gameOver) {
+    startGame();
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game') {
-    S.playerHand = rollDice();
+  if (S.screen === 'game' && !S.gameOver) {
+    S.playerHand += rollDice();
     updateDisplay();
-    speak(`You rolled ${S.playerHand}. Dealer rolled ${S.dealerHand}.`);
+    if (S.playerHand > 21) {
+      speak(`You bust at ${S.playerHand}.`);
+      endRound();
+    } else {
+      speak(`You now have ${S.playerHand}.`);
+    }
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game') {
-    // Stay logic
-    speak('Staying.');
+  if (S.screen === 'game' && !S.gameOver) {
+    speak(`You stay at ${S.playerHand}. Dealer has ${S.dealerHand}.`);
+    while (S.dealerHand < 17) {
+      S.dealerHand += rollDice();
+    }
+    updateDisplay();
+    endRound();
   }
 });
 
 led('off');
 speak('Dice Blackjack ready. Press PTT to start.');
-loadGame();
+loadStats();
 </script>
 
 </html>
