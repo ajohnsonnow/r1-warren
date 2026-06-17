@@ -40,6 +40,15 @@ R1 APP BUILD — BEST PRACTICES & LEARNED CORRECTIONS
    WRONG:  function next() {}  ...  next = () => {};
    RIGHT:  let next = () => {}; ...  next = () => {};
 
+9) If you build a `systemPrompt`, you MUST pass it to the LLM call. Building it and not sending it is a silent bug:
+   the model never receives its persona/instructions, so the app "works" but ignores everything you told it.
+   WRONG:  const systemPrompt = `You are a sommelier...`;
+           await window.creation.sendMessage({ message: userPrompt, wantsR1Response: false });
+   RIGHT:  const systemPrompt = `You are a sommelier...`;
+           await window.creation.sendMessage({ message: userPrompt, systemPrompt, wantsR1Response: false });
+   (The bridge honours a `systemPrompt` field; shared/r1-sdk-helpers.js:191-198 forwards it. The June-2026 audit found
+    ~60 apps that built a systemPrompt and never sent it. If you use the helper: sendToLLM(userPrompt, { systemPrompt }).)
+
 == R1 SDK ESSENTIALS ==
 - Persist state with `await R1.storageGet(key)` / `await R1.storageSet(key, val)` INSIDE async functions. Never localStorage.
 - Hardware events: window.addEventListener('sideClick' | 'scrollUp' | 'scrollDown' | 'longPressStart' | 'longPressEnd', handler). If a handler awaits, mark it `async`.
