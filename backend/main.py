@@ -29,16 +29,16 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+# .env must load BEFORE the local imports below — auth.py / routes read os.getenv at module load
+load_dotenv()
+
 from middleware.audit import AuditMiddleware
 from queue_mgr import start_workers, stop_workers
 from routes import audio, image, llm, tasks
 
-load_dotenv()
-
 structlog.configure(
     processors=[
         structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso"),
         structlog.processors.JSONRenderer(),
     ]

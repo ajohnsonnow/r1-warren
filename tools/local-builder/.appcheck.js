@@ -1,171 +1,140 @@
 
 "use strict";
 
-window.R1StatsConfig = { appName: 'Centipede R1', appIcon: '🐛' };
+window.R1StatsConfig = { appName: 'Yoga Sequences', appIcon: '🧘‍♀️' };
 
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-
-canvas.width = 240;
-canvas.height = 282;
-
-let score = 0;
-let highScore = 0;
-let wave = 1;
-let centipedes = [];
-let mushrooms = [];
-let bullets = [];
-let cannonX = canvas.width / 2;
-let gameRunning = true;
-
-const SFX = {
-  fire: new Audio('fire.wav'),
-  hit: new Audio('hit.wav'),
-  fanfare: new Audio('fanfare.wav')
+const S = {
+  screen: 'home',
+  sequenceIndex: 0,
+  poseIndex: 0,
+  timer: null,
 };
 
-async function loadHighScore() {
+const sequences = [
+  {
+    name: 'Sun Salutation',
+    poses: [
+      { name: 'Mountain Pose', hold: 5 },
+      { name: 'Warrior I', hold: 4 },
+      { name: 'Tree Pose', hold: 6 },
+    ],
+  },
+  {
+    name: 'Energizer',
+    poses: [
+      { name: 'Downward-Facing Dog', hold: 3 },
+      { name: 'Plank', hold: 5 },
+      { name: 'Upward-Facing Dog', hold: 4 },
+    ],
+  },
+  {
+    name: 'Wind Down',
+    poses: [
+      { name: 'Child\'s Pose', hold: 7 },
+      { name: 'Seated Forward Bend', hold: 6 },
+      { name: 'Corpse Pose', hold: 8 },
+    ],
+  },
+];
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(`screen-${name}`).classList.add('active');
+  S.screen = name;
+}
+
+function led(color) {
+  try { window.led(color); } catch (_) {}
+}
+
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
+function updateDisplay() {
+  const sequence = sequences[S.sequenceIndex];
+  const pose = sequence.poses[S.poseIndex];
+  $('sequence-badge').textContent = sequence.name;
+  $('pose-display').textContent = pose.name;
+  $('hold-display').textContent = `${pose.hold}s`;
+}
+
+async function saveSequenceState() {
   try {
-    highScore = await R1.storageGet('centipede_high_score') || 0;
+    await R1.storageSet('yoga_sequence_state', { sequenceIndex: S.sequenceIndex, poseIndex: S.poseIndex });
   } catch (_) {}
 }
 
-async function saveHighScore() {
+async function loadSequenceState() {
   try {
-    if (score > highScore) {
-      await R1.storageSet('centipede_high_score', score);
-      highScore = score;
+    const state = await R1.storageGet('yoga_sequence_state');
+    if (state) {
+      S.sequenceIndex = state.sequenceIndex || 0;
+      S.poseIndex = state.poseIndex || 0;
+      updateDisplay();
     }
   } catch (_) {}
 }
 
-function resetGame() {
-  score = 0;
-  wave = 1;
-  centipedes = [];
-  mushrooms = [];
-  bullets = [];
-  cannonX = canvas.width / 2;
-  gameRunning = true;
-  spawnCentipede();
+function startTimer(duration) {
+  S.timer = setTimeout(() => {
+    nextPose();
+  }, duration * 1000);
 }
 
-function spawnCentipede() {
-  const x = Math.random() * (canvas.width - 5);
-  centipedes.push({ x, y: 0, length: wave });
-}
-
-function spawnMushroom() {
-  const x = Math.random() * (canvas.width - 10);
-  mushrooms.push({ x, y: canvas.height - 20 });
-}
-
-function updateGame() {
-  if (!gameRunning) return;
-
-  // Move bullets
-  for (let i = bullets.length - 1; i >= 0; i--) {
-    bullets[i].y -= 5;
-    if (bullets[i].y < 0) {
-      bullets.splice(i, 1);
-    }
-  }
-
-  // Move centipedes
-  for (let i = centipedes.length - 1; i >= 0; i--) {
-    centipedes[i].y += 2;
-    if (centipedes[i].y > canvas.height) {
-      gameRunning = false;
-    }
-  }
-
-  // Check for collisions
-  for (let i = bullets.length - 1; i >= 0; i--) {
-    for (let j = centipedes.length - 1; j >= 0; j--) {
-      if (bullets[i].x > centipedes[j].x && bullets[i].x < centipedes[j].x + 5 &&
-          bullets[i].y > centipedes[j].y && bullets[i].y < centipedes[j].y + 10) {
-        SFX.hit.play();
-        score += centipedes[j].length;
-        saveHighScore();
-        if (centipedes[j].length > 1) {
-          const half = Math.floor(centipedes[j].length / 2);
-          centipedes.push({ x: centipedes[j].x, y: centipedes[j].y + 10, length: half });
-          centipedes.push({ x: centipedes[j].x + 5, y: centipedes[j].y + 10, length: centipedes[j].length - half });
-        }
-        bullets.splice(i, 1);
-        centipedes.splice(j, 1);
-      }
-    }
-  }
-
-  // Spawn new wave
-  if (centipedes.length === 0) {
-    SFX.fanfare.play();
-    wave++;
-    spawnCentipede();
-  }
-
-  // Move mushrooms
-  for (let i = mushrooms.length - 1; i >= 0; i--) {
-    if (mushrooms[i].y < canvas.height - 20) {
-      mushrooms[i].y += 1;
-    }
+function stopTimer() {
+  if (S.timer) {
+    clearTimeout(S.timer);
+    S.timer = null;
   }
 }
 
-function drawGame() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  // Draw centipedes
-  for (const centipede of centipedes) {
-    ctx.fillStyle = 'lime';
-    ctx.fillRect(centipede.x, centipede.y, 5, 10);
-  }
-
-  // Draw mushrooms
-  for (const mushroom of mushrooms) {
-    ctx.fillStyle = 'brown';
-    ctx.fillRect(mushroom.x, mushroom.y, 10, 20);
-  }
-
-  // Draw bullets
-  for (const bullet of bullets) {
-    ctx.fillStyle = 'red';
-    ctx.fillRect(bullet.x, bullet.y, 3, 5);
-  }
-
-  // Draw cannon
-  ctx.fillStyle = 'blue';
-  ctx.fillRect(cannonX - 10, canvas.height - 20, 20, 10);
-
-  // Draw score and high score
-  ctx.fillStyle = '#e8ddd4';
-  ctx.font = '16px sans-serif';
-  ctx.fillText(`Score: ${score}`, 10, 20);
-  ctx.fillText(`High Score: ${highScore}`, 10, 40);
-}
-
-function gameLoop() {
-  updateGame();
-  drawGame();
-  if (gameRunning) {
-    requestAnimationFrame(gameLoop);
-  }
+function nextPose() {
+  const sequence = sequences[S.sequenceIndex];
+  S.poseIndex = (S.poseIndex + 1) % sequence.poses.length;
+  updateDisplay();
+  startTimer(sequence.poses[S.poseIndex].hold);
+  speak(`Next pose: ${sequence.poses[S.poseIndex].name}`);
 }
 
 window.addEventListener('sideClick', () => {
-  SFX.fire.play();
-  bullets.push({ x: cannonX, y: canvas.height - 20 });
+  if (S.screen === 'home') {
+    showScreen('sequence');
+    speak('Select a sequence.');
+  } else if (S.screen === 'sequence') {
+    nextPose();
+  }
 });
 
 window.addEventListener('scrollUp', () => {
-  cannonX = Math.max(10, cannonX - 5);
+  if (S.screen === 'sequence') {
+    S.sequenceIndex = Math.max(0, S.sequenceIndex - 1);
+    S.poseIndex = 0;
+    updateDisplay();
+    speak(sequences[S.sequenceIndex].name);
+  }
 });
 
 window.addEventListener('scrollDown', () => {
-  cannonX = Math.min(canvas.width - 10, cannonX + 5);
+  if (S.screen === 'sequence') {
+    S.sequenceIndex = Math.min(sequences.length - 1, S.sequenceIndex + 1);
+    S.poseIndex = 0;
+    updateDisplay();
+    speak(sequences[S.sequenceIndex].name);
+  }
 });
 
-loadHighScore();
-resetGame();
-gameLoop();
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'sequence') {
+    S.sequenceIndex = 0;
+    S.poseIndex = 0;
+    updateDisplay();
+    speak('Sequence reset');
+  }
+});
+
+led('off');
+speak('Yoga Sequences ready. Scroll to select a sequence.');
+loadSequenceState();

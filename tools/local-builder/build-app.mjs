@@ -7,16 +7,17 @@
 //   MODEL=devstral:24b node tools/local-builder/build-app.mjs tools/local-builder/specs.json
 //   (omit the specs path to use the inline POC spec)
 //
-// Env: MODEL (default devstral:24b), OLLAMA (default http://localhost:11434),
+// Env: MODEL (default qwen3-coder:30b), OLLAMA (default http://localhost:11501),
 //      NUM_CTX (16384), NUM_PREDICT (7000), FORCE (1 = overwrite existing dirs).
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import http from 'node:http';
+import { domLint } from './dom-lint.mjs';
 
 const ROOT     = 'e:/VS_Studio/rabbit-r1-skillz';
-const OLLAMA   = process.env.OLLAMA || 'http://localhost:11434';
-const MODEL    = process.env.MODEL  || 'devstral:24b';
+const OLLAMA   = process.env.OLLAMA || 'http://localhost:11501';   // forge server pinned to GPU 0+1 (4080S + 4070Ti S)
+const MODEL    = process.env.MODEL  || 'qwen3-coder:30b';
 const NUM_CTX  = +(process.env.NUM_CTX || 16384);
 const NUM_PRED = +(process.env.NUM_PREDICT || 7000);
 const FORCE    = process.env.FORCE === '1';
@@ -125,8 +126,9 @@ function verify(slug) {
     verdict = (out.replace(/\x1b\[[0-9;]*m/g, '').match(/verdict:\s*(\w+)/) || [])[1] || 'ERR';
   } catch { verdict = 'SCAN_ERR'; }
   const l = lintJs(t);
-  const ok = c.localStorage === 0 && c.midnight === 0 && c.statsConfig >= 1 && c.shared === 5 && verdict === 'PASS' && l.lintOk;
-  return { ok, verdict, lint: l.lint, ...c };
+  const dom = domLint(t);
+  const ok = c.localStorage === 0 && c.midnight === 0 && c.statsConfig >= 1 && c.shared === 5 && verdict === 'PASS' && l.lintOk && dom.length === 0;
+  return { ok, verdict, lint: l.lint, dom: dom.length ? `${dom[0].rule}:L${dom[0].line}` : 'clean', ...c };
 }
 
 async function buildOne(spec) {

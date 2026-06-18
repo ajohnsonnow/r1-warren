@@ -1,0 +1,28 @@
+# R1 app server — Tailscale Funnel terminates TLS, so Caddy serves plain HTTP on :8080.
+# Same origin for apps + gateway => no CORS. Reverse-proxies /api/* and /health to the backend.
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	root * E:/VS_Studio/rabbit-r1-skillz
+	encode gzip
+
+	# Bare URL -> the scan-to-install launcher
+	@root path /
+	redir @root /r1-launcher/ 302
+
+	# Gateway API (same origin as the apps)
+	@gateway path /api/* /health
+	handle @gateway {
+		reverse_proxy 127.0.0.1:7001
+	}
+
+	# Everything else = static app files (/<slug>/index.html, /shared/*)
+	# no-store during dev so the R1 always fetches the latest code (no reinstall needed)
+	handle {
+		header Cache-Control "no-store"
+		file_server browse
+	}
+}

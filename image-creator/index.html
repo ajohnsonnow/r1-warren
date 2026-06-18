@@ -39,7 +39,7 @@ html, body {
   letter-spacing: 0.12em; text-transform: uppercase;
   color: #7c6cf8;
 }
-.hdr-badge { font-size: 10px; color: #3d4a6a; }
+.hdr-badge { font-size: 10px; color: #6f7991; }
 
 /* ── IDLE ── */
 #screen-idle .body {
@@ -55,11 +55,11 @@ html, body {
 }
 .idle-prompt { font-size: 12px; text-align: center; color: #a0aac8; line-height: 1.5; }
 .idle-last {
-  font-size: 10px; color: #3d4a6a; text-align: center; max-width: 180px;
+  font-size: 10px; color: #6f7991; text-align: center; max-width: 180px;
   overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.hint-row { font-size: 10px; color: #2a3550; }
+.hint-row { font-size: 10px; color: #727a8c; }
 
 /* ── LISTENING ── */
 #screen-listen .body {
@@ -91,7 +91,7 @@ html, body {
   text-align: center; padding: 0 20px;
   min-height: 30px; max-width: 210px;
 }
-.listen-hint { font-size: 10px; color: #2a3550; }
+.listen-hint { font-size: 10px; color: #727a8c; }
 
 /* ── GENERATING ── */
 #screen-gen .body {
@@ -114,11 +114,11 @@ html, body {
   border-radius: 3px; transition: width 0.5s ease; width: 0%;
 }
 #gen-prompt-preview {
-  font-size: 10px; color: #3d4a6a; text-align: center; max-width: 190px;
+  font-size: 10px; color: #6f7991; text-align: center; max-width: 190px;
   overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-#gen-eta { font-size: 10px; color: #2a3550; }
+#gen-eta { font-size: 10px; color: #727a8c; }
 
 /* ── RESULT ── */
 #screen-result { overflow: hidden; }
@@ -133,7 +133,7 @@ html, body {
   padding: 0 8px;
 }
 .result-caption {
-  font-size: 10px; color: #3d4a6a;
+  font-size: 10px; color: #6f7991;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   max-width: 155px;
 }
@@ -215,7 +215,6 @@ html, body {
 <script src="../../shared/r1-stats-engine.js"></script>
 <script src="../../shared/r1-tipjar.js"></script>
 <script src="../../shared/r1-tipjar-integration.js"></script>
-<script src="../../shared/r1-stats-engine.js"></script>
 <script src="../../shared/r1-stats-integration.js"></script>
 <script>
 "use strict";
@@ -259,25 +258,37 @@ async function boot() {
   const newAch = await stats.checkAchievements();
   newAch.forEach(a => toast(`🏆 ${a.label}: ${a.desc}`));
 
-  const n = stats.data.totalImages || 0;
+  const n = stats.getStat('totalImages') || 0;
   document.getElementById('idle-count').textContent = `${n} image${n !== 1 ? 's' : ''}`;
 
-  if (stats.data.lastPrompt) {
+  if (stats.getStat('lastPrompt')) {
     const el = document.getElementById('idle-last');
-    el.textContent = `Last: "${stats.data.lastPrompt}"`;
+    el.textContent = `Last: "${stats.getStat('lastPrompt')}"`;
     el.style.display = '';
   }
 
-  gateway = new R1BackendClient({
-    baseUrl:           CONFIG.GATEWAY_URL,
-    registrationToken: CONFIG.REGISTRATION_TOKEN,
-    pollIntervalMs:    2000,
-  });
-  try { await gateway.init(); } catch (e) { console.warn('Gateway init:', e.message); }
+  if (CONFIG.GATEWAY_URL && !CONFIG.GATEWAY_URL.includes('YOUR_GATEWAY')) {
+    gateway = new R1BackendClient({
+      baseUrl:           CONFIG.GATEWAY_URL,
+      registrationToken: CONFIG.REGISTRATION_TOKEN,
+      pollIntervalMs:    2000,
+    });
+    try { await gateway.init(); } catch (e) { console.warn('Gateway init:', e.message); }
+  }
 
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('keyup',   onKeyUp);
   document.addEventListener('wheel',   onWheel);
+
+  // Canonical R1 SDK events — the device dispatches these, not keyCode-26/wheel.
+  window.addEventListener('longPressStart', pttPress);    // hold PTT to talk
+  window.addEventListener('longPressEnd',   pttRelease);  // release to stop
+  window.addEventListener('sideClick', () => {            // quick tap: start, or stop if listening
+    if (screen === 'listen' && isListening) stopListening();
+    else pttPress();
+  });
+  window.addEventListener('scrollUp',   wheelStats);
+  window.addEventListener('scrollDown', wheelStats);
 }
 
 // ── SCREEN ────────────────────────────────────────────────────────────────────
@@ -288,24 +299,36 @@ function showScreen(name) {
 }
 
 // ── INPUT ─────────────────────────────────────────────────────────────────────
+// Intents are shared by the canonical R1 SDK events (sideClick/longPress*/scroll, bound in boot)
+// and the legacy keyCode-26/wheel path below, which only fires on desktop/older firmware.
+function pttPress() {
+  if (stats.isPanelOpen) { stats.hidePanel(); return; }
+  if (screen === 'idle' || screen === 'result') startListening();
+}
+
+function pttRelease() {
+  if (stats.isPanelOpen) return;
+  if (screen === 'listen' && isListening) stopListening();
+}
+
+function wheelStats() {
+  if (stats.isPanelOpen) return;
+  if (screen === 'idle') stats.showPanel();
+}
+
 function onKeyDown(e) {
   if (e.keyCode !== 26) return;
   e.preventDefault();
-  if (stats.isPanelOpen) { stats.hidePanel(); return; }
-  if (screen === 'idle' || screen === 'result') startListening();
+  pttPress();
 }
 
 function onKeyUp(e) {
   if (e.keyCode !== 26) return;
   e.preventDefault();
-  if (stats.isPanelOpen) return;
-  if (screen === 'listen' && isListening) stopListening();
+  pttRelease();
 }
 
-function onWheel(e) {
-  if (stats.isPanelOpen) return;
-  if (screen === 'idle') stats.showPanel();
-}
+function onWheel() { wheelStats(); }
 
 // ── VOICE ─────────────────────────────────────────────────────────────────────
 let listenTimer = null;
@@ -413,7 +436,7 @@ async function showResult(prompt, result) {
   await stats.increment('totalImages');
   await stats.update('lastPrompt', prompt);
 
-  const n = stats.data.totalImages;
+  const n = stats.getStat('totalImages');
   document.getElementById('idle-count').textContent = `${n} image${n !== 1 ? 's' : ''}`;
   const el = document.getElementById('idle-last');
   el.textContent = `Last: "${prompt}"`;

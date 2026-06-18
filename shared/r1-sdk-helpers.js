@@ -51,6 +51,42 @@ function offScroll({ onUp, onDown } = {}) {
   if (onDown) window.removeEventListener("scrollDown", onDown);
 }
 
+// ─── TOUCH / SWIPE ────────────────────────────────────────────────────────
+// Swipe = the delta between pointerdown and pointerup. NEVER call preventDefault
+// on a touch/pointer event — it crashes the R1 WebView ~3s later. Below the
+// distance threshold the gesture is a tap (so tap handlers still fire); single
+// pointer only (multi-touch ignored).
+
+/**
+ * Register a 4-direction swipe handler — the primary way to move a character on R1.
+ * @param {(dir: 'up'|'down'|'left'|'right') => void} callback
+ * @param {{ threshold?: number, maxTimeMs?: number, target?: EventTarget }} options
+ * @returns {() => void} cleanup function
+ */
+function onSwipe(callback, { threshold = 24, maxTimeMs = 800, target } = {}) {
+  const el = target || document;
+  let sx = 0, sy = 0, st = 0, pid = null;
+  const down = (e) => { pid = e.pointerId; sx = e.clientX; sy = e.clientY; st = Date.now(); };
+  const up = (e) => {
+    if (pid === null || e.pointerId !== pid) return;
+    pid = null;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Date.now() - st > maxTimeMs) return;
+    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;   // tap, not a swipe
+    if (Math.abs(dx) > Math.abs(dy)) callback(dx > 0 ? "right" : "left");
+    else callback(dy > 0 ? "down" : "up");
+  };
+  const cancel = () => { pid = null; };
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", cancel);
+  return () => {
+    el.removeEventListener("pointerdown", down);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", cancel);
+  };
+}
+
 // ─── SYSTEM EVENTS (source-verified from APK: DeviceEventsDispatcher) ─────
 
 /**
@@ -432,7 +468,7 @@ async function ocReceive({ timeoutMs = 30000, intervalMs = 500 } = {}) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    onPTT, offPTT, onScroll, offScroll,
+    onPTT, offPTT, onScroll, offScroll, onDoublePTT, onSwipe,
     onBackHome, onRotate, exitCreation,
     startAccel, stopAccel, onShake, onTilt, onFlatChange,
     sendToLLM, speak,
@@ -444,7 +480,7 @@ if (typeof module !== "undefined" && module.exports) {
   };
 } else {
   window.R1 = {
-    onPTT, offPTT, onScroll, offScroll,
+    onPTT, offPTT, onScroll, offScroll, onDoublePTT, onSwipe,
     onBackHome, onRotate, exitCreation,
     startAccel, stopAccel, onShake, onTilt, onFlatChange,
     sendToLLM, speak,

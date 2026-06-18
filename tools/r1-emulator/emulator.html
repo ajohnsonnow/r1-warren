@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>R1 Emulator</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #14161a; color: #e6ebf1; display: flex; height: 100vh; overflow: hidden; }
+  #stage { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 9px; border-right: 1px solid #2a2f37; overflow-y: auto; }
+  #panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+  /* R1 device — real front photo with the live screen overlaid; whole device rotates */
+  #deviceWrap { width: 470px; height: 470px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  #device { position: relative; width: 440px; transition: transform .35s ease; -webkit-user-select: none; user-select: none; }
+  #device .skin { display: block; width: 100%; height: auto; -webkit-user-drag: none; }
+  #frameWrap { position: absolute; left: 20.6%; top: 21.2%; width: 43.1%; height: 56.9%; overflow: hidden; background: #000; border-radius: 7px; }
+  #screen { position: absolute; left: 50%; top: 50%; width: 240px; height: 282px; border: 0; transform: translate(-50%, -50%) scale(0.79); }
+  #ripple { position: absolute; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #8fd0ff; margin: -13px 0 0 -13px; pointer-events: none; opacity: 0; transition: opacity .35s, transform .35s; z-index: 3; }
+  #ptt { position: absolute; left: 65%; top: 36%; width: 14%; height: 17%; border-radius: 10px; cursor: pointer; }
+  #led { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: 7px; height: 7px; border-radius: 50%; background: #333; box-shadow: 0 0 6px transparent; z-index: 2; }
+
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; width: 320px; }
+  button { background: #2a313c; color: #e6ebf1; border: 1px solid #44505f; border-radius: 6px; padding: 6px 9px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #343d4a; }
+  button:active { background: #41506180; }
+  select, input[type=text] { background: #1b1f25; color: #e6ebf1; border: 1px solid #44505f; border-radius: 6px; padding: 6px; font-size: 12px; }
+  label { font-size: 11px; color: #aeb7c2; }
+  .hintline { font-size: 11px; color: #8b95a1; max-width: 320px; text-align: center; }
+
+  /* on-screen controller */
+  #pad { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 4px; }
+  #pad button { padding: 0; font-size: 14px; }
+  #pad .sp { visibility: hidden; }
+  .ctrlblock { display: flex; gap: 14px; align-items: center; }
+  .ab { display: flex; flex-direction: column; gap: 6px; }
+  .ab button { width: 52px; height: 34px; border-radius: 18px; }
+
+  /* panel */
+  .pad-sec { padding: 10px 14px; border-bottom: 1px solid #2a2f37; }
+  .pad-sec h3 { margin: 0 0 7px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #9aa3ad; }
+  #log { flex: 1; overflow-y: auto; padding: 8px 12px; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .le { padding: 2px 6px; border-radius: 4px; margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
+  .le.error { background: #3a1414; color: #ffb3b3; }
+  .le.console { color: #aab4bf; }
+  .le.console.warn { color: #f0c869; }
+  .le.console.error { background: #3a1414; color: #ffb3b3; }
+  .le.event { color: #8fd0ff; }
+  .le.llm { color: #cbb0ff; }
+  .le.tts { color: #8fe6bd; }
+  .le.audit { color: #ffd479; }
+  .le.sys { color: #7e8893; }
+  .grow { flex: 1; min-width: 90px; }
+  #pending { color: #cbb0ff; font-size: 11px; min-height: 14px; }
+  input[type=range] { width: 90px; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="deviceWrap">
+    <div id="device">
+      <img class="skin" src="/docs/rabbit_r1_front.jpg" alt="Rabbit R1">
+      <div id="frameWrap"><div id="led"></div><iframe id="screen" title="R1 screen"></iframe><div id="ripple"></div></div>
+      <div id="ptt" title="PTT — tap = sideClick, hold = longPress"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <select id="app" class="grow" title="app"><option>loading apps…</option></select>
+    <button id="reload" title="Reload app">⟳</button>
+  </div>
+  <div class="row">
+    <button data-fire="scrollUp">▲ scroll</button>
+    <button data-fire="scrollDown">▼ scroll</button>
+    <button id="pttBtn">● PTT</button>
+    <button id="pttDouble">●● double</button>
+    <button id="pttLong">⏺ long-press</button>
+  </div>
+  <div class="row">
+    <button id="rotL" title="rotate device counter-clockwise">⟲ rotate L</button>
+    <button id="rotR" title="rotate device clockwise">⟳ rotate R</button>
+    <button id="shake">shake</button>
+    <button data-fire="backHome">backHome</button>
+    <button id="wipe" title="Clear this app's stored state">clear storage</button>
+  </div>
+
+  <div class="ctrlblock">
+    <div id="pad" title="on-screen touch controller (swipe + arrow-key for testing)">
+      <div class="sp"></div><button data-dir="up">▲</button><div class="sp"></div>
+      <button data-dir="left">◀</button><button data-dir="tap">•</button><button data-dir="right">▶</button>
+      <div class="sp"></div><button data-dir="down">▼</button><div class="sp"></div>
+    </div>
+    <div class="ab">
+      <button id="btnA" title="primary action (PTT tap)">A</button>
+      <button id="btnB" title="secondary (long-press)">B</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <label>tilt X</label><input id="tiltX" type="range" min="-9.8" max="9.8" step="0.2" value="0">
+    <label>Y</label><input id="tiltY" type="range" min="-9.8" max="9.8" step="0.2" value="9.8">
+    <label title="compass heading">⊙</label><input id="compass" type="range" min="0" max="359" step="1" value="0" title="compass heading">
+    <button id="tiltReset">reset</button>
+    <button id="auditBtn" title="run instrumentation report">audit</button>
+  </div>
+  <div class="hintline">drag on the screen = swipe · arrow keys / H / B auto-forward (no need to click first)</div>
+  <div id="hwbadge" class="hintline" style="color:#6f7a86"></div>
+</div>
+
+<div id="panel">
+  <div class="pad-sec">
+    <h3>LLM &amp; voice (Wizard-of-Oz)</h3>
+    <div class="row" style="justify-content:flex-start; width:auto">
+      <label>mode</label>
+      <select id="mode" title="LLM mode"><option value="auto">auto-echo</option><option value="manual">manual reply</option></select>
+      <input id="reply" type="text" class="grow" placeholder="manual LLM reply / canned response">
+      <button id="send">send reply</button>
+    </div>
+    <div id="pending"></div>
+    <div class="row" style="justify-content:flex-start; width:auto; margin-top:6px">
+      <label>STT transcript</label>
+      <input id="stt" type="text" class="grow" placeholder="what the user 'said'">
+      <button id="fireStt">fire sttEnded</button>
+      <button id="cam">set camera img</button>
+      <input id="camFile" type="file" accept="image/*" hidden>
+    </div>
+  </div>
+  <div class="pad-sec" style="display:flex; justify-content:space-between; align-items:center">
+    <h3 style="margin:0">Console &amp; events</h3>
+    <button id="clear">clear</button>
+  </div>
+  <div id="log"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const screen = $("#screen");
+const logEl = $("#log");
+
+function cw() { try { return screen.contentWindow; } catch (_) { return null; } }
+function emu() { const w = cw(); return w && w.__r1emu; }
+
+function log(cls, text) {
+  const d = document.createElement("div");
+  d.className = "le " + cls;
+  d.textContent = text;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/* ---- app picker ---- */
+let currentSlug = "";
+let orientation = 0;
+fetch("/__r1emu/apps").then(r => r.json()).then(apps => {
+  const sel = $("#app");
+  sel.innerHTML = "";
+  apps.forEach(a => { const o = document.createElement("option"); o.value = a; o.textContent = a; sel.appendChild(o); });
+  const start = location.hash.slice(1);
+  if (start && apps.includes(start)) sel.value = start;
+  load(sel.value);
+});
+function load(slug) {
+  currentSlug = slug;
+  location.hash = slug;
+  logEl.innerHTML = "";
+  orientation = 0;
+  $("#device").style.transform = "rotate(0deg)";
+  log("sys", "loading /" + slug + "/index.html …");
+  screen.src = "/" + slug + "/index.html";
+}
+$("#app").addEventListener("change", e => load(e.target.value));
+$("#reload").addEventListener("click", () => load(currentSlug));
+
+/* ---- hardware buttons ---- */
+document.querySelectorAll("[data-fire]").forEach(b => b.addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.fire(b.dataset.fire);
+  log("event", "→ " + b.dataset.fire);
+}));
+$("#shake").addEventListener("click", () => { const e = emu(); if (e) { e.shake(); log("event", "→ shake"); } });
+$("#pttBtn").addEventListener("click", () => { const e = emu(); if (e) { e.fire("sideClick"); log("event", "→ sideClick"); } });
+$("#pttDouble").addEventListener("click", () => { const e = emu(); if (e) { e.doublePTT(); log("event", "→ double sideClick"); } });
+$("#pttLong").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.fire("longPressStart"); log("event", "→ longPressStart");
+  setTimeout(() => { e.fire("longPressEnd"); log("event", "→ longPressEnd"); }, 400);
+});
+
+/* PTT rail: tap = sideClick, hold >550ms = longPress */
+let pttTimer = null, pttLong = false;
+function pttDown() { pttLong = false; pttTimer = setTimeout(() => { pttLong = true; const e = emu(); if (e) { e.fire("longPressStart"); log("event", "→ longPressStart"); } }, 550); }
+function pttUp() {
+  clearTimeout(pttTimer); const e = emu(); if (!e) return;
+  if (pttLong) { e.fire("longPressEnd"); log("event", "→ longPressEnd"); }
+  else { e.fire("sideClick"); log("event", "→ sideClick"); }
+}
+$("#ptt").addEventListener("mousedown", pttDown);
+window.addEventListener("mouseup", () => { if (pttTimer) pttUp(); pttTimer = null; });
+
+/* ---- whole-device rotate (full 360°, L/R) ---- */
+function applyRotation() {
+  $("#device").style.transform = "rotate(" + (orientation * 90) + "deg)";
+  const e = emu(); if (e) e.setOrientation(orientation);
+  log("event", "→ rotate " + (orientation * 90) + "°");
+}
+$("#rotL").addEventListener("click", () => { orientation = (orientation + 3) % 4; applyRotation(); });
+$("#rotR").addEventListener("click", () => { orientation = (orientation + 1) % 4; applyRotation(); });
+
+/* ---- on-screen controller: swipe + arrow-key forward ---- */
+const SWIPES = {
+  up:    [120, 185, 120, 90],
+  down:  [120, 95, 120, 195],
+  left:  [165, 141, 70, 141],
+  right: [75, 141, 170, 141],
+};
+const ARROWS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+function forwardKey(type, key) {
+  const w = cw(); if (!w) return;
+  try { w.document.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true })); } catch (_) {}
+}
+document.querySelectorAll("#pad [data-dir]").forEach(b => b.addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  const dir = b.dataset.dir;
+  if (dir === "tap") { e.touch("tap", 120, 141); log("event", "→ tap (120,141)"); return; }
+  e.swipe(...SWIPES[dir]);
+  forwardKey("keydown", ARROWS[dir]);
+  setTimeout(() => forwardKey("keyup", ARROWS[dir]), 60);
+  log("event", "→ swipe " + dir);
+}));
+$("#btnA").addEventListener("click", () => { const e = emu(); if (e) { e.fire("sideClick"); log("event", "→ A (sideClick)"); } });
+$("#btnB").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.fire("longPressStart"); setTimeout(() => e.fire("longPressEnd"), 400); log("event", "→ B (long-press)");
+});
+
+/* ---- tilt sliders ---- */
+function applyTilt() { const e = emu(); if (e) e.tilt(Number($("#tiltX").value), Number($("#tiltY").value), 0); }
+$("#tiltX").addEventListener("input", applyTilt);
+$("#tiltY").addEventListener("input", applyTilt);
+$("#tiltReset").addEventListener("click", () => { $("#tiltX").value = 0; $("#tiltY").value = 9.8; applyTilt(); });
+$("#compass").addEventListener("input", () => { const e = emu(); if (e) e.orient(Number($("#compass").value), 0, 0); });
+
+/* ---- touch ripple on drag/click over the screen ---- */
+const rip = $("#ripple");
+$("#frameWrap").addEventListener("mousedown", (ev) => {
+  const r = $("#frameWrap").getBoundingClientRect();
+  rip.style.left = (ev.clientX - r.left) + "px";
+  rip.style.top = (ev.clientY - r.top) + "px";
+  rip.style.opacity = "0.9"; rip.style.transform = "scale(1)";
+  setTimeout(() => { rip.style.opacity = "0"; rip.style.transform = "scale(1.8)"; }, 30);
+});
+
+/* ---- auto-forward keyboard to the iframe (no need to click the screen first) ---- */
+["keydown", "keyup"].forEach(type => window.addEventListener(type, (e) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key) || /^[a-zA-Z]$/.test(e.key)) {
+    const w = cw(); if (!w) return;
+    try { w.document.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, bubbles: true })); } catch (_) {}
+    if (e.key.startsWith("Arrow") || e.key === " ") e.preventDefault();
+  }
+}));
+
+$("#wipe").addEventListener("click", () => {
+  const w = cw(); if (!w) return;
+  const base = "::/" + currentSlug + "/index.html::";
+  Object.keys(w.localStorage).filter(k => k.includes(base)).forEach(k => w.localStorage.removeItem(k));
+  log("sys", "cleared storage for " + currentSlug);
+  load(currentSlug);
+});
+
+/* ---- scroll wheel: wheel over the device fires detents ---- */
+$("#device").addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const e = emu(); if (!e) return;
+  e.fire(ev.deltaY < 0 ? "scrollUp" : "scrollDown");
+}, { passive: false });
+
+/* ---- audit button: dump instrumentation ---- */
+$("#auditBtn").addEventListener("click", () => {
+  const e = emu(); if (!e) { log("sys", "no bridge"); return; }
+  const r = e.report();
+  const subs = Object.keys(r.listeners).filter(k => /side|scroll|long|rotate|pointer|touch|key|devicemotion/.test(k));
+  log("audit", "listeners: " + (subs.join(", ") || "(none)") + " · onPluginMessage:" + r.hasPluginMessage + " · screens:" + r.screens.length + " · llmCalls:" + r.llmCalls);
+  log("audit", "contrast fails: " + r.contrast.length + (r.contrast.length ? " → " + r.contrast.slice(0,6).map(c => `"${c.text}" ${c.ratio}:1`).join(" | ") : ""));
+});
+
+/* ---- LLM / STT / camera ---- */
+$("#mode").addEventListener("change", e => { const x = emu(); if (x) x.setMode(e.target.value); log("sys", "LLM mode = " + e.target.value); });
+$("#send").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  const txt = $("#reply").value;
+  if (e.config.llmMode === "manual") { e.replyLLM(txt); log("llm", "manual reply → " + txt); }
+  else { e.responder = () => txt; log("sys", "auto responder set to fixed text"); }
+  $("#pending").textContent = "";
+});
+$("#stt").addEventListener("input", e => { const x = emu(); if (x) x.setTranscript(e.target.value); });
+$("#fireStt").addEventListener("click", () => { const e = emu(); if (e) { e.fireSTT($("#stt").value); log("event", "→ sttEnded: " + $("#stt").value); } });
+$("#cam").addEventListener("click", () => $("#camFile").click());
+$("#camFile").addEventListener("change", (ev) => {
+  const f = ev.target.files[0]; if (!f) return;
+  const e = emu(); if (e) { e.setCameraBlob(f); log("sys", "camera image set (" + f.name + ")"); }
+});
+$("#clear").addEventListener("click", () => { logEl.innerHTML = ""; });
+
+/* ---- messages from the iframe bridge ---- */
+window.addEventListener("message", (ev) => {
+  const m = ev.data; if (!m || !m.__r1emu) return;
+  const p = m.payload || {};
+  switch (m.type) {
+    case "ready": { log("sys", "bridge ready — " + p.path); applyMode(); const e = emu(); if (e) { e.setOrientation(orientation); if (e.hw) $("#hwbadge").textContent = "modeling " + e.hw.soc.split(",")[0] + " · " + e.hw.ram + " · 240×282 portrait-only · headless audit CPU-throttled ×4"; } break; }
+    case "error": log("error", "✖ " + p.message + (p.source ? "\n   " + p.source + ":" + p.line : "") + (p.stack ? "\n" + p.stack : "")); break;
+    case "console": log("console " + p.level, p.level + ": " + p.args.join(" ")); break;
+    case "llm": log("llm", "creation.sendMessage " + JSON.stringify(p.payload).slice(0, 200)); break;
+    case "llm-pending": $("#pending").textContent = "⏳ app awaiting LLM reply — type one above & 'send reply'"; break;
+    case "plugin": log("llm", "PluginMessageHandler " + JSON.stringify(p.payload).slice(0, 200)); break;
+    case "tts": log("tts", "🔊 " + p.text); break;
+    case "stt": log("event", "voice: " + p.cmd); break;
+    case "accel": log("sys", "accelerometer " + (p.active ? "started" : "stopped")); break;
+    case "camera": log("event", "captureImage()"); break;
+    case "exit": log("sys", "closeWebView — Creation exited"); break;
+    case "fidelity": log("error", "⚠ FIDELITY: " + p.warn); break;
+    case "orient": log("event", "deviceorientation α=" + p.alpha); break;
+    case "touch": log("event", "touch " + (p.type ? p.type + (p.x != null ? " @" + p.x + "," + p.y : "") : p.raw)); break;
+  }
+});
+function applyMode() { const e = emu(); if (e) e.setMode($("#mode").value); }
+
+/* ---- LED indicator: reflect the app's html/body border color ---- */
+setInterval(() => {
+  const w = cw(); if (!w || !w.document || !w.document.body) return;
+  let c = "transparent";
+  try { c = getComputedStyle(w.document.documentElement).borderTopColor; if (c === "rgba(0, 0, 0, 0)" || !c) c = getComputedStyle(w.document.body).borderTopColor; } catch (_) {}
+  const led = $("#led");
+  const on = c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent";
+  led.style.background = on ? c : "#333";
+  led.style.boxShadow = on ? "0 0 8px " + c : "0 0 6px transparent";
+}, 250);
+</script>
+</body>
+</html>

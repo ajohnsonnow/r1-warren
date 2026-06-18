@@ -37,8 +37,9 @@ from safe_prompt import (
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
-VLLM_URL    = os.getenv("VLLM_PROGRAMMER_URL", "http://localhost:8001/v1")
-SYNC_MAX_T  = 500   # max tokens for sync endpoint
+VLLM_URL      = os.getenv("VLLM_PROGRAMMER_URL", "http://localhost:8001/v1")
+DEFAULT_MODEL = os.getenv("DEFAULT_LLM_MODEL", "qwen3:14b")  # used when a client omits the model or sends "default"
+SYNC_MAX_T    = 500   # max tokens for sync endpoint
 
 
 class LLMRequest(BaseModel):
@@ -50,6 +51,8 @@ class LLMRequest(BaseModel):
 
 
 async def _call_vllm(prompt: str, system_prompt: str, model: str, max_tokens: int, temperature: float) -> str:
+    if not model or model == "default":
+        model = DEFAULT_MODEL
     async with httpx.AsyncClient(timeout=120.0) as client:
         resp = await client.post(
             f"{VLLM_URL}/chat/completions",

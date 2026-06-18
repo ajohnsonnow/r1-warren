@@ -2,6 +2,22 @@
 
 **Use this checklist every time you create a new app for rabbit-r1-skillz.**
 
+> **Read first:** [`docs/R1-APP-STANDARD.md`](docs/R1-APP-STANDARD.md) — the 8 requirements every app must
+> meet. This checklist is the workflow; the standard is the bar. The
+> [`app-template/`](app-template/index.html) already embodies both.
+
+## Non-negotiables (each has burned us — see `docs/EMULATOR-LESSONS-LEARNED.md`)
+
+- [ ] **IIFE-wrap** the main inline script — `(function () { "use strict"; … init(); })();` — or the app
+      collides with shared-helper globals (`speak`/`led`/…) and the whole script dies. *(Class 1)*
+- [ ] **No keyboard.** The device has none. Wire input to the **control vocabulary** (scroll/PTT/long/
+      double-PTT/touch/tilt), never `keydown`/`keyCode` as the only path. *(Class 6)*
+- [ ] **Never `preventDefault()` on a touch/pointer event** — it crashes the WebView ~3 s later.
+- [ ] **WCAG AA contrast** — body text ≥ 4.5:1 on its actual background (no dim grey-on-black).
+- [ ] **Graceful exit** — `R1.onBackHome(() => R1.exitCreation())`.
+- [ ] **Test in the emulator before the device:** `node tools/r1-emulator/audit.mjs <slug>` →
+      0 FATAL · 0 contrast fails · not on the `keyboardOnly` list.
+
 ---
 
 ## 1. Setup

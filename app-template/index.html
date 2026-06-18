@@ -48,21 +48,21 @@ html, body {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #4a2a35;
+  color: #a98f97;
 }
 .hdr-badge {
   font-size: 9px;
   padding: 1px 6px;
   border-radius: 8px;
   background: #1a0d12;
-  color: #5a3040;
+  color: #b294a0;
   font-weight: 600;
 }
 
 /* ── SHARED HINT BAR ── */
 .hint {
   font-size: 9px;
-  color: #2a1820;
+  color: #9a8f93;
   text-align: center;
   padding: 3px 8px;
   border-top: 1px solid #120810;
@@ -107,7 +107,7 @@ html, body {
 
 #home-subtitle {
   font-size: 10px;
-  color: #3a2028;
+  color: #ad9ea3;
   letter-spacing: 0.06em;
   line-height: 1.5;
   max-width: 240px;
@@ -149,63 +149,72 @@ html, body {
 <script src="../../shared/r1-stats-engine.js"></script>
 <script src="../../shared/r1-stats-integration.js"></script>
 
-<!-- Optional: uncomment to enable -->
+<!-- Optional — for heavy AI (image/video/music gen, RAG) via your self-hosted gateway: -->
 <!-- <script src="../../shared/r1-backend-client.js"></script> -->
-<!-- <script src="../../shared/r1-stats-engine.js"></script> -->
 
 <script>
+// Main script is IIFE-wrapped so the app's own names never collide with the shared-helper globals
+// (speak/clamp/led/setLED/…). This is the #1 boot-crash class. See docs/R1-APP-STANDARD.md §1.
+(function () {
 "use strict";
 
-// ════════════════════════════════════════════════════════
-// APP STATE
-// ════════════════════════════════════════════════════════
-
+// ── STATE ── persist what the user would hate to lose (see save()/load() below)
 const S = {
   screen: 'home',
 };
-
-// ════════════════════════════════════════════════════════
-// UTILITIES
-// ════════════════════════════════════════════════════════
 
 const $ = (id) => document.getElementById(id);
 
 function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  $(`screen-${name}`).classList.add('active');
+  $(`screen-${name}`)?.classList.add('active'); // ?. guards a missing element (boot-crash class)
   S.screen = name;
 }
 
-function led(color) {
-  try { window.led(color); } catch (_) {}
-}
+// ── INPUT — the R1 control vocabulary. NO keyboard exists on the device. ──
+// (See the table in docs/R1-APP-STANDARD.md §2. All helpers come from shared/r1-sdk-helpers.js.)
 
-function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
-}
-
-// ════════════════════════════════════════════════════════
-// INPUT HANDLING
-// ════════════════════════════════════════════════════════
-
-window.addEventListener('sideClick', () => {
-  // PTT tap: your app action
-  switch (S.screen) {
-    case 'home':
-      // TODO: implement your app's main action
-      speak('App action goes here.');
-      led('blue');
-      break;
-  }
+R1.onScroll({
+  onUp:   () => { /* navigate / aim / adjust up */ },
+  onDown: () => { /* navigate / aim / adjust down */ },
 });
 
-// ════════════════════════════════════════════════════════
-// INITIALIZATION
-// ════════════════════════════════════════════════════════
+R1.onPTT({
+  onPress: () => {                 // PTT tap = PRIMARY action
+    R1.setLED('blue');
+    R1.speak('Action.');
+    save();                        // persist after a state change
+  },
+  onLong: () => { /* hold = secondary / menu */ },
+});
 
-showScreen('home');
-led('off');
-speak('App ready. Press PTT to start.');
+R1.onDoublePTT(() => { /* double-PTT = tertiary (undo, toggle mode) */ });
+
+// Touch = direct manipulation. NEVER call preventDefault on a touch/pointer event — it crashes the
+// R1 WebView ~3s later. Just read e.clientX / e.clientY.
+document.addEventListener('pointerdown', (_e) => { /* e.clientX, e.clientY */ });
+
+// Graceful exit: the back gesture returns the user to the launcher.
+R1.onBackHome(() => R1.exitCreation());
+
+// ── OPTIONAL: earn the AI box (uncomment where it genuinely adds value — not on a calculator) ──
+// const reply = await R1.sendToLLM('your prompt', { systemPrompt: 'be terse' });
+// window.onPluginMessage = (data) => { if (data?.type === 'sttEnded') { /* data.transcript */ } };
+
+// ── PERSISTENCE ──
+async function save() { await R1.storageSet('app_state', S); }                 // plain storage
+async function load() { const v = await R1.storageGet('app_state'); if (v) Object.assign(S, v); }
+// For tokens / PINs / keys use R1.secureGet/secureSet (hardware-encrypted) instead.
+
+// ── INIT ──
+async function init() {
+  await load();
+  showScreen('home');
+  R1.setLED('off');
+  R1.speak('App ready. Press PTT to start.');
+}
+init();
+})();
 </script>
 
 </html>
