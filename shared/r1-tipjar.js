@@ -56,7 +56,7 @@
       .r1tj-dots{display:flex;gap:6px;margin-top:8px;}
       .r1tj-dot{width:7px;height:7px;border-radius:50%;background:#3a3a4a;}
       .r1tj-dot.on{background:${TEAL};}
-      .r1tj-foot{position:absolute;bottom:4px;left:0;width:100%;font-size:8px;color:#55556a;text-align:center;}
+      .r1tj-foot{position:absolute;bottom:4px;left:0;width:100%;font-size:8px;color:#8484a0;text-align:center;}
     `;
     const s = document.createElement("style");
     s.textContent = css;

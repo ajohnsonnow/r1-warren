@@ -4,6 +4,7 @@
 //   node tools/local-builder/verify-app.mjs <slug>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { domLint } from './dom-lint.mjs';
 const ROOT = 'e:/VS_Studio/rabbit-r1-skillz';
 const HERE = `${ROOT}/tools/local-builder`;
 const slug = process.argv[2];
@@ -25,6 +26,8 @@ try {
   errs = rep.reduce((n, f) => n + f.errorCount, 0);
   ids = rep.flatMap((f) => f.messages.filter((m) => m.severity === 2).map((m) => `${m.ruleId || 'PARSE'}:${m.line} ${m.message}`));
 } catch { console.log(`${slug}: FAIL eslint-infra`); process.exit(1); }
-if (errs === 0) { console.log(`${slug}: CLEAN`); process.exit(0); }
-console.log(`${slug}: FAIL (${errs})\n  ` + ids.slice(0, 8).join('\n  '));
+const dom = domLint(html);
+if (errs === 0 && dom.length === 0) { console.log(`${slug}: CLEAN`); process.exit(0); }
+const domMsgs = dom.map((x) => `dom:${x.rule}:L${x.line} ${x.msg}`);
+console.log(`${slug}: FAIL (${errs + dom.length})\n  ` + [...ids, ...domMsgs].slice(0, 10).join('\n  '));
 process.exit(1);

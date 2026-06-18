@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bearing Book</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #0d0608;
+  color: #e8ddd4;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#stage { width: 100%; height: 100%; transition: transform 0.25s ease; transform-origin: 50% 50%; }
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #080305; border-bottom: 1px solid #1e1015;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #a98f97; }
+.hdr-badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #1a0d12; color: #c9b59f; font-weight: 700; }
+
+#body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; text-align: center; }
+
+#heading { font-size: 54px; font-weight: 800; color: #a8d85a; letter-spacing: 0.02em; line-height: 1; }
+#cardinal { font-size: 15px; font-weight: 700; letter-spacing: 0.22em; color: #e8ddd4; }
+.row { display: flex; gap: 14px; margin-top: 6px; }
+.cell { display: flex; flex-direction: column; gap: 1px; }
+.cell .k { font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: #b39aa1; }
+.cell .v { font-size: 13px; font-weight: 700; color: #d9cfc8; }
+
+.hint { font-size: 9px; color: #9a8f93; text-align: center; padding: 3px 6px; border-top: 1px solid #120810; flex-shrink: 0; letter-spacing: 0.02em; background: #080305; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="screen-home" class="screen active">
+    <div class="hdr">
+      <div class="hdr-title">Bearing Book</div>
+      <div class="hdr-badge" id="logs-badge">0 logs</div>
+    </div>
+
+    <div id="body">
+      <div id="heading">—°</div>
+      <div id="cardinal">NO SIGNAL</div>
+      <div class="row">
+        <div class="cell"><span class="k">Target</span><span class="v" id="target-v">90°</span></div>
+        <div class="cell"><span class="k">Home</span><span class="v" id="home-v">— </span></div>
+        <div class="cell"><span class="k">Off home</span><span class="v" id="delta-v">— </span></div>
+      </div>
+    </div>
+
+    <div class="hint" id="hint">PTT=log · 2×PTT=set home · hold=read · scroll=target · rotate=flip · back=exit</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+
+<script>
+// Capability-demo exemplar — the canonical reference for the under-used R1 capabilities:
+// compass (deviceorientation) · rotate · double-PTT · SECURE storage · journal · clean exit.
+// Built to docs/R1-APP-STANDARD.md (IIFE-wrapped, control vocabulary, WCAG-AA, persists, exits).
+(function () {
+"use strict";
+
+const S = { heading: null, target: 90, home: null, logs: 0, orient: 0 };
+const $ = (id) => document.getElementById(id);
+
+const CARDINALS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const cardinal = (deg) => CARDINALS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+const angleDiff = (a, b) => { let d = ((a - b) % 360 + 540) % 360 - 180; return Math.round(d); };
+
+function render() {
+  const h = S.heading;
+  $('heading').textContent = h == null ? '—°' : `${Math.round(h)}°`;        // guard null heading (Class 2b)
+  $('cardinal').textContent = h == null ? 'NO SIGNAL' : cardinal(h);
+  $('target-v').textContent = `${S.target}°`;
+  $('home-v').textContent = S.home == null ? '—' : `${S.home}°`;
+  $('delta-v').textContent = (S.home == null || h == null) ? '—' : `${angleDiff(h, S.home)}°`;
+  $('logs-badge').textContent = `${S.logs} log${S.logs === 1 ? '' : 's'}`;
+}
+
+// ── COMPASS — deviceorientation alpha is the heading (0 = north). ──
+window.addEventListener('deviceorientation', (e) => {
+  const a = (typeof e.webkitCompassHeading === 'number') ? e.webkitCompassHeading : Number(e.alpha);
+  if (!Number.isNaN(a)) { S.heading = a; render(); }
+});
+
+// ── JOURNAL — write a heading note to Rabbithole memory (wantsJournalEntry). ──
+function journal(text) {
+  try { window.creation?.sendMessage({ message: text, wantsJournalEntry: true }); } catch (_) {}
+}
+
+// ── CONTROL VOCABULARY (no keyboard on the device) ──
+R1.onScroll({
+  onUp:   () => { S.target = (S.target + 5) % 360; render(); R1.speak(`Target ${S.target}`); },
+  onDown: () => { S.target = (S.target + 355) % 360; render(); R1.speak(`Target ${S.target}`); },
+});
+
+R1.onPTT({
+  onPress: () => {                                   // PTT = log this heading
+    if (S.heading == null) { R1.speak('No heading yet.'); return; }
+    const deg = Math.round(S.heading);
+    S.logs++;
+    R1.storageSet('bearing_logs', S.logs);           // plain storage (count)
+    journal(`Bearing logged: ${deg}° (${cardinal(deg)}).`);
+    R1.setLED('#a8d85a'); R1.blinkLED?.('#a8d85a', 300);
+    R1.speak(`Logged ${deg} degrees, ${cardinal(deg)}.`);
+    render();
+  },
+  onLong: () => {                                    // hold = read the saved home bearing
+    if (S.home == null) { R1.speak('No home bearing set. Double-press to set one.'); return; }
+    const off = S.heading == null ? null : angleDiff(S.heading, S.home);
+    R1.speak(off == null ? `Home bearing ${S.home} degrees.` : `Home ${S.home}. You are ${Math.abs(off)} degrees ${off >= 0 ? 'right' : 'left'} of home.`);
+  },
+});
+
+// double-PTT = set the current heading as HOME, in hardware-encrypted SECURE storage.
+R1.onDoublePTT(async () => {
+  if (S.heading == null) { R1.speak('No heading yet.'); return; }
+  S.home = Math.round(S.heading);
+  await R1.secureSet('home_bearing', S.home);        // secure (hw-encrypted) storage
+  R1.setLED('#5a8ad4');
+  R1.speak(`Home bearing set to ${S.home} degrees.`);
+  render();
+});
+
+// rotate = flip the whole readout (orientation-aware UI). detail is 0–3.
+R1.onRotate((o) => {
+  S.orient = ((Number(o) || 0) % 4 + 4) % 4;
+  $('stage').style.transform = `rotate(${S.orient * 90}deg)`;
+});
+
+// back gesture = graceful exit to the launcher.
+R1.onBackHome(() => R1.exitCreation());
+
+// ── INIT ── restore plain log count + the secure home bearing.
+async function init() {
+  const logs = await R1.storageGet('bearing_logs');
+  if (typeof logs === 'number') S.logs = logs;
+  const home = await R1.secureGet('home_bearing');
+  if (typeof home === 'number') S.home = home;
+  render();
+  R1.setLED('off');
+  R1.speak('Bearing Book ready. Point the device; press to log a heading.');
+}
+init();
+})();
+</script>
+
+</html>
