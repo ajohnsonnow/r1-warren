@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>First Aid Pro</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid #E24B4A;
+}
+
+#container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  text-align: center;
+  gap: 12px;
+}
+
+#icon {
+  font-size: 42px;
+  line-height: 1;
+}
+
+#title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+#status {
+  font-size: 12px;
+  color: #aaaaaa;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  min-height: 16px;
+}
+
+#current-step {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  background: rgba(226, 75, 74, 0.08);
+  border: 1px solid rgba(226, 75, 74, 0.2);
+  border-radius: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+  word-wrap: break-word;
+  min-height: 60px;
+}
+
+#hint {
+  font-size: 10px;
+  color: #777777;
+  letter-spacing: 0.02em;
+  margin-top: auto;
+  padding-top: 4px;
+}
+</style>
+</head>
+<body>
+<div id="container">
+  <div id="icon">🏥</div>
+  <div id="title">First Aid</div>
+  <div id="status">Ready</div>
+  <div id="current-step">Describe the emergency. Press PTT.</div>
+  <div id="hint">PTT to describe situation · Side click to advance steps</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = {
+  appId: 'first-aid-pro',
+  appName: 'First Aid Pro',
+  appIcon: '🏥',
+  version: '1.0.0',
+  xpPerSession: 25,
+  statKeys: [
+    { key: 'sessionCount', label: 'Sessions', icon: '📋' },
+    { key: 'stepsGuided', label: 'Steps Guided', icon: '👣' },
+    { key: 'emergenciesHandled', label: 'Emergencies', icon: '🆘' },
+  ],
+  levelTitles: [
+    [1, 'Responder'], [5, 'Guardian'], [10, 'Lifesaver'], [20, 'First Aid Expert'],
+  ],
+  achievements: [
+    { id: 'first_aid', name: 'First Aid', icon: '✅', rarity: 'common', condition: (s) => s.sessionCount >= 1 },
+    { id: 'guide_five', name: 'Guide Five', icon: '🎯', rarity: 'uncommon', condition: (s) => s.stepsGuided >= 5 },
+    { id: 'lifesaver', name: 'Lifesaver', icon: '💪', rarity: 'epic', condition: (s) => s.emergenciesHandled >= 10 },
+  ],
+};
+
+(function(){"use strict";
+
+const PROCEDURES = {
+  cpr: {
+    name: 'CPR (Cardiopulmonary Resuscitation)',
+    steps: [
+      'Call 911 immediately.',
+      'Place person on firm, flat surface.',
+      'Tilt head back, lift chin to open airway.',
+      'Place heel of hand on center of chest.',
+      'Place other hand on top, press hard and fast.',
+      'Perform chest compressions at 100-120 per minute.',
+      'After 30 compressions, give 2 rescue breaths.',
+      'Continue CPR until help arrives or person recovers.',
+    ],
+  },
+  choking: {
+    name: 'Choking - Heimlich Maneuver',
+    steps: [
+      'Ask: Can you speak or cough?',
+      'If yes, encourage coughing. Do not interfere.',
+      'If no, stand behind the person.',
+      'Place fist above navel, below ribcage.',
+      'Grasp fist with other hand.',
+      'Press hard into abdomen with quick, upward thrusts.',
+      'Repeat thrusts until object dislodges.',
+      'Call 911 if object does not come out.',
+    ],
+  },
+  bleeding: {
+    name: 'Severe Bleeding Control',
+    steps: [
+      'Call 911 for severe bleeding.',
+      'Do not remove any embedded objects.',
+      'Apply direct pressure with clean cloth.',
+      'Keep pressure on for 10 to 15 minutes.',
+      'Add cloth on top if blood soaks through.',
+      'Elevate injured area above heart if possible.',
+      'Apply pressure bandage when bleeding slows.',
+      'Rest the injured area and keep it elevated.',
+    ],
+  },
+  burns: {
+    name: 'Burn Treatment',
+    steps: [
+      'Call 911 for severe burns.',
+      'Remove person from heat source.',
+      'Cool burn with cool (not cold) running water.',
+      'Cool for 10 to 20 minutes.',
+      'Remove jewelry and tight clothing.',
+      'Do not apply ice or ice water directly.',
+      'Cover with dry, clean cloth.',
+      'Do not pop any blisters.',
+    ],
+  },
+  shock: {
+    name: 'Shock Treatment',
+    steps: [
+      'Lay person flat on back.',
+      'Elevate legs about 12 inches above heart.',
+      'Keep person warm with blankets.',
+      'Do not move person unnecessarily.',
+      'Do not give food or drinks.',
+      'Monitor breathing and consciousness.',
+      'Prepare for CPR if needed.',
+      'Call 911 and stay calm.',
+    ],
+  },
+  seizure: {
+    name: 'Seizure Response',
+    steps: [
+      'Keep person safe from injury.',
+      'Clear area of hard or sharp objects.',
+      'Do not hold or restrict person.',
+      'Do not put anything in mouth.',
+      'Turn head to side if possible to clear airway.',
+      'Stay with person and time the seizure.',
+      'Call 911 if first seizure or lasts over 5 minutes.',
+      'Be ready to perform CPR if needed.',
+    ],
+  },
+  allergy: {
+    name: 'Severe Allergic Reaction',
+    steps: [
+      'Call 911 immediately.',
+      'If epinephrine auto-injector available, use it.',
+      'Inject into outer thigh, can inject through clothes.',
+      'Leave auto-injector in place for 3 to 10 seconds.',
+      'Massage injection site for 10 seconds.',
+      'Use a second auto-injector in 5 to 15 minutes if needed.',
+      'Lay person flat, elevate legs unless vomiting.',
+      'Monitor breathing. Be ready for CPR.',
+    ],
+  },
+  stroke: {
+    name: 'Stroke Recognition (FAST)',
+    steps: [
+      'F: Face - Ask person to smile. Check for drooping.',
+      'A: Arms - Raise both arms. Check for drift or weakness.',
+      'S: Speech - Repeat simple phrase. Check for slurring.',
+      'T: Time - Note time of first symptoms.',
+      'Call 911 immediately if ANY sign is present.',
+      'Do not give food or drink.',
+      'Keep person calm and comfortable.',
+      'Write down time of symptom onset for paramedics.',
+    ],
+  },
+};
+
+const $icon = document.getElementById('icon');
+const $title = document.getElementById('title');
+const $status = document.getElementById('status');
+const $step = document.getElementById('current-step');
+const $hint = document.getElementById('hint');
+
+let currentProcedure = null;
+let currentStepIndex = 0;
+let isListening = false;
+let isSpeaking = false;
+let statsEngine = null;
+
+async function initStats() {
+  try {
+    statsEngine = new R1Stats(window.R1StatsConfig);
+    await statsEngine.load();
+  } catch (e) {
+    console.warn('Stats engine unavailable');
+  }
+}
+
+async function setLEDEmergency() {
+  try {
+    R1.blinkLED('red', { intervalMs: 400, count: 3 });
+  } catch (e) {}
+}
+
+async function recordStats() {
+  if (!statsEngine) return;
+  try {
+    await statsEngine.recordSession();
+    if (currentProcedure) {
+      await statsEngine.increment('emergenciesHandled');
+    }
+    await statsEngine.increment('sessionCount');
+    await statsEngine.update('stepsGuided', currentStepIndex, Math.max);
+  } catch (e) {}
+}
+
+async function speakText(text) {
+  if (isSpeaking) return;
+  isSpeaking = true;
+  try {
+    await R1.speak(text);
+  } catch (e) {
+    console.warn('TTS error:', e);
+  }
+  isSpeaking = false;
+}
+
+function updateDisplay() {
+  if (!currentProcedure) {
+    $icon.textContent = '🏥';
+    $title.textContent = 'First Aid';
+    $status.textContent = 'Ready';
+    $step.textContent = 'Describe the emergency. Press PTT.';
+    $hint.textContent = 'PTT to describe situation · Side click to advance steps';
+    R1.setLED('off');
+    return;
+  }
+
+  $icon.textContent = '🆘';
+  $title.textContent = currentProcedure.name;
+  $status.textContent = `Step ${currentStepIndex + 1} of ${currentProcedure.steps.length}`;
+  $step.textContent = currentProcedure.steps[currentStepIndex];
+  $hint.textContent = 'PTT to repeat step · Side click to advance · Scroll for next';
+
+  setLEDEmergency();
+}
+
+async function describeEmergency(transcript) {
+  if (!transcript || !transcript.trim()) {
+    await speakText('I did not catch that. Try again.');
+    return;
+  }
+
+  $status.textContent = 'Analyzing...';
+  $step.textContent = 'Analyzing emergency...';
+
+  try {
+    const systemPrompt = 'You are an emergency medical triage AI. The user is describing an emergency medical situation. Respond with ONLY the emergency type in JSON: {"type":"cpr"|"choking"|"bleeding"|"burns"|"shock"|"seizure"|"allergy"|"stroke"}';
+
+    const response = await R1.sendToLLM(transcript, { speak: false, systemPrompt });
+    const match = String(response).match(/\{[\s\S]*?\}/);
+    const parsed = match ? JSON.parse(match[0]) : null;
+    const emergencyType = parsed?.type || 'cpr';
+
+    if (PROCEDURES[emergencyType]) {
+      currentProcedure = PROCEDURES[emergencyType];
+      currentStepIndex = 0;
+      updateDisplay();
+
+      const intro = `Emergency: ${currentProcedure.name}. I will guide you through each step. Step ${currentStepIndex + 1}: ${currentProcedure.steps[currentStepIndex]}`;
+      await speakText(intro);
+      await recordStats();
+    } else {
+      await speakText('Emergency type not recognized. Try describing again.');
+      currentProcedure = null;
+      updateDisplay();
+    }
+  } catch (e) {
+    console.warn('LLM error:', e);
+    await speakText('Connection issue. Try again.');
+    currentProcedure = null;
+    updateDisplay();
+  }
+}
+
+async function advanceStep() {
+  if (!currentProcedure) return;
+
+  currentStepIndex++;
+  if (currentStepIndex >= currentProcedure.steps.length) {
+    const summary = `All steps completed for ${currentProcedure.name}. Help should be arriving. Stay calm.`;
+    await speakText(summary);
+    currentProcedure = null;
+    currentStepIndex = 0;
+    updateDisplay();
+    return;
+  }
+
+  updateDisplay();
+  const text = `Step ${currentStepIndex + 1}: ${currentProcedure.steps[currentStepIndex]}`;
+  await speakText(text);
+}
+
+async function repeatStep() {
+  if (!currentProcedure) {
+    await speakText('Describe the emergency. Press and hold for 2 seconds to specify type.');
+    return;
+  }
+
+  const text = `Step ${currentStepIndex + 1}: ${currentProcedure.steps[currentStepIndex]}`;
+  await speakText(text);
+}
+
+window.onPluginMessage = function(data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && isListening) {
+    isListening = false;
+    const transcript = (data.transcript || '').trim();
+    if (!currentProcedure) {
+      describeEmergency(transcript);
+    } else {
+      repeatStep();
+    }
+  }
+};
+
+document.addEventListener('sideClick', function() {
+  if (isListening || isSpeaking) return;
+  if (!currentProcedure) {
+    isListening = true;
+    $status.textContent = 'Listening...';
+    $step.textContent = 'Describe what happened...';
+    try {
+      CreationVoiceHandler.postMessage('start');
+    } catch (e) {}
+  } else {
+    advanceStep();
+  }
+});
+
+document.addEventListener('scrollDown', function() {
+  if (!currentProcedure || currentStepIndex >= currentProcedure.steps.length - 1) return;
+  advanceStep();
+});
+
+document.addEventListener('scrollUp', function() {
+  if (!currentProcedure || currentStepIndex <= 0) return;
+  currentStepIndex--;
+  updateDisplay();
+  const text = `Step ${currentStepIndex + 1}: ${currentProcedure.steps[currentStepIndex]}`;
+  speakText(text);
+});
+
+initStats();
+updateDisplay();
+speakText('First Aid Pro ready. Describe your emergency when ready.');
+})();
+</script>
+</body>
+</html>
