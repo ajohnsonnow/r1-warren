@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Allergy Voice Card</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0a0a0f;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  border: 5px solid #639922;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.screen.active {
+  display: flex;
+}
+
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  background: #080305;
+  border-bottom: 1px solid #1e1015;
+  flex-shrink: 0;
+  height: 26px;
+}
+
+.hdr-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #88727a;
+}
+
+.hdr-icon {
+  font-size: 12px;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px 12px;
+  text-align: center;
+  overflow: hidden;
+}
+
+.hint {
+  font-size: 8px;
+  color: #6f6d7a;
+  padding: 3px 6px;
+  border-top: 1px solid #120810;
+  flex-shrink: 0;
+  background: #080305;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Main screen */
+#screen-main .body {
+  gap: 12px;
+}
+
+.status-icon {
+  font-size: 28px;
+}
+
+.status-text {
+  font-size: 11px;
+  color: #b8b6c0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.3;
+}
+
+.allergy-display {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  word-wrap: break-word;
+  overflow: hidden;
+  padding: 6px;
+  line-height: 1.2;
+}
+
+.language-indicator {
+  font-size: 9px;
+  color: #7f7d8a;
+  height: 14px;
+}
+
+/* Recording screen */
+.recording-indicator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pulse {
+  font-size: 32px;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.recording-label {
+  font-size: 10px;
+  color: #b8b6c0;
+}
+
+/* Browse screen */
+.card-list {
+  flex: 1;
+  width: 100%;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.card-item {
+  padding: 6px 8px;
+  margin: 3px 4px;
+  background: #1a1620;
+  border: 1px solid #2a2630;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #d0ccd8;
+  cursor: pointer;
+}
+
+.card-item:hover {
+  background: #231d2a;
+  border-color: #3a3640;
+}
+
+.card-date {
+  font-size: 8px;
+  color: #7f7d8a;
+  margin-top: 2px;
+}
+
+.empty-message {
+  font-size: 10px;
+  color: #7f7d8a;
+  padding: 20px 10px;
+  text-align: center;
+}
+
+.language-picker {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  width: 100%;
+  max-height: 100px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.lang-btn {
+  padding: 6px;
+  background: #1a1620;
+  border: 1px solid #2a2630;
+  color: #d0ccd8;
+  font-size: 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.lang-btn.active {
+  background: #2a7f5a;
+  border-color: #1D9E75;
+  color: #fff;
+  font-weight: 600;
+}
+
+.lang-btn:hover {
+  background: #231d2a;
+  border-color: #3a3640;
+}
+
+/* Loading state */
+.loading {
+  font-size: 11px;
+  color: #b8b6c0;
+}
+
+.spinner {
+  display: inline-block;
+  animation: spin 1s linear infinite;
+  margin-right: 4px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+</style>
+</head>
+<body>
+
+<!-- MAIN SCREEN -->
+<div id="screen-main" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">🏥 Allergies</div>
+    <div class="hdr-icon" id="record-indicator">🎤</div>
+  </div>
+  <div class="body">
+    <div class="status-icon" id="main-icon">🗣️</div>
+    <div class="status-text" id="main-status">Press PTT to record</div>
+    <div class="allergy-display" id="allergy-text">No allergies recorded</div>
+    <div class="language-indicator" id="lang-display">English</div>
+  </div>
+  <div class="hint">Scroll: language • Long press: save • 2× PTT: browse</div>
+</div>
+
+<!-- RECORDING SCREEN -->
+<div id="screen-recording" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">🎙️ Recording</div>
+    <div class="hdr-icon">⏺️</div>
+  </div>
+  <div class="body">
+    <div class="recording-indicator">
+      <div class="pulse">🎤</div>
+      <div class="recording-label">Listening...</div>
+      <div class="status-text" id="recording-status">Say your allergies</div>
+    </div>
+  </div>
+  <div class="hint">Release PTT when done</div>
+</div>
+
+<!-- PROCESSING SCREEN -->
+<div id="screen-processing" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">⚙️ Processing</div>
+    <div class="hdr-icon">✨</div>
+  </div>
+  <div class="body">
+    <div class="loading"><span class="spinner">⟳</span>Processing...</div>
+  </div>
+  <div class="hint">Creating allergy card</div>
+</div>
+
+<!-- LANGUAGE PICKER SCREEN -->
+<div id="screen-language" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">🌍 Languages</div>
+    <div class="hdr-icon">🗣️</div>
+  </div>
+  <div class="body">
+    <div class="language-picker" id="lang-picker"></div>
+  </div>
+  <div class="hint">Select language • PTT: listen</div>
+</div>
+
+<!-- BROWSE SCREEN -->
+<div id="screen-browse" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">📋 Cards</div>
+    <div class="hdr-icon">💾</div>
+  </div>
+  <div class="body">
+    <div class="card-list" id="card-list"></div>
+  </div>
+  <div class="hint">Scroll: browse • PTT: listen</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+"use strict";
+
+const R1StatsConfig = {
+  appName: "Allergy Voice Card",
+  appIcon: "🏥",
+  version: "1.0.0",
+  xpPerSession: 25,
+  statKeys: [
+    { key: "cardsCreated", label: "Cards Created", icon: "💾" },
+    { key: "languagesUsed", label: "Languages Used", icon: "🌍" },
+    { key: "timesSpoken", label: "Times Spoken", icon: "🎤" },
+  ],
+  levelTitles: [
+    [1, "Newcomer"], [5, "Communicator"], [15, "Polyglot"],
+    [30, "Guardian"], [50, "Master"],
+  ],
+  achievements: [
+    { id: "first_card", name: "First Card", icon: "✅", rarity: "common",
+      condition: (s) => s.cardsCreated >= 1 },
+    { id: "multilingual", name: "Polyglot", icon: "🌍", rarity: "uncommon",
+      condition: (s) => s.languagesUsed >= 4 },
+    { id: "frequent_speaker", name: "Voice Master", icon: "🎤", rarity: "rare",
+      condition: (s) => s.timesSpoken >= 20 },
+  ],
+};
+
+(function init() {
+  const LANGUAGES = [
+    { code: "en", name: "English", label: "English", nativeName: "English" },
+    { code: "es", name: "Español", label: "Spanish", nativeName: "Español" },
+    { code: "fr", name: "Français", label: "French", nativeName: "Français" },
+    { code: "it", name: "Italiano", label: "Italian", nativeName: "Italiano" },
+    { code: "ja", name: "日本語", label: "Japanese", nativeName: "日本語" },
+    { code: "zh", name: "中文", label: "Chinese", nativeName: "中文" },
+    { code: "de", name: "Deutsch", label: "German", nativeName: "Deutsch" },
+    { code: "ar", name: "العربية", label: "Arabic", nativeName: "العربية" },
+  ];
+
+  const VOICE_PROMPTS = {
+    en: (allergy) => `You are creating a clear, travel-friendly allergy statement. Given the user's allergy statement: "${allergy}", create a very clear, direct sentence that lists all allergies separated by commas. Format: "I am allergic to [items]." Keep it simple, direct, and 1-2 sentences max. Only return the statement, nothing else.`,
+    es: (allergy) => `Eres un asistente que crea declaraciones claras de alergias. Dado: "${allergy}", crea una oración clara y directa en español. Formato: "Soy alérgico a [items]." Sé simple y directo. Solo devuelve la declaración, nada más.`,
+    fr: (allergy) => `Vous créez une déclaration d'allergie claire. Donné: "${allergy}", créez une phrase claire en français. Format: "Je suis allergique à [items]." Soyez simple et direct. Retournez uniquement la déclaration.`,
+    it: (allergy) => `Crei dichiarazioni di allergia chiare. Dato: "${allergy}", crei una frase chiara in italiano. Formato: "Sono allergico a [items]." Sia semplice e diretto. Restituisci solo la dichiarazione.`,
+    ja: (allergy) => `アレルギー声明を作成します。与えられたもの: "${allergy}"、日本語で明確な文を作成してください。形式: "私は[items]にアレルギーがあります。"シンプルで直接的でください。ステートメントのみを返してください。`,
+    zh: (allergy) => `您创建清晰的过敏症声明。给定："${allergy}"，用中文创建一句清晰的句子。格式："我对[items]过敏。"保持简单直接。仅返回声明。`,
+    de: (allergy) => `Sie erstellen klare Allergieerklärungen. Gegeben: "${allergy}", erstellen Sie einen klaren Satz auf Deutsch. Format: "Ich bin gegen [items] allergisch." Seien Sie einfach und direkt. Geben Sie nur die Erklärung zurück.`,
+    ar: (allergy) => `أنت تنشئ بيانات حساسية واضحة. معطى: "${allergy}"، أنشئ جملة واضحة بالعربية. الصيغة: "أنا حساس من [items]." كن بسيط ومباشر. أرجع البيان فقط.`,
+  };
+
+  const VoiceRates = {
+    en: 1.0, es: 0.95, fr: 0.95, it: 0.95,
+    ja: 0.85, zh: 0.8, de: 0.9, ar: 0.9,
+  };
+
+  let state = {
+    allergyRaw: null,
+    allergyProcessed: {},
+    selectedLanguage: "en",
+    savedCards: [],
+    isRecording: false,
+    currentScreen: "main",
+    stats: null,
+    cardIndex: 0,
+  };
+
+  let cleanups = [];
+  let ledCleanup = null;
+
+  async function boot() {
+    state.stats = new R1Stats(R1StatsConfig);
+    await state.stats.load();
+    await loadSavedCards();
+    renderLanguagePicker();
+    setupControls();
+    showScreen("main");
+    updateMainDisplay();
+  }
+
+  async function loadSavedCards() {
+    const keys = await R1.storageList("allergy:");
+    state.savedCards = [];
+    for (const key of keys) {
+      const card = await R1.storageGet(key);
+      if (card) state.savedCards.push(card);
+    }
+    state.savedCards.sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  function renderLanguagePicker() {
+    const picker = document.getElementById("lang-picker");
+    picker.innerHTML = LANGUAGES.map(lang => `
+      <button class="lang-btn ${lang.code === state.selectedLanguage ? "active" : ""}"
+              data-code="${lang.code}">
+        ${lang.nativeName} (${lang.label})
+      </button>
+    `).join("");
+
+    picker.querySelectorAll(".lang-btn").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        state.selectedLanguage = btn.dataset.code;
+        renderLanguagePicker();
+        updateMainDisplay();
+      });
+    });
+  }
+
+  function setupControls() {
+    cleanups.push(
+      R1.onDoublePTT(
+        () => {
+          if (state.currentScreen === "main") {
+            showScreen("browse");
+            renderBrowseScreen();
+          } else if (state.currentScreen === "browse") {
+            showScreen("main");
+          }
+        },
+        async () => {
+          if (state.currentScreen === "main") {
+            await startRecording();
+          } else if (state.currentScreen === "browse" && state.savedCards.length > 0) {
+            await playCurrentCard();
+          } else if (state.currentScreen === "language" && state.allergyProcessed[state.selectedLanguage]) {
+            await playInLanguage();
+          }
+        }
+      )
+    );
+
+    cleanups.push(
+      R1.onScroll({
+        onDown: () => {
+          if (state.currentScreen === "main") {
+            showScreen("language");
+          } else if (state.currentScreen === "language") {
+            showScreen("main");
+          } else if (state.currentScreen === "browse") {
+            cycleCard(1);
+          }
+        },
+        onUp: () => {
+          if (state.currentScreen === "main") {
+            showScreen("language");
+          } else if (state.currentScreen === "language") {
+            showScreen("main");
+          } else if (state.currentScreen === "browse") {
+            cycleCard(-1);
+          }
+        },
+      })
+    );
+
+    let longPressTimer = null;
+    window.addEventListener("longPressStart", () => {
+      if (state.currentScreen === "main" && state.allergyProcessed[state.selectedLanguage]) {
+        longPressTimer = setTimeout(() => {
+          saveCard();
+        }, 300);
+      }
+    });
+
+    window.addEventListener("longPressEnd", () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    });
+
+    window.onPluginMessage = async (msg) => {
+      if (state.isRecording && msg?.type === "speech") {
+        state.isRecording = false;
+        state.allergyRaw = msg.transcript || "";
+        showScreen("processing");
+        await processAllergy(state.allergyRaw);
+        showScreen("main");
+        updateMainDisplay();
+        await state.stats?.increment("timesSpoken");
+        await state.stats?.recordSession();
+      }
+    };
+
+    window.addEventListener("backHome", () => {
+      cleanup();
+    });
+  }
+
+  async function startRecording() {
+    if (state.currentScreen !== "main") return;
+    state.isRecording = true;
+    showScreen("recording");
+    document.getElementById("record-indicator").textContent = "⏺️";
+    if (ledCleanup) ledCleanup();
+    ledCleanup = R1.blinkLED("red", { intervalMs: 300, count: 100 });
+
+    try {
+      await window.creation?.sendMessage({
+        wantsR1Response: false,
+        requestSTT: true,
+        transcribeOptions: {
+          language: "auto",
+          maxDuration: 15000,
+        },
+      });
+    } catch (e) {
+      console.error("STT error:", e);
+      state.isRecording = false;
+      showScreen("main");
+    }
+  }
+
+  async function processAllergy(rawInput) {
+    if (!rawInput) return;
+
+    for (const lang of LANGUAGES) {
+      const prompt = VOICE_PROMPTS[lang.code](rawInput);
+      try {
+        const response = await R1.sendToLLM(prompt, { speak: false });
+        state.allergyProcessed[lang.code] = response.trim() || rawInput;
+      } catch (e) {
+        console.error(`Error processing ${lang.code}:`, e);
+        state.allergyProcessed[lang.code] = rawInput;
+      }
+    }
+
+    if (ledCleanup) {
+      ledCleanup();
+      ledCleanup = null;
+    }
+    document.getElementById("record-indicator").textContent = "🎤";
+    await state.stats?.increment("cardsCreated");
+  }
+
+  async function playInLanguage() {
+    if (!state.allergyProcessed[state.selectedLanguage]) return;
+
+    const text = state.allergyProcessed[state.selectedLanguage];
+    const rate = VoiceRates[state.selectedLanguage] || 1.0;
+
+    try {
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.lang = mapToSpeechLang(state.selectedLanguage);
+      msg.rate = rate;
+      msg.volume = 1.0;
+      msg.pitch = 1.0;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(msg);
+      await state.stats?.increment("languagesUsed");
+    } catch (e) {
+      console.error("TTS error:", e);
+    }
+  }
+
+  async function playCurrentCard() {
+    if (state.savedCards.length === 0) return;
+    const card = state.savedCards[state.cardIndex || 0];
+    if (!card) return;
+
+    const text = card.processed[state.selectedLanguage] || card.processed.en;
+    const rate = VoiceRates[state.selectedLanguage] || 1.0;
+
+    try {
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.lang = mapToSpeechLang(state.selectedLanguage);
+      msg.rate = rate;
+      msg.volume = 1.0;
+      msg.pitch = 1.0;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(msg);
+    } catch (e) {
+      console.error("TTS error:", e);
+    }
+  }
+
+  function mapToSpeechLang(code) {
+    const map = {
+      en: "en-US", es: "es-ES", fr: "fr-FR", it: "it-IT",
+      ja: "ja-JP", zh: "zh-CN", de: "de-DE", ar: "ar-SA",
+    };
+    return map[code] || "en-US";
+  }
+
+  async function saveCard() {
+    if (!state.allergyProcessed.en) return;
+
+    const card = {
+      id: Date.now().toString(36),
+      timestamp: Date.now(),
+      raw: state.allergyRaw,
+      processed: state.allergyProcessed,
+    };
+
+    await R1.storageSet(`allergy:${card.id}`, card);
+    state.savedCards.unshift(card);
+    state.cardIndex = 0;
+    R1.setLED("green", { pulseMs: 600 });
+
+    if (ledCleanup) ledCleanup();
+    ledCleanup = R1.blinkLED("green", { intervalMs: 200, count: 2 });
+  }
+
+  function cycleCard(dir) {
+    state.cardIndex = (state.cardIndex || 0) + dir;
+    if (state.cardIndex < 0) state.cardIndex = state.savedCards.length - 1;
+    if (state.cardIndex >= state.savedCards.length) state.cardIndex = 0;
+    renderBrowseScreen();
+  }
+
+  function renderBrowseScreen() {
+    const list = document.getElementById("card-list");
+    if (state.savedCards.length === 0) {
+      list.innerHTML = '<div class="empty-message">No cards saved yet<br>Create one first!</div>';
+      return;
+    }
+
+    const idx = state.cardIndex || 0;
+    const card = state.savedCards[idx];
+    const date = new Date(card.timestamp).toLocaleDateString();
+    const preview = (card.processed.en || card.raw).substring(0, 60);
+
+    list.innerHTML = `
+      <div class="card-item">
+        <div>${preview}${preview.length >= 60 ? "..." : ""}</div>
+        <div class="card-date">${date}</div>
+        <div style="font-size: 8px; margin-top: 2px; color: #7f7d8a;">
+          Card ${idx + 1} of ${state.savedCards.length}
+        </div>
+      </div>
+    `;
+  }
+
+  function showScreen(name) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById(`screen-${name}`).classList.add("active");
+    state.currentScreen = name;
+  }
+
+  function updateMainDisplay() {
+    const text = state.allergyProcessed[state.selectedLanguage] || "No allergies recorded";
+    const langName = LANGUAGES.find(l => l.code === state.selectedLanguage)?.nativeName || "English";
+
+    document.getElementById("allergy-text").textContent = text;
+    document.getElementById("lang-display").textContent = langName;
+    document.getElementById("main-icon").textContent = state.allergyRaw ? "💪" : "🗣️";
+    document.getElementById("main-status").textContent = state.allergyRaw
+      ? `${state.savedCards.length} saved • Long press to save`
+      : "Press PTT to record";
+  }
+
+  function cleanup() {
+    cleanups.forEach(fn => fn?.());
+    if (ledCleanup) ledCleanup();
+    speechSynthesis.cancel();
+  }
+
+  boot().catch(console.error);
+})();
+</script>
+</body>
+</html>
