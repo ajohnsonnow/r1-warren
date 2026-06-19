@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Logic Master</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #1a0a1a; color: #ffaaff;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #ff66ff; }
+#puzzle { font-size: 13px; color: #ffbbff; line-height: 1.4; text-align: center; min-height: 60px; }
+#status { font-size: 12px; color: #dd99dd; letter-spacing: 0.08em; text-transform: uppercase; }
+#progress { font-size: 14px; color: #ff99ff; font-weight: 700; }
+#score { font-size: 13px; color: #99ff99; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #664466; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Logic Master</div>
+<div id="puzzle">Ready for a puzzle</div>
+<div id="status">Click to start</div>
+<div id="progress">0/10</div>
+<div id="score"></div>
+<div id="hint">Listen · Speak solution · Long press = hint</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'logic-master', appName: 'Logic Master', appIcon: '🎯' };
+(function(){"use strict";
+  const $puzzle = document.getElementById('puzzle');
+  const $status = document.getElementById('status');
+  const $progress = document.getElementById('progress');
+  const $score = document.getElementById('score');
+
+  const puzzles = [
+    { puzzle: 'All men are mortal. Socrates is a man. Is Socrates mortal?', answer: 'yes', explanation: 'Logical deduction: if all X are Y, and Z is X, then Z is Y.' },
+    { puzzle: 'A man is found hanged in a locked room with just a stool. How?', answer: 'stool', explanation: 'He stood on a stool, then kicked it away.' },
+    { puzzle: 'Two people enter a room. Three leave. How?', answer: 'two pregnant', explanation: 'Two of the three who left were inside one of the two people.' },
+    { puzzle: 'What has cities but no houses, forests but no trees, and water but no fish?', answer: 'map', explanation: 'A map is a representation.' },
+    { puzzle: 'A woman shoots her husband, drowns him, and hangs him. Right after, they enjoy a meal together. How?', answer: 'photograph', explanation: 'She shot his photograph, drowned it in water, and hanged it to dry.' },
+    { puzzle: 'If A is B and B is C, is A C? Yes or no.', answer: 'yes', explanation: 'Transitivity of equality.' },
+    { puzzle: 'I speak without a mouth and hear without ears. What am I?', answer: 'echo', explanation: 'An echo repeats sound.' },
+    { puzzle: 'The more you take, the more you leave behind. What am I?', answer: 'footsteps', explanation: 'Taking steps leaves footprints behind.' },
+    { puzzle: 'A farmer has 17 animals: cows, pigs, and chickens. Cows are 4 legs, pigs are 4 legs, chickens are 2 legs. He has 8 cows. How many legs total if pigs equal chickens?', answer: '74', explanation: '8 cows = 32 legs, 4 pigs + 4 chickens + 1 other = 16+8+4 = 28 legs. Total = 60 legs. (Or calculate total before solving.)' },
+    { puzzle: 'A doctor and his son were in a car accident. The doctor died. The son was taken to surgery. The surgeon said, I cannot operate, this is my son. How?', answer: 'mother', explanation: 'The surgeon was his mother.' }
+  ];
+
+  let sessionActive = false;
+  let problemIdx = 0;
+  let correct = 0;
+  let currentPuzzle = null;
+  let hasHinted = false;
+
+  function presentPuzzle() {
+    if (problemIdx >= 10) {
+      endSession();
+      return;
+    }
+    currentPuzzle = puzzles[problemIdx];
+    $puzzle.textContent = currentPuzzle.puzzle;
+    $status.textContent = 'Say your answer';
+    $progress.textContent = `${problemIdx + 1}/10`;
+    hasHinted = false;
+    speak(currentPuzzle.puzzle);
+  }
+
+  function checkAnswer(userResponse) {
+    const userAnswer = userResponse.toLowerCase().trim();
+    const expectedAnswer = currentPuzzle.answer.toLowerCase();
+    const isCorrect = userAnswer.includes(expectedAnswer) || expectedAnswer.includes(userAnswer);
+
+    if (isCorrect) {
+      correct++;
+      setLED('green');
+      $status.textContent = '✓ Correct!';
+      speak(currentPuzzle.explanation);
+    } else {
+      setLED('red');
+      $status.textContent = `✗ Answer: ${currentPuzzle.answer}`;
+      speak(`The answer is ${currentPuzzle.answer}. ${currentPuzzle.explanation}`);
+    }
+
+    problemIdx++;
+    setTimeout(() => {
+      setLED('off');
+      presentPuzzle();
+    }, 2000);
+  }
+
+  function giveHint() {
+    if (!currentPuzzle || hasHinted) return;
+    hasHinted = true;
+    speak('Hint: ' + currentPuzzle.explanation.split('.')[0]);
+  }
+
+  function endSession() {
+    sessionActive = false;
+    const accuracy = Math.round((correct / 10) * 100);
+    $status.textContent = `${accuracy}% correct`;
+    $score.textContent = `${correct}/10 solved`;
+    speak(`Session complete. ${correct} out of 10 correct. ${accuracy} percent accuracy`);
+
+    const tracker = new window.R1Gamification.ScoreTracker('logic-master');
+    tracker.addScore(accuracy, { correct });
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    problemIdx = 0;
+    correct = 0;
+    $score.textContent = '';
+    speak('Logic puzzle session starting');
+    setTimeout(presentPuzzle, 500);
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && sessionActive && currentPuzzle) {
+      checkAnswer(msg.transcript);
+    }
+  };
+
+  document.addEventListener('sideClick', startSession);
+  document.addEventListener('longPressStart', giveHint);
+})();
+</script>
+</body>
+</html>

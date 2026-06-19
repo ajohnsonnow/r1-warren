@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Attention Test</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #1a0a0a; color: #ffdddd;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #ff9999; }
+#stimulus { font-size: 72px; font-weight: 700; min-height: 100px; display: flex; align-items: center; justify-content: center; }
+#status { font-size: 13px; color: #dd9999; letter-spacing: 0.08em; text-transform: uppercase; }
+#results { font-size: 13px; color: #ffbbbb; text-align: center; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #884444; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">SART: Sustained Attention</div>
+<div id="stimulus"></div>
+<div id="status">Ready</div>
+<div id="results"></div>
+<div id="hint">Click for every number except 3 · Double click = start</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'attention-test', appName: 'Attention Test', appIcon: '👁️' };
+(function(){"use strict";
+  const $title = document.getElementById('title');
+  const $stimulus = document.getElementById('stimulus');
+  const $status = document.getElementById('status');
+  const $results = document.getElementById('results');
+
+  let sequence = [];
+  let currentIdx = 0;
+  let sessionActive = false;
+  let responses = [];
+  let timeouts = [];
+
+  function generateSequence() {
+    sequence = [];
+    for (let i = 0; i < 20; i++) {
+      sequence.push(Math.floor(Math.random() * 10));
+    }
+    // Ensure at least 3 threes
+    const threeIndices = sequence.map((n, i) => n === 3 ? i : -1).filter(i => i !== -1);
+    if (threeIndices.length < 3) {
+      for (let i = 0; i < 3 - threeIndices.length; i++) {
+        const idx = Math.floor(Math.random() * sequence.length);
+        sequence[idx] = 3;
+      }
+    }
+  }
+
+  function presentStimulus() {
+    if (currentIdx >= sequence.length) {
+      endSession();
+      return;
+    }
+
+    const num = sequence[currentIdx];
+    $stimulus.textContent = num;
+    $stimulus.style.color = num === 3 ? '#ff6666' : '#66ff66';
+    speak(String(num));
+
+    responses[currentIdx] = { shouldRespond: num !== 3, didRespond: false, number: num };
+
+    const timeout = setTimeout(() => {
+      if (!responses[currentIdx].didRespond && num !== 3) {
+        responses[currentIdx].omission = true;
+      }
+      currentIdx++;
+      presentStimulus();
+    }, 2000);
+
+    timeouts.push(timeout);
+  }
+
+  function handleResponse() {
+    if (!sessionActive || currentIdx >= sequence.length) return;
+    const num = sequence[currentIdx];
+    responses[currentIdx].didRespond = true;
+
+    if (num === 3) {
+      setLED('red');
+      responses[currentIdx].commission = true;
+      $status.textContent = 'Wrong! That was a 3';
+    } else {
+      setLED('green');
+      $status.textContent = 'Correct!';
+    }
+
+    setTimeout(() => {
+      setLED('off');
+      clearTimeout(timeouts[currentIdx]);
+      currentIdx++;
+      presentStimulus();
+    }, 300);
+  }
+
+  function endSession() {
+    sessionActive = false;
+    const commissions = responses.filter(r => r.commission).length;
+    const omissions = responses.filter(r => r.omission).length;
+    const correct = responses.filter(r => !r.commission && !r.omission).length;
+
+    $stimulus.textContent = '';
+    $status.textContent = `Commissions: ${commissions}`;
+    $results.textContent = `Omissions: ${omissions} · Correct: ${correct}`;
+
+    const interpretation = commissions > 3 ? 'High impulsivity detected' : omissions > 3 ? 'Low attention detected' : 'Good attention control';
+    speak(`Test complete. ${commissions} commission errors, ${omissions} omissions. ${interpretation}`);
+
+    const tracker = new window.R1Gamification.ScoreTracker('attention-test');
+    tracker.addScore(correct, { commissions, omissions });
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    currentIdx = 0;
+    timeouts = [];
+    responses = [];
+    generateSequence();
+    $stimulus.textContent = '';
+    $status.textContent = 'Starting test...';
+    $results.textContent = '';
+    speak('Attention test starting. Click for every number except three');
+    setTimeout(presentStimulus, 1000);
+  }
+
+  document.addEventListener('sideClick', handleResponse);
+  document.addEventListener('doubleSideClick', startSession);
+})();
+</script>
+</body>
+</html>

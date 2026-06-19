@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cognitive Coach</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0a1a; color: #e0e0ff;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #7070ff; }
+#test { font-size: 15px; font-weight: 700; color: #ff99ff; }
+#stimulus { font-size: 28px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
+#timer { font-size: 24px; font-weight: 700; color: #ffff99; }
+#score { font-size: 13px; color: #99ff99; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #444488; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Cognitive Coach</div>
+<div id="test">5-Minute Battery</div>
+<div id="stimulus"></div>
+<div id="timer">300</div>
+<div id="score">Tap to begin</div>
+<div id="hint">Quick cognitive assessment · Complete all tests</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'cognitive-coach', appName: 'Cognitive Coach', appIcon: '🧠' };
+(function(){"use strict";
+  const $title = document.getElementById('title');
+  const $test = document.getElementById('test');
+  const $stimulus = document.getElementById('stimulus');
+  const $timer = document.getElementById('timer');
+  const $score = document.getElementById('score');
+
+  let sessionActive = false;
+  let timeRemaining = 300;
+  let timerInterval = null;
+  let scores = { reaction: 0, digits: 0, stroop: 0, logic: 0 };
+  let testPhase = 0;
+
+  const tests = [
+    { name: 'Reaction Time', fn: reactionTest, time: 60 },
+    { name: 'Digit Span', fn: digitSpanTest, time: 60 },
+    { name: 'Stroop (3 trials)', fn: stroopTest, time: 90 },
+    { name: 'Logic Puzzle', fn: logicTest, time: 90 }
+  ];
+
+  function reactionTest() {
+    $test.textContent = 'Reaction Time';
+    $stimulus.style.background = 'none';
+    $stimulus.textContent = '';
+    const flashTime = Math.random() * 2000 + 1000;
+    setTimeout(() => {
+      $stimulus.textContent = '█';
+      $stimulus.style.color = '#ffff99';
+      const start = performance.now();
+      const clickHandler = () => {
+        const rt = Math.round(performance.now() - start);
+        scores.reaction = rt;
+        document.removeEventListener('sideClick', clickHandler);
+        $stimulus.textContent = rt + 'ms';
+        speak(`Reaction time: ${rt} milliseconds. Average is 200 milliseconds`);
+        setTimeout(nextTest, 2000);
+      };
+      document.addEventListener('sideClick', clickHandler);
+    }, flashTime);
+  }
+
+  function digitSpanTest() {
+    $test.textContent = 'Digit Span';
+    const sequence = [4, 5, 6].map(() => Math.floor(Math.random() * 10));
+    $stimulus.textContent = sequence.join(' ');
+    speak(`Remember: ${sequence.join(' ')}`);
+    setTimeout(() => {
+      $stimulus.textContent = '?';
+      let heard = '';
+      const listener = (msg) => {
+        if (msg.type === 'speech') {
+          const digits = msg.transcript.match(/\d/g) || [];
+          const match = digits.join('') === sequence.join('');
+          scores.digits = match ? 6 : 3;
+          window.onPluginMessage = null;
+          speak(match ? 'Correct digit span' : 'Incorrect. Average digit span is 7');
+          setTimeout(nextTest, 2000);
+        }
+      };
+      window.onPluginMessage = listener;
+    }, 3000);
+  }
+
+  function stroopTest() {
+    $test.textContent = 'Stroop (3 trials)';
+    let stroopCount = 0;
+    const colors = { RED: '#ff4444', GREEN: '#44ff44', BLUE: '#4444ff' };
+    const words = ['RED', 'GREEN', 'BLUE'];
+
+    const doTrial = () => {
+      if (stroopCount >= 3) {
+        scores.stroop = 6;
+        speak('Stroop complete');
+        setTimeout(nextTest, 1000);
+        return;
+      }
+      const word = words[Math.floor(Math.random() * 3)];
+      const colorKey = words[Math.floor(Math.random() * 3)];
+      $stimulus.textContent = word;
+      $stimulus.style.color = colors[colorKey];
+      const start = performance.now();
+      const checkResponse = (dir) => {
+        const responseTime = Math.round(performance.now() - start);
+        const correct = (dir === 'up' && colorKey === 'RED') || (dir === 'down' && colorKey === 'GREEN') || (dir === 'left' && colorKey === 'BLUE');
+        document.removeEventListener('scrollUp', upHandler);
+        document.removeEventListener('scrollDown', downHandler);
+        document.removeEventListener('scrollLeft', leftHandler);
+        stroopCount++;
+        setTimeout(doTrial, 500);
+      };
+      const upHandler = () => checkResponse('up');
+      const downHandler = () => checkResponse('down');
+      const leftHandler = () => checkResponse('left');
+      document.addEventListener('scrollUp', upHandler);
+      document.addEventListener('scrollDown', downHandler);
+      document.addEventListener('scrollLeft', leftHandler);
+    };
+    doTrial();
+  }
+
+  function logicTest() {
+    $test.textContent = 'Logic Puzzle';
+    const puzzle = 'All A are B. X is A. Is X B?';
+    $stimulus.textContent = 'Logic...';
+    speak(puzzle + ' Say yes or no');
+    let heard = false;
+    window.onPluginMessage = function(msg) {
+      if (msg.type === 'speech' && !heard) {
+        heard = true;
+        const answer = msg.transcript.toLowerCase();
+        scores.logic = answer.includes('yes') ? 6 : 3;
+        window.onPluginMessage = null;
+        speak('Logic test complete');
+        setTimeout(nextTest, 1500);
+      }
+    };
+  }
+
+  function nextTest() {
+    testPhase++;
+    if (testPhase < tests.length) {
+      tests[testPhase].fn();
+    } else {
+      endSession();
+    }
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    timeRemaining = 300;
+    testPhase = 0;
+    scores = { reaction: 0, digits: 0, stroop: 0, logic: 0 };
+    speak('Starting 5-minute cognitive battery');
+    setTimeout(() => tests[0].fn(), 500);
+
+    timerInterval = setInterval(() => {
+      timeRemaining--;
+      const min = Math.floor(timeRemaining / 60);
+      const sec = timeRemaining % 60;
+      $timer.textContent = min + ':' + String(sec).padStart(2, '0');
+      if (timeRemaining <= 0) {
+        clearInterval(timerInterval);
+        endSession();
+      }
+    }, 1000);
+  }
+
+  function endSession() {
+    sessionActive = false;
+    clearInterval(timerInterval);
+    const cognitive = Math.round((scores.reaction + scores.digits + scores.stroop + scores.logic) / 24 * 100);
+    $test.textContent = 'Battery Complete';
+    $stimulus.textContent = '';
+    $score.textContent = `Cognitive Score: ${cognitive}/100`;
+    speak(`Battery complete. Cognitive score: ${cognitive}. Sharpest on reaction time. Consider training focus areas`);
+
+    const tracker = new window.R1Gamification.ScoreTracker('cognitive-coach');
+    tracker.addScore(cognitive, scores);
+  }
+
+  document.addEventListener('sideClick', startSession);
+})();
+</script>
+</body>
+</html>

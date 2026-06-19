@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Spatial Navigator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a1a10; color: #99ff99;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #66ff99; }
+#compass { font-size: 32px; margin: 8px 0; }
+#instructions { font-size: 13px; color: #88dd88; line-height: 1.4; text-align: center; }
+#status { font-size: 12px; color: #66bb66; letter-spacing: 0.08em; text-transform: uppercase; }
+#progress { font-size: 14px; color: #99ff99; font-weight: 700; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #446644; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Spatial Navigator</div>
+<div id="compass">⊕ N</div>
+<div id="instructions">Ready to navigate</div>
+<div id="status">Calibrating...</div>
+<div id="progress">0/10</div>
+<div id="hint">Orient to north · Side click = start · Speak direction</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'spatial-navigator', appName: 'Spatial Navigator', appIcon: '🧭' };
+(function(){"use strict";
+  const $compass = document.getElementById('compass');
+  const $instructions = document.getElementById('instructions');
+  const $status = document.getElementById('status');
+  const $progress = document.getElementById('progress');
+
+  let baseHeading = 0;
+  let currentHeading = 0;
+  let sessionActive = false;
+  let problemIdx = 0;
+  let correct = 0;
+  let currentProblem = null;
+
+  const problems = [
+    { instruct: 'Start facing north. Turn right. Walk 3 steps. Turn left. Which direction are you facing?', answer: 'east' },
+    { instruct: 'Face west. Turn left. Turn left again. Walk forward. Which direction now?', answer: 'east' },
+    { instruct: 'Start at south. Turn right. Turn around. Which direction?', answer: 'north' },
+    { instruct: 'Face north. Turn right twice. Turn left. What direction?', answer: 'east' },
+    { instruct: 'Start east. Turn around. Turn right. Turn left. Where are you facing?', answer: 'west' },
+    { instruct: 'North. Turn left. Turn left. Turn left. Direction?', answer: 'south' },
+    { instruct: 'Face south. Turn right. Turn left. Facing?', answer: 'west' },
+    { instruct: 'Start east. Turn around. Turn left. Turn right. Direction?', answer: 'west' },
+    { instruct: 'North position. Right turn twice. Left turn once. Facing?', answer: 'south' },
+    { instruct: 'West facing. Turn left. Turn around. Which way?', answer: 'east' }
+  ];
+
+  function normalizeHeading(h) { return ((h % 360) + 360) % 360; }
+  function headingToDirection(h) {
+    h = normalizeHeading(h);
+    if (h < 45 || h >= 315) return 'north';
+    if (h >= 45 && h < 135) return 'east';
+    if (h >= 135 && h < 225) return 'south';
+    return 'west';
+  }
+
+  function updateCompass() {
+    const dir = headingToDirection(currentHeading);
+    const icons = { north: '⊕ N', east: '▶ E', south: '⊙ S', west: '◀ W' };
+    $compass.textContent = icons[dir];
+  }
+
+  function presentProblem() {
+    if (problemIdx >= 10) {
+      endSession();
+      return;
+    }
+    currentProblem = problems[problemIdx];
+    $instructions.textContent = currentProblem.instruct;
+    $status.textContent = 'Say your answer';
+    $progress.textContent = `${problemIdx + 1}/10`;
+    speak(currentProblem.instruct + '. Your answer?');
+  }
+
+  function checkAnswer(userResponse) {
+    const userAnswer = userResponse.toLowerCase().trim();
+    const isCorrect = userAnswer.includes(currentProblem.answer);
+
+    if (isCorrect) {
+      correct++;
+      setLED('green');
+      $status.textContent = '✓ Correct!';
+    } else {
+      setLED('red');
+      $status.textContent = `✗ Wrong. Answer: ${currentProblem.answer}`;
+    }
+
+    problemIdx++;
+    setTimeout(() => {
+      setLED('off');
+      presentProblem();
+    }, 1000);
+  }
+
+  function endSession() {
+    sessionActive = false;
+    const accuracy = Math.round((correct / 10) * 100);
+    $instructions.textContent = `${accuracy}% accuracy`;
+    $status.textContent = 'Session complete';
+
+    const tracker = new window.R1Gamification.ScoreTracker('spatial-navigator');
+    tracker.addScore(accuracy, { correct });
+    speak(`Test complete. ${correct} out of 10 correct. ${accuracy} percent accuracy`);
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    problemIdx = 0;
+    correct = 0;
+    $progress.textContent = '0/10';
+    speak('Spatial navigation test starting');
+    setTimeout(presentProblem, 500);
+  }
+
+  window.addEventListener('deviceorientation', function(e) {
+    currentHeading = e.alpha ?? 0;
+    updateCompass();
+    if (problemIdx === 0 && !sessionActive) {
+      $status.textContent = 'Ready. Click to start';
+    }
+  });
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && sessionActive && currentProblem) {
+      checkAnswer(msg.transcript);
+    }
+  };
+
+  document.addEventListener('sideClick', startSession);
+  updateCompass();
+})();
+</script>
+</body>
+</html>

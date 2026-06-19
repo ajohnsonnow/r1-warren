@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Working Memory</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0d1a20; color: #e0f0ff;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #4fa8d8; }
+#digits { font-size: 20px; font-weight: 700; color: #ffff99; min-height: 30px; letter-spacing: 8px; }
+#status { font-size: 13px; color: #7db8d8; letter-spacing: 0.08em; text-transform: uppercase; }
+#result { font-size: 14px; color: #99ff99; text-align: center; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #446688; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Digit Span Test</div>
+<div id="digits"></div>
+<div id="status">Ready</div>
+<div id="result"></div>
+<div id="hint">Side click to start · Speak digits back · Double click = submit</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'working-memory', appName: 'Working Memory', appIcon: '🧩' };
+(function(){"use strict";
+  const $title = document.getElementById('title');
+  const $digits = document.getElementById('digits');
+  const $status = document.getElementById('status');
+  const $result = document.getElementById('result');
+
+  let currentLevel = 4;
+  let digitSequence = [];
+  let isPlayingSequence = false;
+  let isWaiting = false;
+  let aCtx = null;
+  let sessionActive = false;
+
+  function playDigit(digit) {
+    try {
+      if (!aCtx) aCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = aCtx.currentTime;
+      const osc = aCtx.createOscillator();
+      const gain = aCtx.createGain();
+      const freq = 400 + (digit * 100);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+      osc.connect(gain);
+      gain.connect(aCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } catch(e){}
+  }
+
+  function generateSequence(len) {
+    digitSequence = [];
+    for (let i = 0; i < len; i++) {
+      digitSequence.push(Math.floor(Math.random() * 10));
+    }
+  }
+
+  function playSequence() {
+    if (isPlayingSequence) return;
+    isPlayingSequence = true;
+    let idx = 0;
+    const playNext = () => {
+      if (idx >= digitSequence.length) {
+        isPlayingSequence = false;
+        isWaiting = true;
+        $status.textContent = 'Your turn - speak digits';
+        speak(`Remember these digits. You have ${digitSequence.length} digits. Speak them now`);
+        return;
+      }
+      playDigit(digitSequence[idx]);
+      $digits.textContent = digitSequence.slice(0, idx + 1).join(' ');
+      idx++;
+      setTimeout(playNext, 800);
+    };
+    playNext();
+  }
+
+  function validateResponse(userResponse) {
+    const userDigits = userResponse.match(/\d/g) || [];
+    const expected = digitSequence.map(d => d.toString());
+    const correct = userDigits.length === expected.length && userDigits.every((d, i) => d === expected[i]);
+
+    if (correct) {
+      setLED('green');
+      $result.textContent = `✓ Correct! Span: ${currentLevel}`;
+      speak(`Correct! Your digit span is at least ${currentLevel}`);
+      currentLevel++;
+      setTimeout(() => {
+        $digits.textContent = '';
+        $status.textContent = 'Ready for next round';
+        $result.textContent = '';
+        generateSequence(currentLevel);
+        setTimeout(playSequence, 500);
+      }, 1000);
+    } else {
+      setLED('red');
+      const stats = new window.R1Gamification.ScoreTracker('working-memory');
+      stats.addScore(currentLevel - 1, { attemptedLength: currentLevel, userDigits });
+      $result.textContent = `✗ Final span: ${currentLevel - 1}`;
+      speak(`Game over. Your digit span is ${currentLevel - 1}. Population average is seven plus or minus two`);
+      sessionActive = false;
+      $status.textContent = 'Session complete';
+    }
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    currentLevel = 4;
+    $result.textContent = '';
+    $status.textContent = 'Generating sequence...';
+    generateSequence(currentLevel);
+    setTimeout(playSequence, 500);
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && sessionActive && isWaiting) {
+      isWaiting = false;
+      validateResponse(msg.transcript);
+    }
+  };
+
+  document.addEventListener('sideClick', startSession);
+})();
+</script>
+</body>
+</html>

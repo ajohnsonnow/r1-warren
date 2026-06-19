@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mental Math Master</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #1a1a0a; color: #ffff99;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #ffdd33; }
+#problem { font-size: 24px; font-weight: 700; min-height: 40px; display: flex; align-items: center; justify-content: center; color: #ffff99; }
+#timer { font-size: 28px; font-weight: 700; color: #ff9933; }
+#status { font-size: 12px; color: #dddd66; letter-spacing: 0.08em; text-transform: uppercase; }
+#score { font-size: 13px; color: #99ff99; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #666633; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Mental Math</div>
+<div id="problem">7 + 5 = ?</div>
+<div id="timer">8</div>
+<div id="status">Ready</div>
+<div id="score"></div>
+<div id="hint">Side click = start · Speak answer · Double click = submit</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'mental-math-master', appName: 'Mental Math Master', appIcon: '🔢' };
+(function(){"use strict";
+  const $problem = document.getElementById('problem');
+  const $timer = document.getElementById('timer');
+  const $status = document.getElementById('status');
+  const $score = document.getElementById('score');
+
+  let difficulty = 1;
+  let currentProblem = null;
+  let sessionActive = false;
+  let problemIdx = 0;
+  let correct = 0;
+  let total = 0;
+  let timerInterval = null;
+  let remainingTime = 8;
+
+  function generateProblem() {
+    let a, b, op;
+    if (difficulty === 1) {
+      a = Math.floor(Math.random() * 10) + 1;
+      b = Math.floor(Math.random() * 10) + 1;
+      op = ['+', '-'][Math.floor(Math.random() * 2)];
+    } else if (difficulty === 2) {
+      a = Math.floor(Math.random() * 20) + 1;
+      b = Math.floor(Math.random() * 10) + 1;
+      op = ['+', '-', '*'][Math.floor(Math.random() * 3)];
+    } else {
+      a = Math.floor(Math.random() * 15) + 5;
+      b = Math.floor(Math.random() * 8) + 2;
+      op = ['*', '/'][Math.floor(Math.random() * 2)];
+    }
+
+    let answer;
+    if (op === '+') answer = a + b;
+    else if (op === '-') answer = a - b;
+    else if (op === '*') answer = a * b;
+    else answer = Math.floor(a / b);
+
+    return { a, b, op, answer };
+  }
+
+  function presentProblem() {
+    if (problemIdx >= 10) {
+      endSession();
+      return;
+    }
+    currentProblem = generateProblem();
+    $problem.textContent = `${currentProblem.a} ${currentProblem.op} ${currentProblem.b}`;
+    $status.textContent = `Problem ${problemIdx + 1}/10`;
+    remainingTime = 8;
+    speak(`Problem: ${currentProblem.a} ${currentProblem.op} ${currentProblem.b}`);
+    startTimer();
+  }
+
+  function startTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+      remainingTime--;
+      $timer.textContent = remainingTime;
+      if (remainingTime <= 0) {
+        clearInterval(timerInterval);
+        $status.textContent = 'Time up!';
+        setLED('red');
+        setTimeout(() => {
+          setLED('off');
+          problemIdx++;
+          setTimeout(presentProblem, 800);
+        }, 500);
+      }
+    }, 1000);
+  }
+
+  function submitAnswer(userResponse) {
+    clearInterval(timerInterval);
+    if (!currentProblem) return;
+
+    const userAnswer = parseInt(userResponse.match(/\d+/)?.[0] || 0);
+    total++;
+    const isCorrect = userAnswer === currentProblem.answer;
+
+    if (isCorrect) {
+      correct++;
+      setLED('green');
+      $status.textContent = `✓ ${userAnswer} correct`;
+    } else {
+      setLED('red');
+      $status.textContent = `✗ Wrong. Answer: ${currentProblem.answer}`;
+    }
+
+    problemIdx++;
+    setTimeout(() => {
+      setLED('off');
+      presentProblem();
+    }, 1000);
+  }
+
+  function endSession() {
+    sessionActive = false;
+    clearInterval(timerInterval);
+    const accuracy = Math.round((correct / total) * 100);
+    $status.textContent = `${accuracy}% accurate`;
+    $score.textContent = `${correct}/${total} correct`;
+
+    const tracker = new window.R1Gamification.ScoreTracker('mental-math-master');
+    tracker.addScore(accuracy, { correct, total, difficulty });
+    speak(`Session complete. ${correct} out of ${total} correct. ${accuracy} percent accuracy`);
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    problemIdx = 0;
+    correct = 0;
+    total = 0;
+    $score.textContent = '';
+    speak(`Starting mental math. Difficulty: ${difficulty}`);
+    setTimeout(presentProblem, 500);
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && sessionActive && currentProblem) {
+      submitAnswer(msg.transcript);
+    }
+  };
+
+  document.addEventListener('sideClick', startSession);
+  document.addEventListener('scrollDown', function() {
+    if (!sessionActive && difficulty < 3) {
+      difficulty++;
+      $status.textContent = `Difficulty: ${difficulty}`;
+      speak(`Difficulty set to ${difficulty}`);
+    }
+  });
+})();
+</script>
+</body>
+</html>
