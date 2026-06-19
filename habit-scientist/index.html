@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Habit Scientist</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a1410; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 13px;
+      display: flex; flex-direction: column;
+    }
+    #icon { font-size: 28px; margin-top: 10px; text-align: center; }
+    #title { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #5fa876; text-align: center; margin-top: 2px; }
+    #display { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; }
+    #habit-name { font-size: 12px; font-weight: 600; color: #7ee8a8; text-align: center; max-height: 30px; overflow: hidden; line-height: 1.2; }
+    #habit-meta { font-size: 11px; color: #9db8a4; text-align: center; margin-top: 4px; line-height: 1.3; }
+    #habit-list { font-size: 10px; color: #8ca896; text-align: center; overflow-y: auto; max-height: 100px; }
+    #habit-list-item { margin: 3px 0; }
+    #status-line { font-size: 9px; color: #6b8b78; text-align: center; margin-top: 6px; }
+    #progress-bar { width: 180px; height: 6px; background: #1a2820; border-radius: 3px; margin: 6px auto 0; overflow: hidden; }
+    #progress-fill { height: 100%; background: #4da66a; width: 0%; transition: width 0.3s; }
+    #canvas-container { width: 220px; height: 50px; text-align: center; }
+    #trend-canvas { max-width: 100%; max-height: 100%; display: block; margin: 0 auto; }
+    #hint { position: absolute; bottom: 4px; font-size: 8px; color: #5a7060; width: 240px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="icon">🧪</div>
+  <div id="title">Habit Scientist</div>
+  <div id="display">
+    <div id="habit-name">Start a new habit</div>
+    <div id="habit-meta"></div>
+    <div id="habit-list"></div>
+    <div id="progress-bar">
+      <div id="progress-fill"></div>
+    </div>
+    <div id="status-line"></div>
+    <div id="canvas-container">
+      <canvas id="trend-canvas" width="220" height="50"></canvas>
+    </div>
+  </div>
+  <div id="hint">PTT = speak · 2-tap = analyze · scroll = browse</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'habit-scientist',
+    appName: 'Habit Scientist',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    const $habitName = document.getElementById('habit-name');
+    const $habitMeta = document.getElementById('habit-meta');
+    const $habitList = document.getElementById('habit-list');
+    const $progressFill = document.getElementById('progress-fill');
+    const $statusLine = document.getElementById('status-line');
+    const $canvas = document.getElementById('trend-canvas');
+    const ctx = $canvas.getContext('2d');
+
+    let habits = [];
+    let currentIdx = -1;
+    let listening = false;
+    let analyzing = false;
+
+    function getToday() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function getDaysAgo(n) {
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    async function load() {
+      habits = await R1.storageGet('habit-list') || [];
+      if (habits.length === 0) {
+        $habitName.textContent = 'Press PTT to create';
+        $statusLine.textContent = 'Your first habit awaits';
+        speak('Welcome to Habit Scientist. Press the button and say the habit you want to build.');
+      } else {
+        currentIdx = habits.length - 1;
+        render();
+      }
+    }
+
+    async function save() {
+      await R1.storageSet('habit-list', habits);
+    }
+
+    function render() {
+      if (habits.length === 0) {
+        $habitName.textContent = 'No habits yet';
+        $habitMeta.textContent = '';
+        $habitList.innerHTML = '';
+        $statusLine.textContent = 'Say a habit to begin';
+        ctx.clearRect(0, 0, $canvas.width, $canvas.height);
+        $progressFill.style.width = '0%';
+        return;
+      }
+
+      if (currentIdx < 0 || currentIdx >= habits.length) {
+        currentIdx = habits.length - 1;
+      }
+
+      const habit = habits[currentIdx];
+      $habitName.textContent = (habit.name || 'Habit').slice(0, 30);
+
+      const today = getToday();
+      const completedToday = (habit.log || []).find(l => l.date === today);
+      const daysLogged = habit.log ? habit.log.length : 0;
+      const daysSinceStart = Math.max(1, daysLogged);
+      const progress = Math.min(100, (daysLogged / 21) * 100);
+
+      $habitMeta.textContent = completedToday ? 'Completed today ✓' : (daysLogged > 0 ? daysLogged + ' days tracked' : 'Just created');
+      $progressFill.style.width = progress + '%';
+      $statusLine.textContent = daysLogged + '/21 days · ' + 'Press PTT to ' + (completedToday ? 'edit today' : 'log today');
+
+      renderHabitList();
+      renderTrendChart();
+    }
+
+    function renderHabitList() {
+      if (habits.length <= 1) {
+        $habitList.innerHTML = '';
+        return;
+      }
+      let html = '';
+      habits.forEach((h, i) => {
+        const marker = i === currentIdx ? '→ ' : '  ';
+        const daysCount = (h.log || []).length;
+        html += '<div class="habit-list-item">' + marker + h.name.slice(0, 20) + ' (' + daysCount + 'd)</div>';
+      });
+      $habitList.innerHTML = html;
+    }
+
+    function renderTrendChart() {
+      ctx.clearRect(0, 0, $canvas.width, $canvas.height);
+      if (habits.length === 0) return;
+
+      const habit = habits[currentIdx];
+      const log = habit.log || [];
+      if (log.length === 0) return;
+
+      const w = $canvas.width;
+      const h = $canvas.height;
+      const bars = Math.min(21, log.length);
+      const barWidth = Math.max(1, Math.floor((w - 10) / bars));
+      const gap = 1;
+
+      ctx.fillStyle = '#2a4a38';
+      ctx.fillRect(0, 0, w, h);
+
+      const maxVal = 1;
+      log.slice(-21).forEach((entry, idx) => {
+        const x = 5 + idx * (barWidth + gap);
+        const barH = entry.completed ? h - 8 : 2;
+        ctx.fillStyle = entry.completed ? '#4da66a' : '#3a4a40';
+        ctx.fillRect(x, h - barH, barWidth, barH);
+      });
+
+      ctx.strokeStyle = '#4a6a58';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(0, 0, w, h);
+    }
+
+    window.onPluginMessage = function(data) {
+      if (!data) return;
+      if (data.type === 'sttEnded' && listening) {
+        listening = false;
+        const text = (data.transcript || '').trim();
+        if (!text) {
+          speak('I did not catch that. Try again.');
+          return;
+        }
+        handleInput(text);
+      }
+    };
+
+    function startSTT() {
+      listening = true;
+      try { CreationVoiceHandler.postMessage('start'); } catch(e) {}
+    }
+
+    async function handleInput(text) {
+      const today = getToday();
+      const existingHabit = habits.find(h => h.name.toLowerCase() === text.toLowerCase());
+
+      if (existingHabit) {
+        currentIdx = habits.indexOf(existingHabit);
+        const log = existingHabit.log || [];
+        const todayEntry = log.find(l => l.date === today);
+        if (todayEntry) {
+          todayEntry.completed = !todayEntry.completed;
+          speak(todayEntry.completed ? 'Great! Logged for today.' : 'Unmarked for today.');
+        } else {
+          existingHabit.log.push({ date: today, completed: true });
+          speak('Habit logged! ' + text + ' completed today.');
+        }
+        save();
+        render();
+        return;
+      }
+
+      $habitName.textContent = 'Creating: ' + text.slice(0, 25);
+      $habitMeta.textContent = 'Asking for strategy...';
+
+      const systemPrompt = 'You are a habit-science coach. When the user tells you a habit they want to build, ask them 5 clear questions: when (time), where (location), how long (duration), what is the cue (trigger), what is the reward (benefit). Keep it concise, warm, and encouraging. No more than 2 sentences total per question.';
+
+      try {
+        const analysis = await R1.sendToLLM(
+          'Habit to build: ' + text + '. Ask me the 5 key habit-building questions one by one.',
+          { speak: true, systemPrompt: systemPrompt }
+        );
+
+        const newHabit = {
+          name: text,
+          createdDate: today,
+          when: '',
+          where: '',
+          duration: '',
+          cue: '',
+          reward: '',
+          log: [{ date: today, completed: true }],
+          analysis: analysis || ''
+        };
+
+        habits.push(newHabit);
+        currentIdx = habits.length - 1;
+        save();
+        render();
+
+        speak('Habit created. Tomorrow, think about when, where, and how you will do this.');
+      } catch(e) {
+        const newHabit = {
+          name: text,
+          createdDate: today,
+          when: '', where: '', duration: '', cue: '', reward: '',
+          log: [{ date: today, completed: true }],
+          analysis: ''
+        };
+        habits.push(newHabit);
+        currentIdx = habits.length - 1;
+        save();
+        render();
+        speak('Habit created: ' + text);
+      }
+    }
+
+    async function analyzeHabits() {
+      if (analyzing) return;
+      analyzing = true;
+
+      if (habits.length === 0) {
+        speak('No habits to analyze yet.');
+        analyzing = false;
+        return;
+      }
+
+      $habitMeta.textContent = 'Analyzing your habits...';
+
+      const completedCount = habits.reduce((sum, h) => sum + ((h.log || []).length > 0 ? 1 : 0), 0);
+      const totalDays = habits.reduce((sum, h) => sum + ((h.log || []).length), 0);
+      const avgDaysPerHabit = habits.length > 0 ? Math.round(totalDays / habits.length) : 0;
+
+      const habitsInfo = habits.map((h, i) => {
+        const daysLogged = (h.log || []).length;
+        const completed = daysLogged >= 21 ? 'STUCK' : (daysLogged >= 7 ? 'forming' : 'early');
+        return (i + 1) + '. ' + h.name + ' (' + daysLogged + ' days, ' + completed + ')';
+      }).join(' | ');
+
+      const systemPrompt = 'You are a habit-science coach. Based on user habit data, identify: (1) which habits stuck and why, (2) which habits dropped and why, (3) the user\'s personal habit DNA (what conditions help them succeed). Be warm, encouraging, and actionable. Limit to 3 sentences.';
+
+      try {
+        const insight = await R1.sendToLLM(
+          'My habits: ' + habitsInfo + '. Total ' + completedCount + ' habits, ' + totalDays + ' total log days. Which stuck? Which didn\'t? What\'s my habit DNA?',
+          { speak: false, systemPrompt: systemPrompt }
+        );
+
+        const today = getToday();
+        habits.forEach(h => {
+          if (!h.lastAnalysis) h.lastAnalysis = {};
+          h.lastAnalysis[today] = insight;
+        });
+        save();
+
+        $habitMeta.textContent = 'Insight ready';
+        speak(insight);
+        blinkLED('blue', { intervalMs: 300, count: 4 });
+      } catch(e) {
+        speak('Could not analyze right now. Try again later.');
+      }
+
+      analyzing = false;
+      render();
+    }
+
+    document.addEventListener('sideClick', function() {
+      if (listening) return;
+      startSTT();
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (habits.length <= 1) return;
+      currentIdx = (currentIdx - 1 + habits.length) % habits.length;
+      render();
+      speak('Viewing: ' + habits[currentIdx].name);
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (habits.length <= 1) return;
+      currentIdx = (currentIdx + 1) % habits.length;
+      render();
+      speak('Viewing: ' + habits[currentIdx].name);
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      analyzeHabits();
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (!listening) {
+        startSTT();
+        speak('Say new habit or edit current');
+      }
+    });
+
+    load();
+  })();
+  </script>
+</body>
+</html>
