@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Philosophy Duel</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #0f0f1f;
+			color: #d9d0ff;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #9d4edd;
+		}
+		.duel-setup {
+			font-size: 11px;
+			line-height: 1.4;
+			margin-bottom: 8px;
+			color: #c8b6ff;
+		}
+		.philosophers {
+			font-size: 10px;
+			color: #a995d7;
+			margin-bottom: 4px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Philosophy Duel</h1>
+		<div class="duel-setup" id="setup">Select two philosophers to debate</div>
+		<div class="philosophers" id="philosophers">Scroll to browse options</div>
+		<div class="button-hint">Press side button to start</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "philosophy-duel",
+	category: "Learning",
+	features: ["debate", "philosophy", "comparison"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+const philosophers = [
+	"Plato",
+	"Aristotle",
+	"Immanuel Kant",
+	"Friedrich Nietzsche",
+	"Jean-Paul Sartre",
+	"Karl Marx",
+	"Ludwig Wittgenstein",
+	"Bertrand Russell",
+	"Simone de Beauvoir",
+	"Michel Foucault",
+	"René Descartes",
+	"David Hume",
+	"Arthur Schopenhauer",
+	"Søren Kierkegaard",
+	"G.W.F. Hegel",
+	"John Stuart Mill",
+	"Thomas Aquinas",
+	"Francis Bacon",
+	"Confucius",
+	"Socrates"
+];
+
+const topics = [
+	"free will",
+	"morality",
+	"knowledge",
+	"existence",
+	"truth",
+	"justice",
+	"happiness",
+	"beauty",
+	"power",
+	"language"
+];
+
+let philosopher1Index = 0;
+let philosopher2Index = 1;
+let currentTopic = "existence";
+let selectingPhilosophers = true;
+let selectedCount = 0;
+let debateHistory = [];
+
+function loadHistory() {
+	const stored = R1.storageGet("philosophyDuels");
+	if (stored) {
+		try {
+			debateHistory = JSON.parse(stored);
+		} catch {
+			debateHistory = [];
+		}
+	}
+}
+
+function displaySetup() {
+	if (selectingPhilosophers) {
+		if (selectedCount === 0) {
+			document.getElementById("setup").textContent = "Choose first philosopher";
+			document.getElementById("philosophers").textContent = philosophers[philosopher1Index];
+		} else if (selectedCount === 1) {
+			document.getElementById("setup").textContent = "Choose second philosopher";
+			document.getElementById("philosophers").textContent = `${philosophers[philosopher1Index]} vs ${philosophers[philosopher2Index]}`;
+		}
+		document.getElementById("status").textContent = `Selected: ${selectedCount}/2`;
+	} else {
+		document.getElementById("setup").textContent = `${philosophers[philosopher1Index]} vs ${philosophers[philosopher2Index]} on ${currentTopic}`;
+		document.getElementById("philosophers").textContent = "Ready to debate";
+		document.getElementById("status").textContent = "Press side to start";
+	}
+}
+
+function nextPhilosopher() {
+	if (selectingPhilosophers && selectedCount === 0) {
+		philosopher1Index = (philosopher1Index + 1) % philosophers.length;
+	} else if (selectingPhilosophers && selectedCount === 1) {
+		philosopher2Index = (philosopher2Index + 1) % philosophers.length;
+	} else {
+		currentTopic = topics[topics.indexOf(currentTopic) === topics.length - 1 ? 0 : topics.indexOf(currentTopic) + 1];
+	}
+	displaySetup();
+}
+
+function prevPhilosopher() {
+	if (selectingPhilosophers && selectedCount === 0) {
+		philosopher1Index = (philosopher1Index - 1 + philosophers.length) % philosophers.length;
+	} else if (selectingPhilosophers && selectedCount === 1) {
+		philosopher2Index = (philosopher2Index - 1 + philosophers.length) % philosophers.length;
+	} else {
+		const idx = topics.indexOf(currentTopic);
+		currentTopic = topics[idx === 0 ? topics.length - 1 : idx - 1];
+	}
+	displaySetup();
+}
+
+function selectOrStart() {
+	if (selectingPhilosophers) {
+		selectedCount++;
+		if (selectedCount === 2) {
+			selectingPhilosophers = false;
+		}
+		displaySetup();
+	} else {
+		startDebate();
+	}
+}
+
+async function startDebate() {
+	const p1 = philosophers[philosopher1Index];
+	const p2 = philosophers[philosopher2Index];
+
+	const prompt = `You are hosting a philosophical debate between ${p1} and ${p2} on the topic of "${currentTopic}".
+
+Write out a debate as dialogue. Each philosopher makes their strongest argument (2-3 sentences each), speaking in their own voice and style. Go for 3-4 exchanges total. Make it intellectually vibrant and authentic to how each philosopher actually thought.
+
+Format:
+${p1}: [their argument]
+${p2}: [their response]
+
+And so on.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			document.getElementById("setup").textContent = response;
+			R1.textToSpeech(response.replace(/\n/g, " "));
+			R1.blinkLED({ color: "purple", duration: 3000 });
+		}
+	});
+}
+
+function commentFromThird() {
+	if (selectingPhilosophers) {
+		R1.textToSpeech("Finish selecting philosophers first.");
+		return;
+	}
+
+	const p1 = philosophers[philosopher1Index];
+	const p2 = philosophers[philosopher2Index];
+	const otherPhils = philosophers.filter((p, i) => i !== philosopher1Index && i !== philosopher2Index);
+	const third = otherPhils[Math.floor(Math.random() * otherPhils.length)];
+
+	const prompt = `${p1} and ${p2} just debated ${currentTopic}. Now ${third} offers a third perspective. What would ${third} say to bridge, challenge, or reframe their debate? Keep it to 2-3 sentences in their philosophical voice.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			R1.textToSpeech(`${third} says: ${response}`);
+		}
+	});
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		selectOrStart();
+	} else if (e.type === "scrollDown") {
+		nextPhilosopher();
+	} else if (e.type === "scrollUp") {
+		prevPhilosopher();
+	} else if (e.type === "doubleSideClick") {
+		commentFromThird();
+	}
+};
+
+function init() {
+	loadHistory();
+	displaySetup();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

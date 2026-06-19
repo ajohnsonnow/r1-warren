@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Savings Milestone</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
+		h1 { font-size: 16px; font-weight: 600; color: #4ade80; margin-bottom: 8px; }
+		#goal { font-size: 14px; color: #aaa; margin: 6px 0; }
+		#progress { width: 180px; height: 20px; background: #2a2a4e; border-radius: 10px; overflow: hidden; margin: 8px 0; }
+		#bar { height: 100%; background: linear-gradient(90deg, #4ade80, #22c55e); width: 0%; transition: width 0.3s; }
+		#stats { font-size: 12px; color: #ddd; margin: 6px 0; line-height: 1.4; }
+		button { background: #2a2a4e; color: #4ade80; border: 1px solid #4ade80; border-radius: 3px; padding: 4px 8px; font-size: 11px; margin-top: 6px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>🎯 Savings Milestone</h1>
+		<div id="goal">Set a savings goal</div>
+		<div id="progress"><div id="bar"></div></div>
+		<div id="stats">$0 / $0 | 0 days left</div>
+		<button id="setBtn">Set Goal</button>
+		<button id="logBtn">Log Savings</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "savings-milestone",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let goal = JSON.parse(R1.storageGet('goal') || '{"amount":0,"name":"","daysLeft":0,"current":0}');
+
+			function parseGoalVoice(text) {
+				const amountMatch = text.match(/\$?([\d,]+)/);
+				const monthsMatch = text.match(/(\d+).*month/i);
+				const daysMatch = text.match(/(\d+).*day/i);
+
+				const amount = amountMatch ? parseInt(amountMatch[1].replace(/,/g, '')) : 0;
+				const months = monthsMatch ? parseInt(monthsMatch[1]) : 0;
+				const days = daysMatch ? parseInt(daysMatch[1]) : 0;
+				let daysLeft = (months * 30) || days || 180;
+
+				const nameMatch = text.match(/for\s+(.+?)(?:in|for|\.|$)/i);
+				const name = nameMatch ? nameMatch[1].trim() : 'Savings';
+
+				goal = { amount, name, daysLeft, current: 0, startDate: Date.now() };
+				R1.storageSet('goal', JSON.stringify(goal));
+
+				const needed = (amount / (daysLeft / 7)).toFixed(2);
+				R1.speechSynthesize(`Goal: $${amount} for ${name} in ${Math.ceil(daysLeft / 30)} months. Save $${needed} per week.`);
+			}
+
+			function parseLogVoice(text) {
+				const amountMatch = text.match(/\$?([\d.]+)/);
+				if (amountMatch && goal.amount) {
+					goal.current += parseFloat(amountMatch[1]);
+					R1.storageSet('goal', JSON.stringify(goal));
+					updateDisplay();
+
+					const percent = (goal.current / goal.amount) * 100;
+					if (percent === 25 || percent === 50 || percent === 75) {
+						R1.speechSynthesize(`Great! You're ${Math.round(percent)}% there!`);
+						R1.blinkLED('green', 300);
+					} else if (percent === 100) {
+						R1.speechSynthesize('Congratulations! Goal achieved!');
+						R1.blinkLED('green', 1000);
+					}
+				}
+			}
+
+			function updateDisplay() {
+				const goalDiv = document.getElementById('goal');
+				const statsDiv = document.getElementById('stats');
+				const barDiv = document.getElementById('bar');
+
+				if (goal.amount === 0) {
+					goalDiv.textContent = 'Say: Save 3000 for vacation in 6 months';
+					statsDiv.innerHTML = '$0 / $0 | 0 days left';
+					barDiv.style.width = '0%';
+					return;
+				}
+
+				const remaining = Math.max(0, goal.amount - goal.current);
+				const percent = Math.min(100, (goal.current / goal.amount) * 100);
+				const daysLeft = Math.max(0, goal.daysLeft - Math.floor((Date.now() - goal.startDate) / (1000 * 86400)));
+
+				goalDiv.innerHTML = `<strong>${goal.name}</strong><br>${((remaining / daysLeft) * 7).toFixed(0)}/week`;
+				statsDiv.innerHTML = `$${goal.current} / $${goal.amount}<br>${daysLeft} days left`;
+				barDiv.style.width = percent + '%';
+			}
+
+			function init() {
+				document.getElementById('setBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parseGoalVoice(text);
+						updateDisplay();
+					});
+				});
+
+				document.getElementById('logBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parseLogVoice(text);
+					});
+				});
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => parseLogVoice(text));
+					}
+				};
+
+				updateDisplay();
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Scale Trainer</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0c10; color:#e0e4ea;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2030;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050608; border-bottom:1px solid #1a2030; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#6a809a; flex-shrink:0; }
+.hdr b { color:#40b0e0; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+#scale-name { font-size:18px; font-weight:800; color:#40b0e0; text-align:center; }
+#root-line { font-size:11px; color:#7a8aaa; text-align:center; margin-bottom:8px; }
+#notes-line { font-size:13px; color:#c0d0e0; text-align:center; line-height:1.5; min-height:42px; padding:6px; background:#0e1218; border:1px solid #1a2030; border-radius:5px; }
+#mode-badge { font-size:11px; color:#7a8aaa; text-align:center; margin-top:6px; }
+#mode-badge.on { color:#40b0e0; font-weight:700; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a6a7a; background:#050608; border-top:1px solid #1a2030; flex-shrink:0; }
+#listen { display:none; position:absolute; top:28px; right:8px; width:9px; height:9px; border-radius:50%; background:#40b0e0; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Scale Trainer</span><b id="pos">1/6</b></div>
+<div class="body">
+  <div id="scale-name">C Major</div>
+  <div id="root-line">root: C</div>
+  <div id="notes-line">C D E F G A B C</div>
+  <div id="mode-badge">practice mode</div>
+</div>
+<div id="listen"></div>
+<div class="hint">scroll=scales &middot; PTT=play &middot; double=quiz</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Scale Trainer', appIcon:'🎼', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const N = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const SEMIS = { Major:[0,2,4,5,7,9,11,12], Minor:[0,2,3,5,7,8,10,12], Pentatonic:[0,3,5,7,10,12,15,17], Blues:[0,3,5,6,7,10,12,15], Dorian:[0,2,3,5,7,9,10,12], Mixolydian:[0,2,4,5,7,9,10,12] };
+  const SCALES = Object.keys(SEMIS);
+  let root = 0, sIdx = 0, quiz = false;
+
+  function notes() {
+    return SEMIS[SCALES[sIdx]].map((s) => N[(root + s) % 12] + (s >= 12 ? ' (hi)' : ''));
+  }
+  function render() {
+    const ns = notes();
+    $('scale-name').textContent = N[root] + ' ' + SCALES[sIdx];
+    $('root-line').textContent = 'root: ' + N[root];
+    $('notes-line').textContent = ns.join(' ');
+    $('pos').textContent = (sIdx + 1) + '/' + SCALES.length;
+    $('mode-badge').textContent = quiz ? 'QUIZ MODE - listen then speak the name' : 'practice mode';
+    $('mode-badge').classList.toggle('on', quiz);
+  }
+
+  let ac = null;
+  function ensure() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } return ac; }
+  function freq(semi) { return 261.63 * Math.pow(2, semi / 12); }
+  function playNote(semi, delay) {
+    const c = ensure(); if (!c) return;
+    try {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.type = 'sine'; o.frequency.value = freq(semi);
+      const t = c.currentTime + delay;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.15, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + 0.36);
+    } catch(e){}
+  }
+  function playScale() {
+    const semis = SEMIS[SCALES[sIdx]];
+    semis.forEach((s, i) => playNote(s, i * 0.3));
+    R1.setLED('blue'); setTimeout(() => R1.setLED('off'), semis.length * 300);
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript('major'), 1500); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  async function onTranscript(t) {
+    const guess = (t || '').trim();
+    if (!guess) { R1.speak('Speak the scale name.'); return; }
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'The user guessed the scale is: "' + guess + '". The actual scale is ' + N[root] + ' ' + SCALES[sIdx] + '. Reply with one short sentence: correct or wrong, naming the scale. Accept fuzzy matches (e.g. "minor" matches Natural Minor).', wantsR1Response:false, systemPrompt: 'You are a music theory quiz grader. Be brief.' });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.speak(resp || ('The answer was ' + N[root] + ' ' + SCALES[sIdx] + '.'));
+  }
+
+  window.addEventListener('scrollUp', () => { sIdx = (sIdx - 1 + SCALES.length) % SCALES.length; root = (root + 1) % 12; render(); });
+  window.addEventListener('scrollDown', () => { sIdx = (sIdx + 1) % SCALES.length; root = (root + 11) % 12; render(); });
+  window.addEventListener('sideClick', () => { render(); playScale(); });
+  window.addEventListener('doubleSideClick', () => { quiz = !quiz; render(); if (quiz) { R1.speak('Quiz mode. Listen, then hold to guess.'); playScale(); } });
+  window.addEventListener('longPressStart', () => { if (quiz) startSTT(); });
+  window.addEventListener('longPressEnd', () => { if (quiz) stopSTT(); });
+
+  function init(){ render(); setTimeout(() => R1.speak('Scale Trainer. Scroll for scales, press to play.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

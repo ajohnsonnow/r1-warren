@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gait Tracker</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #001a00; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    #count { font-size: 44px; font-weight: bold; color: #0f0; margin: 15px 0; }
+    .stat { font-size: 13px; margin: 6px 0; }
+    .label { color: #888; font-size: 11px; }
+    .value { color: #0f0; font-weight: bold; }
+    #feedback { font-size: 12px; margin-top: 10px; min-height: 20px; color: #888; }
+    #timer { font-size: 11px; color: #666; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold;">Gait Tracker</div>
+  <div id="count">0</div>
+  <div class="stat"><span class="label">Cadence:</span> <span class="value" id="cadence">0</span> steps/min</div>
+  <div class="stat"><span class="label">Regularity:</span> <span class="value" id="regularity">-</span></div>
+  <div id="feedback"></div>
+  <div id="timer">Ready</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'gait-tracker',
+  category: 'Health',
+  metrics: ['step_count', 'cadence', 'regularity_variance', 'symmetry_score'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  const TEST_DURATION = 120000;
+  const STEP_THRESHOLD = 1.8;
+  const DEBOUNCE_MS = 300;
+
+  let state = {
+    testing: false,
+    startTime: null,
+    stepCount: 0,
+    lastStepTime: 0,
+    intervals: [],
+    peakZ: -10,
+    zBuffer: [],
+    cadence: 0
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick') {
+        if (state.testing) {
+          endTest();
+        } else {
+          startTest();
+        }
+      }
+    };
+
+    window.addEventListener('devicemotion', function(e) {
+      if (state.testing) {
+        const z = Math.abs(e.accelerationIncludingGravity?.z ?? 0);
+        state.zBuffer.push(z);
+        if (state.zBuffer.length > 5) state.zBuffer.shift();
+
+        const avgZ = state.zBuffer.reduce((a, b) => a + b, 0) / state.zBuffer.length;
+
+        if (avgZ > STEP_THRESHOLD && state.peakZ <= STEP_THRESHOLD) {
+          const now = Date.now();
+          if (now - state.lastStepTime > DEBOUNCE_MS) {
+            state.stepCount++;
+            const interval = now - state.lastStepTime;
+            if (state.lastStepTime > 0) {
+              state.intervals.push(interval);
+            }
+            state.lastStepTime = now;
+            R1.blinkLED('#00ff00', 40);
+            render();
+          }
+        }
+        state.peakZ = avgZ;
+      }
+    });
+
+    render();
+  }
+
+  function startTest() {
+    state.testing = true;
+    state.startTime = Date.now();
+    state.stepCount = 0;
+    state.intervals = [];
+    state.zBuffer = [];
+    state.peakZ = -10;
+    state.lastStepTime = 0;
+    R1.tts('Walk naturally for 2 minutes.');
+    R1.blinkLED('#00ff00', 100);
+    render();
+
+    setTimeout(endTest, TEST_DURATION);
+  }
+
+  function endTest() {
+    state.testing = false;
+    const duration = (Date.now() - state.startTime) / 1000;
+    const cadence = Math.round((state.stepCount / duration) * 60);
+    state.cadence = cadence;
+
+    let regularity = 'Good';
+    if (state.intervals.length > 1) {
+      const mean = state.intervals.reduce((a, b) => a + b, 0) / state.intervals.length;
+      const variance = state.intervals.reduce((sum, i) => sum + Math.pow(i - mean, 2), 0) / state.intervals.length;
+      const stddev = Math.sqrt(variance);
+      const cv = (stddev / mean) * 100;
+
+      if (cv < 8) regularity = 'Excellent';
+      else if (cv < 12) regularity = 'Good';
+      else if (cv < 18) regularity = 'Fair';
+      else regularity = 'Variable';
+    }
+
+    R1.storageGet('gait-history', function(history) {
+      let data = [];
+      if (history && typeof history === 'string') {
+        try {
+          data = JSON.parse(history);
+        } catch (e) {}
+      }
+      data.push({
+        steps: state.stepCount,
+        cadence: cadence,
+        regularity: regularity,
+        duration: Math.round(duration),
+        date: new Date().toISOString()
+      });
+      R1.storageSet('gait-history', JSON.stringify(data.slice(-30)));
+    });
+
+    const feedback = cadence >= 100 && cadence <= 120 ? 'Ideal cadence!' : 'Adjust your pace';
+    R1.tts('Your cadence is ' + cadence + ' steps per minute. ' + feedback);
+    render();
+  }
+
+  function render() {
+    const count = document.getElementById('count');
+    const cadence = document.getElementById('cadence');
+    const regularity = document.getElementById('regularity');
+    const feedback = document.getElementById('feedback');
+    const timer = document.getElementById('timer');
+
+    count.textContent = state.stepCount;
+
+    if (state.testing) {
+      const elapsed = Date.now() - state.startTime;
+      const remaining = Math.ceil((TEST_DURATION - elapsed) / 1000);
+      const currentCadence = elapsed > 0 ? Math.round((state.stepCount / (elapsed / 1000)) * 60) : 0;
+      cadence.textContent = currentCadence;
+      timer.textContent = remaining + 's remaining';
+      feedback.textContent = 'Walking...';
+    } else {
+      cadence.textContent = state.cadence;
+      regularity.textContent = state.cadence > 0 ? (state.intervals.length > 0 ? 'Analyzed' : '-') : '-';
+      timer.textContent = state.cadence > 0 ? 'Test complete' : 'Press side button to start';
+
+      if (state.cadence >= 100 && state.cadence <= 120) {
+        feedback.textContent = 'Great cadence!';
+        feedback.style.color = '#00ff00';
+      } else if (state.cadence > 120) {
+        feedback.textContent = 'Speed up slightly';
+        feedback.style.color = '#ff8800';
+      } else if (state.cadence > 0) {
+        feedback.textContent = 'Slow down slightly';
+        feedback.style.color = '#ff8800';
+      }
+    }
+  }
+
+  setInterval(function() {
+    if (state.testing) {
+      render();
+    }
+  }, 100);
+
+  init();
+})();
+</script>
+</body>
+</html>

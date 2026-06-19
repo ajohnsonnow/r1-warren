@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Conspiracy Buster</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #1a1a2e;
+			color: #e0e0e0;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #00d4ff;
+		}
+		.analysis-section {
+			font-size: 11px;
+			line-height: 1.4;
+			margin-bottom: 6px;
+			color: #c0c0c0;
+		}
+		.label {
+			font-weight: bold;
+			color: #00d4ff;
+			font-size: 10px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Conspiracy Buster</h1>
+		<div id="content">
+			<div class="button-hint">Press side button to analyze</div>
+		</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "conspiracy-buster",
+	category: "Learning",
+	features: ["critical-thinking", "analysis", "reasoning"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+let currentAnalysis = "";
+let analyzedTheories = [];
+
+function loadHistory() {
+	const stored = R1.storageGet("conspiracyHistory");
+	if (stored) {
+		try {
+			analyzedTheories = JSON.parse(stored);
+		} catch {
+			analyzedTheories = [];
+		}
+	}
+}
+
+async function analyzeTheory() {
+	R1.startVoiceInput();
+	R1.textToSpeech("Tell me a conspiracy theory you'd like to explore critically.");
+
+	setTimeout(() => {
+		const prompt = `A user is about to tell you a conspiracy theory. Structure your response as a critical thinking exercise with 4 components:
+
+1. CLAIM: What do believers claim?
+2. EVIDENCE: What credible evidence exists?
+3. CONSENSUS: What does scientific/expert consensus say?
+4. PSYCHOLOGY: Why might people believe this? (without judgment)
+
+Be respectful, never ridicule. Treat this as intellectual curiosity. Format your answer with these 4 labeled sections, each 2-3 sentences.
+
+This is about teaching critical thinking, not proving anyone wrong.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				currentAnalysis = response;
+				document.getElementById("content").innerHTML = `<div class="analysis-section">${response.replace(/\n/g, "<br>")}</div>`;
+				R1.textToSpeech(response);
+				R1.blinkLED({ color: "cyan", duration: 2000 });
+			}
+		});
+	}, 4000);
+}
+
+function teachCriticalThinking() {
+	const prompt = `Create a brief "Conspiracy Theory Starter Kit" - what traits define good critical thinking? Mention 3-4 key principles like: seek primary sources, understand logical fallacies, follow evidence over emotion, check expert consensus. Keep it to 3-4 sentences, delivered as an empowering message, not a lecture.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			R1.textToSpeech(response);
+		}
+	});
+}
+
+function deepDive() {
+	if (!currentAnalysis) {
+		R1.textToSpeech("Analyze a conspiracy theory first by pressing the side button.");
+		return;
+	}
+
+	const prompt = `Based on this analysis: ${currentAnalysis}
+
+Ask a follow-up Socratic question that helps someone think deeper about distinguishing fact from interpretation. Something like "What evidence would change your mind?" or "How do we know who to trust?" Keep it to one thoughtful question.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			R1.textToSpeech(response);
+		}
+	});
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		analyzeTheory();
+	} else if (e.type === "doubleSideClick") {
+		teachCriticalThinking();
+	} else if (e.type === "scrollDown") {
+		deepDive();
+	}
+};
+
+function init() {
+	loadHistory();
+	document.getElementById("status").textContent = "Ready to analyze";
+	R1.textToSpeech("Welcome to Conspiracy Buster - a critical thinking lab. This is not about proving anyone wrong. It's about learning to think clearly. Press the side button to analyze any conspiracy theory.");
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

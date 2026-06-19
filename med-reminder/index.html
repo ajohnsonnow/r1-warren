@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Med Reminder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px;
+    }
+    .container {
+      width: 100%; height: 100%; display: flex; flex-direction: column;
+      gap: 8px; overflow-y: auto;
+    }
+    .header {
+      font-size: 16px; font-weight: bold; text-align: center; padding: 4px 0;
+    }
+    .med-item {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      border-left: 4px solid #4CAF50; cursor: pointer;
+      min-height: 44px; display: flex; flex-direction: column;
+      justify-content: center;
+    }
+    .med-item.pending {
+      border-left-color: #FF9800; background: rgba(255, 152, 0, 0.1);
+    }
+    .med-name { font-weight: bold; font-size: 13px; }
+    .med-time { font-size: 11px; color: #aaa; }
+    .info-box {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      font-size: 12px; color: #aaa; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">Medications</div>
+  <div class="container" id="schedule-container">
+    <!-- Generated medication schedule -->
+  </div>
+  <div class="info-box" id="status">Say medication + times to add</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'med-reminder',
+    appName: 'Med Reminder',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let medications = [];
+    let checkInterval = null;
+
+    function loadMeds() {
+      const stored = R1.storageGet('med-reminder-list');
+      if (stored) {
+        medications = JSON.parse(stored);
+      } else {
+        medications = [];
+      }
+      renderMeds();
+    }
+
+    function saveMeds() {
+      R1.storageSet('med-reminder-list', JSON.stringify(medications));
+      renderMeds();
+    }
+
+    function parseMedInput(text) {
+      const match = text.match(/(\w+)\s+(?:at|@)\s+(\d{1,2}):?(\d{2})?\s*(?:am|pm)?/i);
+      if (!match) return null;
+      const name = match[1];
+      let hour = parseInt(match[2]);
+      const min = match[3] ? parseInt(match[3]) : 0;
+      const isPM = text.toLowerCase().includes('pm');
+      if (isPM && hour !== 12) hour += 12;
+      if (!isPM && hour === 12) hour = 0;
+      return { name, hour, min };
+    }
+
+    function renderMeds() {
+      const container = document.getElementById('schedule-container');
+      container.innerHTML = '';
+      const now = new Date();
+      const currentTime = now.getHours() * 60 + now.getMinutes();
+      medications.forEach((med, idx) => {
+        const medTime = med.hour * 60 + med.min;
+        const diff = medTime - currentTime;
+        const isPending = diff >= 0 && diff < 60;
+        const el = document.createElement('div');
+        el.className = 'med-item' + (isPending ? ' pending' : '');
+        el.innerHTML = `<div class="med-name">${med.name}</div><div class="med-time">${String(med.hour).padStart(2,'0')}:${String(med.min).padStart(2,'0')}</div>`;
+        el.addEventListener('sideClick', () => confirmMedTaken(idx));
+        container.appendChild(el);
+      });
+    }
+
+    function confirmMedTaken(idx) {
+      const med = medications[idx];
+      const now = new Date();
+      const log = R1.storageGet('med-log') ? JSON.parse(R1.storageGet('med-log')) : [];
+      log.push({ name: med.name, time: now.toISOString() });
+      R1.storageSet('med-log', JSON.stringify(log));
+      R1.setLED('green');
+      setTimeout(() => R1.setLED('off'), 2000);
+      speak(med.name + ' logged');
+    }
+
+    function checkTime() {
+      const now = new Date();
+      const currentTime = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+      medications.forEach(med => {
+        const medTime = String(med.hour).padStart(2,'0') + ':' + String(med.min).padStart(2,'0');
+        if (medTime === currentTime) {
+          const cleanup = R1.blinkLED('blue', 'pulse');
+          speak(med.name + ' time');
+          setTimeout(cleanup, 5000);
+        }
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        const parsed = parseMedInput(transcript);
+        if (parsed) {
+          medications.push(parsed);
+          saveMeds();
+          speak('Added ' + parsed.name);
+        } else {
+          speak('Could not understand medication or time');
+        }
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Say medication and time');
+    });
+
+    function init() {
+      loadMeds();
+      checkInterval = setInterval(checkTime, 60000);
+      checkTime();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

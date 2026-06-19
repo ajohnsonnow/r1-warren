@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Debate Prep</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 10px;
+  gap: 8px;
+}
+
+.section {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 8px;
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #58a6ff;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  letter-spacing: 0.05em;
+}
+
+.section-content {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #e0e6ed;
+  word-wrap: break-word;
+}
+
+.argument-item {
+  margin-bottom: 4px;
+  padding-left: 8px;
+  border-left: 2px solid #238636;
+}
+
+.argument-number {
+  font-size: 10px;
+  color: #8b949e;
+  font-weight: 600;
+}
+
+.empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 30px 10px;
+}
+
+.empty-state p {
+  font-size: 12px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.status-bar {
+  padding: 6px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+}
+
+.actions {
+  padding: 6px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 9px;
+  color: #8b949e;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.loading {
+  text-align: center;
+  padding: 20px;
+  color: #58a6ff;
+}
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #30363d;
+  border-top-color: #58a6ff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-bottom: 8px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="header">
+    <h1>Debate Prep</h1>
+    <p>Rigorous argumentation framework</p>
+  </div>
+
+  <div id="home-content" class="content">
+    <div id="empty-state" class="empty-state">
+      <p>⚖️ Prepare any argument</p>
+      <p>Press side button to start</p>
+    </div>
+    <div id="briefing-display" style="display: none;"></div>
+  </div>
+
+  <div class="status-bar">
+    <div id="status-info">Ready to debate</div>
+  </div>
+
+  <div class="actions">
+    <div>[PTT] Proposition & side | [2x Click] Practice</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "debate-prep",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  let currentDebate = null;
+  let isRecording = false;
+  let isPracticing = false;
+
+  function saveDebate(debate) {
+    const debates = JSON.parse(R1.storageGet('debates') || '[]');
+    debates.unshift({
+      ...debate,
+      timestamp: Date.now()
+    });
+    // Keep last 10 debates
+    debates.splice(10);
+    R1.storageSet('debates', JSON.stringify(debates));
+  }
+
+  function generateDebriefing(proposition, side) {
+    const systemPrompt = `You are a rigorous debate coach. For the proposition "${proposition}", the debater is arguing the ${side} side.
+
+Generate a complete debate briefing in the following JSON format:
+{
+  "proposition": "${proposition}",
+  "side": "${side}",
+  "strongestArgumentsForProp": [
+    "Argument 1 (clear, evidence-based)",
+    "Argument 2",
+    "Argument 3"
+  ],
+  "strongestArgumentsAgainstProp": [
+    "Argument 1 (strongest counter)",
+    "Argument 2",
+    "Argument 3"
+  ],
+  "anticipatedCounterAttacks": [
+    { "attack": "Common attack 1", "rebuttal": "Your response" },
+    { "attack": "Common attack 2", "rebuttal": "Your response" },
+    { "attack": "Common attack 3", "rebuttal": "Your response" },
+    { "attack": "Common attack 4", "rebuttal": "Your response" },
+    { "attack": "Common attack 5", "rebuttal": "Your response" }
+  ],
+  "openingStatement": "A compelling 1-2 sentence opener establishing your position",
+  "closingStatement": "A powerful 1-2 sentence conclusion that reinforces your case"
+}
+
+Be rigorous: use logical frameworks (Toulmin model), anticipate logical fallacies, ground arguments in evidence. The debater should be ready for serious opposition.`;
+
+    return R1.llmGenerate({
+      systemPrompt,
+      messages: [
+        {
+          role: 'user',
+          content: `Generate a comprehensive debate briefing for: "${proposition}", arguing the ${side}.`
+        }
+      ],
+      format: 'json'
+    }).then(response => {
+      try {
+        return JSON.parse(response);
+      } catch (e) {
+        console.error('JSON parse error:', e);
+        return null;
+      }
+    });
+  }
+
+  function displayBriefing(debate) {
+    const content = document.getElementById('home-content');
+    const emptyState = document.getElementById('empty-state');
+
+    emptyState.style.display = 'none';
+
+    let html = `
+      <div class="section">
+        <div class="section-title">Proposition</div>
+        <div class="section-content">${debate.proposition}</div>
+      </div>
+      <div class="section">
+        <div class="section-title">Your Position</div>
+        <div class="section-content">${debate.side.toUpperCase()}</div>
+      </div>
+    `;
+
+    if (debate.strongestArgumentsForProp) {
+      html += `
+        <div class="section">
+          <div class="section-title">Strongest Arguments (Your Side)</div>
+          <div class="section-content">
+            ${debate.strongestArgumentsForProp.map((arg, i) =>
+              `<div class="argument-item"><span class="argument-number">${i+1}.</span> ${arg}</div>`
+            ).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    if (debate.strongestArgumentsAgainstProp) {
+      html += `
+        <div class="section">
+          <div class="section-title">Strongest Counter-Arguments</div>
+          <div class="section-content">
+            ${debate.strongestArgumentsAgainstProp.map((arg, i) =>
+              `<div class="argument-item"><span class="argument-number">${i+1}.</span> ${arg}</div>`
+            ).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    if (debate.anticipatedCounterAttacks) {
+      html += `
+        <div class="section">
+          <div class="section-title">Anticipated Counter-Attacks & Rebuttals</div>
+          <div class="section-content">
+            ${debate.anticipatedCounterAttacks.map((item, i) =>
+              `<div class="argument-item">
+                <span class="argument-number">Q${i+1}:</span> ${item.attack}<br/>
+                <span style="font-size: 11px; color: #238636;">A:</span> ${item.rebuttal}
+              </div>`
+            ).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    if (debate.openingStatement) {
+      html += `
+        <div class="section">
+          <div class="section-title">Opening Statement</div>
+          <div class="section-content">"${debate.openingStatement}"</div>
+        </div>
+      `;
+    }
+
+    if (debate.closingStatement) {
+      html += `
+        <div class="section">
+          <div class="section-title">Closing Statement</div>
+          <div class="section-content">"${debate.closingStatement}"</div>
+        </div>
+      `;
+    }
+
+    const briefingDisplay = document.getElementById('briefing-display');
+    briefingDisplay.innerHTML = html;
+    briefingDisplay.style.display = 'block';
+
+    // Read opening
+    if (debate.openingStatement) {
+      R1.speechSynthesize(`Opening statement: ${debate.openingStatement}`);
+    }
+  }
+
+  function handleSTT() {
+    if (isRecording) return;
+    isRecording = true;
+
+    const statusInfo = document.getElementById('status-info');
+    statusInfo.textContent = 'Listening...';
+
+    R1.speechRecognize({
+      language: 'en-US',
+      maxDuration: 15
+    }).then(text => {
+      if (!text || text.trim().length === 0) {
+        statusInfo.textContent = 'No input detected';
+        R1.blinkLED('amber', 300);
+        isRecording = false;
+        return;
+      }
+
+      // Parse: "Proposition and my side"
+      // Example: "Climate change is real and I argue for it"
+      const lowerText = text.toLowerCase();
+      let proposition = text;
+      let side = 'for';
+
+      if (lowerText.includes(' against ')) {
+        const parts = text.split(/\s+against\s+/i);
+        proposition = parts[0].trim();
+        side = 'against';
+      } else if (lowerText.includes(' for ')) {
+        const parts = text.split(/\s+for\s+/i);
+        proposition = parts[0].trim();
+        side = 'for';
+      } else if (lowerText.includes(' i argue ')) {
+        const parts = text.split(/\s+i\s+argue\s+/i);
+        proposition = parts[0].trim();
+        side = parts[1]?.trim()?.startsWith('a') ? 'against' : 'for';
+      }
+
+      statusInfo.textContent = 'Generating briefing...';
+      const content = document.getElementById('home-content');
+      const emptyState = document.getElementById('empty-state');
+
+      // Show loading
+      content.innerHTML = '<div class="loading"><div class="spinner"></div><p>Building your case...</p></div>';
+      emptyState.style.display = 'none';
+
+      generateDebriefing(proposition, side).then(debate => {
+        if (debate) {
+          currentDebate = {
+            proposition,
+            side,
+            ...debate
+          };
+          saveDebate(currentDebate);
+          displayBriefing(currentDebate);
+          statusInfo.textContent = 'Briefing ready';
+          R1.blinkLED('green', 300);
+          R1.speechSynthesize('Your debate briefing is ready. Press side button again to practice.');
+        } else {
+          statusInfo.textContent = 'Generation failed';
+          R1.speechSynthesize('Could not generate briefing. Try again.');
+          content.innerHTML = emptyState.innerHTML;
+          R1.blinkLED('red', 300);
+        }
+        isRecording = false;
+      }).catch(err => {
+        console.error('Error:', err);
+        statusInfo.textContent = 'Error generating briefing';
+        content.innerHTML = '<div class="empty-state"><p>Error occurred</p><p>Try again</p></div>';
+        R1.blinkLED('red', 300);
+        isRecording = false;
+      });
+    }).catch(err => {
+      console.error('STT error:', err);
+      statusInfo.textContent = 'STT error';
+      R1.speechSynthesize('Could not capture speech. Try again.');
+      R1.blinkLED('red', 300);
+      isRecording = false;
+    });
+  }
+
+  function handlePractice() {
+    if (!currentDebate) {
+      R1.speechSynthesize('First generate a briefing by pressing the side button.');
+      return;
+    }
+
+    if (isPracticing) return;
+    isPracticing = true;
+
+    const statusInfo = document.getElementById('status-info');
+    statusInfo.textContent = 'Practice mode: defend your position';
+
+    // Simulate opponent attack
+    const attacks = currentDebate.anticipatedCounterAttacks || [];
+    if (attacks.length === 0) {
+      R1.speechSynthesize('No counter-attacks to practice against.');
+      isPracticing = false;
+      return;
+    }
+
+    const attack = attacks[Math.floor(Math.random() * attacks.length)];
+    R1.speechSynthesize(`Here is a counter-attack: ${attack.attack}. Respond now.`);
+
+    setTimeout(() => {
+      R1.speechRecognize({
+        language: 'en-US',
+        maxDuration: 20
+      }).then(response => {
+        if (response && response.length > 0) {
+          R1.speechSynthesize(`Good defense. The model rebuttal would be: ${attack.rebuttal}. Try again.`);
+          R1.blinkLED('green', 300);
+        } else {
+          R1.speechSynthesize('No response detected. Try again.');
+        }
+        statusInfo.textContent = 'Ready to debate';
+        isPracticing = false;
+      }).catch(() => {
+        statusInfo.textContent = 'Error in practice mode';
+        isPracticing = false;
+      });
+    }, 1000);
+  }
+
+  // Event handlers
+  window.onPluginMessage = function(e) {
+    if (e.type === 'sideClick') {
+      if (currentDebate && !isPracticing) {
+        handlePractice();
+      } else if (!isRecording) {
+        handleSTT();
+      }
+    } else if (e.type === 'doubleSideClick') {
+      handlePractice();
+    }
+  };
+
+  function init() {
+    // Load last debate if available
+    const stored = R1.storageGet('debates');
+    if (stored) {
+      const debates = JSON.parse(stored);
+      if (debates.length > 0) {
+        currentDebate = debates[0];
+        displayBriefing(currentDebate);
+        document.getElementById('status-info').textContent = 'Last debate ready';
+      }
+    }
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

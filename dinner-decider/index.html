@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dinner Decider</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; font-size: 14px; font-weight: bold; }
+    .mood-view { flex: 1; padding: 20px; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+    .mood-label { font-size: 12px; color: #888; }
+    .mood-name { font-size: 24px; font-weight: bold; text-align: center; }
+    .options-view { flex: 1; overflow-y: auto; padding: 8px; }
+    .option { padding: 12px; margin: 4px 0; background: #1a1a1a; border-radius: 4px; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+    .option-text { flex: 1; }
+    .option.selected { background: #2a4a2a; }
+    .option.winner { background: #3a6a3a; font-weight: bold; font-size: 16px; }
+    .empty { text-align: center; color: #666; padding: 80px 20px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">Dinner Decider</div>
+
+  <div id="mood-view" class="mood-view">
+    <div class="mood-label">Filter by mood</div>
+    <div class="mood-name" id="mood-name">Any</div>
+  </div>
+
+  <div id="options-view" class="options-view" style="display:none;">
+    <div class="empty">Add restaurants or meals</div>
+  </div>
+
+  <div class="controls">
+    <div class="btn" id="add-btn">+ Add</div>
+    <div class="btn" id="decide-btn">Decide!</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'dinner-decider',
+    appName: 'Dinner Decider',
+    version: '1.0.0',
+    category: 'Home',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    const moods = ['Any', 'Healthy', 'Indulgent', 'Quick', 'Comfort'];
+    let options = [];
+    let selectedMood = 0;
+    let selectedIdx = -1;
+    let waitingForSTT = false;
+
+    function loadOptions() {
+      const stored = R1.storageGet('dinner-options');
+      options = (stored && Array.isArray(stored)) ? stored : [];
+    }
+
+    function saveOptions() {
+      R1.storageSet('dinner-options', options);
+    }
+
+    function renderView() {
+      const moodView = document.getElementById('mood-view');
+      const optView = document.getElementById('options-view');
+
+      if (options.length === 0) {
+        moodView.style.display = 'flex';
+        optView.style.display = 'none';
+        document.getElementById('mood-name').textContent = moods[selectedMood];
+      } else {
+        moodView.style.display = 'none';
+        optView.style.display = 'block';
+        renderOptions();
+      }
+    }
+
+    function renderOptions() {
+      const optView = document.getElementById('options-view');
+      const mood = moods[selectedMood].toLowerCase();
+      const filtered = mood === 'any' ? options : options.filter(o =>
+        (o.mood && o.mood.toLowerCase() === mood) || !o.mood
+      );
+
+      if (filtered.length === 0) {
+        optView.innerHTML = '<div class="empty">No ' + moods[selectedMood].toLowerCase() + ' options.\nAdd a restaurant.</div>';
+        return;
+      }
+
+      optView.innerHTML = filtered.map((opt, idx) => `
+        <div class="option ${idx === selectedIdx ? 'selected' : ''}" data-idx="${options.indexOf(opt)}">
+          <div class="option-text">${escapeHtml(opt.text)}</div>
+          <div style="font-size: 11px; color: #888;">${opt.mood || 'Any'}</div>
+        </div>
+      `).join('');
+
+      optView.querySelectorAll('.option').forEach(el => {
+        el.addEventListener('pointerdown', () => {
+          selectedIdx = parseInt(el.dataset.idx);
+          renderOptions();
+        });
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const text = (data.transcript || '').trim();
+        if (text && !text.toLowerCase().startsWith('remove')) {
+          options.push({ text, mood: null });
+          saveOptions();
+          renderView();
+          speak(text + ' added');
+        } else if (text.toLowerCase().startsWith('remove')) {
+          const toRemove = text.substring(6).trim();
+          options = options.filter(o => o.text.toLowerCase() !== toRemove.toLowerCase());
+          saveOptions();
+          renderView();
+          speak(toRemove + ' removed');
+        }
+      }
+    };
+
+    document.getElementById('add-btn').addEventListener('pointerdown', function() {
+      if (!waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Restaurant or meal?');
+      }
+    });
+
+    document.getElementById('decide-btn').addEventListener('pointerdown', function() {
+      const mood = moods[selectedMood].toLowerCase();
+      const filtered = mood === 'any' ? options : options.filter(o =>
+        (o.mood && o.mood.toLowerCase() === mood) || !o.mood
+      );
+      if (filtered.length === 0) {
+        speak('No options. Add restaurants.');
+        return;
+      }
+
+      let count = 0;
+      const spinInterval = setInterval(() => {
+        selectedIdx = Math.floor(Math.random() * options.length);
+        renderOptions();
+        count++;
+        if (count >= 12) {
+          clearInterval(spinInterval);
+          const winner = options[selectedIdx];
+          const optView = document.getElementById('options-view');
+          const winnerEl = optView.querySelector('[data-idx="' + selectedIdx + '"]');
+          if (winnerEl) winnerEl.classList.add('winner');
+          speak('Dinner: ' + winner.text);
+          R1.blinkLED('green', 'pulse');
+        }
+      }, 150);
+    });
+
+    document.addEventListener('scrollDown', function() {
+      const moodView = document.getElementById('mood-view');
+      if (moodView.style.display !== 'none') {
+        selectedMood = (selectedMood + 1) % moods.length;
+        document.getElementById('mood-name').textContent = moods[selectedMood];
+      } else if (options.length > 0) {
+        const mood = moods[selectedMood].toLowerCase();
+        const filtered = mood === 'any' ? options : options.filter(o =>
+          (o.mood && o.mood.toLowerCase() === mood) || !o.mood
+        );
+        if (filtered.length > 0) {
+          const currentIdx = filtered.indexOf(options[selectedIdx]);
+          const nextIdx = (currentIdx + 1) % filtered.length;
+          selectedIdx = options.indexOf(filtered[nextIdx]);
+          renderOptions();
+        }
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      const moodView = document.getElementById('mood-view');
+      if (moodView.style.display !== 'none') {
+        selectedMood = selectedMood === 0 ? moods.length - 1 : selectedMood - 1;
+        document.getElementById('mood-name').textContent = moods[selectedMood];
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (selectedIdx >= 0) {
+        const opt = options[selectedIdx];
+        options.splice(selectedIdx, 1);
+        selectedIdx = -1;
+        saveOptions();
+        renderView();
+        speak(opt.text + ' removed');
+      }
+    });
+
+    function init() {
+      loadOptions();
+      renderView();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

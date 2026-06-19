@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Forager Guide</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    .warning { background: #e74c3c; color: #fff; padding: 4px; font-size: 10px; font-weight: 600; text-align: center; width: 100%; }
+    h1 { font-size: 14px; margin: 6px 0; }
+    .plant-info { flex: 1; width: 100%; padding: 8px; overflow-y: auto; background: #1a1a2e; border-radius: 4px; margin: 4px; }
+    .plant-name { font-size: 13px; font-weight: 600; color: #1dd1a1; }
+    .plant-detail { font-size: 11px; color: #bdc3c7; margin: 2px 0; line-height: 1.3; }
+    .controls { display: flex; gap: 4px; width: 95%; }
+    button { background: #16a085; border: none; color: #fff; padding: 6px; border-radius: 4px; font-size: 11px; flex: 1; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <div class="warning">Always verify with an expert before eating</div>
+  <h1>Forager Guide</h1>
+  <div class="plant-info" id="plantInfo"></div>
+  <div class="controls">
+    <button id="prevBtn">Prev</button>
+    <button id="readBtn">Read</button>
+    <button id="nextBtn">Next</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'forager-guide', appName: 'Forager Guide', version: '1.0.0', category: 'Outdoors', author: 'Anth' };
+  (function(){"use strict";
+    const plants = [
+      { name: 'Dandelion', season: 'spring,fall', habitat: 'Lawns, roadsides', id: 'Leaves are toothed, yellow flowers', prep: 'Boil greens or sauté', safety: 'Avoid pesticide areas' },
+      { name: 'Wild Garlic', season: 'spring', habitat: 'Woodlands, damp areas', id: 'Smell like garlic when crushed', prep: 'Use leaves and bulbs raw or cooked', safety: 'Ensure it smells of garlic' },
+      { name: 'Cattail', season: 'summer', habitat: 'Wetlands, marshes', id: 'Tall with brown spike at top', prep: 'Boil rhizomes like potatoes', safety: 'No toxic lookalikes' },
+      { name: 'Plantain', season: 'spring,summer,fall', habitat: 'Roadsides, disturbed areas', id: 'Broad oval leaves in rosette', prep: 'Boil greens or use fresh', safety: 'No toxic lookalikes' },
+      { name: 'Acorns', season: 'fall', habitat: 'Oak trees', id: 'Cap and nut structure unique', prep: 'Leach tannins, grind into flour', safety: 'Must leach before eating' },
+      { name: 'Ramps', season: 'spring', habitat: 'Woodlands', id: 'Smell strongly of onion', prep: 'Use whole plant raw or cooked', safety: 'Can be overharvested' },
+      { name: 'Chickweed', season: 'spring,fall', habitat: 'Gardens, damp areas', id: 'Small opposite leaves, tiny flowers', prep: 'Eat raw in salads', safety: 'No toxic lookalikes' },
+      { name: 'Clover', season: 'spring,summer', habitat: 'Fields, lawns', id: 'Three-leaflet clusters, round flowers', prep: 'Eat flower heads raw or cooked', safety: 'No toxic lookalikes' },
+      { name: 'Violets', season: 'spring', habitat: 'Woodlands, gardens', id: 'Heart-shaped leaves, purple flowers', prep: 'Use flowers and leaves raw', safety: 'No toxic lookalikes' },
+      { name: 'Sorrel', season: 'spring,summer', habitat: 'Meadows, gardens', id: 'Arrow-shaped leaves, sour taste', prep: 'Use sparingly in salads', safety: 'High oxalates, eat moderately' },
+      { name: 'Purslane', season: 'summer,fall', habitat: 'Gardens, disturbed areas', id: 'Fleshy leaves, reddish stems', prep: 'Eat raw in salads or cooked', safety: 'Very nutritious' },
+      { name: 'Lambsquarters', season: 'summer,fall', habitat: 'Gardens, disturbed areas', id: 'Triangular leaves, mealy coating', prep: 'Boil like spinach', safety: 'Some oxalates' },
+      { name: 'Stinging Nettle', season: 'spring,summer', habitat: 'Damp areas, disturbed ground', id: 'Hairy leaves, sting when touched', prep: 'Boil to remove hairs', safety: 'Handle with gloves' },
+      { name: 'Miner\'s Lettuce', season: 'spring,fall', habitat: 'Woodlands, disturbed areas', id: 'Round leaves with hole in center', prep: 'Eat raw in salads', safety: 'No toxic lookalikes' },
+      { name: 'Wood Sorrel', season: 'spring,summer', habitat: 'Woodlands, gardens', id: 'Clover-like leaves, sour taste', prep: 'Use sparingly raw', safety: 'High oxalates' },
+      { name: 'Honeysuckle', season: 'spring,summer', habitat: 'Woodlands, gardens', id: 'Tubular flowers, sweet nectar', prep: 'Sip nectar or use flowers', safety: 'Avoid berries' },
+      { name: 'Pine Nuts', season: 'fall,winter', habitat: 'Pine trees', id: 'Inside pinecone scales', prep: 'Roast and shell', safety: 'Ensure proper species' },
+      { name: 'Hickory Nuts', season: 'fall', habitat: 'Woodlands', id: 'Oval nut in thick husk', prep: 'Crack shell, eat kernel', safety: 'No toxic lookalikes' },
+      { name: 'Rose Hips', season: 'fall,winter', habitat: 'Wild rose bushes', id: 'Red berry after flower', prep: 'Boil for tea or extract seeds', safety: 'Remove fuzzy seeds' },
+      { name: 'Wild Mushrooms', season: 'fall,spring', habitat: 'Forest floors', id: 'Many varieties, learn well', prep: 'Cook thoroughly', safety: 'ID carefully, avoid unknowns' },
+      { name: 'Daylily', season: 'summer', habitat: 'Roadside ditches', id: 'Orange flower, linear leaves', prep: 'Eat buds raw or tuber cooked', safety: 'No toxic lookalikes' },
+      { name: 'Evening Primrose', season: 'summer,fall', habitat: 'Disturbed areas', id: 'Yellow flowers, large leaves', prep: 'Eat tender roots raw', safety: 'Taste a tiny bit first' },
+      { name: 'Wild Mint', season: 'summer,fall', habitat: 'Wet areas, gardens', id: 'Square stems, minty smell', prep: 'Tea or fresh', safety: 'No toxic lookalikes' },
+      { name: 'Wintergreen', season: 'fall,winter', habitat: 'Forests', id: 'Red berries, wintergreen smell', prep: 'Eat berries or make tea', safety: 'Low toxicity' },
+      { name: 'Black Walnut', season: 'fall', habitat: 'Woodlands', id: 'Large green husk, walnut inside', prep: 'Crack open hull, shell nut', safety: 'Nuts have high tannins' },
+      { name: 'Wild Strawberry', season: 'spring,summer', habitat: 'Open areas, woodlands', id: 'Small red berries, three-leaf', prep: 'Eat fresh berries', safety: 'No toxic lookalikes' },
+      { name: 'Blackberry', season: 'summer,fall', habitat: 'Thickets, disturbed areas', id: 'Black berries on thorny canes', prep: 'Eat fresh or preserve', safety: 'Thorns can be sharp' },
+      { name: 'Blueberry', season: 'summer,fall', habitat: 'Forests, heaths', id: 'Blue berries on low shrubs', prep: 'Eat fresh', safety: 'No toxic lookalikes' },
+      { name: 'Wild Apple', season: 'fall', habitat: 'Orchards, old homesteads', id: 'Small apple on small tree', prep: 'Cook or preserve', safety: 'Seeds contain cyanide compounds' },
+      { name: 'Wild Plum', season: 'summer,fall', habitat: 'Thickets, roadsides', id: 'Small red-purple plum', prep: 'Eat fresh or preserve', safety: 'Remove pit' }
+    ];
+
+    let currentIdx = 0;
+    const currentMonth = new Date().getMonth();
+    const monthNames = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'fall', 'fall', 'fall', 'winter'];
+    const currentSeason = monthNames[currentMonth];
+
+    function filterByMonth() {
+      return plants.filter(p => p.season.includes(currentSeason)).sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function render() {
+      const filtered = filterByMonth();
+      if (filtered.length === 0) {
+        document.getElementById('plantInfo').innerHTML = '<div style="text-align: center; color: #95a5a6; padding: 20px;">No foraging available this season</div>';
+        return;
+      }
+      const plant = filtered[currentIdx % filtered.length];
+      const info = document.getElementById('plantInfo');
+      info.innerHTML = `
+        <div class="plant-name">${plant.name}</div>
+        <div class="plant-detail"><strong>Habitat:</strong> ${plant.habitat}</div>
+        <div class="plant-detail"><strong>ID:</strong> ${plant.id}</div>
+        <div class="plant-detail"><strong>Prep:</strong> ${plant.prep}</div>
+        <div class="plant-detail"><strong>Safety:</strong> ${plant.safety}</div>
+      `;
+    }
+
+    function init() {
+      render();
+      document.getElementById('prevBtn').addEventListener('pointerdown', () => {
+        const filtered = filterByMonth();
+        currentIdx = (currentIdx - 1 + filtered.length) % filtered.length;
+        render();
+      });
+      document.getElementById('readBtn').addEventListener('pointerdown', () => {
+        const filtered = filterByMonth();
+        const plant = filtered[currentIdx % filtered.length];
+        speak(`${plant.name}. Habitat: ${plant.habitat}. ID: ${plant.id}. Prep: ${plant.prep}. Safety: ${plant.safety}`);
+      });
+      document.getElementById('nextBtn').addEventListener('pointerdown', () => {
+        const filtered = filterByMonth();
+        currentIdx = (currentIdx + 1) % filtered.length;
+        render();
+      });
+      document.addEventListener('scrollUp', () => {
+        const filtered = filterByMonth();
+        currentIdx = (currentIdx - 1 + filtered.length) % filtered.length;
+        render();
+      });
+      document.addEventListener('scrollDown', () => {
+        const filtered = filterByMonth();
+        currentIdx = (currentIdx + 1) % filtered.length;
+        render();
+      });
+      document.addEventListener('sideClick', () => {
+        const filtered = filterByMonth();
+        const plant = filtered[currentIdx % filtered.length];
+        speak(plant.name);
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -262,6 +262,14 @@
     },
   };
 
+  /* ---- TTS (CreationAudioHandler) ---- */
+  window.CreationAudioHandler = {
+    postMessage: function (j) {
+      var payload; try { payload = JSON.parse(j); } catch (_) { payload = { raw: j }; }
+      toHost("tts", { payload: payload });
+    },
+  };
+
   /* ---- STT (CreationVoiceHandler) ---- */
   window.CreationVoiceHandler = {
     postMessage: function (cmd) {

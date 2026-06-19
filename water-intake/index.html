@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Water Intake</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .total {
+      font-size: 32px; font-weight: bold; text-align: center;
+    }
+    .unit-label { font-size: 12px; color: #aaa; }
+    .progress-bar {
+      width: 220px; height: 20px; background: #1a1a1a;
+      border-radius: 10px; overflow: hidden; border: 1px solid #333;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, #2196F3, #00BCD4);
+      transition: width 0.3s ease;
+    }
+    .glass-size {
+      font-size: 12px; color: #aaa; text-align: center;
+    }
+    .button-group {
+      display: flex; gap: 12px; justify-content: center;
+      margin-top: 8px;
+    }
+    .btn {
+      background: #1a1a1a; border: 1px solid #333;
+      color: #f0f0f0; padding: 8px 12px; border-radius: 4px;
+      cursor: pointer; min-width: 44px; min-height: 44px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="total" id="total-display">0 ml</div>
+    <div class="unit-label">of 2000 ml daily goal</div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progress" style="width: 0%"></div>
+    </div>
+    <div class="glass-size" id="glass-info">250 ml per glass</div>
+    <div class="button-group">
+      <button class="btn" id="minus-btn">−</button>
+      <button class="btn" id="plus-btn">+</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'water-intake',
+    appName: 'Water Intake',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let glassSize = 250;
+    let totalToday = 0;
+    const goal = 2000;
+
+    function getToday() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function loadToday() {
+      const key = 'water-intake-' + getToday();
+      const stored = R1.storageGet(key);
+      if (stored) {
+        totalToday = parseInt(stored);
+      } else {
+        totalToday = 0;
+      }
+      render();
+    }
+
+    function saveToday() {
+      const key = 'water-intake-' + getToday();
+      R1.storageSet(key, String(totalToday));
+    }
+
+    function render() {
+      const oz = Math.round(totalToday / 29.5735);
+      document.getElementById('total-display').textContent = totalToday + ' ml\n(' + oz + ' oz)';
+      const pct = Math.min((totalToday / goal) * 100, 100);
+      document.getElementById('progress').style.width = pct + '%';
+      document.getElementById('glass-info').textContent = glassSize + ' ml per glass';
+    }
+
+    function addGlass() {
+      totalToday += glassSize;
+      saveToday();
+      render();
+      R1.setLED('blue');
+      setTimeout(() => R1.setLED('off'), 500);
+      if (totalToday === 500) speak('You are hydrated');
+      else if (totalToday === 1000) speak('Halfway to goal');
+      else if (totalToday >= goal) {
+        speak('Daily goal reached');
+        const cleanup = R1.blinkLED('cyan', 'pulse');
+        setTimeout(cleanup, 3000);
+      } else {
+        speak('Glass logged');
+      }
+    }
+
+    document.addEventListener('sideClick', addGlass);
+
+    document.getElementById('plus-btn').addEventListener('pointerdown', function() {
+      glassSize = Math.min(glassSize + 100, 500);
+      render();
+    });
+
+    document.getElementById('minus-btn').addEventListener('pointerdown', function() {
+      glassSize = Math.max(glassSize - 100, 100);
+      render();
+    });
+
+    function init() {
+      loadToday();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Vision Rest</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0a; color:#e0e0e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a7a7a; flex-shrink:0; }
+.hdr b { color:#c0c0a0; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:8px; }
+#next-big { font-size:50px; font-weight:900; color:#c0c0a0; line-height:1; font-variant-numeric:tabular-nums; }
+#next-label { font-size:10px; color:#7a7a7a; text-transform:uppercase; letter-spacing:0.1em; }
+#phase { font-size:14px; color:#a0a0a0; text-align:center; min-height:18px; }
+#sessions-line { font-size:12px; color:#8a8a7a; }
+#sessions-line b { color:#c0c0a0; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Vision Rest 20-20-20</span><b id="armed">PAUSED</b></div>
+<div class="body">
+  <div id="next-big">20:00</div>
+  <div id="next-label">until next eye break</div>
+  <div id="phase">PTT to start</div>
+  <div id="sessions-line">sessions today: <b id="sess">0</b></div>
+</div>
+<div class="hint">PTT=start/pause &middot; 20-20-20 rule</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Vision Rest', appIcon:'👀', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let running = false, nextBreak = 0, restEnd = 0, resting = false, timer = null, sessions = 0;
+
+  function dateKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }
+  async function loadSessions() { try { const log = (await R1.storageGet('vision-sessions')) || {}; sessions = log[dateKey()] || 0; $('sess').textContent = sessions; } catch(e){} }
+  async function saveSession() { try { const log = (await R1.storageGet('vision-sessions')) || {}; log[dateKey()] = sessions; await R1.storageSet('vision-sessions', log); } catch(e){} }
+
+  function fmt(ms) { const t = Math.max(0, Math.ceil(ms/1000)); const m = Math.floor(t/60), s = t%60; return m + ':' + String(s).padStart(2,'0'); }
+  function render() {
+    if (resting) { $('next-big').textContent = fmt(restEnd - Date.now()); $('next-label').textContent = 'look 20 ft away'; $('phase').textContent = 'eye break in progress'; }
+    else if (running) { $('next-big').textContent = fmt(nextBreak - Date.now()); $('next-label').textContent = 'until next eye break'; $('phase').textContent = 'working'; }
+    else { $('next-big').textContent = '20:00'; $('next-label').textContent = 'paused'; $('phase').textContent = 'PTT to start'; }
+    $('armed').textContent = running ? (resting ? 'BREAK' : 'RUNNING') : 'PAUSED';
+  }
+  function tick() {
+    if (running && !resting && Date.now() >= nextBreak) startRest();
+    render();
+  }
+  function startRest() {
+    resting = true; restEnd = Date.now() + 20000;
+    R1.setLED('white');
+    R1.speak('Look 20 feet away for 20 seconds.');
+    const restTimer = setInterval(() => {
+      if (Date.now() >= restEnd) {
+        clearInterval(restTimer); resting = false;
+        R1.setLED('off');
+        sessions++; saveSession(); $('sess').textContent = sessions;
+        R1.speak('Good job, eyes refreshed.');
+        nextBreak = Date.now() + 20 * 60000;
+        render();
+      }
+    }, 500);
+  }
+  function start() {
+    if (running) {
+      running = false;
+      if(timer) clearInterval(timer);
+      timer = null;
+      R1.setLED('off');
+      render();
+      R1.speak('Paused.');
+      return;
+    }
+    running = true; resting = false;
+    nextBreak = Date.now() + 20 * 60000;
+    R1.speak('Vision rest on. I will remind you every 20 minutes.');
+    render();
+    timer = setInterval(tick, 1000);
+  }
+
+  window.addEventListener('sideClick', start);
+
+  function init(){ loadSessions(); render(); setTimeout(() => R1.speak('Vision Rest. 20 20 20 rule. Press to start.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

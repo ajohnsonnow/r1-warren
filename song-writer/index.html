@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Song Writer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #ff6b9d 0%, #c06c84 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.4);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .section {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 2px 0;
+    }
+    .detail {
+      font-size: 10px;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="section">Create a Song</div>
+    <div class="detail">Tell a theme • Build lyrics</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "song-writer",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const sections = ['Theme', 'Verse 1', 'Chorus', 'Verse 2', 'Bridge'];
+let currentSectionIdx = 0;
+let song = {
+  theme: '',
+  title: '',
+  sections: {}
+};
+let mode = 'theme'; // theme, build, review
+let displayText = '';
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+
+  ctx.fillStyle = '#2a1a2e';
+  ctx.fillRect(0, 0, w, h);
+
+  if (mode === 'theme') {
+    ctx.fillStyle = '#ff6b9d';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Song Theme', w / 2, 30);
+
+    ctx.fillStyle = '#e0e0e0';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Describe your song idea', w / 2, 60);
+    ctx.fillText('(3-5 words or a phrase)', w / 2, 75);
+
+    if (song.theme) {
+      ctx.fillStyle = '#ffeb3b';
+      ctx.fillText(`"${song.theme}"`, w / 2, 110);
+    }
+
+    ctx.fillStyle = '#aaa';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('Press to record • Double to build', w / 2, h - 15);
+  } else if (mode === 'build') {
+    const section = sections[currentSectionIdx];
+    ctx.fillStyle = '#ff6b9d';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(section, w / 2, 25);
+
+    ctx.fillStyle = `rgba(255, 107, 157, ${0.3 + currentSectionIdx * 0.1})`;
+    ctx.fillRect(20 + currentSectionIdx * 40, 45, 35, 4);
+
+    ctx.fillStyle = '#e0e0e0';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Content:', w / 2, 70);
+
+    if (song.sections[section]) {
+      const lines = song.sections[section].split('\n');
+      lines.slice(0, 3).forEach((line, i) => {
+        ctx.fillStyle = '#c0c0c0';
+        ctx.fillText(line.substring(0, 28), w / 2, 85 + i * 15);
+      });
+    }
+
+    ctx.fillStyle = '#aaa';
+    ctx.font = '9px sans-serif';
+    ctx.fillText(`${currentSectionIdx + 1}/${sections.length}`, w / 2, h - 15);
+  } else if (mode === 'review') {
+    ctx.fillStyle = '#ff6b9d';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(song.title || 'Untitled', w / 2, 20);
+
+    ctx.fillStyle = '#e0e0e0';
+    ctx.font = '9px sans-serif';
+    ctx.textAlign = 'center';
+    const preview = displayText.substring(0, 100);
+    ctx.fillText(preview + (displayText.length > 100 ? '...' : ''), w / 2, 60);
+
+    ctx.fillStyle = '#aaa';
+    ctx.font = '9px sans-serif';
+    ctx.fillText('Click to hear • Double to save', w / 2, h - 15);
+  }
+}
+
+function updateInfo() {
+  infoDiv.innerHTML = `
+    <div class="section">${mode === 'theme' ? 'Create a Song' : sections[currentSectionIdx]}</div>
+    <div class="detail">${mode === 'theme' ? 'Tell a theme • Build lyrics' : 'Build your song structure'}</div>
+  `;
+}
+
+async function recordTheme() {
+  const response = await fetch('/api/stt', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({maxDuration: 10000})
+  });
+  const data = await response.json();
+  song.theme = data.transcript || 'A mysterious story';
+
+  updateInfo();
+  drawCanvas();
+  R1.blinkLED({color: '#ff6b9d', duration: 300});
+}
+
+async function buildSong() {
+  mode = 'build';
+  currentSectionIdx = 0;
+  updateInfo();
+  drawCanvas();
+
+  // Generate song structure from theme
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `Create a song based on: "${song.theme}".
+               Generate: title, verse 1 (4 lines), chorus (2 lines), verse 2 (4 lines), bridge (2 lines).
+               Return as JSON: {title: "...", verse1: "...", chorus: "...", verse2: "...", bridge: "..."}`,
+      maxTokens: 300
+    })
+  });
+
+  const llmData = await response.json();
+  try {
+    const parsed = JSON.parse(llmData.response.match(/\{[\s\S]*\}/)[0]);
+    song.title = parsed.title || 'Untitled';
+    song.sections['Verse 1'] = parsed.verse1 || '';
+    song.sections['Chorus'] = parsed.chorus || '';
+    song.sections['Verse 2'] = parsed.verse2 || '';
+    song.sections['Bridge'] = parsed.bridge || '';
+  } catch (e) {
+    song.sections['Verse 1'] = 'Verse one...';
+    song.sections['Chorus'] = 'Chorus...';
+    song.sections['Verse 2'] = 'Verse two...';
+    song.sections['Bridge'] = 'Bridge...';
+  }
+
+  drawCanvas();
+  R1.speak({text: `Song "${song.title}" created. Click to advance through sections.`, speed: 1.0});
+}
+
+function nextSection() {
+  if (mode === 'build') {
+    currentSectionIdx++;
+    if (currentSectionIdx >= sections.length) {
+      mode = 'review';
+      displayText = `${song.title}\n\n${Object.values(song.sections).join('\n\n')}`;
+      R1.speak({text: `Song complete. "${song.title}". Click to hear it read aloud.`, speed: 1.0});
+    } else {
+      R1.speak({text: sections[currentSectionIdx], speed: 1.0});
+    }
+    updateInfo();
+    drawCanvas();
+  } else if (mode === 'review') {
+    playReview();
+  }
+}
+
+function playReview() {
+  const text = `${song.title}. ${Object.values(song.sections).join(' ')}`;
+  R1.speak({text: text, speed: 0.9});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    if (mode === 'theme') {
+      recordTheme();
+    } else if (mode === 'build') {
+      nextSection();
+    } else if (mode === 'review') {
+      playReview();
+    }
+  } else if (data.type === 'doubleSideClick') {
+    if (mode === 'theme' && song.theme) {
+      buildSong();
+    } else if (mode === 'review') {
+      R1.storageSet({key: 'songs', value: song});
+      R1.speak({text: 'Song saved!', speed: 1.0});
+    }
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#c06c84', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>One Word Story</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+        }
+        #title {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        #story {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 8px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            font-size: 13px;
+            line-height: 1.5;
+            word-break: break-word;
+        }
+        #counter {
+            font-size: 11px;
+            text-align: center;
+            margin-bottom: 10px;
+            color: #ddd;
+        }
+        #controls {
+            display: flex;
+            gap: 8px;
+        }
+        button {
+            flex: 1;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        button:active {
+            background: rgba(255, 255, 255, 0.4);
+        }
+    </style>
+</head>
+<body>
+    <div id="title">One Word Story</div>
+    <div id="story">Once...</div>
+    <div id="counter">Words: 1</div>
+    <div id="controls">
+        <button id="addBtn">Add Word</button>
+        <button id="finishBtn">Finish</button>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "one-word-story",
+            category: "creative",
+            events: ["word_added", "story_complete", "story_saved"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const storyEl = document.getElementById('story');
+            const counterEl = document.getElementById('counter');
+            const addBtn = document.getElementById('addBtn');
+            const finishBtn = document.getElementById('finishBtn');
+
+            let gameState = {
+                words: ['Once'],
+                currentStory: 'Once',
+                complete: false,
+                turn: 'user'
+            };
+
+            function updateDisplay() {
+                storyEl.textContent = gameState.words.join(' ');
+                counterEl.textContent = `Words: ${gameState.words.length}`;
+            }
+
+            function addAIWord() {
+                const subjects = ['the', 'a', 'an', 'some', 'many'];
+                const adjectives = ['mysterious', 'beautiful', 'dark', 'bright', 'strange', 'ancient', 'young', 'old'];
+                const nouns = ['rabbit', 'wizard', 'door', 'forest', 'tower', 'creature', 'treasure', 'shadow'];
+                const verbs = ['appeared', 'vanished', 'ran', 'flew', 'whispered', 'danced', 'crawled', 'jumped'];
+                const adverbs = ['suddenly', 'slowly', 'quickly', 'gently', 'wildly'];
+
+                const choices = [subjects, adjectives, nouns, verbs, adverbs];
+                const chosen = choices[Math.floor(Math.random() * choices.length)];
+                const word = chosen[Math.floor(Math.random() * chosen.length)];
+
+                gameState.words.push(word);
+                gameState.turn = 'user';
+                updateDisplay();
+            }
+
+            function addUserWord() {
+                R1.startSTT((results) => {
+                    if (results && results.length > 0) {
+                        const word = results[0].split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g, '');
+                        if (word.length > 0) {
+                            gameState.words.push(word);
+                            gameState.turn = 'ai';
+
+                            if (gameState.words.length >= 50) {
+                                finishStory();
+                            } else {
+                                updateDisplay();
+                                setTimeout(addAIWord, 800);
+                            }
+                        }
+                    }
+                });
+            }
+
+            function finishStory() {
+                gameState.complete = true;
+                R1.blinkLED('green');
+
+                const story = gameState.words.join(' ');
+                const finalMessage = `Your story (${gameState.words.length} words):\n\n${story}`;
+
+                R1.speakText('Your story is complete!');
+
+                updateDisplay();
+                addBtn.disabled = true;
+                finishBtn.textContent = 'Save Story';
+
+                if (window.R1TipJar) window.R1TipJar.recordWin();
+
+                // Store in R1 storage
+                const stories = JSON.parse(R1.storageGet('stories') || '[]');
+                stories.push({
+                    date: new Date().toISOString(),
+                    words: gameState.words,
+                    wordCount: gameState.words.length
+                });
+                R1.storageSet('stories', JSON.stringify(stories.slice(-10)));
+            }
+
+            function init() {
+                updateDisplay();
+
+                addBtn.addEventListener('click', () => {
+                    if (!gameState.complete && gameState.turn === 'user') {
+                        addUserWord();
+                    }
+                });
+
+                finishBtn.addEventListener('click', () => {
+                    if (!gameState.complete) {
+                        finishStory();
+                    } else {
+                        location.reload();
+                    }
+                });
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick' && !gameState.complete && gameState.turn === 'user') {
+                        addUserWord();
+                    } else if (msg.type === 'doubleSideClick') {
+                        finishStory();
+                    }
+                };
+
+                R1.blinkLED('blue');
+                setTimeout(addAIWord, 1000);
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

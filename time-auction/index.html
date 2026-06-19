@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Time Auction</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #1a1a2e;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            font-size: 12px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+        #header {
+            text-align: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #444;
+            padding-bottom: 8px;
+        }
+        #title {
+            font-size: 14px;
+            font-weight: bold;
+        }
+        #timeLeft {
+            font-size: 11px;
+            color: #aaa;
+        }
+        #tasks {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 10px;
+        }
+        .task {
+            background: #2d2d44;
+            padding: 8px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+            border-left: 3px solid #666;
+        }
+        .task.selected {
+            border-left-color: #0f0;
+            background: #3a3a52;
+        }
+        .taskName {
+            font-weight: bold;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+        .taskTime {
+            font-size: 10px;
+            color: #888;
+        }
+        .input {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .input input {
+            flex: 1;
+            padding: 4px;
+            background: #333;
+            border: 1px solid #555;
+            color: #fff;
+            font-size: 11px;
+            border-radius: 2px;
+        }
+        button {
+            padding: 6px 12px;
+            background: #4a4a6a;
+            color: #fff;
+            border: 1px solid #666;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 10px;
+        }
+        button:active { background: #5a5a7a; }
+        #allocations {
+            background: #2d2d44;
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <div id="title">Time Auction</div>
+        <div id="timeLeft">Allocate: 3 hours</div>
+    </div>
+    <div id="tasks"></div>
+    <div class="input">
+        <input type="number" id="minutes" placeholder="min" min="0" max="180">
+        <button id="allocateBtn">Set</button>
+    </div>
+    <div id="allocations"></div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "time-auction",
+            category: "games",
+            events: ["auction_complete", "time_allocated", "values_aligned"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const tasksEl = document.getElementById('tasks');
+            const minutesInput = document.getElementById('minutes');
+            const allocateBtn = document.getElementById('allocateBtn');
+            const allocationsEl = document.getElementById('allocations');
+
+            const DEFAULT_TASKS = [
+                { name: 'Exercise', duration: 30 },
+                { name: 'Read', duration: 20 },
+                { name: 'Call Mom', duration: 15 },
+                { name: 'Learn Spanish', duration: 15 },
+                { name: 'Watch TV', duration: 60 }
+            ];
+
+            let gameState = {
+                totalMinutes: 180,
+                allocated: {},
+                selectedTask: null,
+                tasks: DEFAULT_TASKS.map(t => ({ ...t }))
+            };
+
+            function drawTasks() {
+                tasksEl.innerHTML = '';
+                gameState.tasks.forEach((task, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'task' + (gameState.selectedTask === idx ? ' selected' : '');
+                    div.innerHTML = `
+                        <div class="taskName">${task.name}</div>
+                        <div class="taskTime">Default: ${task.duration}m</div>
+                    `;
+                    div.addEventListener('click', () => {
+                        gameState.selectedTask = idx;
+                        minutesInput.value = gameState.allocated[task.name] || '';
+                        drawTasks();
+                    });
+                    tasksEl.appendChild(div);
+                });
+            }
+
+            function updateAllocations() {
+                const allocated = Object.entries(gameState.allocated)
+                    .filter(([_, v]) => v > 0)
+                    .map(([name, mins]) => `${name}: ${mins}m`)
+                    .join('\n');
+
+                const totalAllocated = Object.values(gameState.allocated).reduce((a, b) => a + b, 0);
+                const remaining = gameState.totalMinutes - totalAllocated;
+
+                allocationsEl.innerHTML = `${allocated}\n\nTotal: ${totalAllocated}m / 180m\nRemaining: ${remaining}m`;
+            }
+
+            function allocateTime() {
+                const minutes = parseInt(minutesInput.value) || 0;
+                if (gameState.selectedTask === null) return;
+
+                const taskName = gameState.tasks[gameState.selectedTask].name;
+                gameState.allocated[taskName] = Math.min(minutes, gameState.totalMinutes);
+
+                minutesInput.value = '';
+                drawTasks();
+                updateAllocations();
+
+                R1.blinkLED('yellow');
+            }
+
+            function finishAuction() {
+                const totalAllocated = Object.values(gameState.allocated).reduce((a, b) => a + b, 0);
+
+                if (totalAllocated > 0) {
+                    allocationsEl.innerHTML += '\n\n✓ Auction Complete!';
+                    R1.blinkLED('green');
+                    if (window.R1TipJar) window.R1TipJar.recordWin();
+                }
+            }
+
+            function init() {
+                drawTasks();
+                updateAllocations();
+
+                allocateBtn.addEventListener('click', allocateTime);
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'scrollUp') {
+                        if (gameState.selectedTask !== null) {
+                            const current = gameState.allocated[gameState.tasks[gameState.selectedTask].name] || 0;
+                            minutesInput.value = Math.min(current + 5, gameState.totalMinutes);
+                        }
+                    } else if (msg.type === 'scrollDown') {
+                        if (gameState.selectedTask !== null) {
+                            const current = gameState.allocated[gameState.tasks[gameState.selectedTask].name] || 0;
+                            minutesInput.value = Math.max(0, current - 5);
+                        }
+                    } else if (msg.type === 'sideClick') {
+                        allocateTime();
+                    } else if (msg.type === 'doubleSideClick') {
+                        finishAuction();
+                    }
+                };
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

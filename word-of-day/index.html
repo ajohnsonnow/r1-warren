@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Word of Day</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    #app { width: 240px; height: 282px; display: flex; flex-direction: column; }
+
+    /* HEADER */
+    #hdr { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px 4px; background: #111; border-bottom: 1px solid #222; flex-shrink: 0; }
+    #hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; color: #ddd; }
+    #hdr-streak { font-size: 9px; color: #f5a623; font-weight: 700; }
+
+    /* MAIN WORD AREA */
+    #main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 10px 12px 6px; overflow: hidden; }
+
+    #word-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em; color: #666; margin-bottom: 4px; align-self: flex-start; }
+    #word-text { font-size: 20px; font-weight: 800; color: #fff; letter-spacing: 0.03em; align-self: flex-start; line-height: 1.1; word-break: break-word; }
+    #word-pos { font-size: 11px; font-style: italic; color: #88a; margin-top: 2px; align-self: flex-start; }
+    #word-etym { font-size: 9px; color: #556; margin-top: 2px; align-self: flex-start; }
+
+    #def-box { width: 100%; margin-top: 8px; background: #161616; border: 1px solid #282828; border-radius: 4px; padding: 7px 8px; }
+    #word-def { font-size: 11px; color: #ccc; line-height: 1.5; }
+
+    #grade-box { width: 100%; margin-top: 6px; background: #161616; border: 1px solid #282828; border-radius: 4px; padding: 6px 8px; display: none; }
+    #grade-letter { font-size: 22px; font-weight: 800; display: inline; }
+    #grade-feedback { font-size: 10px; color: #aaa; margin-top: 3px; line-height: 1.4; }
+
+    /* STATUS BAR */
+    #status-bar { padding: 5px 10px 4px; background: #111; border-top: 1px solid #1e1e1e; flex-shrink: 0; }
+    #status-text { font-size: 9px; color: #555; text-align: center; letter-spacing: 0.04em; }
+
+    /* HINT BAR */
+    #hint-bar { padding: 3px 10px 4px; background: #0e0e0e; border-top: 1px solid #181818; flex-shrink: 0; }
+    #hint-text { font-size: 8px; color: #3a3a4a; text-align: center; letter-spacing: 0.03em; }
+
+    /* LOADING STATE */
+    #loading-overlay { position: absolute; top: 0; left: 0; width: 240px; height: 282px; background: #0a0a0a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; z-index: 10; }
+    #loading-icon { font-size: 32px; animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:0.5;transform:scale(1);} 50%{opacity:1;transform:scale(1.08);} }
+    #loading-msg { font-size: 11px; color: #555; text-align: center; letter-spacing: 0.05em; }
+
+    /* YESTERDAY BADGE */
+    #yesterday-badge { font-size: 8px; color: #555; align-self: flex-end; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+
+  <div id="loading-overlay">
+    <div id="loading-icon">📖</div>
+    <div id="loading-msg">Fetching today's word…</div>
+  </div>
+
+  <div id="app">
+    <div id="hdr">
+      <div id="hdr-title">Word of Day</div>
+      <div id="hdr-streak"></div>
+    </div>
+
+    <div id="main">
+      <div id="word-label">TODAY'S WORD</div>
+      <div id="yesterday-badge"></div>
+      <div id="word-text">—</div>
+      <div id="word-pos"></div>
+      <div id="word-etym"></div>
+      <div id="def-box">
+        <div id="word-def">Loading…</div>
+      </div>
+      <div id="grade-box">
+        <div><span id="grade-letter"></span></div>
+        <div id="grade-feedback"></div>
+      </div>
+    </div>
+
+    <div id="status-bar">
+      <div id="status-text">Initializing…</div>
+    </div>
+    <div id="hint-bar">
+      <div id="hint-text">PTT = repeat · 2×PTT = use in sentence · ↓ = yesterday</div>
+    </div>
+  </div>
+
+  <script>
+  const R1StatsConfig = { appId: 'word-of-day', appName: 'Word of Day', version: '1.0.0', category: 'Education', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── State ──────────────────────────────────────────────────────────
+    var STATE = 'LOADING_WORD'; // LOADING_WORD | READY | RECORDING | GRADING
+    var viewingYesterday = false;
+    var ledCleanup = null;
+
+    // ── DOM refs ───────────────────────────────────────────────────────
+    var elOverlay    = document.getElementById('loading-overlay');
+    var elLoadMsg    = document.getElementById('loading-msg');
+    var elHdrStreak  = document.getElementById('hdr-streak');
+    var elWordLabel  = document.getElementById('word-label');
+    var elYestBadge  = document.getElementById('yesterday-badge');
+    var elWordText   = document.getElementById('word-text');
+    var elWordPos    = document.getElementById('word-pos');
+    var elWordEtym   = document.getElementById('word-etym');
+    var elWordDef    = document.getElementById('word-def');
+    var elGradeBox   = document.getElementById('grade-box');
+    var elGradeLtr   = document.getElementById('grade-letter');
+    var elGradeFb    = document.getElementById('grade-feedback');
+    var elStatusText = document.getElementById('status-text');
+    var elHintText   = document.getElementById('hint-text');
+
+    // ── Helpers ────────────────────────────────────────────────────────
+    function today() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function truncate(str, max) {
+      if (!str) return '';
+      if (str.length <= max) return str;
+      return str.slice(0, max - 1) + '…';
+    }
+
+    function setStatus(msg) {
+      elStatusText.textContent = msg;
+    }
+
+    function setHint(msg) {
+      elHintText.textContent = msg;
+    }
+
+    function showOverlay(msg) {
+      elLoadMsg.textContent = msg || 'Loading…';
+      elOverlay.style.display = 'flex';
+    }
+
+    function hideOverlay() {
+      elOverlay.style.display = 'none';
+    }
+
+    // ── LED helpers ────────────────────────────────────────────────────
+    function setLED(r, g, b) {
+      if (ledCleanup) { ledCleanup(); ledCleanup = null; }
+      R1.setLED(r, g, b);
+    }
+
+    function blinkLED(r, g, b, onMs, offMs) {
+      if (ledCleanup) { ledCleanup(); ledCleanup = null; }
+      ledCleanup = R1.blinkLED(r, g, b, onMs, offMs);
+    }
+
+    // ── Storage ────────────────────────────────────────────────────────
+    function loadWordData() {
+      return R1.storageGet('wordData').then(function(raw) {
+        return raw ? JSON.parse(raw) : null;
+      }).catch(function() { return null; });
+    }
+
+    function saveWordData(data) {
+      return R1.storageSet('wordData', JSON.stringify(data)).catch(function() {});
+    }
+
+    function loadHistory() {
+      return R1.storageGet('wordHistory').then(function(raw) {
+        return raw ? JSON.parse(raw) : [];
+      }).catch(function() { return []; });
+    }
+
+    function saveHistory(arr) {
+      return R1.storageSet('wordHistory', JSON.stringify(arr)).catch(function() {});
+    }
+
+    // ── Streak calculation ─────────────────────────────────────────────
+    function calcStreak(history) {
+      if (!history || history.length === 0) return 1;
+      var dates = history.map(function(e) { return e.date; }).sort().reverse();
+      var streak = 0;
+      var t = today();
+      // Start from today (or yesterday if today already counted)
+      var check = t;
+      for (var i = 0; i < dates.length; i++) {
+        if (dates[i] === check) {
+          streak++;
+          // Move check back one day
+          var d = new Date(check);
+          d.setDate(d.getDate() - 1);
+          check = d.toISOString().slice(0, 10);
+        } else if (dates[i] < check) {
+          break;
+        }
+      }
+      return streak || 1;
+    }
+
+    function renderStreak(streak) {
+      elHdrStreak.textContent = streak + (streak === 1 ? ' day' : ' days') + ' streak';
+    }
+
+    // ── Word display ───────────────────────────────────────────────────
+    function displayWord(entry, isYesterday) {
+      viewingYesterday = !!isYesterday;
+
+      elWordLabel.textContent = isYesterday ? 'YESTERDAY\'S WORD' : 'TODAY\'S WORD';
+      elYestBadge.textContent = isYesterday ? entry.date : '';
+      elWordText.textContent = entry.word || '—';
+      elWordPos.textContent = entry.pos || '';
+      elWordEtym.textContent = entry.etymology ? 'From ' + entry.etymology : '';
+      elWordDef.textContent = truncate(entry.definition, 100);
+
+      // Show grade if today's word was already graded
+      if (!isYesterday && entry.grade) {
+        showGradeDisplay(entry.grade, entry.gradeFeedback || '');
+      } else {
+        elGradeBox.style.display = 'none';
+      }
+    }
+
+    function showGradeDisplay(grade, feedback) {
+      elGradeBox.style.display = 'block';
+      elGradeLtr.textContent = grade;
+      elGradeFb.textContent = feedback;
+      if (grade === 'A') {
+        elGradeLtr.style.color = '#4caf50';
+      } else if (grade === 'B') {
+        elGradeLtr.style.color = '#cddc39';
+      } else {
+        elGradeLtr.style.color = '#ff9800';
+      }
+    }
+
+    // ── LLM: fetch word of day ─────────────────────────────────────────
+    function fetchWordOfDay() {
+      STATE = 'LOADING_WORD';
+      showOverlay('Fetching today\'s word…');
+      setLED(100, 100, 80);
+
+      var prompt = 'Generate one unusual, beautiful English word. Format EXACTLY as: WORD|part-of-speech|etymology|definition|example1|example2|example3. No extra text.';
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    }
+
+    // ── LLM: grade a sentence ──────────────────────────────────────────
+    function gradeSentence(word, sentence) {
+      STATE = 'GRADING';
+      showOverlay('Grading your sentence…');
+      setStatus('Grading…');
+
+      var prompt = 'Grade this sentence using the word \'' + word + '\': \'' + sentence + '\'. Reply EXACTLY: GRADE|feedback where GRADE is A, B, or C and feedback is one sentence.';
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    }
+
+    // ── Parse LLM word response ────────────────────────────────────────
+    function parseWordResponse(raw) {
+      var text = (raw || '').trim();
+      // Strip markdown fences if present
+      text = text.replace(/^```[^\n]*\n?/i, '').replace(/\n?```$/i, '').trim();
+      var parts = text.split('|');
+      if (parts.length < 7) return null;
+      return {
+        word:       parts[0].trim(),
+        pos:        parts[1].trim(),
+        etymology:  parts[2].trim(),
+        definition: parts[3].trim(),
+        examples:   [parts[4].trim(), parts[5].trim(), parts[6].trim()],
+        date:       today(),
+        used:       false,
+        grade:      null,
+        gradeFeedback: null
+      };
+    }
+
+    // ── Parse LLM grade response ───────────────────────────────────────
+    function parseGradeResponse(raw) {
+      var text = (raw || '').trim();
+      text = text.replace(/^```[^\n]*\n?/i, '').replace(/\n?```$/i, '').trim();
+      var idx = text.indexOf('|');
+      if (idx < 0) return null;
+      var grade = text.slice(0, idx).trim().toUpperCase();
+      var feedback = text.slice(idx + 1).trim();
+      if (grade !== 'A' && grade !== 'B' && grade !== 'C') return null;
+      return { grade: grade, feedback: feedback };
+    }
+
+    // ── onPluginMessage: STT + LLM responses ──────────────────────────
+    window.onPluginMessage = function(data) {
+      if (!data) return;
+
+      // STT result
+      if (data.type === 'sttEnded' || data.type === 'stt') {
+        var transcript = (data.transcript || data.text || '').trim();
+        if (STATE === 'RECORDING') {
+          STATE = 'GRADING'; // prevent double-fire
+          if (transcript.length === 0) {
+            // No speech detected — return to ready
+            STATE = 'READY';
+            setStatus('No speech detected. Try again.');
+            setHint('PTT = repeat · 2×PTT = use in sentence · ↓ = yesterday');
+            hideOverlay();
+            setLED(200, 200, 150);
+            return;
+          }
+          // Grade the sentence
+          loadWordData().then(function(entry) {
+            if (entry) {
+              gradeSentence(entry.word, transcript);
+            } else {
+              STATE = 'READY';
+              hideOverlay();
+              setStatus('Ready');
+            }
+          });
+        }
+        return;
+      }
+
+      // LLM response
+      if (data.type === 'llmResponse' || data.type === 'message' || data.type === 'response') {
+        var content = data.content || data.text || data.message || '';
+        if (typeof content === 'object' && content !== null) {
+          // Handle content array format
+          if (Array.isArray(content)) {
+            var texts = content.filter(function(c) { return c && c.type === 'text'; });
+            content = texts.length > 0 ? texts[0].text : '';
+          } else {
+            content = '';
+          }
+        }
+        content = String(content || '').trim();
+
+        if (STATE === 'LOADING_WORD') {
+          handleWordResponse(content);
+        } else if (STATE === 'GRADING') {
+          handleGradeResponse(content);
+        }
+      }
+    };
+
+    // ── Handle word-fetch LLM response ────────────────────────────────
+    function handleWordResponse(raw) {
+      var entry = parseWordResponse(raw);
+
+      if (!entry || !entry.word) {
+        // Fallback word
+        entry = {
+          word:       'Sonder',
+          pos:        'noun',
+          etymology:  'The Dictionary of Obscure Sorrows',
+          definition: 'The realization that each passerby has a life as vivid and complex as one\'s own.',
+          examples:   [
+            'Walking through the airport, she felt sonder wash over her.',
+            'He paused on the bridge, struck by a sudden sense of sonder.',
+            'Sonder is the quiet vertigo of truly seeing others.'
+          ],
+          date:       today(),
+          used:       false,
+          grade:      null,
+          gradeFeedback: null
+        };
+      }
+
+      // Save to wordData
+      saveWordData(entry).then(function() {
+        // Push to history
+        return loadHistory().then(function(history) {
+          // Remove any existing entry for today to avoid duplicates
+          var filtered = history.filter(function(e) { return e.date !== today(); });
+          filtered.push(entry);
+          // Keep last 30 days
+          if (filtered.length > 30) {
+            filtered = filtered.slice(filtered.length - 30);
+          }
+          return saveHistory(filtered);
+        });
+      }).then(function() {
+        return loadHistory();
+      }).then(function(history) {
+        var streak = calcStreak(history);
+        renderStreak(streak);
+        displayWord(entry, false);
+        hideOverlay();
+        STATE = 'READY';
+        setStatus('Ready');
+        setHint('PTT = repeat · 2×PTT = use in sentence · ↓ = yesterday');
+        setLED(200, 200, 150);
+
+        // TTS: read the word
+        var ttsText = entry.word + '. ' + entry.pos + '. From ' + entry.etymology + '. ' + entry.definition + '. For example: ' + entry.examples[0];
+        speak(ttsText);
+      });
+    }
+
+    // ── Handle grade LLM response ──────────────────────────────────────
+    function handleGradeResponse(raw) {
+      var result = parseGradeResponse(raw);
+
+      if (!result) {
+        // Couldn't parse — default to B
+        result = { grade: 'B', feedback: 'Good effort using the word in context.' };
+      }
+
+      loadWordData().then(function(entry) {
+        if (!entry) { STATE = 'READY'; hideOverlay(); return; }
+
+        entry.used = true;
+        entry.grade = result.grade;
+        entry.gradeFeedback = result.feedback;
+
+        saveWordData(entry).then(function() {
+          hideOverlay();
+          STATE = 'READY';
+
+          displayWord(entry, false);
+          showGradeDisplay(result.grade, result.feedback);
+          setStatus('Graded: ' + result.grade);
+          setHint('PTT = repeat · 2×PTT = try again · ↓ = yesterday');
+
+          // LED color by grade
+          if (result.grade === 'A') {
+            setLED(0, 200, 0);
+          } else if (result.grade === 'B') {
+            setLED(200, 200, 0);
+          } else {
+            setLED(200, 100, 0);
+          }
+
+          // TTS feedback
+          speak('Grade ' + result.grade + '. ' + result.feedback);
+        });
+      });
+    }
+
+    // ── Input: sideClick = repeat word ────────────────────────────────
+    document.addEventListener('sideClick', function() {
+      if (STATE === 'LOADING_WORD' || STATE === 'GRADING') return;
+      if (STATE === 'RECORDING') return;
+
+      loadWordData().then(function(entry) {
+        if (!entry) return;
+        var ttsText = entry.word + '. ' + entry.pos + '. ' + entry.definition;
+        setStatus('Speaking…');
+        speak(ttsText);
+        setStatus('Ready');
+      });
+    });
+
+    // ── Input: doubleSideClick = use in a sentence ─────────────────────
+    document.addEventListener('doubleSideClick', function() {
+      if (STATE !== 'READY') return;
+      if (viewingYesterday) {
+        speak('Switch to today\'s word to use it in a sentence. Scroll up.');
+        return;
+      }
+
+      STATE = 'RECORDING';
+      showOverlay('Listening…');
+      setStatus('Say a sentence with today\'s word…');
+      setHint('Speaking…');
+      blinkLED(100, 100, 200, 500, 500);
+
+      loadWordData().then(function(entry) {
+        if (entry) {
+          speak('Use ' + entry.word + ' in a sentence.');
+        }
+        try {
+          CreationVoiceHandler.postMessage('start');
+        } catch(e) {}
+      });
+    });
+
+    // ── Input: scrollDown = yesterday's word ──────────────────────────
+    document.addEventListener('scrollDown', function() {
+      if (STATE === 'LOADING_WORD' || STATE === 'GRADING' || STATE === 'RECORDING') return;
+      if (viewingYesterday) return;
+
+      loadHistory().then(function(history) {
+        var yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        var yd = yesterday.toISOString().slice(0, 10);
+
+        var yEntry = null;
+        for (var i = 0; i < history.length; i++) {
+          if (history[i].date === yd) { yEntry = history[i]; break; }
+        }
+
+        if (!yEntry) {
+          setStatus('No word found for yesterday');
+          speak('No word found for yesterday.');
+          return;
+        }
+
+        displayWord(yEntry, true);
+        setStatus('Yesterday: ' + yEntry.word);
+        setHint('↑ = back to today');
+        speak('Yesterday\'s word was ' + yEntry.word + '. ' + yEntry.definition);
+      });
+    });
+
+    // ── Input: scrollUp = return to today ─────────────────────────────
+    document.addEventListener('scrollUp', function() {
+      if (!viewingYesterday) return;
+
+      loadWordData().then(function(entry) {
+        if (!entry) return;
+        displayWord(entry, false);
+        setStatus('Today: ' + entry.word);
+        setHint('PTT = repeat · 2×PTT = use in sentence · ↓ = yesterday');
+        speak('Back to today\'s word. ' + entry.word + '.');
+      });
+    });
+
+    // ── Boot ───────────────────────────────────────────────────────────
+    function init() {
+      showOverlay('Word of Day…');
+      setLED(50, 50, 40);
+
+      loadWordData().then(function(entry) {
+        // Check if today's word already exists
+        if (entry && entry.date === today()) {
+          // Use stored word — no LLM call needed
+          return loadHistory().then(function(history) {
+            var streak = calcStreak(history);
+            renderStreak(streak);
+            displayWord(entry, false);
+            hideOverlay();
+            STATE = 'READY';
+            setStatus('Ready');
+            setHint('PTT = repeat · 2×PTT = use in sentence · ↓ = yesterday');
+            setLED(200, 200, 150);
+            speak(entry.word + '. ' + entry.definition);
+          });
+        } else {
+          // Need fresh word
+          return loadHistory().then(function(history) {
+            var streak = calcStreak(history);
+            renderStreak(streak);
+            fetchWordOfDay();
+          });
+        }
+      }).catch(function() {
+        fetchWordOfDay();
+      });
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

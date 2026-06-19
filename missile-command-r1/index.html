@@ -70,13 +70,11 @@ html, body {
 
 #screen-game {
   background: #0d0608;
-  align-items: center;
-  justify-content: center;
 }
 
 #game-canvas {
-  width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   background: #0d0608;
 }
 
@@ -199,7 +197,7 @@ const S = {
   score: 0,
   highScore: 0,
   wave: 1,
-  bases: [240, 360, 480],
+  bases: [60, 120, 180],
   missiles: [],
   interceptors: [],
   crosshairX: 120,
@@ -216,7 +214,7 @@ function showScreen(name) {
 }
 
 function led(color) {
-  try { window.led(color); } catch (_) {}
+  try { R1.setLED(color); } catch (_) {}
 }
 
 function speak(text) {
@@ -298,13 +296,29 @@ function gameLoop(canvas, ctx) {
     drawInterceptor(ctx, interceptor);
   });
 
-  S.interceptors.forEach(() => {
-    const blastRadius = { x: S.interceptors[0].x, y: S.interceptors[0].y };
-    drawBlastRadius(ctx, blastRadius.x, blastRadius.y);
+  // Draw crosshair showing where next interceptor will fire
+  ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = 'rgba(0, 255, 0, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(S.crosshairX, 0);
+  ctx.lineTo(S.crosshairX, 262);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#00ff00';
+  ctx.beginPath();
+  ctx.moveTo(S.crosshairX - 8, 268);
+  ctx.lineTo(S.crosshairX + 8, 268);
+  ctx.moveTo(S.crosshairX, 260);
+  ctx.lineTo(S.crosshairX, 276);
+  ctx.stroke();
+
+  S.interceptors.forEach(interceptor => {
+    drawBlastRadius(ctx, interceptor.x, interceptor.y);
 
     S.missiles = S.missiles.filter(missile => {
       const distance = Math.sqrt(
-        (missile.x - blastRadius.x) ** 2 + (missile.y - blastRadius.y) ** 2
+        (missile.x - interceptor.x) ** 2 + (missile.y - interceptor.y) ** 2
       );
       if (distance < 30) {
         S.score += 10;
@@ -316,9 +330,10 @@ function gameLoop(canvas, ctx) {
   });
 
   S.bases = S.bases.filter(base => {
-    const missileCount = S.missiles.filter(missile => Math.abs(missile.x - base) < 20).length;
-    if (missileCount > 0) {
+    const hit = S.missiles.some(missile => Math.abs(missile.x - base) < 20 && missile.y >= 260);
+    if (hit) {
       speak('City hit!');
+      led('red');
       return false;
     }
     return true;
@@ -346,7 +361,7 @@ async function startGame() {
   gameRunning = true;
   S.score = 0;
   S.wave = 1;
-  S.bases = [240, 360, 480];
+  S.bases = [60, 120, 180];
   S.missiles = [];
   S.interceptors = [];
   S.waveSpeed = 1;
@@ -386,7 +401,7 @@ window.addEventListener('scrollDown', () => {
 async function init() {
   const canvas = $('game-canvas');
   canvas.width = 240;
-  canvas.height = 282;
+  canvas.height = Math.round(canvas.clientHeight) || 256;
   await loadHighScore();
   led('green');
   speak('Missile Command ready. Press PTT to start.');

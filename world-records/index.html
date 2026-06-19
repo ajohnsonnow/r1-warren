@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>World Records</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #category-display {
+      font-size: 11px; color: #666; text-align: center;
+    }
+    #record-title {
+      font-size: 14px; font-weight: bold; color: #ffd700; text-align: center;
+    }
+    #record-text {
+      font-size: 12px; line-height: 1.5; color: #ddd; flex: 1;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 11px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">WORLD RECORDS</div>
+  <div id="main">
+    <div id="category-display">All Categories</div>
+    <div id="record-title">Loading record...</div>
+    <div id="record-text"></div>
+  </div>
+  <div id="controls">
+    <button id="random-btn">Random Record</button>
+    <button id="challenge-btn">Try the Challenge</button>
+  </div>
+  <div id="tip">← Side button: random record</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'world-records',
+    appName: 'World Records',
+    version: '1.0.0',
+    category: 'Fun',
+    author: 'Anth'
+  };
+
+  const records = [
+    { category: 'Human Body', title: 'Tallest Person Ever', record: '8 ft 11 in (Robert Wadlow, 1918-1940)' },
+    { category: 'Human Body', title: 'Heaviest Person Ever', record: '1,346 lb (Jon Brower Minnoch, 1941-1983)' },
+    { category: 'Human Body', title: 'Most Tattooed Person', record: 'Greg Fugere - 99.2% of body tattooed' },
+    { category: 'Speed', title: 'Fastest 100m Sprint', record: '9.58 seconds (Usain Bolt, 2009)' },
+    { category: 'Speed', title: 'Fastest Land Vehicle', record: '763 mph (ThrustSSC, 1997)' },
+    { category: 'Sports', title: 'Most Olympic Gold Medals', record: '23 (Michael Phelps)' },
+    { category: 'Sports', title: 'Longest Tennis Rally', record: '29 minutes, 643 shots' },
+    { category: 'Nature', title: 'Tallest Tree', record: '380.6 ft Redwood (Hyperion)' },
+    { category: 'Nature', title: 'Largest Animal Ever', record: 'Blue Whale - 190 tons' },
+    { category: 'Technology', title: 'Fastest Internet Speed', record: '1.015 petabits per second (2022)' },
+    { category: 'Technology', title: 'Longest Video Game Session', record: '138 hours 41 minutes' },
+    { category: 'Food', title: 'Largest Pizza', record: '13,580 sq ft (2012, Rome)' },
+    { category: 'Food', title: 'Hottest Chili Pepper', record: 'Carolina Reaper - 2.2 million Scoville units' },
+    { category: 'Memory', title: 'Longest Memorized Digits of Pi', record: '100,000 digits (Akira Haraguchi, 2006)' },
+    { category: 'Strength', title: 'Heaviest Deadlift', record: '1,155 lb (Jawed Hafthor Sigmarsson, 2018)' }
+  ];
+
+  (function(){"use strict";
+    let currentRecordIdx = 0;
+    let selectedCategory = null;
+
+    const categoryDisplayEl = document.getElementById('category-display');
+    const recordTitleEl = document.getElementById('record-title');
+    const recordTextEl = document.getElementById('record-text');
+    const randomBtn = document.getElementById('random-btn');
+    const challengeBtn = document.getElementById('challenge-btn');
+
+    function displayRecord(idx) {
+      idx = idx % records.length;
+      currentRecordIdx = idx;
+      const r = records[idx];
+      categoryDisplayEl.textContent = r.category;
+      recordTitleEl.textContent = r.title;
+      recordTextEl.textContent = r.record;
+      speak(r.title + '. ' + r.record);
+      R1.blinkLED('gold', { pattern: 'pulse' });
+    }
+
+    function getRandomRecord() {
+      const idx = Math.floor(Math.random() * records.length);
+      displayRecord(idx);
+    }
+
+    function showChallenge() {
+      const r = records[currentRecordIdx];
+      const prompt = `I want to beat this world record: "${r.title} - ${r.record}". What would I need to do to break it? Give me a realistic personal challenge.`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          recordTextEl.textContent = data.text;
+          speak(data.text);
+        }
+      };
+    }
+
+    function init() {
+      getRandomRecord();
+      randomBtn.addEventListener('click', getRandomRecord);
+      challengeBtn.addEventListener('click', showChallenge);
+
+      document.addEventListener('sideClick', getRandomRecord);
+      document.addEventListener('longPressStart', showChallenge);
+      document.addEventListener('scrollDown', () => displayRecord(currentRecordIdx + 1));
+      document.addEventListener('scrollUp', () => displayRecord(currentRecordIdx - 1));
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

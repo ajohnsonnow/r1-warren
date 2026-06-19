@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sleep Tracker</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0e1a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 28px; margin-top: 12px; }
+#label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a9fd0; margin-top: 2px; }
+#last { font-size: 34px; font-weight: 800; color: #cdd6f0; margin-top: 10px; line-height: 1; }
+#lastSub { font-size: 11px; color: #7a8696; margin-top: 3px; }
+#avg { font-size: 13px; color: #9fb0c0; margin-top: 10px; }
+#debt { font-size: 12px; color: #e8a090; margin-top: 3px; }
+#state { font-size: 12px; font-weight: 600; color: #8fd6c0; margin-top: 8px; min-height: 16px; }
+#hint { position: absolute; bottom: 5px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🌙</div>
+<div id="label">Sleep Tracker</div>
+<div id="last">—</div>
+<div id="lastSub">last night</div>
+<div id="avg">7-day avg —</div>
+<div id="debt">debt —</div>
+<div id="state">PTT = bedtime / wake</div>
+<div id="hint">PTT toggles · hold = history · 2-tap = score</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'sleep-tracker', appName: 'Sleep Tracker', appIcon: '🌙' };
+(function(){"use strict";
+  const $last = document.getElementById('last');
+  const $avg = document.getElementById('avg');
+  const $debt = document.getElementById('debt');
+  const $state = document.getElementById('state');
+  let log = [], bed = null;
+
+  function todayKey(){ const d = new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+  function fmtDur(ms){ const h = Math.floor(ms/3600000); const m = Math.floor((ms%3600000)/60000); return h+'h '+m+'m'; }
+  async function load(){ log = await R1.storageGet('sleep-log') || []; render(); }
+  async function save(){ await R1.storageSet('sleep-log', log.slice(-30)); }
+  function lastNightDur(){
+    for (let i=log.length-1; i>=0; i--){ if (log[i].dur) return log[i].dur; }
+    return null;
+  }
+  function render(){
+    const d = lastNightDur();
+    $last.textContent = d ? fmtDur(d) : '—';
+    const recent = log.filter(e=>e.dur).slice(-7);
+    if (recent.length){
+      const avg = recent.reduce((a,e)=>a+e.dur,0)/recent.length;
+      $avg.textContent = '7-day avg '+fmtDur(avg);
+      const debt = Math.max(0, (8*3600000 - avg));
+      $debt.textContent = 'sleep debt ' + (debt>0?fmtDur(debt):+'none') + ' / night vs 8h';
+    } else { $avg.textContent = '7-day avg —'; $debt.textContent = 'debt —'; }
+  }
+  function toggle(){
+    if (bed === null){
+      bed = Date.now();
+      $state.textContent = '🌙 Sleeping...';
+      setLED('blue'); speak('Good night. Sleep logged.');
+    } else {
+      const wake = Date.now();
+      const dur = wake - bed;
+      log.push({ date: todayKey(), bed, wake, dur });
+      save(); render();
+      $state.textContent = '☀️ Awake · '+fmtDur(dur);
+      setLED('green'); speak('Good morning. You slept '+fmtDur(dur)+'.');
+      setTimeout(function(){ setLED('off'); }, 1500);
+      bed = null;
+    }
+  }
+  function readHistory(){
+    const recent = log.slice(-5).reverse();
+    if (!recent.length){ speak('No sleep logged yet.'); return; }
+    speak('Recent sleep.');
+    recent.forEach(function(e,i){ setTimeout(function(){ speak(fmtDur(e.dur)+' on '+e.date); }, (i+1)*4200); });
+  }
+  function score(){
+    const d = lastNightDur();
+    if (!d){ speak('No sleep to score yet.'); return; }
+    const hrs = d/3600000;
+    let s, msg;
+    if (hrs>=7.5){ s='Great'; msg='You got plenty of rest.'; setLED('green'); }
+    else if (hrs>=6){ s='Okay'; msg='A little short of the 8 hour goal.'; setLED('amber'); }
+    else { s='Low'; msg='Try to get more sleep tonight.'; setLED('red'); }
+    speak('Sleep score '+s+'. '+msg);
+    setTimeout(function(){ setLED('off'); }, 1500);
+  }
+  document.addEventListener('sideClick', toggle);
+  document.addEventListener('longPressStart', readHistory);
+  document.addEventListener('doubleSideClick', score);
+  load();
+})();
+</script>
+</body>
+</html>

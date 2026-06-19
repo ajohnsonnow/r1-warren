@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Joke Machine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #category-display {
+      font-size: 12px; color: #999; margin-bottom: 10px;
+    }
+    #joke-text {
+      padding: 20px; text-align: center; font-size: 15px; line-height: 1.5;
+      min-height: 80px; display: flex; align-items: center; justify-content: center;
+    }
+    #button-container {
+      display: flex; gap: 10px; justify-content: center; margin-top: 10px;
+    }
+    button {
+      min-width: 50px; min-height: 44px; padding: 8px 12px;
+      background: #ff9f43; color: white; border: none; border-radius: 8px;
+      font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #ff7e1f; }
+  </style>
+</head>
+<body>
+  <div id="category-display">Category: classic</div>
+  <div id="joke-text">Press Fire to hear a joke!</div>
+  <div id="button-container">
+    <button id="fire-btn">Fire</button>
+    <button id="punchline-btn">Punchline</button>
+    <button id="rate-btn">👍</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'joke-machine',
+    appName: 'Joke Machine',
+    version: '1.0.0',
+    category: 'Social',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const categories = ['puns', 'tech', 'animal', 'food', 'classic'];
+    let currentCategory = 0;
+    let currentJoke = null;
+    let showingPunchline = false;
+    const categoryDisplay = document.getElementById('category-display');
+    const jokeText = document.getElementById('joke-text');
+    const fireBtn = document.getElementById('fire-btn');
+    const punchlineBtn = document.getElementById('punchline-btn');
+    const rateBtn = document.getElementById('rate-btn');
+
+    async function generateJoke(category) {
+      try {
+        const response = await window.creation.sendMessage({
+          message: `Generate a short ${category} joke with a setup and punchline. Format: SETUP: [setup text]\nPUNCHLINE: [punchline text]`,
+          wantsR1Response: false
+        });
+        const text = response || '';
+        const setupMatch = text.match(/SETUP:\s*(.+?)(?=PUNCHLINE:|$)/s);
+        const punchlineMatch = text.match(/PUNCHLINE:\s*(.+?)$/s);
+        return {
+          setup: setupMatch ? setupMatch[1].trim() : 'Why did the chicken cross the road?',
+          punchline: punchlineMatch ? punchlineMatch[1].trim() : 'To get to the other side!'
+        };
+      } catch (e) {
+        return {
+          setup: 'Why did the chicken cross the road?',
+          punchline: 'To get to the other side!'
+        };
+      }
+    }
+
+    function fireJoke() {
+      const cat = categories[currentCategory];
+      generateJoke(cat).then(joke => {
+        currentJoke = joke;
+        showingPunchline = false;
+        jokeText.textContent = joke.setup;
+        speak(joke.setup);
+        R1.setLED('yellow');
+        setTimeout(() => R1.setLED('off'), 500);
+      });
+    }
+
+    function showPunchline() {
+      if (currentJoke) {
+        showingPunchline = true;
+        jokeText.textContent = currentJoke.punchline;
+        setTimeout(() => {
+          speak(currentJoke.punchline);
+          R1.setLED('yellow');
+          setTimeout(() => R1.setLED('off'), 500);
+        }, 200);
+      }
+    }
+
+    function rateJoke() {
+      if (currentJoke) {
+        speak('Thanks for the thumbs up!');
+        R1.setLED('green');
+        setTimeout(() => R1.setLED('off'), 1000);
+      }
+    }
+
+    function scrollUp() {
+      currentCategory = (currentCategory - 1 + categories.length) % categories.length;
+      categoryDisplay.textContent = 'Category: ' + categories[currentCategory];
+    }
+
+    function scrollDown() {
+      currentCategory = (currentCategory + 1) % categories.length;
+      categoryDisplay.textContent = 'Category: ' + categories[currentCategory];
+    }
+
+    function init() {
+      fireBtn.addEventListener('click', fireJoke);
+      punchlineBtn.addEventListener('click', showPunchline);
+      rateBtn.addEventListener('click', rateJoke);
+      document.addEventListener('sideClick', fireJoke);
+      document.addEventListener('scrollUp', scrollUp);
+      document.addEventListener('scrollDown', scrollDown);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

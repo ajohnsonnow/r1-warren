@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lost in Music</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      border: 5px solid #378ADD;
+      --r1-led: #378ADD;
+    }
+
+    #container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Main color field background */
+    #colorField {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      transition: background-color 0.8s ease;
+      z-index: 1;
+    }
+
+    /* Canvas for beat-synced animations */
+    #canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 2;
+    }
+
+    /* Track info overlay (hidden by default) */
+    #trackInfo {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.85);
+      color: white;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      text-align: center;
+      z-index: 10;
+      display: none;
+      pointer-events: none;
+      max-width: 90%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Pulse animation synchronized to beat */
+    @keyframes beatPulse {
+      0% { transform: scale(1); opacity: 0.3; }
+      50% { opacity: 0.6; }
+      100% { transform: scale(1.1); opacity: 0.1; }
+    }
+
+    /* Glow effect for immersion */
+    @keyframes glow {
+      0%, 100% { box-shadow: inset 0 0 40px rgba(255, 255, 255, 0.05); }
+      50% { box-shadow: inset 0 0 60px rgba(255, 255, 255, 0.1); }
+    }
+
+    #container {
+      animation: glow 4s ease-in-out infinite;
+    }
+
+    /* Ambient music visualization circles */
+    .viz-circle {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      opacity: 0.4;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="colorField"></div>
+    <canvas id="canvas" width="240" height="282"></canvas>
+    <div id="trackInfo"></div>
+  </div>
+
+  <!-- R1 SDK and shared scripts -->
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+
+  <!-- Inline application logic -->
+  <script>
+    // R1StatsConfig — must be outside IIFE
+    const R1StatsConfig = {
+      appName: "lost-in-music",
+      enableTracking: true,
+      trackingEndpoint: "https://api.example.com/stats"
+    };
+
+    (function() {
+      "use strict";
+
+      // ─── State ─────────────────────────────────────────────────────────────
+      const state = {
+        bpm: 120,
+        artist: "Unknown Artist",
+        track: "Unknown Track",
+        albumArtColor: { r: 26, g: 33, b: 62 },
+        isSpotifyConnected: false,
+        favorites: [],
+        currentTrackIndex: 0,
+        trackInfoTimeout: null,
+        animationFrameId: null
+      };
+
+      // ─── DOM Elements ───────────────────────────────────────────────────────
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const colorField = document.getElementById('colorField');
+      const trackInfo = document.getElementById('trackInfo');
+      const container = document.getElementById('container');
+
+      // ─── Artist Facts Database (fallback when LLM not available) ──────────
+      const artistFacts = {
+        "radiohead": "Radiohead's Thom Yorke taught himself music production at age 7",
+        "pink floyd": "Pink Floyd's 'Dark Side of the Moon' spent 937 weeks on the Billboard 200 chart",
+        "the beatles": "The Beatles recorded 'A Day in the Life' by manually speeding up an orchestral recording",
+        "david bowie": "David Bowie created many characters throughout his career to explore different musical styles",
+        "led zeppelin": "Led Zeppelin's 'Stairway to Heaven' is one of the most played songs on FM radio",
+        "queen": "Queen wrote 'Bohemian Rhapsody' as a 6-minute progressive rock-opera without a chorus",
+        "the who": "The Who invented the rock opera with 'Tommy' in 1969",
+        "rolling stones": "The Rolling Stones have been touring for over 60 years",
+        "jimi hendrix": "Jimi Hendrix was largely self-taught and revolutionized electric guitar",
+        "eric clapton": "Eric Clapton's 'Tears in Heaven' won 6 Grammy Awards in 1993",
+        "joni mitchell": "Joni Mitchell is known for her complex harmonic innovations",
+        "bob dylan": "Bob Dylan went electric at the 1965 Newport Folk Festival to controversy",
+        "miles davis": "Miles Davis was a pioneer of multiple jazz movements across six decades",
+        "john coltrane": "John Coltrane's 'A Love Supreme' is considered a spiritual masterpiece",
+        "billie holiday": "Billie Holiday's voice could communicate profound emotion in a single phrase",
+        "ella fitzgerald": "Ella Fitzgerald had a range spanning nearly three octaves",
+        "louis armstrong": "Louis Armstrong's improvisational genius shaped the future of jazz",
+        "duke ellington": "Duke Ellington composed over 1,000 works during his lifetime",
+        "aretha franklin": "Aretha Franklin's 'Respect' became an anthem for civil rights and feminism",
+        "ray charles": "Ray Charles broke barriers by fusing country, blues, and jazz",
+        "marvin gaye": "Marvin Gaye's 'What's Going On' addressed social issues through soulful music",
+        "al green": "Al Green's falsetto voice became iconic in soul music",
+        "otis redding": "Otis Redding's '(Sittin' On) The Dock of the Bay' was his only #1 hit, released posthumously",
+        "sam cooke": "Sam Cooke was one of the first soul singers to become a business magnate",
+        "jackson 5": "Michael Jackson performed with his brothers starting at age 5",
+        "michael jackson": "Michael Jackson's 'Thriller' is the best-selling album of all time",
+        "whitney houston": "Whitney Houston's vocal range and power defined 1980s pop",
+        "mariah carey": "Mariah Carey's whistle register spans over 5 octaves",
+        "prince": "Prince was a multi-instrumentalist who played over 27 instruments",
+        "madonna": "Madonna reinvented her image and sound with each album cycle",
+        "janet jackson": "Janet Jackson pioneered rhythm-heavy R&B with producer Jimmy Jam",
+        "björk": "Björk experiments with unconventional sound design and production techniques",
+        "thom yorke": "Thom Yorke explores electronic production and experimental composition",
+        "ryoji ikeda": "Ryoji Ikeda creates immersive audiovisual installations with pure mathematical structures",
+        "alva noto": "Alva Noto explores the intersection of sound, mathematics, and computational art",
+        "autechre": "Autechre creates complex algorithmic compositions using custom software",
+        "aphex twin": "Aphex Twin's abstract technique and hidden artwork details became legendary",
+        "boards of canada": "Boards of Canada crafts nostalgic, mysterious soundscapes with analog warmth",
+        "seefeel": "Seefeel pioneered the ambient-influenced electronic sound of the 90s",
+        "brian eno": "Brian Eno defined ambient music as a genre and produced countless masterpieces",
+        "jon hopkins": "Jon Hopkins layers intricate electronic textures with trance-like grooves",
+        "floating points": "Floating Points blends classical composition with electronic production",
+        "oneohtrix point never": "Oneohtrix Point Never deconstructs and remixes the fabric of pop music",
+        "carolina eyck": "Carolina Eyck is a master of theremin, producing otherworldly melodies",
+        "onyx ashanti": "Onyx Ashanti pioneers real-time interactive generative music",
+        "fennesz": "Fennesz creates lush spectral guitar-based electronic atmospheres",
+        "pauline oliveros": "Pauline Oliveros pioneered deep listening as both practice and philosophy",
+        "merzbow": "Merzbow's noise music challenges conventional notions of sound and music",
+        "arca": "Arca's work is a visceral exploration of queer identity through hypermodern production"
+      };
+
+      // ─── Color Utilities ────────────────────────────────────────────────────
+      function colorToCSS(r, g, b) {
+        return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+      }
+
+      function setBackgroundColor(r, g, b) {
+        const color = colorToCSS(r, g, b);
+        colorField.style.backgroundColor = color;
+        state.albumArtColor = { r, g, b };
+      }
+
+      // ─── LED and beat synchronization ───────────────────────────────────────
+      function calculateBeatDuration() {
+        return 60000 / (state.bpm || 120);
+      }
+
+      function updateLEDToBeat() {
+        const beatMs = calculateBeatDuration();
+        const r = Math.round(state.albumArtColor.r);
+        const g = Math.round(state.albumArtColor.g);
+        const b = Math.round(state.albumArtColor.b);
+
+        // Pulse LED in sync with beat
+        setLED("teal", { pulseMs: Math.round(beatMs * 0.3) });
+      }
+
+      // ─── Canvas animations (beat-synced circles) ────────────────────────────
+      function drawBeatAnimation(beatProgress) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Subtle pulsing circles at the beat
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+
+        // Multiple concentric circles for depth
+        const circles = [40, 60, 80];
+        circles.forEach((radius, idx) => {
+          const maxRadius = radius + (beatProgress * 20);
+          const opacity = Math.max(0, 1 - beatProgress);
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${opacity * 0.15})`;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, maxRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${opacity * 0.1})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, maxRadius, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        // Subtle side glows
+        ctx.fillStyle = `rgba(255, 255, 255, ${beatProgress * 0.05})`;
+        ctx.beginPath();
+        ctx.ellipse(centerX - 40, centerY, 30 + beatProgress * 10, 50, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(centerX + 40, centerY, 30 + beatProgress * 10, 50, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function animationLoop() {
+        const beatMs = calculateBeatDuration();
+        const now = Date.now();
+        const beatProgress = (now % beatMs) / beatMs;
+
+        drawBeatAnimation(beatProgress);
+        state.animationFrameId = requestAnimationFrame(animationLoop);
+      }
+
+      // ─── Spotify plugin message handler ─────────────────────────────────────
+      window.onPluginMessage = function(data) {
+        if (data.type === 'playerStatus') {
+          state.isSpotifyConnected = true;
+
+          // Extract track information
+          if (data.track) {
+            state.track = data.track.name || state.track;
+          }
+          if (data.artist) {
+            state.artist = (typeof data.artist === 'string')
+              ? data.artist
+              : (data.artist.name || state.artist);
+          }
+
+          // Update BPM
+          state.bpm = data.bpm || state.bpm || 120;
+
+          // Update background color from album art
+          if (data.albumArtColor) {
+            const { r, g, b } = data.albumArtColor;
+            setBackgroundColor(r, g, b);
+          }
+
+          // Sync LED to beat
+          updateLEDToBeat();
+        }
+      };
+
+      // ─── Fallback for offline mode ──────────────────────────────────────────
+      function enterOfflineMode() {
+        state.isSpotifyConnected = false;
+        setBackgroundColor(60, 80, 120); // Calm blue
+        state.bpm = 72; // Relaxing tempo
+        updateLEDToBeat();
+      }
+
+      // ─── Favorites management ──────────────────────────────────────────────
+      async function loadFavorites() {
+        state.favorites = (await storageGet('favorites')) || [];
+      }
+
+      async function addToFavorites() {
+        const favorite = {
+          artist: state.artist,
+          track: state.track,
+          timestamp: new Date().toISOString()
+        };
+
+        if (!state.favorites.find(f => f.artist === favorite.artist && f.track === favorite.track)) {
+          state.favorites.push(favorite);
+          await storageSet('favorites', state.favorites);
+          await speak("Added to favorites");
+        }
+      }
+
+      async function browseFavorites() {
+        if (state.favorites.length === 0) {
+          await speak("No favorites yet. Long press a track to save it.");
+          return;
+        }
+
+        state.currentTrackIndex = (state.currentTrackIndex + 1) % state.favorites.length;
+        const fav = state.favorites[state.currentTrackIndex];
+        const message = `${fav.artist} - ${fav.track}`;
+        await speak(message);
+        showTrackInfo(message, 3000);
+      }
+
+      // ─── Track info display ────────────────────────────────────────────────
+      function showTrackInfo(text, durationMs = 5000) {
+        trackInfo.textContent = text;
+        trackInfo.style.display = 'block';
+
+        if (state.trackInfoTimeout) {
+          clearTimeout(state.trackInfoTimeout);
+        }
+
+        state.trackInfoTimeout = setTimeout(() => {
+          trackInfo.style.display = 'none';
+        }, durationMs);
+      }
+
+      // ─── Artist fact generation ────────────────────────────────────────────
+      async function getArtistFact() {
+        const artistLower = state.artist.toLowerCase();
+        let fact = null;
+
+        // Try fallback database first
+        for (const [key, value] of Object.entries(artistFacts)) {
+          if (artistLower.includes(key)) {
+            fact = value;
+            break;
+          }
+        }
+
+        // If not in database, try LLM
+        if (!fact) {
+          try {
+            const prompt = `Tell me one fascinating, interesting fact about the artist "${state.artist}" in one sentence. Be specific and engaging. Start with "Did you know"`;
+            const response = await sendToLLM(prompt, { speak: false });
+            fact = response || null;
+          } catch (_) {
+            fact = null;
+          }
+        }
+
+        return fact || `${state.artist} creates incredible music that moves the soul.`;
+      }
+
+      // ─── Event handlers ────────────────────────────────────────────────────
+      async function handleSideClick() {
+        const fact = await getArtistFact();
+        await speak(fact);
+      }
+
+      async function handleDoubleSideClick() {
+        const message = `${state.artist} - ${state.track}`;
+        showTrackInfo(message);
+        await speak(message);
+      }
+
+      async function handleLongPress() {
+        await addToFavorites();
+      }
+
+      async function handleScrollDown() {
+        await browseFavorites();
+      }
+
+      // ─── Initialization ────────────────────────────────────────────────────
+      async function init() {
+        try {
+          // Load favorites from storage
+          await loadFavorites();
+
+          // Initial TTS greeting
+          await speak("Losing yourself in music...");
+
+          // Start animation loop
+          animationLoop();
+
+          // Set initial LED color
+          setLED("teal");
+
+          // Register event handlers
+          let sideClickCount = 0;
+          let sideClickTimeout;
+
+          window.addEventListener('sideClick', () => {
+            sideClickCount++;
+            clearTimeout(sideClickTimeout);
+
+            if (sideClickCount === 2) {
+              handleDoubleSideClick();
+              sideClickCount = 0;
+            } else {
+              sideClickTimeout = setTimeout(() => {
+                if (sideClickCount === 1) {
+                  handleSideClick();
+                }
+                sideClickCount = 0;
+              }, 300);
+            }
+          });
+
+          window.addEventListener('longPressStart', handleLongPress);
+          window.addEventListener('scrollDown', handleScrollDown);
+
+          // Fallback: if no Spotify plugin message after 2 seconds, enter offline mode
+          setTimeout(() => {
+            if (!state.isSpotifyConnected) {
+              enterOfflineMode();
+            }
+          }, 2000);
+
+        } catch (err) {
+          console.error("Lost in Music init error:", err);
+          enterOfflineMode();
+        }
+      }
+
+      // Start the app
+      init();
+
+    })();
+  </script>
+</body>
+</html>

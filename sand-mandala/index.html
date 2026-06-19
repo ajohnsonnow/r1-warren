@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Sand Mandala</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'sand-mandala',
+	features: ['shake', 'motion', 'led', 'sensor_art']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let particles = [];
+let colorIndex = 0;
+const colors = ['#ff3333', '#ffaa00', '#ffff00', '#00dd00', '#0088ff', '#8833ff', '#ff00ff'];
+let lastShakeTime = 0;
+let lastAngle = 0;
+let isFrozen = false;
+
+function hslToRgb(h, s, l) {
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const hp = h / 60;
+	const x = c * (1 - Math.abs((hp % 2) - 1));
+	let r, g, b;
+	if (hp < 1) { r = c; g = x; b = 0; }
+	else if (hp < 2) { r = x; g = c; b = 0; }
+	else if (hp < 3) { r = 0; g = c; b = x; }
+	else if (hp < 4) { r = 0; g = x; b = c; }
+	else if (hp < 5) { r = x; g = 0; b = c; }
+	else { r = c; g = 0; b = x; }
+	const m = l - c / 2;
+	return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function createParticles(x, y, color) {
+	const count = 12;
+	for (let i = 0; i < count; i++) {
+		const angle = (i / count) * Math.PI * 2;
+		const speed = 1 + Math.random() * 2;
+		particles.push({
+			x: x,
+			y: y,
+			vx: Math.cos(angle) * speed,
+			vy: Math.sin(angle) * speed,
+			color: color,
+			life: 1,
+			size: 2 + Math.random() * 2
+		});
+	}
+}
+
+function update() {
+	if (isFrozen) return;
+	particles = particles.filter(p => p.life > 0);
+	particles.forEach(p => {
+		p.vx *= 0.98;
+		p.vy *= 0.98;
+		p.vy += 0.08;
+		p.x += p.vx;
+		p.y += p.vy;
+		p.life -= 0.01;
+
+		if (p.y > 282) p.life = 0;
+	});
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+
+	particles.forEach(p => {
+		ctx.save();
+		ctx.globalAlpha = Math.max(0, p.life);
+		ctx.fillStyle = p.color;
+		ctx.beginPath();
+		ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.restore();
+	});
+
+	ctx.fillStyle = '#ffffff';
+	ctx.font = '12px Arial';
+	ctx.fillText('Particles: ' + particles.length, 10, 20);
+	if (isFrozen) {
+		ctx.fillStyle = '#ffff00';
+		ctx.fillText('FROZEN', 10, 35);
+	}
+}
+
+function animate() {
+	update();
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleMotion(e) {
+	const ax = e.accelerationIncludingGravity?.x ?? 0;
+	const ay = e.accelerationIncludingGravity?.y ?? 0;
+	const az = e.accelerationIncludingGravity?.z ?? 0;
+	const accel = Math.sqrt(ax * ax + ay * ay + az * az);
+
+	const now = Date.now();
+	if (accel > 20 && now - lastShakeTime > 100) {
+		lastShakeTime = now;
+		const centerX = 120;
+		const centerY = 141;
+		const angle = Math.atan2(ay, ax);
+		const color = colors[colorIndex % colors.length];
+		const [r, g, b] = hslToRgb((colorIndex * 60) % 360, 1, 0.5);
+		createParticles(centerX, centerY, color);
+		R1.blinkLED(r, g, b, 100);
+		colorIndex++;
+	}
+}
+
+function handleSideClick() {
+	isFrozen = !isFrozen;
+}
+
+function handleDoubleSideClick() {
+	particles = [];
+	isFrozen = false;
+	colorIndex = 0;
+}
+
+function handleLongPress() {
+	if (particles.length > 0) {
+		const description = `Sand mandala with ${particles.length} particles, colors: ${colorIndex}`;
+		R1.storageSet('last_mandala', description);
+	}
+}
+
+function init() {
+	window.addEventListener('devicemotion', handleMotion);
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+		if (msg.event === 'doubleSideClick') handleDoubleSideClick();
+		if (msg.event === 'longPressStart') handleLongPress();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

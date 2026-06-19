@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Would I Lie</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #container { width: 100%; height: 100%; display: flex; flex-direction: column; }
+    #header { background: #1a3a3a; padding: 8px; text-align: center; font-size: 12px; }
+    #topic { font-size: 16px; font-weight: bold; margin: 4px 0; }
+    #round { font-size: 11px; opacity: 0.8; }
+    #statements { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 12px; gap: 8px; overflow-y: auto; }
+    .stmt { background: #1a1a1a; border: 2px solid #333; border-radius: 4px; padding: 8px; min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; line-height: 1.4; }
+    .stmt.selected { border-color: #4a9eff; background: #0a2a4a; }
+    #footer { background: #1a1a1a; padding: 8px; text-align: center; font-size: 11px; }
+    #score { font-size: 14px; font-weight: bold; }
+    #hint { font-size: 11px; opacity: 0.8; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="header">
+      <div id="topic">Animals</div>
+      <div id="round">Round 1 / 10</div>
+    </div>
+    <div id="statements">
+      <div class="stmt">Statement 1</div>
+      <div class="stmt">Statement 2</div>
+      <div class="stmt">Statement 3</div>
+    </div>
+    <div id="footer">
+      <div id="score">Score: 0</div>
+      <div id="hint">Scroll to pick, click to guess</div>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'would-i-lie',
+    appName: 'Would I Lie',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let currentRound = 1;
+    let score = 0;
+    let selectedIndex = 0;
+    let topic = 'Animals';
+    let statements = ['Loading...', 'Loading...', 'Loading...'];
+    let correctLie = 0;
+    const topics = ['Animals', 'History', 'Science'];
+
+    function updateDisplay() {
+      const stmtEls = document.querySelectorAll('.stmt');
+      stmtEls.forEach((el, i) => {
+        el.textContent = statements[i];
+        el.classList.toggle('selected', i === selectedIndex);
+      });
+      document.getElementById('topic').textContent = topic;
+      document.getElementById('round').textContent = `Round ${currentRound} / 10`;
+      document.getElementById('score').textContent = `Score: ${score}`;
+    }
+
+    function generateStatements() {
+      const prompt = `Generate 3 statements about ${topic} where exactly one is a lie. Format as JSON: {"truth1":"...", "truth2":"...", "lie":"..."}`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    }
+
+    function handleLLMResponse(text) {
+      try {
+        const match = text.match(/{[^}]+}/);
+        if (!match) return;
+        const data = JSON.parse(match[0]);
+        statements = [data.truth1, data.truth2, data.lie];
+        correctLie = Math.floor(Math.random() * 3);
+        [statements[0], statements[correctLie]] = [statements[correctLie], statements[0]];
+        correctLie = 0;
+        selectedIndex = 0;
+        updateDisplay();
+      } catch(e) {}
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        handleLLMResponse(data.message || '');
+      }
+    };
+
+    document.addEventListener('scrollUp', function() {
+      selectedIndex = (selectedIndex - 1 + 3) % 3;
+      updateDisplay();
+    });
+
+    document.addEventListener('scrollDown', function() {
+      selectedIndex = (selectedIndex + 1) % 3;
+      updateDisplay();
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (selectedIndex === correctLie) {
+        score++;
+        speak('Correct! That was the lie.');
+        R1.setLED('green');
+      } else {
+        speak('Wrong! Better luck next time.');
+        R1.setLED('red');
+      }
+
+      if (currentRound >= 10) {
+        speak(`Game over! Final score: ${score}`);
+        currentRound = 1;
+        score = 0;
+      } else {
+        currentRound++;
+      }
+
+      generateStatements();
+    });
+
+    function init() {
+      topic = topics[0];
+      generateStatements();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

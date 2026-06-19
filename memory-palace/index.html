@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Memory Palace</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; font-size: 14px; font-weight: bold; }
+    .content { flex: 1; overflow-y: auto; padding: 12px; }
+    .palace-item { padding: 10px; margin: 6px 0; background: #1a1a1a; border-radius: 4px; border-left: 3px solid #666; }
+    .palace-location { font-size: 12px; color: #888; font-weight: bold; }
+    .palace-memory { margin-top: 6px; font-size: 12px; }
+    .empty { text-align: center; color: #666; padding: 60px 20px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">Memory Palace</div>
+  <div class="content" id="content">
+    <div class="empty">Set a location to begin</div>
+  </div>
+  <div class="controls">
+    <div class="btn" id="place-btn">Place</div>
+    <div class="btn" id="recall-btn">Recall</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'memory-palace',
+    appName: 'Memory Palace',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let palace = null;
+    let items = [];
+    let waitingForSTT = false;
+    let placingItems = false;
+    let recallingMode = false;
+    let currentSpot = 0;
+
+    function loadPalace() {
+      const stored = R1.storageGet('memory-palace');
+      if (stored && typeof stored === 'object') {
+        palace = stored.palace;
+        items = stored.items || [];
+      }
+    }
+
+    function savePalace() {
+      R1.storageSet('memory-palace', { palace, items });
+    }
+
+    function renderPalace() {
+      const content = document.getElementById('content');
+      if (!palace) {
+        content.innerHTML = '<div class="empty">Set a location to begin</div>';
+        return;
+      }
+
+      if (items.length === 0) {
+        content.innerHTML = '<div class="empty">Memory palace set.\nTap Place to add items.</div>';
+        return;
+      }
+
+      content.innerHTML = items.map((item, idx) => `
+        <div class="palace-item">
+          <div class="palace-location">Spot ${idx + 1}: ${escapeHtml(item.spot)}</div>
+          <div class="palace-memory">${escapeHtml(item.name)}</div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function createPalace(location) {
+      const prompt = `For a memory palace using ${location}, describe 5 distinct physical spots in order (e.g., for a living room: entryway, couch, TV, window, bookshelf). List them numbered 1-5, one per line.`;
+      window.creation.sendMessage({
+        message: prompt,
+        wantsR1Response: false
+      });
+    }
+
+    function placeItem(itemName, spotNum) {
+      const spotDesc = palace ? palace[spotNum] : 'Spot ' + (spotNum + 1);
+      const prompt = `Create a vivid, memorable image that links "${itemName}" to "${spotDesc}" using exaggeration, emotion, or humor. Describe the image in one sentence.`;
+      window.creation.sendMessage({
+        message: prompt,
+        wantsR1Response: false
+      });
+    }
+
+    function recallGuide() {
+      if (items.length === 0) {
+        speak('No items in palace yet.');
+        return;
+      }
+
+      let index = 0;
+      const guideNext = () => {
+        if (index >= items.length) {
+          speak('Recall complete');
+          return;
+        }
+        const item = items[index];
+        speak('At ' + item.spot + ', find ' + item.name);
+        index++;
+      };
+
+      guideNext();
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const text = (data.transcript || '').trim();
+
+        if (!palace) {
+          if (text) {
+            speak('Creating palace at ' + text);
+            palace = ['entrance', 'center', 'far side', 'left wall', 'right wall'];
+            createPalace(text);
+          }
+        } else if (placingItems && text) {
+          speak('Placing ' + text);
+          placeItem(text, items.length);
+        }
+      } else if (data.type === 'response') {
+        const text = data.response || '';
+
+        if (!palace || palace[0] === 'entrance') {
+          const spots = text.split('\n').filter(line => line.trim()).map(line =>
+            line.replace(/^\d+\.\s*/, '').trim()
+          );
+          if (spots.length >= 5) {
+            palace = spots.slice(0, 5);
+            speak('Palace created. 5 spots ready.');
+          }
+        } else if (placingItems) {
+          const item = {
+            name: items.length > 0 ? items[items.length - 1].name : 'item',
+            spot: palace[items.length % palace.length],
+            image: text
+          };
+          if (items.length === 0) {
+            items.push({ name: 'temp', spot: palace[0], image: text });
+          } else {
+            items[items.length - 1].image = text;
+          }
+          speak(text);
+          placingItems = false;
+        }
+
+        savePalace();
+        renderPalace();
+      }
+    };
+
+    document.getElementById('place-btn').addEventListener('pointerdown', function() {
+      if (!palace) {
+        if (!waitingForSTT) {
+          waitingForSTT = true;
+          CreationVoiceHandler.postMessage('start');
+          speak('What location?');
+        }
+      } else {
+        if (!waitingForSTT) {
+          waitingForSTT = true;
+          placingItems = true;
+          CreationVoiceHandler.postMessage('start');
+          speak('What to memorize?');
+        }
+      }
+    });
+
+    document.getElementById('recall-btn').addEventListener('pointerdown', function() {
+      if (palace) {
+        recallGuide();
+      } else {
+        speak('Set a location first');
+      }
+    });
+
+    function init() {
+      loadPalace();
+      renderPalace();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chord Mood</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.25);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .mood {
+      font-weight: bold;
+      font-size: 14px;
+      margin: 2px 0;
+    }
+    .chords {
+      font-size: 11px;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="mood">Happy</div>
+    <div class="chords">I - IV - V - I</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "chord-mood",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const moods = [
+  { name: 'Happy', chords: ['C', 'F', 'G', 'C'], freqs: [[262, 330, 392], [349, 440, 523], [392, 494, 587], [262, 330, 392]], color: '#FFD700' },
+  { name: 'Sad', chords: ['Am', 'F', 'C', 'G'], freqs: [[220, 262, 330], [349, 440, 523], [262, 330, 392], [392, 494, 587]], color: '#1E90FF' },
+  { name: 'Tense', chords: ['Am', 'B♭', 'Am', 'E'], freqs: [[220, 262, 330], [233, 294, 349], [220, 262, 330], [330, 415, 494]], color: '#FF4500' },
+  { name: 'Dreamy', chords: ['C', 'G', 'Am', 'F'], freqs: [[262, 330, 392], [392, 494, 587], [220, 262, 330], [349, 440, 523]], color: '#9370DB' },
+  { name: 'Epic', chords: ['Am', 'F', 'C', 'G'], freqs: [[220, 262, 330], [349, 440, 523], [262, 330, 392], [392, 494, 587]], color: '#DC143C' },
+  { name: 'Jazz', chords: ['IIm7', 'V7', 'Imaj7', 'VIm7'], freqs: [[294, 349, 440], [392, 466, 587], [262, 330, 415], [220, 262, 330]], color: '#20B2AA' },
+  { name: 'Blues', chords: ['I7', 'IV7', 'V7', 'I7'], freqs: [[262, 330, 415], [349, 440, 523], [392, 494, 659], [262, 330, 415]], color: '#000080' },
+];
+
+let currentMoodIdx = 0;
+let isHolding = false;
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+  const mood = moods[currentMoodIdx];
+
+  // Gradient background
+  const gradient = ctx.createLinearGradient(0, 0, w, h);
+  gradient.addColorStop(0, mood.color + '30');
+  gradient.addColorStop(1, mood.color + '80');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  // Draw chord boxes
+  const chordWidth = w / mood.chords.length - 2;
+  mood.chords.forEach((chord, i) => {
+    const x = 2 + i * (chordWidth + 2);
+    const y = h / 2 - 20;
+    const boxH = 40;
+
+    ctx.strokeStyle = mood.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, chordWidth, boxH);
+
+    ctx.fillStyle = mood.color + '40';
+    ctx.fillRect(x, y, chordWidth, boxH);
+
+    ctx.fillStyle = white;
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(chord, x + chordWidth / 2, y + boxH / 2);
+  });
+
+  // Instructions
+  ctx.fillStyle = '#fff';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Scroll: mood | Click: play', w / 2, h - 10);
+}
+
+function updateInfo() {
+  const mood = moods[currentMoodIdx];
+  infoDiv.innerHTML = `
+    <div class="mood">${mood.name}</div>
+    <div class="chords">${mood.chords.join(' - ')}</div>
+  `;
+}
+
+function playChordProgression() {
+  const mood = moods[currentMoodIdx];
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  let chordIdx = 0;
+  function playChord() {
+    if (chordIdx >= mood.chords.length) return;
+
+    const freqs = mood.freqs[chordIdx];
+    const oscs = [];
+
+    freqs.forEach(freq => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.05, audioCtx.currentTime + 1);
+      osc.start(audioCtx.currentTime);
+      osc.stop(audioCtx.currentTime + 1);
+      oscs.push(osc);
+    });
+
+    chordIdx++;
+    setTimeout(playChord, 1100);
+  }
+
+  playChord();
+  R1.blinkLED({color: moods[currentMoodIdx].color, duration: 200});
+}
+
+function holdChord() {
+  if (isHolding) {
+    isHolding = false;
+    return;
+  }
+
+  isHolding = true;
+  const mood = moods[currentMoodIdx];
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const oscs = [];
+
+  mood.freqs[0].forEach(freq => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    osc.start(audioCtx.currentTime);
+    oscs.push(osc);
+  });
+
+  // Hold for 3 seconds
+  setTimeout(() => {
+    oscs.forEach(osc => osc.stop(audioCtx.currentTime));
+    isHolding = false;
+  }, 3000);
+}
+
+async function explainMood() {
+  const mood = moods[currentMoodIdx];
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `Explain why the chord progression ${mood.chords.join('-')} sounds ${mood.name.toLowerCase()}. Keep it to 2 sentences.`,
+      maxTokens: 100
+    })
+  });
+  const data = await response.json();
+  R1.speak({text: data.response, speed: 1.0});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'scrollUp') {
+    currentMoodIdx = (currentMoodIdx - 1 + moods.length) % moods.length;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'scrollDown') {
+    currentMoodIdx = (currentMoodIdx + 1) % moods.length;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'sideClick') {
+    playChordProgression();
+  } else if (data.type === 'longPressStart') {
+    holdChord();
+  } else if (data.type === 'doubleSideClick') {
+    explainMood();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#f5576c', duration: 200});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Prayer World</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #0d0d1a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    #tradition {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+    #prayer {
+      font-size: 13px;
+      font-style: italic;
+      color: #e0e7ff;
+      margin: 6px 0;
+      line-height: 1.4;
+    }
+    #context {
+      font-size: 10px;
+      color: #a5b4fc;
+      margin: 4px 0;
+    }
+    #instruction {
+      font-size: 10px;
+      color: #6b7280;
+      margin-top: 6px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="tradition">Christian</div>
+    <div id="prayer">"Our Father, who art in heaven, hallowed be thy name..."</div>
+    <div id="context">The Lord's Prayer — foundational Christian prayer</div>
+    <div id="instruction">Press to hear, scroll to change tradition</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "prayer-world",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["prayers_read"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const PRAYERS = {
+    Christian: [
+      { title: "The Lord's Prayer", prayer: "Our Father, who art in heaven, hallowed be thy name. Thy kingdom come, thy will be done, on earth as it is in heaven. Give us this day our daily bread, and forgive us our trespasses, as we forgive those who trespass against us. Lead us not into temptation, but deliver us from evil." },
+      { title: "Prayer of Saint Francis", prayer: "Make me an instrument of thy peace. Where there is hatred, let me sow love. Where there is injury, pardon. Where there is despair, hope." },
+      { title: "The Apostles' Creed", prayer: "I believe in God, the Father Almighty, maker of heaven and earth. And in Jesus Christ, his only Son, our Lord..." },
+      { title: "Serenity Prayer", prayer: "Grant me the serenity to accept the things I cannot change, courage to change the things I can, and wisdom to know the difference." },
+      { title: "Grace Before Meals", prayer: "Bless us, O Lord, and these thy gifts, which we are about to receive from thy bounty. Through Christ our Lord, Amen." }
+    ],
+    Islamic: [
+      { title: "Al-Fatihah", prayer: "In the name of Allah, the Gracious, the Merciful. All praise is due to Allah, Lord of the worlds. The Gracious, the Merciful. Master of the Day of Judgment. Thee alone do we worship, and Thee alone do we beseech for help." },
+      { title: "Shahada", prayer: "There is no god but Allah, and Muhammad is his messenger." },
+      { title: "Dua for Peace", prayer: "O Allah, grant us peace and security in this life and the hereafter. Guide us to the straight path and grant us wisdom and understanding." },
+      { title: "Subhanallah", prayer: "Glory be to Allah. All praise is due to Allah. There is no god but Allah." },
+      { title: "Dua for Guidance", prayer: "O Allah, guide me to the best of deeds, and turn away from me the worst of deeds, for none can guide to the best deeds except You." }
+    ],
+    Jewish: [
+      { title: "The Shema", prayer: "Hear, O Israel: the Lord is our God, the Lord is One. You shall love the Lord your God with all your heart, and with all your soul, and with all your might." },
+      { title: "The Amidah", prayer: "Blessed are You, Lord our God, God of our ancestors, God of Abraham, God of Isaac, God of Jacob. The Mighty, the Valiant, the Awesome..." },
+      { title: "Kaddish", prayer: "Magnified and sanctified be His great name throughout the world which He has created according to His will." },
+      { title: "Prayer for Peace", prayer: "May we be granted peace. Blessed is the source of peace, who creates peace for us and for all the world." },
+      { title: "Gratitude Prayer", prayer: "I thank You, Living and Eternal God, for You have mercifully returned my soul to me with compassion." }
+    ],
+    Hindu: [
+      { title: "Gayatri Mantra", prayer: "Om Bhur Bhuva Swaha, Tat Savitur Varenyam, Bhargo Devasya Dheemahi, Dhiyo Yo Nah Prachodayat. We meditate on the divine light of the Supreme Being that illuminates all realms." },
+      { title: "Om Shanti", prayer: "Om. Peace, peace, peace. May there be peace in heaven, peace on earth, peace in the waters, and peace throughout all space." },
+      { title: "Prayer to Ganesha", prayer: "O Lord Ganesha, remover of obstacles, I bow to you. Grant me wisdom and success in all my endeavors." },
+      { title: "Brahma Kumaris Prayer", prayer: "O God, my Father, I am Your child. Lead me from darkness to light, from falsehood to truth, from death to immortality." },
+      { title: "Isha Upanishad", prayer: "That is whole; this is whole. From wholeness emerges wholeness. If we take wholeness from wholeness, wholeness remains." }
+    ],
+    Buddhist: [
+      { title: "Metta Loving-Kindness", prayer: "May all beings be happy. May all beings be well. May all beings be safe. May all beings be at peace." },
+      { title: "Three Jewel Refuge", prayer: "I take refuge in the Buddha. I take refuge in the Dharma. I take refuge in the Sangha. May all beings find liberation." },
+      { title: "Bodhi Tree Prayer", prayer: "Sitting beneath the Bodhi tree, may I awaken to my true nature. May all beings share in this awakening." },
+      { title: "Compassion Prayer", prayer: "May I be free from suffering and the causes of suffering. May all beings be free from suffering." },
+      { title: "Dhammapada", prayer: "Mind is the forerunner of all things. When the mind is purified, joy follows, as a shadow follows the body." }
+    ],
+    Sikh: [
+      { title: "Mool Mantar", prayer: "There is One Supreme Being. Truth is His name. He is the Creator of all. He is without fear. He is without enmity." },
+      { title: "Prayer to Guru", prayer: "O Guru Nanak, we bow to you, the light of truth that guides all humanity." },
+      { title: "Ardas Prayer", prayer: "Remember God, the Cherisher and Sustainer of all. All triumphs and victories belong to the Almighty God." },
+      { title: "Kirtan Sohila", prayer: "Your virtues are countless, O God. I cannot describe them all. You created yourself and are pleased with yourself." },
+      { title: "Prayer for Justice", prayer: "Grant us wisdom to serve the weak and protect the truth. May we walk the path of righteousness." }
+    ],
+    Indigenous: [
+      { title: "Thanksgiving Prayer", prayer: "Today we gather to give thanks to all the beings that sustain us. We honor the earth, the waters, the winds, and all our relations." },
+      { title: "Prayer to the Four Directions", prayer: "Grandfather Sun, Grandmother Moon, Mother Earth, Father Sky, and all our relations, we gather in gratitude for the gift of life." },
+      { title: "Sage Smudging Prayer", prayer: "As this sage burns, may negativity be cleared. May we be purified in body, mind, and spirit." },
+      { title: "Ancestor Honoring", prayer: "We honor those who came before us. We carry your strength and wisdom into the world." },
+      { title: "Land Acknowledgment", prayer: "We acknowledge that we stand on the traditional lands of the indigenous peoples. We honor their wisdom and their connection to this earth." }
+    ],
+    Sufi: [
+      { title: "La ilaha illallah", prayer: "There is nothing except Allah. In this truth, the heart finds peace and unity with the Divine." },
+      { title: "Rumi's Prayer", prayer: "Come, come, whoever you are. Wanderer, worshipper, lover of leaving—it doesn't matter. Come, sit by my fire." },
+      { title: "Dhikr of Divine Names", prayer: "O Most Merciful, O Most Wise, O Most Just, draw us closer to Your truth and beauty." },
+      { title: "Sufi Surrender", prayer: "I surrender myself completely to You, the Divine. May my will become Your will." },
+      { title: "Hafiz Prayer", prayer: "Let your life lightly dance on the edges of Time like dew on the tip of a leaf." }
+    ],
+    Taoist: [
+      { title: "Tao Te Ching Opening", prayer: "The Tao that can be spoken is not the eternal Tao. The Name that can be named is not the eternal Name." },
+      { title: "Wu Wei Prayer", prayer: "May I act without forcing. May I flow like water. May I align with the natural Way of all things." },
+      { title: "Yin-Yang Balance", prayer: "I honor the light and the shadow, the action and the rest, the masculine and the feminine. All are one." },
+      { title: "Immortality Prayer", prayer: "As the heavens are eternal, so too may my spirit transcend the boundaries of time." },
+      { title: "Inner Alchemy", prayer: "May my spirit be refined as gold. May my chi flow freely. May I achieve harmony within." }
+    ],
+    Pagan: [
+      { title: "Wheel of the Year", prayer: "As the wheel turns, we celebrate the seasons. Blessed be the eight sacred days that mark the turning of the year." },
+      { title: "Goddess Prayer", prayer: "O Goddess, Mother of All, we honor you in your infinite forms—maiden, mother, and crone." },
+      { title: "Pagan Blessing", prayer: "May the blessings of the earth sustain us. May the gifts of fire warm us. May the waters cleanse us." },
+      { title: "Earth Connection", prayer: "We are children of the earth. We honor the sacred dance of all living things." },
+      { title: "Samhain Prayer", prayer: "We honor those who have passed. We remember their wisdom. We welcome their guidance from beyond the veil." }
+    ]
+  };
+
+  let traditions = Object.keys(PRAYERS);
+  let currentTraditionIndex = 0;
+  let currentPrayerIndex = 0;
+
+  function displayPrayer() {
+    const tradition = traditions[currentTraditionIndex];
+    const prayer = PRAYERS[tradition][currentPrayerIndex];
+
+    document.getElementById('tradition').textContent = tradition.toUpperCase();
+    document.getElementById('prayer').textContent = prayer.prayer;
+    document.getElementById('context').textContent = `— ${prayer.title}`;
+    document.getElementById('instruction').textContent = 'Press to hear full prayer, scroll to change';
+
+    playLEDFeedback();
+    readPrayer(prayer);
+    R1.stats?.increment('prayers_read');
+  }
+
+  function playLEDFeedback() {
+    const colors = {
+      Christian: '#0066ff',
+      Islamic: '#00aa00',
+      Jewish: '#ffff00',
+      Hindu: '#ff6600',
+      Buddhist: '#9966ff',
+      Sikh: '#ff9900',
+      Indigenous: '#00ff99',
+      Sufi: '#ff00ff',
+      Taoist: '#000000',
+      Pagan: '#ff6666'
+    };
+    R1.blinkLED?.({ color: colors[traditions[currentTraditionIndex]] || '#ffffff', duration: 1500, frequency: 0.4 });
+  }
+
+  function readPrayer(prayer) {
+    const text = `From the ${traditions[currentTraditionIndex]} tradition: ${prayer.title}. ${prayer.prayer}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    const tradition = traditions[currentTraditionIndex];
+    const prayer = PRAYERS[tradition][currentPrayerIndex];
+    readPrayer(prayer);
+  }
+
+  function handleScrollDown() {
+    currentTraditionIndex = (currentTraditionIndex + 1) % traditions.length;
+    currentPrayerIndex = Math.floor(Math.random() * PRAYERS[traditions[currentTraditionIndex]].length);
+    displayPrayer();
+  }
+
+  function handleScrollUp() {
+    currentTraditionIndex = (currentTraditionIndex - 1 + traditions.length) % traditions.length;
+    currentPrayerIndex = Math.floor(Math.random() * PRAYERS[traditions[currentTraditionIndex]].length);
+    displayPrayer();
+  }
+
+  function handleDoubleClick() {
+    const tradition = traditions[currentTraditionIndex];
+    currentPrayerIndex = (currentPrayerIndex + 1) % PRAYERS[tradition].length;
+    displayPrayer();
+  }
+
+  function init() {
+    R1.stats?.init?.(R1StatsConfig);
+    displayPrayer();
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('scrollDown', handleScrollDown);
+    R1.input?.on?.('scrollUp', handleScrollUp);
+    R1.input?.on?.('doubleSideClick', handleDoubleClick);
+
+    R1.tts?.speak?.("Welcome to Prayer World. Prayers and meditations from ten world traditions, all treated with equal respect. Scroll to explore traditions, double-click to browse prayers.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

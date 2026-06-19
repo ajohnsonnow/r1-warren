@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Compass Quest</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #canvas { display: block; margin: 10px 0; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; padding: 10px; text-align: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="200"></canvas>
+  <div id="status">
+    <div>Target: <span id="target">0</span>° | Current: <span id="current">0</span>°</div>
+    <div>Score: <span id="score">0</span>/10 | Time: <span id="time">0</span>s</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'compass-quest', appName: 'Compass Quest', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const targetEl = document.getElementById('target');
+    const currentEl = document.getElementById('current');
+    const scoreEl = document.getElementById('score');
+    const timeEl = document.getElementById('time');
+
+    let targetBearing = Math.random() * 360;
+    let currentHeading = 0;
+    let score = 0;
+    let targetsRemaining = 10;
+    let startTime = 0;
+    let foundTarget = false;
+
+    function drawCompass() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 200);
+
+      // Draw compass circle
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(120, 100, 80, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Draw cardinal directions
+      ctx.fillStyle = '#aaa';
+      ctx.font = 'bold 12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', 120, 25);
+      ctx.fillText('S', 120, 175);
+      ctx.textAlign = 'right';
+      ctx.fillText('E', 200, 105);
+      ctx.textAlign = 'left';
+      ctx.fillText('W', 40, 105);
+
+      // Draw target bearing (red)
+      const targetRad = (targetBearing - 90) * Math.PI / 180;
+      ctx.strokeStyle = '#ff4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(120, 100);
+      ctx.lineTo(120 + Math.cos(targetRad) * 70, 100 + Math.sin(targetRad) * 70);
+      ctx.stroke();
+
+      // Draw current heading needle (green)
+      const currentRad = (currentHeading - 90) * Math.PI / 180;
+      ctx.strokeStyle = '#44ff44';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(120, 100);
+      ctx.lineTo(120 + Math.cos(currentRad) * 60, 100 + Math.sin(currentRad) * 60);
+      ctx.stroke();
+
+      // Draw current heading marker at bottom
+      ctx.fillStyle = '#44ff44';
+      ctx.font = '14px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.round(currentHeading) + '°', 120, 195);
+    }
+
+    function checkTarget(heading) {
+      const diff = Math.abs(heading - targetBearing);
+      const normalizedDiff = Math.min(diff, 360 - diff);
+      return normalizedDiff <= 5;
+    }
+
+    function nextTarget() {
+      targetBearing = Math.random() * 360;
+      targetEl.textContent = Math.round(targetBearing);
+      targetsRemaining--;
+      foundTarget = false;
+
+      if (targetsRemaining <= 0) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        speak('Quest complete! Score: ' + score + ' targets in ' + elapsed + ' seconds');
+        setTimeout(() => {
+          score = 0;
+          targetsRemaining = 10;
+          foundTarget = false;
+          startTime = Date.now();
+          nextTarget();
+        }, 2000);
+      }
+    }
+
+    function animate() {
+      drawCompass();
+      currentEl.textContent = Math.round(currentHeading);
+
+      if (startTime > 0) {
+        timeEl.textContent = Math.floor((Date.now() - startTime) / 1000);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      window.addEventListener('deviceorientation', function(e) {
+        currentHeading = e.alpha ?? 0;
+
+        // Check if on target
+        if (!foundTarget && checkTarget(currentHeading)) {
+          foundTarget = true;
+          score++;
+          scoreEl.textContent = score;
+          playChime();
+          R1.blinkLED('green', [100, 100, 100]);
+          setTimeout(nextTarget, 500);
+        }
+      });
+
+      startTime = Date.now();
+      nextTarget();
+      animate();
+    }
+
+    function playChime() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 800;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.2);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Alter Ego</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #2d0a4a;
+			color: #f5e6ff;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #ff1493;
+		}
+		.alter-ego-info {
+			font-size: 12px;
+			line-height: 1.5;
+			margin-bottom: 8px;
+			color: #e0b6ff;
+		}
+		.character {
+			font-size: 11px;
+			color: #d085ff;
+			font-weight: bold;
+			margin-top: 4px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Alter Ego</h1>
+		<div class="alter-ego-info" id="egoInfo">Press side button to create your alter ego</div>
+		<div class="character" id="character"></div>
+		<div class="button-hint">Side: Challenge | Long: Edit | Scroll: Ask</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "alter-ego",
+	category: "Wellness",
+	features: ["identity", "growth", "perspective"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+let characterDescription = "";
+let characterName = "";
+
+function loadCharacter() {
+	const stored = R1.storageGet("alterEgoCharacter");
+	if (stored) {
+		try {
+			const data = JSON.parse(stored);
+			characterDescription = data.description;
+			characterName = data.name;
+			updateDisplay();
+		} catch (e) {
+			characterDescription = "";
+			characterName = "";
+		}
+	}
+}
+
+function saveCharacter() {
+	R1.storageSet("alterEgoCharacter", JSON.stringify({
+		name: characterName,
+		description: characterDescription
+	}));
+}
+
+function updateDisplay() {
+	if (!characterName) {
+		document.getElementById("egoInfo").textContent = "Create your ideal alter ego - a version of you that handles challenges differently.";
+		document.getElementById("character").textContent = "";
+		document.getElementById("status").textContent = "Ready to create";
+	} else {
+		document.getElementById("egoInfo").textContent = `Meet ${characterName}`;
+		document.getElementById("character").textContent = characterDescription.substring(0, 120);
+		document.getElementById("status").textContent = `${characterName} ready`;
+	}
+}
+
+async function createCharacter() {
+	R1.startVoiceInput();
+	R1.textToSpeech("Describe your ideal alter ego. What's their name, personality, and what makes them handle challenges differently than you?");
+
+	setTimeout(() => {
+		const prompt = `The user just described their ideal alter ego. Extract and create a vivid character profile with:
+1. Character name
+2. Personality traits
+3. How they handle challenges
+4. Their strength or superpower
+
+Respond with a memorable character profile (3-4 sentences) that captures their essence.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				const lines = response.split('\n');
+				characterName = lines[0].includes(':') ? lines[0].split(':')[1].trim() : "Alter Ego";
+				characterDescription = response;
+				saveCharacter();
+				updateDisplay();
+
+				R1.textToSpeech(`${characterName} has been created! They're now your guide. Press side button to get their perspective on your challenges.`);
+				R1.blinkLED({ color: "magenta", duration: 2000 });
+			}
+		});
+	}, 4500);
+}
+
+async function presentChallenge() {
+	if (!characterName) {
+		R1.textToSpeech("Create your alter ego first.");
+		return;
+	}
+
+	R1.startVoiceInput();
+	R1.textToSpeech("What challenge are you facing right now?");
+
+	setTimeout(() => {
+		const prompt = `You are ${characterName}. Character profile: ${characterDescription}
+
+The user just described a challenge. Respond as this character would - in their voice, with their perspective and approach. How would they handle it? What would they say?
+
+Stay in character. Be encouraging but authentic. 2-3 sentences.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(response);
+				R1.blinkLED({ color: "purple", duration: 2000 });
+			}
+		});
+	}, 4500);
+}
+
+function editCharacter() {
+	if (!characterName) {
+		createCharacter();
+		return;
+	}
+
+	R1.startVoiceInput();
+	R1.textToSpeech(`Tell me how to update ${characterName}`);
+
+	setTimeout(() => {
+		const prompt = `Update the character profile based on new input. Original: ${characterDescription}
+
+Create an enhanced character profile that incorporates the update. Keep it vivid. 3-4 sentences.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				characterDescription = response;
+				saveCharacter();
+				updateDisplay();
+
+				R1.textToSpeech(`${characterName} has evolved!`);
+				R1.blinkLED({ color: "cyan", duration: 2000 });
+			}
+		});
+	}, 4500);
+}
+
+async function quickQuestion() {
+	if (!characterName) {
+		createCharacter();
+		return;
+	}
+
+	R1.startVoiceInput();
+	R1.textToSpeech("Ask your alter ego a quick question.");
+
+	setTimeout(() => {
+		const prompt = `You are ${characterName}. Character: ${characterDescription}
+
+The user asked a question. Answer as this character would - brief, direct, in their voice. One sentence.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(response);
+			}
+		});
+	}, 4500);
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		presentChallenge();
+	} else if (e.type === "longPressStart") {
+		editCharacter();
+	} else if (e.type === "scrollDown") {
+		quickQuestion();
+	}
+};
+
+function init() {
+	loadCharacter();
+	updateDisplay();
+	if (!characterName) {
+		R1.textToSpeech("Alter Ego: Create an ideal version of yourself who handles challenges differently. Press side button to get started.");
+	}
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

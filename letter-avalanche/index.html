@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Letter Avalanche</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 5px; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; padding: 8px; text-align: center; font-size: 12px; display: flex; justify-content: space-around; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="250"></canvas>
+  <div id="status">
+    <div>Lives: <span id="lives">3</span></div>
+    <div>Score: <span id="score">0</span></div>
+    <div>Word: <span id="word">---</span></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'letter-avalanche', appName: 'Letter Avalanche', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const livesEl = document.getElementById('lives');
+    const scoreEl = document.getElementById('score');
+    const wordEl = document.getElementById('word');
+
+    const words = ['HELLO', 'WORLD', 'RABBIT', 'GAMES', 'TILT', 'SPEED', 'CATCH', 'LETTER'];
+    let currentWord = words[Math.floor(Math.random() * words.length)];
+    let nextLetterIndex = 0;
+    let letters = [];
+    let lives = 3;
+    let score = 0;
+    let lastSpawn = 0;
+    let spawnInterval = 1500; // milliseconds between letter spawns
+
+    class Letter {
+      constructor(char, x, y) {
+        this.char = char;
+        this.x = x;
+        this.y = y;
+        this.w = 18;
+        this.h = 18;
+        this.vy = 1; // pixels per frame
+      }
+
+      draw() {
+        ctx.fillStyle = '#44ff44';
+        ctx.fillRect(this.x - this.w/2, this.y - this.h/2, this.w, this.h);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 14px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.char, this.x, this.y);
+      }
+
+      update() {
+        this.y += this.vy;
+      }
+
+      isOffscreen() {
+        return this.y > 250;
+      }
+
+      contains(px, py) {
+        return px >= this.x - this.w/2 && px <= this.x + this.w/2 &&
+               py >= this.y - this.h/2 && py <= this.y + this.h/2;
+      }
+    }
+
+    function spawnLetter() {
+      if (nextLetterIndex < currentWord.length) {
+        const char = currentWord[nextLetterIndex];
+        const x = Math.random() * 200 + 20;
+        const letter = new Letter(char, x, 0);
+        letters.push(letter);
+      }
+    }
+
+    function drawScene() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 250);
+
+      // Draw catch zone at bottom
+      ctx.fillStyle = 'rgba(68, 255, 68, 0.1)';
+      ctx.fillRect(10, 220, 220, 30);
+      ctx.strokeStyle = '#44ff44';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(10, 220, 220, 30);
+
+      // Draw letters
+      for (let letter of letters) {
+        letter.draw();
+      }
+    }
+
+    function update() {
+      const now = Date.now();
+      if (now - lastSpawn > spawnInterval) {
+        lastSpawn = now;
+        spawnLetter();
+      }
+
+      // Update letters
+      for (let i = letters.length - 1; i >= 0; i--) {
+        letters[i].update();
+        if (letters[i].isOffscreen()) {
+          letters.splice(i, 1);
+          if (nextLetterIndex > 0) { // Only lose life if we were catching
+            lives--;
+            livesEl.textContent = lives;
+            if (lives <= 0) {
+              speak('Game over! Final score: ' + score);
+              resetGame();
+            }
+          }
+        }
+      }
+    }
+
+    function handleTap(x, y) {
+      for (let i = letters.length - 1; i >= 0; i--) {
+        if (letters[i].contains(x, y)) {
+          if (letters[i].char === currentWord[nextLetterIndex]) {
+            playBlip();
+            nextLetterIndex++;
+            letters.splice(i, 1);
+
+            if (nextLetterIndex >= currentWord.length) {
+              score++;
+              scoreEl.textContent = score;
+              speak('Word complete!');
+              playFanfare();
+              resetWord();
+            }
+            return;
+          }
+        }
+      }
+    }
+
+    function resetWord() {
+      currentWord = words[Math.floor(Math.random() * words.length)];
+      nextLetterIndex = 0;
+      letters = [];
+      wordEl.textContent = currentWord;
+      spawnInterval = Math.max(800, spawnInterval - 50);
+    }
+
+    function resetGame() {
+      lives = 3;
+      score = 0;
+      letters = [];
+      spawnInterval = 1500;
+      nextLetterIndex = 0;
+      livesEl.textContent = lives;
+      scoreEl.textContent = score;
+      resetWord();
+    }
+
+    function playBlip() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 600;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    function playFanfare() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const freqs = [800, 900, 1000];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.value = freqs[i];
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2 + i * 0.05);
+        osc.start(audioCtx.currentTime + i * 0.05);
+        osc.stop(audioCtx.currentTime + 0.2 + i * 0.05);
+      }
+    }
+
+    function animate() {
+      drawScene();
+      update();
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      document.addEventListener('pointerdown', function(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        handleTap(x, y);
+      });
+
+      wordEl.textContent = currentWord;
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

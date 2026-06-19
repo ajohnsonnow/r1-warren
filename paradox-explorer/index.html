@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Paradox Explorer</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #0a0e27;
+			color: #e0e6ff;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #ffd700;
+		}
+		.paradox-text {
+			font-size: 12px;
+			line-height: 1.4;
+			margin-bottom: 8px;
+			color: #b0b8ff;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Paradox Explorer</h1>
+		<div class="paradox-text" id="paradoxText"></div>
+		<div class="button-hint">Press side button to respond</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "paradox-explorer",
+	category: "Learning",
+	features: ["voice", "paradox", "thinking"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+const paradoxes = [
+	{
+		title: "Zeno's Arrow",
+		text: "An arrow in flight is always at rest because at every instant it occupies a space equal to itself. How can it be moving?"
+	},
+	{
+		title: "Ship of Theseus",
+		text: "A ship has every plank replaced one by one. Is it still the same ship? What if the old planks are reassembled?"
+	},
+	{
+		title: "Grandfather Paradox",
+		text: "You travel back and kill your grandfather before your parent is born. But then you're never born, so you can't travel back. How can both be true?"
+	},
+	{
+		title: "The Liar's Paradox",
+		text: "I am now lying. Is this statement true or false? If true, it's false. If false, it's true."
+	},
+	{
+		title: "The Sorites Paradox",
+		text: "If you remove one grain from a heap, is it still a heap? Remove 10 grains? 1000? When exactly does it stop being a heap?"
+	},
+	{
+		title: "Fermi Paradox",
+		text: "The universe is vast and old. Life should be common. Yet we see no aliens. Where is everybody?"
+	},
+	{
+		title: "The Unexpected Hanging",
+		text: "A judge announces you'll be executed tomorrow, but you won't know which day until morning. Prove the execution is impossible, yet it happens."
+	},
+	{
+		title: "Newcomb's Paradox",
+		text: "A superintelligence predicts your choice with 99% accuracy. It puts $1M in a box if it predicts you'll take only that box. Do you take one or two boxes?"
+	},
+	{
+		title: "The Bootstrap Paradox",
+		text: "You give a time traveler a symphony, they travel back and give it to Beethoven. Neither created it. Where did it come from?"
+	},
+	{
+		title: "All Horses Are the Same Color",
+		text: "By induction: if n horses have the same color, then n+1 horses do. Base case: 1 horse. So all horses are the same color. But they're not. Where's the flaw?"
+	}
+];
+
+let currentParadoxIndex = 0;
+let state = "reading";
+let thoughtLog = [];
+
+function loadThoughts() {
+	const stored = R1.storageGet("paradoxThoughts");
+	if (stored) {
+		try {
+			thoughtLog = JSON.parse(stored);
+		} catch {
+			thoughtLog = [];
+		}
+	}
+}
+
+function displayParadox() {
+	const paradox = paradoxes[currentParadoxIndex];
+	document.getElementById("paradoxText").innerHTML = `<strong>${paradox.title}</strong><br><br>${paradox.text}`;
+	updateStatus();
+
+	const txt = `${paradox.title}. ${paradox.text}`;
+	R1.textToSpeech(txt);
+}
+
+function updateStatus() {
+	const num = currentParadoxIndex + 1;
+	document.getElementById("status").textContent = `Paradox ${num}/${paradoxes.length}`;
+}
+
+async function handleResponse() {
+	const paradox = paradoxes[currentParadoxIndex];
+	R1.startVoiceInput();
+	setTimeout(() => {
+		const prompt = `A user is thinking about this paradox: "${paradox.title}: ${paradox.text}"
+
+They may have just tried to resolve it. Engage philosophically. Don't give "the answer" or definitively resolve it. Instead:
+1. If they attempted a resolution, ask a follow-up question that reveals deeper issues
+2. Point out assumptions they might be making
+3. Suggest a different angle to think about it
+4. Keep them thinking - the paradox is the point, not the solution
+
+Be conversational and Socratic. Keep response to 2-3 sentences for TTS.`;
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(response);
+				R1.blinkLED({ color: "cyan", duration: 2000 });
+				setTimeout(() => {
+					currentParadoxIndex = (currentParadoxIndex + 1) % paradoxes.length;
+					displayParadox();
+				}, 2000);
+			}
+		});
+	}, 5000);
+}
+
+function nextParadox() {
+	currentParadoxIndex = (currentParadoxIndex + 1) % paradoxes.length;
+	displayParadox();
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		if (state === "reading") {
+			state = "input";
+			handleResponse();
+		}
+	} else if (e.type === "scrollDown") {
+		nextParadox();
+	}
+};
+
+function init() {
+	loadThoughts();
+	displayParadox();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

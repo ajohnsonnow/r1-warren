@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Poem Reciter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 13px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 10px;
+    }
+    .title { font-size: 14px; font-weight: bold; margin-bottom: 8px; text-align: center; }
+    .poem-text { font-size: 12px; line-height: 1.5; min-height: 150px; max-height: 150px; overflow-y: auto; text-align: center; margin: 10px 0; color: #ddd; }
+    .line-blank { font-size: 13px; color: #666; margin: 15px 0; padding: 10px; background: #1a1a1a; border-radius: 4px; min-height: 30px; }
+    .line-num { font-size: 11px; color: #888; margin-top: 10px; }
+    .mode-ind { font-size: 10px; color: #666; margin-bottom: 5px; }
+    .feedback { font-size: 11px; color: #0f0; min-height: 15px; margin: 5px 0; }
+  </style>
+</head>
+<body>
+  <div class="mode-ind" id="mode-ind">Loading poem...</div>
+  <div class="title" id="poem-title">Poem Title</div>
+  <div class="poem-text" id="poem-text"></div>
+  <div class="line-blank" id="line-blank"></div>
+  <div class="line-num" id="line-num">Line 1 / 10</div>
+  <div class="feedback" id="feedback"></div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'poem-reciter',
+    appName: 'Poem Reciter',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let poem = null;
+    let lines = [];
+    let currentLineIdx = 0;
+    let mode = 'display'; // display or memorize
+    let waitingForSTT = false;
+    let poemTitle = '';
+
+    function fetchPoem() {
+      fetch('https://poetrydb.org/random')
+        .then(r => {
+          if (!r.ok) throw new Error(r.status);
+          return r.json();
+        })
+        .then(data => {
+          if (data && data.length > 0) {
+            poem = data[0];
+            poemTitle = poem.title || 'Untitled';
+            const fullText = poem.lines.join('\n');
+            lines = poem.lines.filter(l => l.trim());
+            document.getElementById('poem-title').textContent = poemTitle;
+            document.getElementById('poem-text').textContent = fullText;
+            speak(`A poem titled ${poemTitle}. ${fullText}`);
+            setTimeout(() => {
+              startMemorization();
+            }, 500);
+          }
+        })
+        .catch(err => {
+          speak('Could not load poem. Please try again.');
+          document.getElementById('mode-ind').textContent = 'Error loading';
+        });
+    }
+
+    function startMemorization() {
+      mode = 'memorize';
+      currentLineIdx = 0;
+      document.getElementById('mode-ind').textContent = 'Memorization Mode';
+      document.getElementById('poem-text').style.display = 'none';
+      updateLineDisplay();
+    }
+
+    function updateLineDisplay() {
+      const line = lines[currentLineIdx];
+      document.getElementById('line-blank').textContent = '_____ (Recite this line)';
+      document.getElementById('line-num').textContent = `Line ${currentLineIdx + 1} / ${lines.length}`;
+      document.getElementById('feedback').textContent = '';
+    }
+
+    function checkLine(recitation) {
+      const actualLine = lines[currentLineIdx];
+
+      fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer fake', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-3.5-turbo',
+          messages: [{
+            role: 'user',
+            content: `Does this recitation match the original line? Recitation: "${recitation}" Original: "${actualLine}" Reply only with yes, close, or no.`
+          }]
+        })
+      }).catch(() => {
+        // Use simple string matching if API fails
+        const similarity = calculateSimilarity(recitation.toLowerCase(), actualLine.toLowerCase());
+        if (similarity > 0.7) {
+          document.getElementById('feedback').textContent = 'Excellent!';
+          document.getElementById('feedback').style.color = '#0f0';
+          speak('Correct! Well done.');
+        } else if (similarity > 0.4) {
+          document.getElementById('feedback').textContent = 'Close, but not quite.';
+          document.getElementById('feedback').style.color = '#fa0';
+          speak(`The line is: ${actualLine}`);
+        } else {
+          document.getElementById('feedback').textContent = 'Try again.';
+          document.getElementById('feedback').style.color = '#f00';
+          speak(`The line is: ${actualLine}`);
+        }
+
+        setTimeout(() => {
+          currentLineIdx++;
+          if (currentLineIdx < lines.length) {
+            updateLineDisplay();
+          } else {
+            finishPoem();
+          }
+        }, 2000);
+      });
+    }
+
+    function calculateSimilarity(a, b) {
+      const longer = a.length > b.length ? a : b;
+      const shorter = a.length > b.length ? b : a;
+      if (longer.length === 0) return 1;
+      const editDist = levenshteinDistance(longer, shorter);
+      return (longer.length - editDist) / longer.length;
+    }
+
+    function levenshteinDistance(a, b) {
+      const m = a.length, n = b.length;
+      const d = Array(m + 1).fill(0).map(() => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) d[i][0] = i;
+      for (let j = 0; j <= n; j++) d[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        }
+      }
+      return d[m][n];
+    }
+
+    function finishPoem() {
+      mode = 'display';
+      document.getElementById('mode-ind').textContent = 'Poem Completed!';
+      document.getElementById('line-blank').textContent = 'You finished the poem!';
+      document.getElementById('feedback').textContent = '';
+      speak('You completed the poem! Great job.');
+      setTimeout(() => {
+        currentLineIdx = 0;
+        fetchPoem();
+      }, 3000);
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = data.transcript || '';
+        checkLine(transcript);
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      if (mode === 'memorize' && !waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Listening...');
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (mode === 'memorize') {
+        currentLineIdx++;
+        if (currentLineIdx < lines.length) {
+          updateLineDisplay();
+        } else {
+          finishPoem();
+        }
+      }
+    });
+
+    function init() {
+      fetchPoem();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

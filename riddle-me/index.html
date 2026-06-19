@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Riddle Me</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; font-size: 12px; }
+    #difficulty { font-weight: bold; margin: 4px; }
+    #riddle { flex: 1; padding: 12px; display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1.5; text-align: center; }
+    #feedback { background: #1a3a1a; padding: 8px; width: 100%; text-align: center; font-size: 12px; min-height: 20px; }
+    #stats { font-size: 11px; padding: 4px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="difficulty">Easy</div>
+    <div style="font-size: 10px;">Solved: 0 / 0</div>
+  </div>
+  <div id="riddle">Loading riddle...</div>
+  <div id="feedback"></div>
+  <div id="stats">Click to answer | Long-press to give up</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'riddle-me',
+    appName: 'Riddle Me',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const difficulties = ['Easy', 'Medium', 'Hard', 'Expert'];
+    let difficulty = 'Easy';
+    let currentRiddle = null;
+    let currentAnswer = null;
+    let solved = 0;
+    let total = 0;
+    let waitingForSTT = false;
+    let answered = false;
+
+    function generateRiddle() {
+      const prompt = `Generate a ${difficulty.toLowerCase()} riddle. Return as JSON: {"riddle":"...", "answer":"..."}`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    }
+
+    function handleLLMResponse(text) {
+      try {
+        const match = text.match(/{[^}]+}/);
+        if (!match) return;
+        const data = JSON.parse(match[0]);
+        currentRiddle = data.riddle;
+        currentAnswer = data.answer.toLowerCase();
+        total++;
+        answered = false;
+        updateDisplay();
+        speak(currentRiddle);
+      } catch(e) {}
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        handleLLMResponse(data.message || '');
+      } else if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = (data.transcript || '').toLowerCase();
+        answered = true;
+
+        if (transcript.includes(currentAnswer) || currentAnswer.includes(transcript)) {
+          solved++;
+          R1.setLED('green');
+          speak('Correct!');
+          document.getElementById('feedback').textContent = `Correct! The answer is: ${currentAnswer}`;
+        } else {
+          R1.setLED('red');
+          speak(`Wrong. The answer is: ${currentAnswer}`);
+          document.getElementById('feedback').textContent = `Wrong. The answer is: ${currentAnswer}`;
+        }
+
+        setTimeout(generateRiddle, 2000);
+      }
+    };
+
+    function updateDisplay() {
+      document.getElementById('riddle').textContent = currentRiddle || 'Loading...';
+      document.querySelector('#header > div:nth-child(2)').textContent = `Solved: ${solved} / ${total}`;
+      document.getElementById('difficulty').textContent = difficulty;
+    }
+
+    let longPressTimer = null;
+
+    document.addEventListener('pointerdown', function() {
+      longPressTimer = setTimeout(() => {
+        if (!answered && currentAnswer) {
+          answered = true;
+          speak(`The answer is: ${currentAnswer}`);
+          document.getElementById('feedback').textContent = `Gave up. Answer: ${currentAnswer}`;
+          setTimeout(generateRiddle, 2000);
+        }
+      }, 500);
+    });
+
+    document.addEventListener('pointerup', function() {
+      if (longPressTimer) clearTimeout(longPressTimer);
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (!waitingForSTT && !answered) {
+        waitingForSTT = true;
+        document.getElementById('feedback').textContent = 'Listening...';
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      const idx = difficulties.indexOf(difficulty);
+      if (idx > 0) {
+        difficulty = difficulties[idx - 1];
+        updateDisplay();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      const idx = difficulties.indexOf(difficulty);
+      if (idx < difficulties.length - 1) {
+        difficulty = difficulties[idx + 1];
+        updateDisplay();
+      }
+    });
+
+    function init() {
+      generateRiddle();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

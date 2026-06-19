@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Balance Trainer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #001a00; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    canvas { margin: 15px 0; }
+    .stat { font-size: 14px; margin: 8px 0; }
+    .label { color: #888; font-size: 12px; }
+    .value { color: #0f0; font-weight: bold; }
+    .meter { width: 200px; height: 8px; background: #111; border-radius: 4px; margin: 10px auto; overflow: hidden; }
+    .fill { height: 100%; background: #0f0; width: 0%; transition: width 0.1s; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Balance Test</div>
+  <canvas id="arc" width="180" height="90"></canvas>
+  <div class="stat"><span class="label">Stability:</span> <span class="value" id="score">0</span>/100</div>
+  <div class="meter"><div class="fill" id="fill"></div></div>
+  <div id="timer" style="font-size: 12px; color: #888; margin-top: 10px;">Ready</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'balance-trainer',
+  category: 'Health',
+  metrics: ['stability_score', 'variance_x', 'variance_y', 'test_duration'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    testing: false,
+    startTime: null,
+    testDuration: 30000,
+    readings: [],
+    currentScore: 0,
+    baselineX: 0,
+    baselineY: 0
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick' && !state.testing) {
+        startTest();
+      }
+    };
+
+    window.addEventListener('devicemotion', function(e) {
+      if (state.testing) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        state.readings.push({ x, y, t: Date.now() });
+      }
+    });
+
+    render();
+  }
+
+  function startTest() {
+    state.testing = true;
+    state.startTime = Date.now();
+    state.readings = [];
+    R1.tts('Balance test: stand on one foot. Go!');
+    R1.blinkLED('#00ff00', 100);
+    render();
+
+    setTimeout(endTest, state.testDuration);
+  }
+
+  function endTest() {
+    state.testing = false;
+    const score = calculateScore();
+    state.currentScore = score;
+
+    R1.storageGet('balance-history', function(history) {
+      let data = [];
+      if (history && typeof history === 'string') {
+        try {
+          data = JSON.parse(history);
+        } catch (e) {}
+      }
+      data.push({ score, date: new Date().toISOString() });
+      R1.storageSet('balance-history', JSON.stringify(data.slice(-30)));
+    });
+
+    R1.tts('Test complete. Score: ' + score + ' out of 100.');
+    render();
+  }
+
+  function calculateScore() {
+    if (state.readings.length < 2) return 0;
+
+    const xs = state.readings.map(r => r.x);
+    const ys = state.readings.map(r => r.y);
+
+    const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+
+    const varX = xs.reduce((sum, x) => sum + Math.pow(x - meanX, 2), 0) / xs.length;
+    const varY = ys.reduce((sum, y) => sum + Math.pow(y - meanY, 2), 0) / ys.length;
+
+    const totalVar = varX + varY;
+    const score = Math.max(0, Math.round(100 - totalVar * 5));
+    return Math.min(100, score);
+  }
+
+  function drawArc() {
+    const canvas = document.getElementById('arc');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height;
+    const radius = 70;
+
+    ctx.strokeStyle = '#0f0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    const fillAngle = (state.currentScore / 100) * Math.PI;
+    ctx.strokeStyle = '#00aa00';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius - 4, Math.PI, Math.PI + fillAngle);
+    ctx.stroke();
+  }
+
+  function render() {
+    const fill = document.getElementById('fill');
+    const score = document.getElementById('score');
+    const timer = document.getElementById('timer');
+
+    score.textContent = state.currentScore;
+    fill.style.width = state.currentScore + '%';
+
+    if (state.testing) {
+      const elapsed = Date.now() - state.startTime;
+      const remaining = Math.ceil((state.testDuration - elapsed) / 1000);
+      timer.textContent = remaining + 's remaining';
+    } else {
+      timer.textContent = state.currentScore > 0 ? 'Test complete' : 'Press side button to start';
+    }
+
+    drawArc();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

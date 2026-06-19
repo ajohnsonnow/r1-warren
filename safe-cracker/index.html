@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Safe Cracker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #0c0a06; color: #f0e8d8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #5a4628;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #060503; border-bottom: 1px solid #2a2418;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #c4a86a; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #181410; color: #c4a86a; font-weight: 600; }
+
+.hud {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px; background: #08070a; border-bottom: 1px solid #1f1b14; flex-shrink: 0; height: 24px;
+}
+.hud-cell { display: flex; flex-direction: column; align-items: center; }
+.hud-lab { font-size: 7px; color: #7a6c4a; letter-spacing: 0.1em; text-transform: uppercase; }
+.hud-val { font-size: 12px; color: #f0e8d8; font-weight: 800; font-variant-numeric: tabular-nums; }
+#hud-safes .hud-val { color: #f0c14f; }
+#hud-misses .hud-val { color: #ef6f6f; }
+
+#dial-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#dial-canvas { display: block; }
+
+#center-num {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none;
+}
+#num-val { font-size: 36px; font-weight: 900; color: #f0e8d8; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+#num-prog { font-size: 9px; color: #c4a86a; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 3px; }
+
+#prox-bar {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  width: 140px; height: 5px; background: #1a160e; border-radius: 3px; overflow: hidden;
+  border: 1px solid #2a2418;
+}
+#prox-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3a5a78, #c4a86a, #74d66a); transition: width 0.12s; }
+#lock-cue { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #74d66a; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0; transition: opacity 0.15s; }
+#lock-cue.show { opacity: 1; }
+
+.hint { font-size: 9px; color: #6a5c3e; text-align: center; padding: 3px 8px; border-top: 1px solid #1f1b14; flex-shrink: 0; letter-spacing: 0.03em; background: #060503; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 16px; }
+#home-icon { font-size: 46px; animation: turn 3s ease-in-out infinite; }
+@keyframes turn { 0%,100% { transform: rotate(-30deg); } 50% { transform: rotate(30deg); } }
+#home-title { font-size: 17px; font-weight: 800; letter-spacing: 0.14em; color: #d8b876; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #8a7a52; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-best { font-size: 10px; color: #d8b876; font-weight: 700; }
+
+/* GAMEOVER */
+#screen-gameover { align-items: center; justify-content: center; }
+#gameover-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+#go-title { font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #d8b876; text-transform: uppercase; }
+#go-val { font-size: 30px; font-weight: 900; color: #f0c14f; font-variant-numeric: tabular-nums; }
+#go-best { font-size: 10px; color: #8a7a52; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Safe Cracker</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🔐</div>
+    <div id="home-title">Safe Cracker</div>
+    <div id="home-sub">Dial in the secret combination. The closer you are, the warmer the tone and LED. Land each number dead-on and lock it in.</div>
+    <div id="home-best">Best safes cracked: 0</div>
+  </div>
+  <div class="hint">PTT = start · scroll = dial · PTT = lock</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr"><div class="hdr-title">Safe Cracker</div><div class="hdr-badge" id="badge-level">Safe 1</div></div>
+  <div class="hud">
+    <div class="hud-cell" id="hud-safes"><div class="hud-lab">Cracked</div><div class="hud-val">0</div></div>
+    <div class="hud-cell"><div class="hud-lab">Number</div><div class="hud-val" id="hud-num">1 / 2</div></div>
+    <div class="hud-cell" id="hud-misses"><div class="hud-lab">Misses</div><div class="hud-val">0 / 3</div></div>
+  </div>
+  <div id="dial-wrap">
+    <canvas id="dial-canvas" width="200" height="200"></canvas>
+    <div id="center-num">
+      <div id="num-val">0</div>
+      <div id="num-prog">dialing…</div>
+    </div>
+    <div id="prox-bar"><div id="prox-fill"></div></div>
+    <div id="lock-cue">lock in!</div>
+  </div>
+  <div class="hint">scroll = dial · PTT = lock in number</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr"><div class="hdr-title">Alarm</div><div class="hdr-badge">end</div></div>
+  <div id="gameover-content">
+    <div id="go-title">Safes Cracked</div>
+    <div id="go-val">0</div>
+    <div id="go-best">Best: 0</div>
+    <div style="margin-top:8px;font-size:10px;color:#8a7a52;letter-spacing:0.05em;">PTT to crack again</div>
+  </div>
+  <div class="hint">PTT = again · scroll = home</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'Safe Cracker', appIcon: '🔐' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const S = {
+    screen: 'home',
+    best: 0,
+    level: 0,
+    cracked: 0,
+    misses: 0,
+    maxMisses: 3,
+    dialRange: 30,
+    tolerance: 2,
+    comboLen: 2,
+    combo: [],
+    idx: 0,           // which number we're on
+    position: 0,      // current dial position
+    lastTickTs: 0,
+    proxPulseAccum: 0,
+    playing: false,
+    rafId: null,
+    flashGreen: 0,
+  };
+
+  const canvas = $('dial-canvas');
+  const ctx = canvas.getContext('2d');
+  const CX = 100, CY = 100, R_OUT = 92, R_IN = 60;
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function playTone(freq, durMs, type, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq; osc.type = type || 'square';
+      g.gain.value = vol || 0.05;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  function circDist(a, b, range) {
+    const d = Math.abs(a - b) % range;
+    return Math.min(d, range - d);
+  }
+
+  function levelConfig(level) {
+    return {
+      comboLen: Math.min(5, 2 + Math.floor(level / 1)),  // 2,3,4,5
+      dialRange: Math.min(60, 30 + level * 6),
+      tolerance: Math.max(1, 3 - Math.floor(level / 2)),
+    };
+  }
+
+  function newSafe() {
+    S.level += 1;
+    const cfg = levelConfig(S.level);
+    S.comboLen = cfg.comboLen;
+    S.dialRange = cfg.dialRange;
+    S.tolerance = cfg.tolerance;
+    S.combo = [];
+    for (let i = 0; i < S.comboLen; i++) S.combo.push(Math.floor(Math.random() * S.dialRange));
+    S.idx = 0;
+    S.position = 0;
+    $('badge-level').textContent = `Safe ${S.level}`;
+    $('hud-num').textContent = `1 / ${S.comboLen}`;
+    $('num-prog').textContent = `number 1 of ${S.comboLen}`;
+    updateHUD();
+    try { window.R1.speak(`New safe. ${S.comboLen} numbers to crack.`); } catch (_) {}
+  }
+
+  function updateHUD() {
+    $('hud-safes').querySelector('.hud-val').textContent = String(S.cracked);
+    $('hud-misses').querySelector('.hud-val').textContent = `${S.misses} / ${S.maxMisses}`;
+    $('hud-num').textContent = `${S.idx + 1} / ${S.comboLen}`;
+    $('num-prog').textContent = `number ${S.idx + 1} of ${S.comboLen}`;
+    $('num-val').textContent = String(S.position);
+  }
+
+  function proximity() {
+    const target = S.combo[S.idx];
+    const d = circDist(S.position, target, S.dialRange);
+    const tol = S.tolerance;
+    // closeness 0..1 over ~tol*4 window
+    const window_ = tol * 4;
+    const closeness = Math.max(0, 1 - d / window_);
+    return { d, tol, closeness, onTarget: d <= tol };
+  }
+
+  function startGame() {
+    S.level = 0; S.cracked = 0; S.misses = 0;
+    newSafe();
+    showScreen('game');
+    S.playing = true;
+    S.lastTickTs = performance.now();
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    S.playing = false;
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+    if (S.cracked > S.best) {
+      S.best = S.cracked;
+      try { window.R1.storageSet('safecracker-best', S.best); } catch (_) {}
+    }
+    $('go-val').textContent = String(S.cracked);
+    $('go-best').textContent = `Best: ${S.best}`;
+    try { window.R1.setLED('off'); } catch (_) {}
+    showScreen('gameover');
+    playTone(120, 500, 'sawtooth', 0.08);
+    try { window.R1.speak(`Alarm tripped. You cracked ${S.cracked} safes.`); } catch (_) {}
+  }
+
+  function lockIn() {
+    const p = proximity();
+    if (p.onTarget) {
+      // cracked this number
+      playTone(700, 80); setTimeout(() => playTone(1000, 120), 80);
+      S.flashGreen = 14;
+      S.idx += 1;
+      updateHUD();
+      if (S.idx >= S.comboLen) {
+        // safe cracked
+        S.cracked += 1;
+        if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('crack');
+        $('hud-safes').querySelector('.hud-val').textContent = String(S.cracked);
+        try { window.R1.setLED('green'); } catch (_) {}
+        playTone(523, 100); setTimeout(() => playTone(659, 100), 110); setTimeout(() => playTone(784, 220), 220);
+        try { window.R1.speak('Safe cracked! Moving up.'); } catch (_) {}
+        setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {}; newSafe(); }, 1600);
+      } else {
+        S.position = 0;
+        updateHUD();
+        try { window.R1.speak(`Locked. Next number.`); } catch (_) {}
+      }
+    } else {
+      // miss
+      S.misses += 1;
+      updateHUD();
+      playTone(180, 200, 'sawtooth', 0.07);
+      try { window.R1.setLED('red'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 350);
+      if (S.misses >= S.maxMisses) {
+        setTimeout(endGame, 400);
+      } else {
+        try { window.R1.speak('Miss.'); } catch (_) {}
+      }
+    }
+  }
+
+  function drawDial() {
+    ctx.clearRect(0, 0, 200, 200);
+    // bezel
+    ctx.beginPath(); ctx.arc(CX, CY, R_OUT, 0, Math.PI * 2);
+    ctx.fillStyle = '#1a160e'; ctx.fill();
+    ctx.strokeStyle = '#3a3020'; ctx.lineWidth = 3; ctx.stroke();
+
+    const rot = -S.position * (Math.PI * 2 / S.dialRange);
+    const range = S.dialRange;
+    for (let i = 0; i < range; i++) {
+      const a = (i / range) * Math.PI * 2 + rot - Math.PI / 2;
+      const major = i % 5 === 0;
+      const ri = major ? R_IN - 8 : R_IN;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * ri, CY + Math.sin(a) * ri);
+      ctx.lineTo(CX + Math.cos(a) * (R_OUT - 4), CY + Math.sin(a) * (R_OUT - 4));
+      ctx.strokeStyle = major ? '#8a7a52' : '#3a3020';
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.stroke();
+    }
+    // numbers at 0, quarter marks
+    ctx.font = '700 9px system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 4; i++) {
+      const v = Math.round(i * range / 4);
+      const a = (v / range) * Math.PI * 2 + rot - Math.PI / 2;
+      const rr = (R_IN + R_OUT) / 2 - 6;
+      ctx.fillStyle = '#c4a86a';
+      ctx.fillText(String(v), CX + Math.cos(a) * rr, CY + Math.sin(a) * rr);
+    }
+    // inner hub
+    ctx.beginPath(); ctx.arc(CX, CY, R_IN - 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#0a0805'; ctx.fill();
+    ctx.strokeStyle = '#2a2418'; ctx.lineWidth = 1; ctx.stroke();
+
+    // top pointer (fixed)
+    ctx.fillStyle = '#f0c14f';
+    ctx.beginPath();
+    ctx.moveTo(CX, CY - R_OUT + 8);
+    ctx.lineTo(CX - 6, CY - R_OUT - 2);
+    ctx.lineTo(CX + 6, CY - R_OUT - 2);
+    ctx.closePath(); ctx.fill();
+
+    // flash overlay
+    if (S.flashGreen > 0) {
+      ctx.beginPath(); ctx.arc(CX, CY, R_OUT, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(116,214,106,${S.flashGreen / 14})`;
+      ctx.lineWidth = 5; ctx.stroke();
+    }
+  }
+
+  function loop(ts) {
+    if (!S.playing || S.screen !== 'game') return;
+    const dt = Math.min((ts - S.lastTickTs) / 1000, 0.05);
+    S.lastTickTs = ts;
+
+    if (S.flashGreen > 0) S.flashGreen -= 1;
+
+    const p = proximity();
+    $('prox-fill').style.width = `${Math.round(p.closeness * 100)}%`;
+    $('num-val').textContent = String(S.position);
+    $('lock-cue').classList.toggle('show', p.onTarget);
+
+    // LED by proximity
+    let ledColor = 'off';
+    if (p.onTarget) ledColor = 'green';
+    else if (p.closeness > 0.7) ledColor = 'green';
+    else if (p.closeness > 0.45) ledColor = 'amber';
+    else if (p.closeness > 0.2) ledColor = 'blue';
+    else ledColor = 'off';
+    try { window.R1.setLED(ledColor); } catch (_) {}
+
+    // proximity pulse tone every ~380ms
+    S.proxPulseAccum += dt;
+    if (S.proxPulseAccum >= (p.onTarget ? 0.16 : 0.38)) {
+      S.proxPulseAccum = 0;
+      const base = p.onTarget ? 880 : 220 + p.closeness * 440;
+      playTone(base, p.onTarget ? 60 : 50, p.onTarget ? 'sine' : 'square', p.onTarget ? 0.05 : 0.03);
+    }
+
+    drawDial();
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  // ── input ──
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') { startGame(); return; }
+    if (S.screen === 'gameover') { startGame(); return; }
+    if (S.screen === 'game') lockIn();
+  });
+
+  window.addEventListener('scrollUp', () => {
+    if (S.screen === 'gameover') { showScreen('home'); return; }
+    if (S.screen === 'game') {
+      S.position = (S.position - 1 + S.dialRange) % S.dialRange;
+      playTone(300, 25, 'square', 0.03);
+      updateHUD();
+    }
+  });
+  window.addEventListener('scrollDown', () => {
+    if (S.screen === 'gameover') { showScreen('home'); return; }
+    if (S.screen === 'game') {
+      S.position = (S.position + 1) % S.dialRange;
+      playTone(320, 25, 'square', 0.03);
+      updateHUD();
+    }
+  });
+
+  async function init() {
+    const b = await window.R1.storageGet('safecracker-best');
+    if (typeof b === 'number') S.best = b;
+    $('home-best').textContent = `Best safes cracked: ${S.best}`;
+    showScreen('home');
+    try { window.R1.speak('Safe Cracker. Scroll to dial, press to lock in each number.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

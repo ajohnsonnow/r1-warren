@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Roman Numerals</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #number { font-size: 32px; font-weight: bold; text-align: center; margin: 10px 0; }
+    #roman { font-size: 24px; text-align: center; margin: 5px 0; }
+    #context { font-size: 12px; text-align: center; color: #aaa; margin: 10px 0; line-height: 1.4; }
+    .hint { font-size: 11px; color: #555; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div>Roman Numerals</div>
+  <div id="number">15</div>
+  <div id="roman">XV</div>
+  <div id="context">Press side button to speak, scroll to browse</div>
+  <div class="hint">Speak a number or Roman numeral</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'roman-numerals',
+    appName: 'Roman Numerals',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let currentNum = 15;
+    let waiting = false;
+    const numberEl = document.getElementById('number');
+    const romanEl = document.getElementById('roman');
+    const contextEl = document.getElementById('context');
+
+    function toRoman(num) {
+      const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+      const syms = ['M', 'CM', 'D', 'CD', 'C', 'XC', 'L', 'XL', 'X', 'IX', 'V', 'IV', 'I'];
+      let roman = '';
+      for (let i = 0; i < vals.length; i++) {
+        while (num >= vals[i]) {
+          roman += syms[i];
+          num -= vals[i];
+        }
+      }
+      return roman;
+    }
+
+    function fromRoman(s) {
+      const vals = { 'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000 };
+      let num = 0;
+      for (let i = 0; i < s.length; i++) {
+        const curr = vals[s[i]];
+        const next = vals[s[i + 1]];
+        if (next && curr < next) {
+          num -= curr;
+        } else {
+          num += curr;
+        }
+      }
+      return num;
+    }
+
+    function updateDisplay(num) {
+      if (num < 1 || num > 3999) num = 15;
+      currentNum = num;
+      const roman = toRoman(num);
+      numberEl.textContent = num;
+      romanEl.textContent = roman;
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waiting) {
+        waiting = false;
+        const transcript = data.transcript || '';
+        let num = null;
+
+        const parsed = parseInt(transcript);
+        if (!isNaN(parsed) && parsed > 0 && parsed < 4000) {
+          num = parsed;
+        } else {
+          const numFromRoman = fromRoman(transcript.toUpperCase().replace(/\s/g, ''));
+          if (numFromRoman > 0 && numFromRoman < 4000) {
+            num = numFromRoman;
+          }
+        }
+
+        if (num) {
+          updateDisplay(num);
+          speak(num + ' is ' + toRoman(num) + '. Historical context from that era coming up.');
+          window.creation.sendMessage({
+            message: 'Give a brief historical fact about the year ' + num + ' AD (one sentence). If year is before AD 1, describe that era of history.',
+            wantsR1Response: false
+          });
+        } else {
+          speak('Could not parse. Try a number between 1 and 3999');
+        }
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      if (!waiting) {
+        waiting = true;
+        contextEl.textContent = 'Listening...';
+        speak('Speak a number or Roman numeral');
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (currentNum > 1) updateDisplay(currentNum - 1);
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (currentNum < 100) updateDisplay(currentNum + 1);
+    });
+
+    function init() {
+      updateDisplay(15);
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

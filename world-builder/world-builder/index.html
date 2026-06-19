@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>World Builder</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a3a2a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #2a5a4a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.5; }
+        .step-label { color: #00ff88; font-weight: bold; margin: 6px 0; }
+        .detail { color: #aaa; margin: 4px 0; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #0a1a1a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">🌍 WORLD BUILDER</div>
+        <div id="display"></div>
+        <div id="status">Click side = reveal world</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            steps: [
+                'World Name & Size',
+                'Geography & Climate',
+                'Civilizations',
+                'Magic & Technology',
+                'History & Events',
+                'Central Conflict',
+                'Religions & Beliefs',
+                'Unusual Feature'
+            ],
+            currentStep: 0,
+            worldDetails: {},
+            phase: 'ready'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = `<div style="color:#888; font-size:10px;">Step ${state.currentStep + 1}/${state.steps.length}</div>`;
+
+            Object.keys(state.worldDetails).forEach(key => {
+                html += `<div class="step-label">${key}</div>`;
+                html += `<div class="detail">${state.worldDetails[key]}</div>`;
+            });
+
+            if (state.currentStep < state.steps.length && !state.worldDetails[state.steps[state.currentStep]]) {
+                html += `<div style="color:#00ff88; text-align:center; margin-top:20px;">Click side for:<br><strong>${state.steps[state.currentStep]}</strong></div>`;
+            }
+
+            display.innerHTML = html;
+        }
+
+        function revealNextDetail() {
+            if (state.currentStep >= state.steps.length) {
+                state.currentStep = 0;
+            }
+
+            const stepName = state.steps[state.currentStep];
+            if (state.worldDetails[stepName]) {
+                state.currentStep++;
+                if (state.currentStep < state.steps.length) {
+                    revealNextDetail();
+                }
+                return;
+            }
+
+            state.phase = 'generating';
+            updateStatus('Creating...');
+            generateDetail(stepName);
+        }
+
+        function generateDetail(stepName) {
+            try {
+                let context = 'world details so far:\n';
+                Object.entries(state.worldDetails).forEach(([key, val]) => {
+                    context += `${key}: ${val}\n`;
+                });
+
+                const prompt = `You are a creative world-builder. Based on this existing world:\n${context}\n\nAdd a ${stepName}. Make it consistent with the existing world. Keep to 1-2 sentences, vivid and imaginative.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishDetail('A detail emerges from the mist'), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            finishDetail(msg.llmResponse.substring(0, 200));
+                        }
+                    };
+                } else {
+                    const samples = {
+                        'World Name & Size': 'Aethermoor - a continent the size of Earth\'s North America',
+                        'Geography & Climate': 'Towering crystal mountains in the north, temperate forests to the south, vast deserts in the east',
+                        'Civilizations': 'Three major kingdoms: the Skyfolk (air-dwellers), the Deepkin (underground), and the Sunborn (surface)',
+                        'Magic & Technology': 'Magic flows through crystalline networks; technology melds runic magic with mechanical engineering',
+                        'History & Events': '1000 years ago, the Cataclysm shattered the old world; civilizations have been rebuilding',
+                        'Central Conflict': 'The Deepkin seek to expand their territory; surface dwellers fear a subterranean invasion',
+                        'Religions & Beliefs': 'Worship of the Five Primordial Elements; prophecies speak of a coming unification',
+                        'Unusual Feature': 'The sky changes color based on the dominant magic used in a region; currently split between colors'
+                    };
+                    finishDetail(samples[stepName] || 'A mysterious detail unfolds');
+                }
+            } catch (e) {
+                finishDetail('Details remain shrouded in mystery');
+            }
+        }
+
+        function finishDetail(detail) {
+            const stepName = state.steps[state.currentStep];
+            state.worldDetails[stepName] = detail;
+            R1.storageSet('worldBuilder_' + state.currentStep, JSON.stringify(state.worldDetails));
+
+            updateDisplay();
+            speakDetail(detail);
+            state.currentStep++;
+            state.phase = 'ready';
+            updateStatus('Click side for next detail');
+        }
+
+        function speakDetail(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.95;
+            speechSynthesis.speak(utterance);
+        }
+
+        function loadWorld() {
+            for (let i = 0; i < state.steps.length; i++) {
+                const saved = R1.storageGet('worldBuilder_' + i);
+                if (saved) {
+                    const details = JSON.parse(saved);
+                    Object.assign(state.worldDetails, details);
+                }
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            loadWorld();
+            R1.sideClick = revealNextDetail;
+            updateDisplay();
+            updateStatus('Click side to start');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

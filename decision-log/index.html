@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Decision Log</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+    #screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .section-title {
+      font-weight: bold;
+      font-size: 14px;
+      margin-top: 8px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.3);
+      padding-bottom: 4px;
+    }
+    .entry {
+      background: rgba(0,0,0,0.2);
+      padding: 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .entry-title {
+      font-weight: bold;
+      color: #fff;
+    }
+    .entry-date {
+      font-size: 11px;
+      color: #ddd;
+    }
+    .entry-text {
+      margin-top: 2px;
+      color: #eee;
+    }
+    .pattern {
+      background: rgba(255,255,0,0.15);
+      padding: 8px;
+      border-left: 3px solid #ffff00;
+      margin-top: 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #fff;
+    }
+    .status {
+      text-align: center;
+      font-size: 12px;
+      color: #ddd;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div style="text-align:center; margin-bottom: 8px;">
+      <div style="font-size:16px; font-weight:bold;">Decision Log</div>
+      <div style="font-size:11px; color:#ddd;">Track decisions and find patterns</div>
+    </div>
+    <div id="content"></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "decision-log",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const contentDiv = document.getElementById('content');
+let decisions = [];
+let mode = 'view';
+let selectedDecisionIdx = null;
+let waitingForVoice = null;
+
+async function loadDecisions() {
+  try {
+    const data = await R1.storageGet('decisions');
+    decisions = data ? JSON.parse(data) : [];
+  } catch (e) {
+    decisions = [];
+  }
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function getDaysSince(dateStr) {
+  const then = new Date(dateStr).getTime();
+  const now = Date.now();
+  return Math.floor((now - then) / (1000 * 60 * 60 * 24));
+}
+
+async function saveDecisions() {
+  try {
+    await R1.storageSet('decisions', JSON.stringify(decisions));
+  } catch (e) {
+    console.error('Save failed:', e);
+  }
+}
+
+function renderView() {
+  let html = '<div class="section-title">Recent Decisions</div>';
+
+  if (decisions.length === 0) {
+    html += '<div class="status">No decisions logged yet.<br>Press button to start.</div>';
+  } else {
+    decisions.slice(-5).reverse().forEach((dec, i) => {
+      const days = getDaysSince(dec.date);
+      html += `
+        <div class="entry">
+          <div class="entry-title">${dec.decision.substring(0, 35)}</div>
+          <div class="entry-date">${formatDate(dec.date)} (${days}d ago)</div>
+          ${dec.outcome ? `<div class="entry-text" style="color:#90EE90;">✓ Outcome recorded</div>` : `<div class="entry-text" style="color:#FFB6C1;">⧖ Awaiting outcome</div>`}
+        </div>
+      `;
+    });
+  }
+
+  html += '<div class="status" style="margin-top: 12px; font-size:11px;">Button: Log | Double: Review</div>';
+  contentDiv.innerHTML = html;
+}
+
+function renderLogging(prompt) {
+  let html = `<div style="text-align:center; margin-bottom: 12px;">
+    <div style="font-size:14px; font-weight:bold;">Record Your Decision</div>
+    <div style="font-size:12px; color:#ddd; margin-top:8px;">${prompt}</div>
+    <div style="font-size:11px; color:#aaa; margin-top:12px;">Listening...</div>
+  </div>`;
+  contentDiv.innerHTML = html;
+}
+
+function renderReview(decisionIdx) {
+  const dec = decisions[decisionIdx];
+  if (!dec) {
+    renderView();
+    return;
+  }
+
+  const days = getDaysSince(dec.date);
+  let html = `
+    <div class="entry" style="margin-bottom: 4px;">
+      <div class="entry-title">${dec.decision}</div>
+      <div class="entry-date">${formatDate(dec.date)} (${days} days ago)</div>
+    </div>
+  `;
+
+  if (dec.context) {
+    html += `<div style="font-size:11px; margin:4px 0; color:#ddd;"><strong>Context:</strong> ${dec.context.substring(0, 60)}</div>`;
+  }
+  if (dec.options) {
+    html += `<div style="font-size:11px; margin:4px 0; color:#ddd;"><strong>Options:</strong> ${dec.options.substring(0, 60)}</div>`;
+  }
+  if (dec.outcome) {
+    html += `<div style="font-size:11px; margin:4px 0; color:#90EE90;"><strong>Outcome:</strong> ${dec.outcome.substring(0, 60)}</div>`;
+  } else {
+    html += `<div style="font-size:11px; margin:4px 0; color:#FFB6C1;">⧖ Awaiting outcome</div>`;
+  }
+
+  html += '<div class="status" style="margin-top:8px; font-size:11px;">Double-click: Update or analyze</div>';
+  contentDiv.innerHTML = html;
+}
+
+async function analyzePatterns() {
+  const decisionsWithOutcome = decisions.filter(d => d.outcome);
+  if (decisionsWithOutcome.length < 2) {
+    await R1.speak({text: 'You need at least 2 decisions with outcomes to find patterns.'});
+    return;
+  }
+
+  const prompt = `Analyze these ${decisionsWithOutcome.length} decision-making patterns in 3 sentences:
+${decisionsWithOutcome.map(d => `Decision: "${d.decision.substring(0,50)}". Context: "${d.context?.substring(0,40) || 'unknown'}". Outcome: "${d.outcome.substring(0,50)}"`).join(' | ')}
+
+Find 1-2 key insights about when this person makes good vs poor decisions.`;
+
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, maxTokens: 120})
+    });
+    const data = await response.json();
+
+    let html = '<div class="pattern"><strong>Your Patterns:</strong><br>' + data.response + '</div>';
+    contentDiv.innerHTML = html;
+
+    await R1.speak({text: data.response});
+    R1.blinkLED({color: '#FFD700', duration: 300});
+  } catch (e) {
+    await R1.speak({text: 'Could not analyze patterns yet.'});
+  }
+}
+
+async function handleVoiceInput(text) {
+  if (waitingForVoice === 'decision') {
+    if (text && text.trim().length > 0) {
+      const now = new Date().toISOString();
+      decisions.push({
+        date: now,
+        decision: text,
+        context: '',
+        options: '',
+        outcome: null
+      });
+      await saveDecisions();
+      selectedDecisionIdx = decisions.length - 1;
+      renderReview(selectedDecisionIdx);
+
+      await R1.speak({text: 'Decision logged. Tell me the context - what was the situation?'});
+      waitingForVoice = 'context';
+      renderLogging('Tell me the context...');
+    }
+  } else if (waitingForVoice === 'context') {
+    if (text && text.trim().length > 0) {
+      decisions[selectedDecisionIdx].context = text;
+      await saveDecisions();
+      renderReview(selectedDecisionIdx);
+
+      await R1.speak({text: 'Context saved. What were the options you considered?'});
+      waitingForVoice = 'options';
+      renderLogging('Tell me the options...');
+    }
+  } else if (waitingForVoice === 'options') {
+    if (text && text.trim().length > 0) {
+      decisions[selectedDecisionIdx].options = text;
+      await saveDecisions();
+      waitingForVoice = null;
+      mode = 'view';
+      await R1.speak({text: 'Options recorded. Good luck with your decision!'});
+      R1.blinkLED({color: '#667eea', duration: 150});
+      renderView();
+    }
+  } else if (waitingForVoice === 'outcome') {
+    if (text && text.trim().length > 0) {
+      decisions[selectedDecisionIdx].outcome = text;
+      await saveDecisions();
+      waitingForVoice = null;
+      await R1.speak({text: 'Outcome recorded. Analyzing your decision patterns...'});
+      R1.blinkLED({color: '#764ba2', duration: 200});
+      await analyzePatterns();
+    }
+  }
+}
+
+window.onPluginMessage = async function(data) {
+  if (data.type === 'voiceInput') {
+    await handleVoiceInput(data.text);
+  } else if (data.type === 'sideClick') {
+    R1.blinkLED({color: '#667eea', duration: 100});
+
+    if (!waitingForVoice) {
+      await R1.speak({text: 'Tell me about a decision you made.'});
+      waitingForVoice = 'decision';
+      renderLogging('Tell me your decision...');
+    }
+  } else if (data.type === 'doubleSideClick') {
+    if (decisions.length > 0) {
+      if (!selectedDecisionIdx) selectedDecisionIdx = decisions.length - 1;
+      const dec = decisions[selectedDecisionIdx];
+
+      if (!dec.outcome) {
+        const days = getDaysSince(dec.date);
+        await R1.speak({text: `Looking back at your decision from ${days} days ago. How did it work out?`});
+        waitingForVoice = 'outcome';
+        renderLogging('Tell me the outcome...');
+      } else {
+        renderReview(selectedDecisionIdx);
+        await analyzePatterns();
+      }
+    }
+  } else if (data.type === 'scrollDown') {
+    if (!waitingForVoice && mode === 'view' && decisions.length > 0) {
+      selectedDecisionIdx = (selectedDecisionIdx ?? decisions.length - 1) - 1;
+      if (selectedDecisionIdx < 0) selectedDecisionIdx = decisions.length - 1;
+      mode = 'review';
+      renderReview(selectedDecisionIdx);
+    }
+  } else if (data.type === 'scrollUp') {
+    if (!waitingForVoice && mode === 'view' && decisions.length > 0) {
+      selectedDecisionIdx = (selectedDecisionIdx ?? decisions.length - 1) + 1;
+      if (selectedDecisionIdx >= decisions.length) selectedDecisionIdx = 0;
+      mode = 'review';
+      renderReview(selectedDecisionIdx);
+    }
+  }
+};
+
+async function init() {
+  await loadDecisions();
+  R1.blinkLED({color: '#667eea', duration: 150});
+  renderView();
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>20 Questions</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0c0f14; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#left { font-size: 40px; font-weight: 800; color: #8fd6c0; margin-top: 10px; line-height: 1; }
+#lbl { font-size: 10px; color: #6a7484; letter-spacing: 0.14em; text-transform: uppercase; }
+#dots { display: flex; flex-wrap: wrap; gap: 3px; width: 180px; justify-content: center; margin-top: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #1c2230; }
+.dot.used { background: #e2928a; }
+#answer { font-size: 18px; font-weight: 800; color: #e8d090; margin-top: 8px; min-height: 24px; text-transform: uppercase; letter-spacing: 0.08em; }
+#reveal { font-size: 12px; color: #cfd6e4; padding: 4px 16px; text-align: center; min-height: 36px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="left">20</div>
+<div id="lbl">questions left</div>
+<div id="dots"></div>
+<div id="answer">—</div>
+<div id="reveal">Press PTT to begin. Ask yes/no questions.</div>
+<div id="hint">PTT = ask/guess · scroll = hint (-2)</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: '20-questions', appName: '20 Questions', appIcon: '❓' };
+(function(){"use strict";
+  const $left = document.getElementById('left');
+  const $dots = document.getElementById('dots');
+  const $answer = document.getElementById('answer');
+  const $reveal = document.getElementById('reveal');
+  let left = 20, target = '', listening = false, busy = false, guessing = false;
+
+  function renderDots(){
+    $dots.innerHTML = '';
+    for (let i=0;i<20;i++){ const d = document.createElement('div'); d.className = 'dot' + (i >= left ? ' used':''); $dots.appendChild(d); }
+    $left.textContent = left;
+  }
+
+  async function start(){
+    left = 20; $answer.textContent='—'; $reveal.textContent='Thinking of something...';
+    renderDots();
+    try {
+      const out = await R1.sendToLLM('Play 20 questions. Secretly think of ONE specific noun (animal, vegetable, mineral, person, or object). Remember it. Reply ONLY JSON {"subject":"the thing you picked", "hint":"one vague hint under 8 words"}.', { speak:false });
+      const m = String(out).match(/\{[\s\S]*\}/);
+      const j = m ? JSON.parse(m[0]) : null;
+      target = j ? j.subject : '';
+      $reveal.textContent = 'I have something. Ask a yes/no question.';
+      speak('I am thinking of something. Ask me a yes or no question.');
+    } catch(e){ $reveal.textContent = 'Could not start. Try again.'; }
+  }
+
+  async function answer(q, isGuess){
+    if (!target || busy) return;
+    busy = true;
+    if (!isGuess) { left--; renderDots(); }
+    try {
+      const role = isGuess ? 'The user is making their FINAL guess.' : 'Answer the user yes/no question.';
+      const out = await R1.sendToLLM(role + ' My secret subject is "' + target + '". User said: "' + q + '". Reply ONLY JSON {"answer":"yes"|"no"|"sometimes"|"correct","reveal":"short reaction"}. If isGuess and correct, answer "correct".', { speak:false });
+      const m = String(out).match(/\{[\s\S]*\}/);
+      const j = m ? JSON.parse(m[0]) : null;
+      const a = j ? (j.answer || '') : 'no';
+      $answer.textContent = a;
+      $reveal.textContent = j && j.reveal ? j.reveal : '';
+      setLED(a === 'correct' ? 'green' : a === 'yes' ? 'blue' : 'red'); setTimeout(function(){ setLED('off'); }, 800);
+      speak(a + '. ' + (j && j.reveal ? j.reveal : ''));
+      if (a === 'correct' || (isGuess && a === 'yes')) { $reveal.textContent = 'You got it! It was ' + target + '.'; }
+      if (left <= 0 && a !== 'correct') { $reveal.textContent = 'Out of questions! It was ' + target + '.'; }
+    } catch(e){ $reveal.textContent = 'Connection issue.'; }
+    busy = false;
+  }
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t = (data.transcript || '').trim();
+      if (t) answer(t, guessing); else speak('I did not catch that.');
+    }
+  };
+
+  document.addEventListener('sideClick', function(){
+    if (listening) return;
+    if (!target) { start(); return; }
+    guessing = false; listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){}
+  });
+  document.addEventListener('longPressStart', function(){
+    if (listening || !target) return;
+    guessing = true; listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){}
+  });
+  document.addEventListener('scrollDown', function(){
+    if (!target || left <= 1) return;
+    left -= 2; renderDots();
+    $reveal.textContent = 'Hint used. It is a kind of: ' + (target.split(' ').pop()) + '.';
+    speak('Hint. Think ' + target.split(' ').pop() + '.');
+  });
+
+  renderDots();
+  speak('Twenty Questions ready. Press PTT to begin.');
+})();
+</script>
+</body>
+</html>

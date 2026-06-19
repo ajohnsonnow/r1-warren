@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+  <title>Western DM</title>
+  <script src="../tools/shared/r1-sdk-helpers.js"></script>
+  <script src="../tools/shared/r1-stats-engine.js"></script>
+  <script src="../tools/shared/r1-backend-client.js"></script>
+  <script src="../tools/shared/r1-tipjar.js"></script>
+  <script src="../tools/shared/r1-gamification.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 240px; height: 282px; overflow: hidden; background: #1a0f06; color: #f0d8b0; font-family: serif; }
+
+    #scene-img { display: block; width: 240px; height: 200px; object-fit: cover; background: #000; }
+
+    #scene-label {
+      position: absolute; top: 170px; left: 0; right: 0;
+      text-align: center; font-size: 11px; font-weight: bold;
+      color: #ffe0b0; text-shadow: 0 1px 3px #000;
+      padding: 2px 4px;
+    }
+
+    #status-bar {
+      position: absolute; top: 200px; left: 0; right: 0; height: 32px;
+      background: rgba(26,15,6,0.85);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 11px;
+      border-bottom: 1px solid #c87941;
+    }
+    #hp-text { color: #ff7050; }
+    #gold-text { color: #ffc040; }
+    #loc-text { color: #c87941; }
+
+    #choices {
+      position: absolute; top: 232px; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; background: #211408;
+    }
+    .choice-btn {
+      display: block; width: 100%; min-height: 44px; padding: 10px 8px;
+      background: #2c1c0a; border: none; border-bottom: 1px solid #3e2914;
+      color: #f0d8b0; font-size: 11px; text-align: left; cursor: pointer; font-family: serif;
+    }
+    .choice-btn.active { background: #4a2e10; color: #ffc040; }
+    .choice-btn:active { background: #5a3a18; }
+
+    #sheet-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(20,12,4,0.95); padding: 12px; overflow-y: auto;
+      font-size: 11px; line-height: 1.6; z-index: 10; font-family: serif;
+    }
+    #sheet-overlay h2 { font-size: 13px; margin-bottom: 8px; color: #c87941; }
+    #sheet-close {
+      display: block; width: 100%; min-height: 44px; margin-top: 12px;
+      background: #c87941; border: none; color: #1a0f06; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+
+    #loading {
+      display: none; position: absolute; inset: 0;
+      background: rgba(0,0,0,0.6); align-items: center; justify-content: center;
+      font-size: 12px; color: #c87941; z-index: 5;
+    }
+    #loading.show { display: flex; }
+  </style>
+</head>
+<body>
+
+  <img id="scene-img" src="" alt="scene" width="240" height="200">
+  <div id="scene-label">Western DM</div>
+
+  <div id="status-bar">
+    <span id="hp-text">HP:20/20</span>
+    <span id="loc-text">Dusty Creek</span>
+    <span id="gold-text">G:0</span>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="sheet-overlay">
+    <h2>Gunslinger's Dossier</h2>
+    <div id="sheet-content"></div>
+    <button id="sheet-close">Close</button>
+  </div>
+
+  <div id="loading">Hold on...</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const R1StatsConfig = {
+    appId: 'western-dm-r1',
+    appName: 'Western DM',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+
+  const THEME = '1880s American frontier - gunfights, saloons, outlaws, sheriffs, gold rush, frontier justice';
+  const IMAGE_STYLE = 'western movie cinematic dust golden hour frontier town cowboys dramatic';
+  const AMBIENT_FREQ = 35;
+  const STARTING_LOCATION = 'Dusty Creek Saloon, Arizona Territory, 1882';
+
+  const DEFAULT_STATE = {
+    hp: 20, maxHp: 20, gold: 0, level: 1, xp: 0,
+    location: STARTING_LOCATION,
+    inventory: [], questFlags: {}, log: [],
+    characterClass: 'gunslinger'
+  };
+
+  let state = loadState();
+  let lastNarration = '';
+  let selectedChoice = 0;
+  let choices = [];
+  let imageCache = {};
+  let sheetOpen = false;
+
+  function loadState() {
+    const raw = R1.storageGet('state_' + R1StatsConfig.appId);
+    if (!raw) return Object.assign({}, DEFAULT_STATE);
+    try { return JSON.parse(raw); } catch (e) { return Object.assign({}, DEFAULT_STATE); }
+  }
+
+  function saveState() {
+    R1.storageSet('state_' + R1StatsConfig.appId, JSON.stringify(state));
+  }
+
+  let ambientCtx = null;
+  let ambientOsc = null;
+
+  function startAmbient() {
+    if (ambientCtx) return;
+    try {
+      ambientCtx = new (window.AudioContext || window.webkitAudioContext)();
+      ambientOsc = ambientCtx.createOscillator();
+      const gain = ambientCtx.createGain();
+      ambientOsc.connect(gain);
+      gain.connect(ambientCtx.destination);
+      ambientOsc.type = 'sine';
+      ambientOsc.frequency.value = AMBIENT_FREQ;
+      gain.gain.value = 0.04;
+      ambientOsc.start();
+    } catch (e) {}
+  }
+
+  function playGunshot() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.2), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      const dur = 0.15;
+      gain.gain.setValueAtTime(0.6, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+      src.start(ctx.currentTime);
+      src.stop(ctx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  function playSFX(type) {
+    if (type === 'gunshot') { playGunshot(); return; }
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const sfxMap = {
+        footstep:   { type: 'sine',     startFreq: 80,   endFreq: 80,   dur: 0.1, g: 0.15 },
+        magic:      { type: 'sine',     startFreq: 2000, endFreq: 4000, dur: 0.5, g: 0.18 },
+        door_creak: { type: 'sawtooth', startFreq: 200,  endFreq: 60,   dur: 1.0, g: 0.2  },
+        victory:    { type: 'sine',     startFreq: 523,  endFreq: 784,  dur: 0.6, g: 0.25 },
+        hurt:       { type: 'sawtooth', startFreq: 300,  endFreq: 80,   dur: 0.2, g: 0.3  },
+        gold:       { type: 'sine',     startFreq: 1046, endFreq: 1046, dur: 0.15, g: 0.2 },
+        horse:      { type: 'sawtooth', startFreq: 110,  endFreq: 70,   dur: 0.5, g: 0.18 }
+      };
+      const s = sfxMap[type] || sfxMap.footstep;
+      osc.type = s.type;
+      osc.frequency.setValueAtTime(s.startFreq, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(s.endFreq, 1), ctx.currentTime + s.dur);
+      gain.gain.setValueAtTime(s.g, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + s.dur);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + s.dur);
+    } catch (e) {}
+  }
+
+  function updateLED() {
+    const pct = state.hp / state.maxHp;
+    if (state.hp <= 0)     { R1.setLED('off'); }
+    else if (pct >= 0.75)  { R1.setLED('green'); }
+    else if (pct >= 0.40)  { R1.setLED('yellow'); }
+    else if (pct >= 0.15)  { R1.blinkLED('red', { interval: 1000 }); }
+    else                   { R1.blinkLED('red', { interval: 300 }); }
+  }
+
+  function buildImageUrl(prompt, seed) {
+    const encoded = encodeURIComponent(prompt + ', ' + IMAGE_STYLE);
+    return 'https://image.pollinations.ai/prompt/' + encoded + '?width=240&height=200&nologo=true&seed=' + seed;
+  }
+
+  function setSceneImage(prompt) {
+    if (!prompt) return;
+    let url = imageCache[prompt];
+    if (!url) {
+      url = buildImageUrl(prompt, Math.floor(Math.random() * 9999));
+      imageCache[prompt] = url;
+    }
+    document.getElementById('scene-img').src = url;
+  }
+
+  function preloadImages(prompts) {
+    (prompts || []).forEach(function(p, i) {
+      if (p && !imageCache[p]) {
+        const img = new Image();
+        const url = buildImageUrl(p, Date.now() + i);
+        img.src = url;
+        imageCache[p] = url;
+      }
+    });
+  }
+
+  function updateStatus() {
+    document.getElementById('hp-text').textContent = 'HP:' + state.hp + '/' + state.maxHp;
+    document.getElementById('gold-text').textContent = 'G:' + state.gold;
+    document.getElementById('loc-text').textContent = String(state.location).slice(0, 14);
+  }
+
+  function renderChoices(list) {
+    choices = (list && list.length) ? list.slice(0, 4) : ['Continue'];
+    selectedChoice = 0;
+    const container = document.getElementById('choices');
+    container.innerHTML = '';
+    choices.forEach(function(text, i) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = text;
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('pointerdown', function() { selectChoice(i); });
+      container.appendChild(btn);
+    });
+  }
+
+  function highlightChoice(idx) {
+    selectedChoice = Math.max(0, Math.min(choices.length - 1, idx));
+    const btns = document.querySelectorAll('.choice-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === selectedChoice);
+    }
+  }
+
+  function selectChoice(idx) {
+    if (idx < 0 || idx >= choices.length) return;
+    playSFX('footstep');
+    sendToLLM(choices[idx]);
+  }
+
+  function showLoading(on) {
+    document.getElementById('loading').classList.toggle('show', on);
+  }
+
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    const overlay = document.getElementById('sheet-overlay');
+    overlay.style.display = sheetOpen ? 'block' : 'none';
+    if (sheetOpen) {
+      document.getElementById('sheet-content').innerHTML =
+        '<b>Role:</b> ' + state.characterClass + '<br>' +
+        '<b>Level:</b> ' + state.level + ' &nbsp; <b>XP:</b> ' + state.xp + '<br>' +
+        '<b>HP:</b> ' + state.hp + '/' + state.maxHp + '<br>' +
+        '<b>Gold:</b> ' + state.gold + '<br>' +
+        '<b>Location:</b> ' + state.location + '<br>' +
+        '<b>Saddlebag:</b> ' + (state.inventory.length ? state.inventory.join(', ') : 'empty');
+    }
+  }
+
+  function buildSystemPrompt(playerAction) {
+    return 'You are a marshal narrating a ' + THEME + ' adventure.\n' +
+      'The gunslinger: HP=' + state.hp + '/' + state.maxHp +
+      ', Gold=' + state.gold + ', Level=' + state.level + ', Location=' + state.location + '.\n' +
+      'Recent events: ' + state.log.slice(-3).join(' | ') + '\n' +
+      'Player action: ' + playerAction + '\n\n' +
+      'Respond ONLY as valid JSON:\n' +
+      '{"narration":"string","sfx":"string|null","imagePrompt":"string","nextImagePrompts":["string","string"],"choices":["string","string","string"],"hp":number,"gold":number}\n\n' +
+      'sfx: one of gunshot/footstep/magic/door_creak/victory/hurt/gold/horse or null.\n' +
+      'imagePrompt: vivid frontier scene (style: ' + IMAGE_STYLE + ').\n' +
+      'nextImagePrompts: 2 prompts for likely next scenes.\n' +
+      'choices: 2-3 options max 30 chars each.\n' +
+      'Narration under 120 words, laconic frontier voice. Maintain continuity.';
+  }
+
+  function parseResponse(raw) {
+    try {
+      const json = JSON.parse(raw);
+      return {
+        narration: typeof json.narration === 'string' ? json.narration : raw,
+        sfx: json.sfx == null ? null : json.sfx,
+        imagePrompt: typeof json.imagePrompt === 'string' ? json.imagePrompt : '',
+        nextImagePrompts: Array.isArray(json.nextImagePrompts) ? json.nextImagePrompts : [],
+        choices: (Array.isArray(json.choices) && json.choices.length) ? json.choices : ['Continue'],
+        hp: typeof json.hp === 'number' ? json.hp : state.hp,
+        gold: typeof json.gold === 'number' ? json.gold : state.gold
+      };
+    } catch (e) {
+      return { narration: raw, sfx: null, imagePrompt: '', nextImagePrompts: [], choices: ['Continue'], hp: state.hp, gold: state.gold };
+    }
+  }
+
+  function sendToLLM(playerAction) {
+    showLoading(true);
+    renderChoices([]);
+    const prompt = buildSystemPrompt(playerAction);
+    try {
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    } catch (e) {
+      showLoading(false);
+      lastNarration = 'Nothin but tumbleweeds and silence. Try again.';
+      speak(lastNarration);
+      renderChoices(['Spit', 'Draw iron', 'Walk out']);
+    }
+  }
+
+  function handleLLMResponse(raw) {
+    showLoading(false);
+    const r = parseResponse(raw);
+
+    state.hp = Math.max(0, Math.min(r.hp, state.maxHp));
+    state.gold = Math.max(0, r.gold);
+    state.log.push(r.narration.slice(0, 80));
+    if (state.log.length > 5) state.log.shift();
+    saveState();
+
+    updateStatus();
+    updateLED();
+    lastNarration = r.narration;
+    document.getElementById('scene-label').textContent = state.location;
+
+    if (r.imagePrompt) setSceneImage(r.imagePrompt);
+    if (r.sfx) playSFX(r.sfx);
+    speak(r.narration);
+
+    preloadImages(r.nextImagePrompts);
+    renderChoices(r.choices);
+  }
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const text = (data.text || '').trim();
+      if (text) sendToLLM(text);
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      if (typeof data.text === 'string') handleLLMResponse(data.text);
+      else if (typeof data.content === 'string') handleLLMResponse(data.content);
+    }
+  };
+
+  window.addEventListener('message', function(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d === 'string') return;
+    if (d.type === 'llmResponse' || d.type === 'message') {
+      const txt = typeof d.text === 'string' ? d.text : (typeof d.content === 'string' ? d.content : '');
+      if (txt) handleLLMResponse(txt);
+    }
+  });
+
+  document.addEventListener('longPressStart', function() {
+    try { CreationVoiceHandler.postMessage('start'); } catch (e) {}
+  });
+  document.addEventListener('longPressEnd', function() {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  });
+  document.addEventListener('sideClick', function() {
+    if (lastNarration) speak(lastNarration);
+  });
+  document.addEventListener('doubleSideClick', function() {
+    toggleSheet();
+  });
+  document.addEventListener('scrollUp', function() {
+    highlightChoice(selectedChoice - 1);
+  });
+  document.addEventListener('scrollDown', function() {
+    highlightChoice(selectedChoice + 1);
+  });
+
+  document.getElementById('sheet-close').addEventListener('pointerdown', toggleSheet);
+
+  window.addEventListener('devicemotion', function(e) {
+    const x = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x) ?? 0;
+    const y = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y) ?? 0;
+    const z = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.z) ?? 0;
+    if ((Math.abs(x) + Math.abs(y) + Math.abs(z)) > 28 && !sheetOpen) {
+      playSFX('gunshot');
+    }
+  });
+
+  function init() {
+    updateStatus();
+    updateLED();
+    startAmbient();
+    setSceneImage('dusty frontier saloon 1882 arizona golden hour western cinematic cowboys');
+    speak('Howdy. Western DM. Long press to speak your move. Side click to hear it again. Double click for your dossier.');
+    sendToLLM('Begin the tale. The gunslinger walks into ' + state.location + '. Set the frontier scene.');
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

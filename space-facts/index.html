@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Space Facts</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #1a1f3a, #05060c); color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 28px; margin-top: 10px; }
+#topic { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #9fd0e6; margin-top: 2px; }
+#fact { font-size: 12.5px; line-height: 1.45; color: #d6e4f0; padding: 8px 18px; text-align: center; min-height: 110px; }
+#meta { font-size: 10px; color: #6a7a8a; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a5464; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🪐</div>
+<div id="topic">Planets</div>
+<div id="fact">Press PTT for a space fact.</div>
+<div id="meta"></div>
+<div id="hint">scroll = topic · PTT = fact · 2-tap = favorite</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'space-facts', appName: 'Space Facts', appIcon: '🪐' };
+(function(){"use strict";
+  const $topic = document.getElementById('topic');
+  const $fact = document.getElementById('fact');
+  const $meta = document.getElementById('meta');
+  const TOPICS = ['Planets','Stars','Black Holes','Missions','Galaxies','Exoplanets'];
+  let ti = 0, busy = false, favorites = [];
+
+  async function load(){ favorites = await R1.storageGet('space-favs') || []; }
+  async function fact(){
+    if (busy) return;
+    busy = true;
+    $fact.textContent = 'Beaming in...';
+    setLED('blue');
+    const topic = TOPICS[ti];
+    let extra = '';
+    try {
+      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(topic.replace(/ /g,'_')));
+      if (r.ok) {
+        const j = await r.json();
+        extra = (j.extract || '').slice(0, 300);
+      }
+    } catch(e){}
+    try {
+      const out = await R1.sendToLLM('Share ONE fascinating, accurate space fact about ' + topic + '. ' + (extra ? 'Reference: ' + extra : '') + ' Keep it under 50 words, awe-inspiring. Plain text.', { speak:false });
+      $fact.textContent = (out || 'The universe is mostly empty space, and that is full of wonder.').slice(0, 320);
+      $topic.textContent = topic;
+      speak($fact.textContent);
+    } catch(e){ $fact.textContent = 'Could not reach the cosmos.'; }
+    setLED('off');
+    busy = false;
+  }
+
+  document.addEventListener('scrollUp',   function(){ ti = (ti + TOPICS.length - 1) % TOPICS.length; $topic.textContent = TOPICS[ti]; });
+  document.addEventListener('scrollDown', function(){ ti = (ti + 1) % TOPICS.length; $topic.textContent = TOPICS[ti]; });
+  document.addEventListener('sideClick', fact);
+  document.addEventListener('doubleSideClick', async function(){
+    const f = $fact.textContent;
+    if (f && !favorites.includes(f)) {
+      favorites.push(f);
+      favorites = favorites.slice(-12);
+      await R1.storageSet('space-favs', favorites);
+      $meta.textContent = '★ saved ('+favorites.length+')';
+      speak('Saved.');
+    }
+    else {
+      $meta.textContent = favorites.length + ' favorites';
+      speak('You have ' + favorites.length + ' saved facts.');
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

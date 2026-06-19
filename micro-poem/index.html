@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Micro Poem</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    #app { width: 240px; height: 282px; display: flex; flex-direction: column; }
+
+    #header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 6px; flex-shrink: 0; }
+    #header-title { font-size: 12px; font-weight: 600; color: #888; letter-spacing: 0.08em; text-transform: uppercase; }
+    #poem-count { font-size: 11px; color: #555; }
+
+    #poem-area { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px 18px; }
+
+    #poem-lines { width: 100%; text-align: center; }
+    .hidden { display: none; }
+    .poem-line { font-size: 13px; line-height: 1.6; color: #e8e8e8; display: block; }
+
+    #poem-type { font-size: 10px; font-style: italic; color: #555; margin-top: 10px; text-align: center; letter-spacing: 0.05em; }
+
+    #empty-msg { font-size: 13px; color: #555; text-align: center; line-height: 1.7; }
+
+    #browse-nav { font-size: 10px; color: #444; text-align: center; margin-top: 6px; }
+
+    #status-bar { flex-shrink: 0; padding: 6px 14px 10px; text-align: center; }
+    #status-text { font-size: 11px; color: #666; letter-spacing: 0.04em; }
+    #status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: transparent; margin-right: 5px; vertical-align: middle; }
+    #status-dot.active { background: #e07820; animation: pulse 1s ease-in-out infinite; }
+    #status-dot.listening { background: #20a0e0; animation: pulse 0.7s ease-in-out infinite; }
+    #status-dot.reading { background: #c06000; animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="header">
+      <span id="header-title">Micro Poem</span>
+      <span id="poem-count"></span>
+    </div>
+
+    <div id="poem-area">
+      <div id="poem-lines" class="hidden"></div>
+      <div id="empty-msg">Tap to create<br>your first poem</div>
+      <div id="poem-type"></div>
+      <div id="browse-nav"></div>
+    </div>
+
+    <div id="status-bar">
+      <span id="status-dot"></span><span id="status-text">tap to create</span>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'micro-poem', appName: 'Micro Poem', version: '1.0.0', category: 'Creative', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── State ──────────────────────────────────────────────────────────────
+    var STATE = { IDLE: 'IDLE', RECORDING: 'RECORDING', COMPOSING: 'COMPOSING', READING: 'READING', BROWSING: 'BROWSING' };
+    var state = STATE.IDLE;
+    var poems = [];
+    var poemCount = 0;     // drives even/odd type alternation
+    var browseIndex = 0;   // offset from end: 0 = latest
+    var ledCleanup = null;
+
+    // ── DOM refs (valid here — scripts are after the DOM markup) ───────────
+    var elCount     = document.getElementById('poem-count');
+    var elLines     = document.getElementById('poem-lines');
+    var elType      = document.getElementById('poem-type');
+    var elEmpty     = document.getElementById('empty-msg');
+    var elBrowseNav = document.getElementById('browse-nav');
+    var elStatusDot = document.getElementById('status-dot');
+    var elStatusTxt = document.getElementById('status-text');
+
+    // ── Storage helpers ────────────────────────────────────────────────────
+    function loadPoems() {
+      var stored = R1.storageGet('poems');
+      poems = (stored && Array.isArray(stored)) ? stored : [];
+      poemCount = poems.length;
+    }
+
+    function savePoems() {
+      R1.storageSet('poems', poems);
+    }
+
+    // ── LED helper ─────────────────────────────────────────────────────────
+    function stopLED() {
+      if (ledCleanup) { ledCleanup(); ledCleanup = null; }
+      R1.setLED(0, 0, 0);
+    }
+
+    // ── Chime ──────────────────────────────────────────────────────────────
+    function playChime() {
+      var ctx = new AudioContext();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.3;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.2);
+      osc.stop(ctx.currentTime + 0.25);
+    }
+
+    // ── Status display ─────────────────────────────────────────────────────
+    function setStatus(text, dotClass) {
+      elStatusTxt.textContent = text;
+      elStatusDot.className = dotClass || '';
+    }
+
+    // ── HTML escape ────────────────────────────────────────────────────────
+    function escHtml(s) {
+      return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    // ── Screen render ──────────────────────────────────────────────────────
+    function renderPoem(poem, navHint) {
+      elEmpty.classList.add('hidden');
+      elLines.classList.remove('hidden');
+      elLines.innerHTML = poem.lines.map(function(l) {
+        return '<span class="poem-line">' + escHtml(l) + '</span>';
+      }).join('');
+      elType.textContent = poem.type;
+      elBrowseNav.textContent = navHint || '';
+    }
+
+    function renderEmpty() {
+      elEmpty.classList.remove('hidden');
+      elLines.classList.add('hidden');
+      elType.textContent = '';
+      elBrowseNav.textContent = '';
+    }
+
+    function updateCount() {
+      elCount.textContent = poems.length ? poems.length + ' poem' + (poems.length === 1 ? '' : 's') : '';
+    }
+
+    function showLatest() {
+      if (poems.length === 0) { renderEmpty(); } else { renderPoem(poems[poems.length - 1]); }
+    }
+
+    // ── TTS reading of a single poem (with chime lead-in) ─────────────────
+    function readPoemLines(lines, onDone) {
+      playChime();
+      speak(lines[0]);
+      setTimeout(function() { if (lines[1]) speak(lines[1]); }, 1500);
+      setTimeout(function() {
+        if (lines[2]) speak(lines[2]);
+        setTimeout(function() { if (onDone) onDone(); }, 1800);
+      }, 3000);
+    }
+
+    // ── Poetry reading mode: 5 most recent ────────────────────────────────
+    function startPoetryReading() {
+      if (poems.length === 0) { speak('No poems yet. Tap to create your first.'); return; }
+      if (state === STATE.COMPOSING || state === STATE.RECORDING) return;
+      state = STATE.READING;
+      setStatus('reading poems…', 'reading');
+      stopLED();
+      ledCleanup = R1.blinkLED(255, 80, 0, 600, 400);
+
+      var recent = poems.slice(-5);
+      var delay = 0;
+
+      recent.forEach(function(poem, i) {
+        setTimeout(function() {
+          renderPoem(poem, (i + 1) + ' of ' + recent.length);
+          playChime();
+          speak(poem.lines[0]);
+          setTimeout(function() { if (poem.lines[1]) speak(poem.lines[1]); }, 1500);
+          setTimeout(function() { if (poem.lines[2]) speak(poem.lines[2]); }, 3000);
+        }, delay);
+        delay += 5500;
+      });
+
+      setTimeout(function() {
+        stopLED();
+        state = STATE.IDLE;
+        showLatest();
+        browseIndex = 0;
+        setStatus('tap to create', '');
+      }, delay + 1000);
+    }
+
+    // ── onPluginMessage ────────────────────────────────────────────────────
+    window.onPluginMessage = function(msg) {
+      if (!msg) return;
+
+      // STT result
+      if (msg.type === 'voice_result' || msg.type === 'stt_result') {
+        var transcript = (msg.text || msg.transcript || '').trim();
+        if (!transcript) {
+          state = STATE.IDLE;
+          stopLED();
+          setStatus('tap to create', '');
+          return;
+        }
+        requestPoem(transcript);
+        return;
+      }
+
+      // LLM result — handle multiple possible envelope shapes
+      if (state !== STATE.COMPOSING) return;
+      var rawText = '';
+      if (typeof msg === 'string') {
+        rawText = msg;
+      } else if (msg.text) {
+        rawText = msg.text;
+      } else if (msg.message) {
+        rawText = msg.message;
+      } else if (msg.content && Array.isArray(msg.content) && msg.content[0] && msg.content[0].text) {
+        rawText = msg.content[0].text;
+      }
+      if (rawText) handleLLMPoem(rawText);
+    };
+
+    // ── STT start ─────────────────────────────────────────────────────────
+    function startRecording() {
+      state = STATE.RECORDING;
+      stopLED();
+      ledCleanup = R1.blinkLED(0, 100, 200, 400, 600);
+      setStatus('listening…', 'listening');
+      CreationVoiceHandler.postMessage('start');
+    }
+
+    // ── LLM request ───────────────────────────────────────────────────────
+    function requestPoem(transcript) {
+      state = STATE.COMPOSING;
+      stopLED();
+      ledCleanup = R1.blinkLED(200, 120, 0, 500, 500);
+      setStatus('composing…', 'active');
+
+      poemCount++;
+      var isEven = (poemCount % 2 === 0);
+      var prompt = isEven
+        ? "Write a haiku (5-7-5 syllables) about: '" + transcript + "'. Reply with ONLY 3 lines separated by newlines. No title."
+        : "Write a 3-line imagist poem about: '" + transcript + "'. Concrete images only, no abstractions. Reply with ONLY 3 lines separated by newlines. No title.";
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    }
+
+    // ── LLM poem handler ──────────────────────────────────────────────────
+    function handleLLMPoem(rawText) {
+      var lines = rawText.split('\n')
+        .map(function(l) { return l.trim(); })
+        .filter(function(l) { return l.length > 0; })
+        .slice(0, 3);
+
+      if (lines.length === 0) {
+        state = STATE.IDLE;
+        stopLED();
+        setStatus('tap to create', '');
+        return;
+      }
+
+      var pType = (poemCount % 2 === 0) ? 'haiku' : 'imagist';
+      var entry = { lines: lines, type: pType, prompt: '', date: new Date().toISOString() };
+      poems.push(entry);
+      savePoems();
+      browseIndex = 0;
+      updateCount();
+      renderPoem(entry);
+
+      // Read the poem aloud
+      state = STATE.READING;
+      stopLED();
+      ledCleanup = R1.blinkLED(255, 80, 0, 600, 400);
+      setStatus('reading…', 'reading');
+      readPoemLines(lines, function() {
+        stopLED();
+        state = STATE.IDLE;
+        setStatus('tap to create', '');
+      });
+    }
+
+    // ── Browse navigation ──────────────────────────────────────────────────
+    function navPoem(direction) {
+      if (poems.length === 0) { speak('No poems yet.'); return; }
+      if (state === STATE.COMPOSING || state === STATE.RECORDING) return;
+      if (state === STATE.READING) return;
+
+      state = STATE.BROWSING;
+
+      browseIndex += direction;
+      if (browseIndex < 0) browseIndex = 0;
+      if (browseIndex >= poems.length) browseIndex = poems.length - 1;
+
+      var idx = poems.length - 1 - browseIndex;
+      var poem = poems[idx];
+      var position = (browseIndex === 0 ? 'latest' : browseIndex + ' back') + ' · ' + (idx + 1) + '/' + poems.length;
+      renderPoem(poem, position);
+      setStatus('browsing', '');
+
+      playChime();
+      speak(poem.lines[0]);
+      setTimeout(function() { if (poem.lines[1]) speak(poem.lines[1]); }, 1500);
+      setTimeout(function() {
+        if (poem.lines[2]) speak(poem.lines[2]);
+        setTimeout(function() {
+          if (state === STATE.BROWSING) {
+            state = STATE.IDLE;
+            setStatus('tap to create', '');
+          }
+        }, 1800);
+      }, 3000);
+    }
+
+    // ── Event bindings ─────────────────────────────────────────────────────
+    window.addEventListener('sideClick', function() {
+      if (state === STATE.IDLE || state === STATE.BROWSING) {
+        startRecording();
+      }
+    });
+
+    window.addEventListener('doubleSideClick', function() {
+      startPoetryReading();
+    });
+
+    window.addEventListener('scrollDown', function() {
+      navPoem(1);
+    });
+
+    window.addEventListener('scrollUp', function() {
+      navPoem(-1);
+    });
+
+    // ── Init ──────────────────────────────────────────────────────────────
+    function init() {
+      loadPoems();
+      updateCount();
+      if (poems.length === 0) {
+        renderEmpty();
+      } else {
+        renderPoem(poems[poems.length - 1]);
+      }
+      setStatus('tap to create', '');
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Posture Coach</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0a; color:#e0e0e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a7a7a; flex-shrink:0; }
+.hdr b { color:#60c060; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:10px; }
+#status-icon { font-size:54px; }
+#angle-big { font-size:48px; font-weight:900; color:#60c060; line-height:1; font-variant-numeric:tabular-nums; }
+#angle-label { font-size:10px; color:#6a6a6a; text-transform:uppercase; letter-spacing:0.1em; }
+#verdict { font-size:14px; color:#c0c0c0; text-align:center; min-height:18px; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Posture Coach</span><b id="armed">CALIBRATE</b></div>
+<div class="body">
+  <div id="status-icon">🧍</div>
+  <div id="angle-big">--</div>
+  <div id="angle-label">tilt degrees</div>
+  <div id="verdict">hold device upright, press PTT to calibrate</div>
+</div>
+<div class="hint">PTT=calibrate &middot; checks every 2s</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Posture Coach', appIcon:'🧍', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let baseline = null, current = { x:0, y:0, z:0 }, checkTimer = null;
+
+  function angleFromUpright(a) {
+    const ax = a.x ?? 0, ay = a.y ?? 0, az = a.z ?? 0;
+    return Math.round(Math.atan2(Math.sqrt(ax*ax + ay*ay), Math.abs(az)) * 180 / Math.PI);
+  }
+  function deviation() {
+    if (!baseline) return 0;
+    const dx = (current.x - baseline.x);
+    const dy = (current.y - baseline.y);
+    const dz = (current.z - baseline.z);
+    return Math.round(Math.sqrt(dx*dx + dy*dy + dz*dz) * 6);
+  }
+  function render() {
+    const dev = deviation();
+    $('angle-big').textContent = baseline ? dev : angleFromUpright(current);
+    if (!baseline) { $('verdict').textContent = 'hold upright, press PTT to calibrate'; return; }
+    if (dev > 15) {
+      $('verdict').textContent = 'straighten up!';
+      $('status-icon').textContent = '🚶';
+      $('angle-big').style.color = '#e06060';
+    } else {
+      $('verdict').textContent = 'posture good';
+      $('status-icon').textContent = '🧍';
+      $('angle-big').style.color = '#60c060';
+    }
+  }
+  function check() {
+    if (!baseline) return;
+    const dev = deviation();
+    if (dev > 15) {
+      R1.setLED('red');
+      R1.speak('Straighten up.');
+    } else {
+      R1.setLED('green');
+    }
+  }
+  function calibrate() {
+    baseline = { x: current.x, y: current.y, z: current.z };
+    $('armed').textContent = 'ARMED';
+    R1.setLED('green');
+    setTimeout(() => R1.setLED('off'), 500);
+    render();
+    R1.speak('Calibrated. Sit up straight.');
+    if (checkTimer) clearInterval(checkTimer);
+    checkTimer = setInterval(check, 2000);
+  }
+
+  window.addEventListener('devicemotion', (e) => {
+    const a = e.accelerationIncludingGravity || {};
+    current = { x: a.x ?? 0, y: a.y ?? 0, z: a.z ?? 0 };
+    render();
+  });
+  window.addEventListener('sideClick', calibrate);
+
+  function init(){ render(); setTimeout(() => R1.speak('Posture Coach. Hold upright and press to calibrate.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Marble Maze</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 0; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; height: 42px; display: flex; justify-content: space-around; align-items: center; font-size: 12px; }
+    .stat { text-align: center; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="240"></canvas>
+  <div id="status">
+    <div class="stat">Level: <span id="level">1</span></div>
+    <div class="stat">Time: <span id="time">0</span>s</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'marble-maze', appName: 'Marble Maze', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const levelEl = document.getElementById('level');
+    const timeEl = document.getElementById('time');
+
+    // Maze level definitions (wall segments as [x1, y1, x2, y2])
+    const levels = [
+      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[60,60],[60,180],[180,60],[180,180]] },
+      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[50,80],[190,80],[50,140],[190,140],[120,100],[120,180]] },
+      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[100,50],[100,150],[140,50],[140,150],[80,100],[160,100]] }
+    ];
+
+    let currentLevel = 0;
+    let marble = { x: 30, y: 30, vx: 0, vy: 0, r: 12 };
+    let startTime = 0;
+    let levelComplete = false;
+
+    function drawLevel() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 240);
+
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 2;
+      const walls = levels[currentLevel].walls;
+      for (let i = 0; i < walls.length - 1; i += 2) {
+        if (i + 3 < walls.length) {
+          ctx.beginPath();
+          ctx.moveTo(walls[i], walls[i+1]);
+          ctx.lineTo(walls[i+2], walls[i+3]);
+          ctx.stroke();
+        }
+      }
+
+      // Goal zone (red circle at opposite corner)
+      ctx.fillStyle = '#ff4444';
+      ctx.beginPath();
+      ctx.arc(210, 210, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Marble
+      ctx.fillStyle = '#44ff44';
+      ctx.beginPath();
+      ctx.arc(marble.x, marble.y, marble.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function checkCollision(x, y, r) {
+      // Simple boundary check
+      if (x - r < 20) return { x: 20 + r, y };
+      if (x + r > 220) return { x: 220 - r, y };
+      if (y - r < 20) return { x, y: 20 + r };
+      if (y + r > 220) return { x, y: 220 - r };
+      return null;
+    }
+
+    function checkGoal() {
+      const dx = marble.x - 210;
+      const dy = marble.y - 210;
+      return Math.sqrt(dx*dx + dy*dy) < (marble.r + 15);
+    }
+
+    function updatePhysics(accelX, accelY) {
+      // Apply acceleration to velocity
+      marble.vx += accelX * 0.3;
+      marble.vy += accelY * 0.3;
+
+      // Cap velocity
+      const maxVel = 4;
+      const vel = Math.sqrt(marble.vx*marble.vx + marble.vy*marble.vy);
+      if (vel > maxVel) {
+        marble.vx = (marble.vx / vel) * maxVel;
+        marble.vy = (marble.vy / vel) * maxVel;
+      }
+
+      // Apply friction
+      marble.vx *= 0.98;
+      marble.vy *= 0.98;
+
+      // Update position
+      marble.x += marble.vx;
+      marble.y += marble.vy;
+
+      // Collision detection
+      const collision = checkCollision(marble.x, marble.y, marble.r);
+      if (collision) {
+        marble.x = collision.x;
+        marble.y = collision.y;
+        marble.vx *= -0.3; // Bounce with damping
+        marble.vy *= -0.3;
+      }
+
+      // Check goal
+      if (checkGoal() && !levelComplete) {
+        levelComplete = true;
+        playGoalTone();
+        R1.setLED('green');
+        setTimeout(() => {
+          if (currentLevel < levels.length - 1) {
+            currentLevel++;
+            resetLevel();
+          } else {
+            speak('All levels complete!');
+            resetLevel();
+          }
+        }, 2000);
+      }
+    }
+
+    function playGoalTone() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 800;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+    }
+
+    function resetLevel() {
+      marble = { x: 30, y: 30, vx: 0, vy: 0, r: 12 };
+      startTime = Date.now();
+      levelComplete = false;
+      levelEl.textContent = currentLevel + 1;
+      R1.setLED('off');
+    }
+
+    function animate() {
+      drawLevel();
+
+      if (!levelComplete && startTime > 0) {
+        timeEl.textContent = Math.floor((Date.now() - startTime) / 1000);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      window.addEventListener('devicemotion', function(e) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        if (!levelComplete) {
+          updatePhysics(x, -y); // Invert Y for natural tilt
+        }
+      });
+
+      resetLevel();
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

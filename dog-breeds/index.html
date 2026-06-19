@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dog Breeds</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #140f0a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#pic { width: 200px; height: 130px; object-fit: cover; border-radius: 10px; margin-top: 10px; background: #241a12; }
+#name { font-size: 16px; font-weight: 800; color: #e8d090; margin-top: 6px; text-transform: capitalize; }
+#desc { font-size: 11px; line-height: 1.4; color: #cfd0d4; padding: 4px 16px; text-align: center; min-height: 56px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #5a4830; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<img id="pic" alt="">
+<div id="name">Loading...</div>
+<div id="desc"></div>
+<div id="hint">PTT = next breed · 2-tap = favorite</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'dog-breeds', appName: 'Dog Breeds', appIcon: '🐶' };
+(function(){"use strict";
+  const $pic = document.getElementById('pic');
+  const $name = document.getElementById('name');
+  const $desc = document.getElementById('desc');
+  let breeds = [], busy = false;
+
+  async function load(){
+    try {
+      const r = await fetch('https://dog.ceo/api/breeds/list/all');
+      if (r.ok) { const j = await r.json(); breeds = Object.keys(j.message); }
+    } catch(e){}
+    if (!breeds.length) breeds = ['labrador','poodle','beagle','husky','corgi'];
+    next();
+  }
+  async function next(){
+    if (busy) return; busy = true;
+    const breed = breeds[Math.floor(Math.random()*breeds.length)];
+    $name.textContent = breed; $desc.textContent = 'Fetching photo...'; $pic.src = '';
+    let img = '';
+    try {
+      const r = await fetch('https://dog.ceo/api/breed/' + breed + '/images/random');
+      if (r.ok) { const j = await r.json(); img = j.message; $pic.src = img; }
+    } catch(e){}
+    try {
+      const out = await R1.sendToLLM('In two short sentences, describe the ' + breed + ' dog breed and what makes it special as a companion. Plain text.', { speak:false });
+      $desc.textContent = (out || '').slice(0, 180);
+      speak($desc.textContent);
+    } catch(e){ $desc.textContent = 'A wonderful companion.'; }
+    busy = false;
+  }
+
+  document.addEventListener('sideClick', next);
+  document.addEventListener('doubleSideClick', async function(){
+    let favs = await R1.storageGet('dog-favs') || [];
+    if ($name.textContent && !favs.includes($name.textContent)) {
+      favs.push($name.textContent);
+      favs = favs.slice(-15);
+      await R1.storageSet('dog-favs', favs);
+      speak('Saved ' + $name.textContent + '.');
+    } else {
+      speak($name.textContent + ' already saved.');
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

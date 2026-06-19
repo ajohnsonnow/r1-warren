@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Thought Lab</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #1a0f2e;
+			color: #e8d4ff;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #bb86fc;
+		}
+		.experiment {
+			font-size: 12px;
+			line-height: 1.5;
+			margin-bottom: 8px;
+			color: #d4b5ff;
+		}
+		.philosopher-name {
+			font-size: 11px;
+			color: #b392e0;
+			font-weight: bold;
+			margin-top: 4px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Thought Lab</h1>
+		<div class="experiment" id="experiment"></div>
+		<div class="philosopher-name" id="philosopher"></div>
+		<div class="button-hint">Press side button to respond</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "thought-lab",
+	category: "Learning",
+	features: ["philosophy", "ethics", "reasoning"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+const experiments = [
+	{
+		name: "Trolley Problem",
+		text: "A runaway trolley heads toward five people on the tracks. You stand by a lever that can divert it to a side track where it will kill one person instead. Do you pull the lever?"
+	},
+	{
+		name: "Schrödinger's Cat",
+		text: "A cat is locked in a sealed box with a quantum mechanism that has a 50% chance of being triggered. Until you open the box, the cat is both alive and dead. How do you interpret this?"
+	},
+	{
+		name: "The Chinese Room",
+		text: "A person in a room receives Chinese characters and follows rules to produce responses in Chinese without understanding the language. Does this person understand Chinese? Does the system?"
+	},
+	{
+		name: "The Veil of Ignorance",
+		text: "Imagine you design society not knowing what position you'll hold in it — rich or poor, healthy or sick, educated or not. What rules would you create?"
+	},
+	{
+		name: "The Experience Machine",
+		text: "A machine can give you any experience you desire indistinguishable from reality, but it's not real. Would you enter it, or do you value experiencing actual reality?"
+	},
+	{
+		name: "Utility Monster",
+		text: "Imagine one person gains vastly more happiness from resources than anyone else. Utilitarianism says give them everything. Does this seem right?"
+	},
+	{
+		name: "The Ship of Theseus",
+		text: "A ship's planks are replaced one-by-one. Is it still the same ship? What if the old planks are reassembled into a ship? Which is the original?"
+	},
+	{
+		name: "Descartes' Evil Demon",
+		text: "How do you know reality isn't a detailed illusion created by a malevolent being? What can you know for certain?"
+	},
+	{
+		name: "Mary's Room",
+		text: "Mary knows all physical facts about color but has lived in a black-and-white room. When she sees red for the first time, does she learn something new?"
+	},
+	{
+		name: "Pascal's Wager",
+		text: "Even if belief in God seems irrational, the infinite reward of heaven if God exists outweighs finite earthly costs of belief. Should you believe?"
+	}
+];
+
+let currentIndex = 0;
+let exchangeCount = 0;
+let exploredExperiments = [];
+
+function loadExperiments() {
+	const stored = R1.storageGet("thoughtLabExplored");
+	if (stored) {
+		try {
+			exploredExperiments = JSON.parse(stored);
+		} catch {
+			exploredExperiments = [];
+		}
+	}
+}
+
+function display() {
+	const exp = experiments[currentIndex];
+	document.getElementById("experiment").textContent = exp.text;
+	document.getElementById("philosopher").textContent = `— ${exp.name}`;
+	document.getElementById("status").textContent = `Experiment ${currentIndex + 1}/${experiments.length}`;
+	exchangeCount = 0;
+	R1.textToSpeech(exp.text);
+}
+
+async function engage() {
+	const exp = experiments[currentIndex];
+	R1.startVoiceInput();
+	setTimeout(() => {
+		const prompt = `The thought experiment is: "${exp.name}: ${exp.text}"
+
+The person has just stated their position or reaction. Your job is to:
+1. Acknowledge their view
+2. Ask a probing follow-up question that challenges an assumption OR reveals implications they haven't considered
+3. Make it Socratic - help them think deeper
+
+Keep to 2-3 sentences. Be conversational.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				exchangeCount++;
+				R1.textToSpeech(response);
+
+				if (exchangeCount >= 3) {
+					setTimeout(() => {
+						const summaryPrompt = `The thought experiment was: "${exp.name}: ${exp.text}"
+
+After probing their thinking, reveal the philosophical implications. What position are they taking (if any)? What does this reveal about their values or assumptions? Name any relevant philosophical school (utilitarianism, deontology, virtue ethics, existentialism, etc.). Keep to 3 sentences.`;
+
+						R1.callLLM({
+							prompt: summaryPrompt,
+							onSuccess: (summaryResponse) => {
+								R1.textToSpeech(summaryResponse);
+								R1.blinkLED({ color: "cyan", duration: 2000 });
+								setTimeout(() => {
+									currentIndex = (currentIndex + 1) % experiments.length;
+									display();
+								}, 2000);
+							}
+						});
+					}, 2500);
+				}
+			}
+		});
+	}, 4500);
+}
+
+function next() {
+	currentIndex = (currentIndex + 1) % experiments.length;
+	display();
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		engage();
+	} else if (e.type === "scrollDown") {
+		next();
+	}
+};
+
+function init() {
+	loadExperiments();
+	display();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Binaural Lab</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #e0e7ff;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.4);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 11px;
+      text-align: center;
+      background: rgba(0,0,0,0.5);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .freq {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 2px 0;
+      font-family: monospace;
+    }
+    .state {
+      font-size: 10px;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="freq">Base 100 Hz • Delta 10 Hz</div>
+    <div class="state">Alpha (relaxed) • 3:45</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "binaural-lab",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const presets = [
+  { name: 'Delta', baseFreq: 100, delta: 2, label: 'Sleep' },
+  { name: 'Theta', baseFreq: 150, delta: 6, label: 'Creative' },
+  { name: 'Alpha', baseFreq: 200, delta: 10, label: 'Relaxed' },
+  { name: 'Beta', baseFreq: 220, delta: 20, label: 'Focused' },
+  { name: 'Gamma', baseFreq: 280, delta: 40, label: 'Cognitive' },
+];
+
+let currentPresetIdx = 2;
+let baseFreq = 200;
+let deltaFreq = 10;
+let isPlaying = false;
+let elapsedSeconds = 0;
+let audioCtx = null;
+let leftOsc = null;
+let rightOsc = null;
+let timerInterval = null;
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+
+  // Gradient based on brain state
+  const gradient = ctx.createLinearGradient(0, 0, w, h);
+  const colors = ['#4a148c', '#1565c0', '#0277bd', '#0097a7', '#00838f'];
+  gradient.addColorStop(0, colors[currentPresetIdx]);
+  gradient.addColorStop(1, colors[currentPresetIdx] + '60');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  // Draw oscillation visualization
+  ctx.strokeStyle = '#64b5f6';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const spacing = w / 60;
+  for (let i = 0; i < 60; i++) {
+    const x = i * spacing;
+    const y1 = h / 3 + Math.sin(i * 0.1) * 20;
+    const y2 = 2 * h / 3 + Math.sin(i * 0.1 + Math.PI / deltaFreq) * 20;
+    if (i === 0) {
+      ctx.moveTo(x, y1);
+    } else {
+      ctx.lineTo(x, y1);
+    }
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#ff8a80';
+  ctx.beginPath();
+  for (let i = 0; i < 60; i++) {
+    const x = i * spacing;
+    const y2 = 2 * h / 3 + Math.sin(i * 0.1 + Math.PI / deltaFreq) * 20;
+    if (i === 0) {
+      ctx.moveTo(x, y2);
+    } else {
+      ctx.lineTo(x, y2);
+    }
+  }
+  ctx.stroke();
+
+  // Status
+  if (isPlaying) {
+    ctx.fillStyle = '#64b5f6';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PLAYING', w / 2, 12);
+  }
+
+  // Beat indicator
+  const beatCycle = elapsedSeconds % 2;
+  const beatSize = 5 + beatCycle * 3;
+  ctx.fillStyle = '#ffd54f';
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, beatSize, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function updateInfo() {
+  const preset = presets[currentPresetIdx];
+  const mins = Math.floor(elapsedSeconds / 60);
+  const secs = elapsedSeconds % 60;
+  infoDiv.innerHTML = `
+    <div class="freq">Base ${baseFreq} Hz • Delta ${deltaFreq} Hz</div>
+    <div class="state">${preset.name} (${preset.label}) • ${mins}:${String(secs).padStart(2, '0')}</div>
+  `;
+}
+
+function startSession() {
+  if (isPlaying) {
+    stopSession();
+    return;
+  }
+
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  isPlaying = true;
+  elapsedSeconds = 0;
+
+  // Create stereo pair oscillators
+  const splitter = audioCtx.createChannelSplitter(2);
+  const merger = audioCtx.createChannelMerger(2);
+  merger.connect(audioCtx.destination);
+
+  // Left channel: base frequency
+  leftOsc = audioCtx.createOscillator();
+  const leftGain = audioCtx.createGain();
+  leftOsc.frequency.value = baseFreq;
+  leftGain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  leftOsc.connect(leftGain);
+  leftGain.connect(merger, 0, 0);
+  leftOsc.start(audioCtx.currentTime);
+
+  // Right channel: base + delta frequency
+  rightOsc = audioCtx.createOscillator();
+  const rightGain = audioCtx.createGain();
+  rightOsc.frequency.value = baseFreq + deltaFreq;
+  rightGain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  rightOsc.connect(rightGain);
+  rightGain.connect(merger, 0, 1);
+  rightOsc.start(audioCtx.currentTime);
+
+  // Timer
+  timerInterval = setInterval(() => {
+    elapsedSeconds++;
+    updateInfo();
+    drawCanvas();
+  }, 1000);
+
+  R1.blinkLED({color: '#64b5f6', duration: 200});
+}
+
+function stopSession() {
+  if (!isPlaying) return;
+
+  isPlaying = false;
+  if (leftOsc) leftOsc.stop(audioCtx.currentTime);
+  if (rightOsc) rightOsc.stop(audioCtx.currentTime);
+  clearInterval(timerInterval);
+  drawCanvas();
+}
+
+async function describePreset() {
+  const preset = presets[currentPresetIdx];
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `Explain what ${preset.name} binaural beats (${deltaFreq}Hz delta) are good for and how they affect the brain. Keep it to 2-3 sentences.`,
+      maxTokens: 100
+    })
+  });
+  const data = await response.json();
+  R1.speak({text: data.response, speed: 1.0});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    startSession();
+  } else if (data.type === 'scrollUp') {
+    currentPresetIdx = (currentPresetIdx - 1 + presets.length) % presets.length;
+    const preset = presets[currentPresetIdx];
+    baseFreq = preset.baseFreq;
+    deltaFreq = preset.delta;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'scrollDown') {
+    currentPresetIdx = (currentPresetIdx + 1) % presets.length;
+    const preset = presets[currentPresetIdx];
+    baseFreq = preset.baseFreq;
+    deltaFreq = preset.delta;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'longPressStart') {
+    // Change base frequency via long press scroll
+  } else if (data.type === 'doubleSideClick') {
+    describePreset();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#2a5298', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

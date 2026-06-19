@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Crossword Mini</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; font-size: 12px; }
+    #theme { font-weight: bold; margin: 4px; }
+    #grid { margin: 8px; }
+    .row { display: flex; gap: 2px; margin-bottom: 2px; }
+    .cell { width: 44px; height: 44px; background: #333; border: 1px solid #555; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: #fff; cursor: pointer; user-select: none; }
+    .cell.empty { background: #111; border-color: #222; }
+    .cell.selected { background: #2a5a8a; border-color: #4a8aca; }
+    .cell.filled { background: #1a3a1a; }
+    #clues { font-size: 10px; padding: 4px; max-height: 100px; overflow-y: auto; }
+    .clue { margin: 2px 0; padding: 2px; border-left: 2px solid #4a7a4a; padding-left: 4px; }
+    #controls { font-size: 11px; text-align: center; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="theme">Animals</div>
+    <div style="font-size: 10px;">Puzzle 1 / 3</div>
+  </div>
+  <div id="grid"></div>
+  <div id="clues"></div>
+  <div id="controls">Scroll: letter | Click: place</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'crossword-mini',
+    appName: 'Crossword Mini',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let selectedRow = 0;
+    let selectedCol = 0;
+    let currentLetter = 'A';
+    let puzzle = null;
+    let filled = [];
+    let puzzleNum = 1;
+    let theme = 'Animals';
+
+    const samplePuzzles = [
+      {
+        theme: 'Animals',
+        grid: [
+          ['C', 'A', 'T', '', ''],
+          ['', 'R', '', 'D', ''],
+          ['', 'E', '', 'O', ''],
+          ['', 'F', '', 'G', ''],
+          ['', '', '', '', '']
+        ],
+        clues: ['1A: Feline', '1D: Canine', '4D: Doggy sound']
+      }
+    ];
+
+    function initPuzzle() {
+      puzzle = samplePuzzles[0];
+      filled = puzzle.grid.map(row => row.map(cell => cell === '' ? '' : ' '));
+      theme = puzzle.theme;
+      selectedRow = 0;
+      selectedCol = 0;
+      currentLetter = 'A';
+      updateDisplay();
+    }
+
+    function updateDisplay() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+
+      puzzle.grid.forEach((row, r) => {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'row';
+        row.forEach((cell, c) => {
+          const cellDiv = document.createElement('div');
+          cellDiv.className = 'cell';
+          if (cell === '') cellDiv.classList.add('empty');
+          if (r === selectedRow && c === selectedCol) cellDiv.classList.add('selected');
+          if (filled[r][c] !== '' && filled[r][c] !== ' ') cellDiv.classList.add('filled');
+          cellDiv.textContent = filled[r][c] || '';
+          cellDiv.addEventListener('pointerdown', () => selectCell(r, c));
+          rowDiv.appendChild(cellDiv);
+        });
+        grid.appendChild(rowDiv);
+      });
+
+      document.getElementById('theme').textContent = theme;
+
+      const cluesDiv = document.getElementById('clues');
+      cluesDiv.innerHTML = puzzle.clues.map(c => `<div class="clue">${c}</div>`).join('');
+    }
+
+    function selectCell(r, c) {
+      if (puzzle.grid[r][c] === '') return;
+      selectedRow = r;
+      selectedCol = c;
+      updateDisplay();
+    }
+
+    document.addEventListener('scrollUp', function() {
+      const code = currentLetter.charCodeAt(0);
+      currentLetter = String.fromCharCode(code === 65 ? 90 : code - 1);
+    });
+
+    document.addEventListener('scrollDown', function() {
+      const code = currentLetter.charCodeAt(0);
+      currentLetter = String.fromCharCode(code === 90 ? 65 : code + 1);
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (selectedRow >= 0 && selectedCol >= 0 && puzzle.grid[selectedRow][selectedCol] !== '') {
+        filled[selectedRow][selectedCol] = currentLetter;
+
+        const correct = puzzle.grid[selectedRow][selectedCol] === currentLetter;
+        if (correct) {
+          R1.setLED('green');
+        } else {
+          R1.setLED('red');
+        }
+
+        selectedCol++;
+        if (selectedCol >= 5) {
+          selectedCol = 0;
+          selectedRow++;
+        }
+        if (selectedRow >= 5) {
+          selectedRow = 0;
+          selectedCol = 0;
+        }
+
+        updateDisplay();
+      }
+    });
+
+    function init() {
+      initPuzzle();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

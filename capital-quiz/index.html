@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Capital Quiz</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #140e0a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #f0a070; margin-top: 12px; }
+#country { font-size: 22px; font-weight: 800; color: #f0d8c0; margin-top: 8px; text-align: center; padding: 0 12px; line-height: 1.15; min-height: 52px; }
+#prompt { font-size: 12px; color: #9fb0c0; text-align: center; padding: 4px 14px; min-height: 18px; }
+#feedback { font-size: 12px; color: #cfd6e4; text-align: center; padding: 4px 14px; min-height: 32px; line-height: 1.35; }
+#score { font-size: 11px; color: #6a7484; margin-top: auto; margin-bottom: 4px; letter-spacing: 0.06em; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="label">Capital Quiz</div>
+<div id="country">…</div>
+<div id="prompt">PTT to speak the capital.</div>
+<div id="feedback"></div>
+<div id="score">score 0 · streak 0</div>
+<div id="hint">PTT = answer · scroll = skip</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'capital-quiz', appName: 'Capital Quiz', appIcon: '🏛️' };
+(function(){"use strict";
+  const $country=document.getElementById('country'), $prompt=document.getElementById('prompt'),
+    $feedback=document.getElementById('feedback'), $score=document.getElementById('score');
+  const COUNTRIES = [
+    ['France','Paris'],['Japan','Tokyo'],['Brazil','Brasilia'],['Canada','Ottawa'],['Egypt','Cairo'],
+    ['Australia','Canberra'],['India','New Delhi'],['Germany','Berlin'],['Mexico','Mexico City'],['Kenya','Nairobi'],
+    ['Norway','Oslo'],['Spain','Madrid'],['Italy','Rome'],['Greece','Athens'],['Russia','Moscow'],
+    ['China','Beijing'],['Turkey','Ankara'],['Argentina','Buenos Aires'],['Sweden','Stockholm'],['Thailand','Bangkok'],
+    ['Portugal','Lisbon'],['Vietnam','Hanoi'],['Indonesia','Jakarta'],['Nigeria','Abuja'],['Chile','Santiago'],
+    ['Peru','Lima'],['Iran','Tehran'],['Iraq','Baghdad'],['Ireland','Dublin'],['Finland','Helsinki'],
+    ['Poland','Warsaw'],['Austria','Vienna'],['Hungary','Budapest'],['Denmark','Copenhagen'],['Belgium','Brussels'],
+    ['Netherlands','Amsterdam'],['Switzerland','Bern'],['South Korea','Seoul'],['Malaysia','Kuala Lumpur'],['Philippines','Manila'],
+    ['Saudi Arabia','Riyadh'],['Colombia','Bogota'],['Morocco','Rabat'],['Ethiopia','Addis Ababa'],['Bangladesh','Dhaka'],
+    ['Pakistan','Islamabad'],['Ukraine','Kyiv'],['Czech Republic','Prague'],['Romania','Bucharest'],['New Zealand','Wellington']];
+  let current=null, score=0, streak=0, listening=false, busy=false;
+  function next(){
+    current = COUNTRIES[Math.floor(Math.random()*COUNTRIES.length)];
+    $country.textContent = current[0];
+    $prompt.textContent = 'What is the capital?';
+    $feedback.textContent = '';
+  }
+  async function check(answer){
+    if (!current) return;
+    busy=true;
+    $feedback.textContent='checking…';
+    try {
+      const out = await R1.sendToLLM('Capitals quiz. Country: '+current[0]+'. Correct capital: '+current[1]+'. User said: "'+answer+'". Fuzzy/phonetic match OK. Reply ONLY JSON: {"correct":bool,"capital":"'+current[1]+'"}', { speak:false });
+      const m = String(out).match(/\{[\s\S]*\}/); const j = m?JSON.parse(m[0]):null;
+      const ok = j && j.correct;
+      if (ok){ score++; streak++; setLED('green'); $feedback.textContent='✓ Correct! It is '+current[1]+'.'; }
+      else { streak=0; setLED('red'); $feedback.textContent='✗ The capital of '+current[0]+' is '+current[1]+'.'; }
+      $score.textContent='score '+score+' · streak '+streak;
+      speak($feedback.textContent);
+      setTimeout(function(){ setLED('off'); }, 1200);
+    } catch(e){ $feedback.textContent='Could not check. Try again.'; }
+    busy=false; setTimeout(next, 2200);
+  }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type==='sttEnded' && listening){
+      listening=false; const t=(data.transcript||'').trim();
+      if (t) check(t); else speak('I did not catch that.');
+    }
+  };
+  document.addEventListener('sideClick', function(){
+    if (busy||listening) return;
+    listening=true; try{ CreationVoiceHandler.postMessage('start'); }catch(e){}
+  });
+  document.addEventListener('scrollDown', next);
+  next();
+})();
+</script>
+</body>
+</html>

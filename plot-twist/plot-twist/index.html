@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Plot Twist</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Georgia, serif; background: #1a1a2a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #3a3a4a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.6; }
+        #premise { color: #0ff; margin-bottom: 8px; }
+        #twist { color: #ff6b6b; font-style: italic; margin: 8px 0; font-size: 13px; }
+        #info { color: #aaa; font-size: 10px; margin-top: 8px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #0a0a1a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">🌀 PLOT TWIST</div>
+        <div id="display"></div>
+        <div id="status">Click side = input story</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            premise: '',
+            twists: [],
+            currentTwist: 0,
+            phase: 'ready'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = '';
+            if (state.premise) {
+                html += `<div id="premise"><strong>Premise:</strong><br>${state.premise}</div>`;
+            }
+            if (state.twists.length > 0) {
+                html += `<div id="info">Twist ${state.currentTwist + 1} / ${state.twists.length}</div>`;
+                html += `<div id="twist">${state.twists[state.currentTwist]}</div>`;
+            } else if (state.premise) {
+                html += '<div style="color:#aaa; text-align:center; padding:40px 8px;">Generating twists...</div>';
+            } else {
+                html += '<div style="color:#aaa; text-align:center; padding:50px 8px;">Click side to input story premise</div>';
+            }
+            display.innerHTML = html;
+        }
+
+        function inputPremise() {
+            if (state.phase !== 'ready') return;
+            state.phase = 'listening';
+            updateStatus('Listening...');
+
+            if (typeof CreationVoiceHandler !== 'undefined') {
+                CreationVoiceHandler.postMessage('start');
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sttEnded') {
+                        receivePremise(msg.transcribedText || '');
+                    }
+                };
+            } else {
+                setTimeout(() => receivePremise('A detective investigates a murder'), 2000);
+            }
+        }
+
+        function receivePremise(text) {
+            state.premise = text;
+            state.phase = 'generating';
+            updateDisplay();
+            updateStatus('Generating twists...');
+            generateTwists();
+        }
+
+        function generateTwists() {
+            try {
+                const prompt = `For this story premise: "${state.premise}", generate 3 increasingly unexpected plot twists. Format each on a new line, starting with "Twist 1:", "Twist 2:", etc.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishTwists([]), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            parseTwists(msg.llmResponse);
+                        }
+                    };
+                } else {
+                    const samples = [
+                        'The detective realizes the victim is still alive—it was an elaborate hoax.',
+                        'The detective discovers they are the real culprit, having suppressed the memory.',
+                        'The entire crime scene was staged by the victim to frame someone else.'
+                    ];
+                    finishTwists(samples);
+                }
+            } catch (e) {
+                finishTwists([]);
+            }
+        }
+
+        function parseTwists(text) {
+            state.twists = text.split('\n')
+                .filter(l => l.trim())
+                .map(l => l.replace(/^Twist \d+:/, '').trim())
+                .filter(t => t)
+                .slice(0, 3);
+
+            if (state.twists.length === 0) {
+                state.twists = ['Plot twist: Everything changes!'];
+            }
+
+            finishTwists(state.twists);
+        }
+
+        function finishTwists(twists) {
+            state.twists = twists;
+            state.currentTwist = 0;
+            state.phase = 'ready';
+            updateDisplay();
+            updateStatus('Click = next twist | Double = more');
+            speakTwist();
+        }
+
+        function speakTwist() {
+            if (state.twists.length > 0) {
+                flashLED();
+                const utterance = new SpeechSynthesisUtterance(state.twists[state.currentTwist]);
+                utterance.rate = 0.9;
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        function nextTwist() {
+            if (state.twists.length > 0) {
+                state.currentTwist = (state.currentTwist + 1) % state.twists.length;
+                updateDisplay();
+                speakTwist();
+            }
+        }
+
+        function getMoreTwists() {
+            state.phase = 'generating';
+            updateStatus('Generating more...');
+            try {
+                const prompt = `For: "${state.premise}", generate 3 MORE fresh plot twists (different from the previous ones). List them clearly.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => state.phase = 'ready', 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            const newTwists = msg.llmResponse.split('\n')
+                                .filter(l => l.trim())
+                                .map(l => l.replace(/^Twist \d+:/, '').trim())
+                                .filter(t => t)
+                                .slice(0, 3);
+                            state.twists = newTwists;
+                            state.currentTwist = 0;
+                            state.phase = 'ready';
+                            updateDisplay();
+                            updateStatus('Click = next twist');
+                            speakTwist();
+                        }
+                    };
+                }
+            } catch (e) {
+                state.phase = 'ready';
+            }
+        }
+
+        function flashLED() {
+            if (R1.blinkLED) {
+                const cleanup = R1.blinkLED({ color: '#ff00ff', frequency: 120 });
+                setTimeout(() => cleanup?.(), 800);
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick = inputPremise;
+            R1.sideClick.nextClick = nextTwist;
+            R1.sideClick.doubleSideClick = getMoreTwists;
+            updateDisplay();
+            updateStatus('Click side to input story');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

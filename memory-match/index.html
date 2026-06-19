@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Memory Match</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a3a1a; padding: 8px; width: 100%; text-align: center; font-size: 12px; }
+    #stats { display: flex; justify-content: space-around; font-size: 11px; }
+    #grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px; align-content: start; }
+    .card { width: 55px; height: 60px; background: #333; border: 2px solid #555; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 28px; cursor: pointer; user-select: none; transition: transform 0.2s; }
+    .card:active { transform: scale(0.95); }
+    .card.flipped { background: #1a1a1a; border-color: #777; }
+    .card.matched { background: #1a3a1a; border-color: #4a9a4a; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="stats">
+      <div>Pairs: <span id="pairs">0</span>/8</div>
+      <div>Moves: <span id="moves">0</span></div>
+      <div>Time: <span id="time">0s</span></div>
+    </div>
+  </div>
+  <div id="grid"></div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'memory-match',
+    appName: 'Memory Match',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const emojis = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼'];
+    let cards = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+    let flipped = new Array(16).fill(false);
+    let matched = new Array(16).fill(false);
+    let firstCard = -1;
+    let secondCard = -1;
+    let moves = 0;
+    let pairsFound = 0;
+    let time = 0;
+    let locked = false;
+    let gameStartTime = Date.now();
+
+    function playFlipSound() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'square';
+      osc.frequency.value = 800;
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.1);
+    }
+
+    function playMatchSound() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 1200;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.2);
+    }
+
+    function playNoMatchSound() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 300;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+    }
+
+    function updateDisplay() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      for (let i = 0; i < 16; i++) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        if (matched[i]) card.classList.add('matched');
+        if (flipped[i] || matched[i]) {
+          card.textContent = cards[i];
+          card.classList.add('flipped');
+        }
+        card.addEventListener('pointerdown', () => flipCard(i));
+        grid.appendChild(card);
+      }
+      document.getElementById('pairs').textContent = pairsFound;
+      document.getElementById('moves').textContent = moves;
+    }
+
+    function flipCard(i) {
+      if (locked || flipped[i] || matched[i]) return;
+
+      flipped[i] = true;
+      playFlipSound();
+
+      if (firstCard === -1) {
+        firstCard = i;
+      } else if (secondCard === -1) {
+        secondCard = i;
+        moves++;
+        locked = true;
+
+        setTimeout(() => {
+          if (cards[firstCard] === cards[secondCard]) {
+            matched[firstCard] = true;
+            matched[secondCard] = true;
+            pairsFound++;
+            playMatchSound();
+            R1.setLED('green');
+
+            if (pairsFound === 8) {
+              const elapsed = Math.floor((Date.now() - gameStartTime) / 1000);
+              speak(`Game complete! ${pairsFound} pairs in ${moves} moves!`);
+            }
+          } else {
+            playNoMatchSound();
+            R1.setLED('red');
+            flipped[firstCard] = false;
+            flipped[secondCard] = false;
+          }
+          firstCard = -1;
+          secondCard = -1;
+          locked = false;
+          updateDisplay();
+        }, 1000);
+      }
+      updateDisplay();
+    }
+
+    function updateTimer() {
+      time = Math.floor((Date.now() - gameStartTime) / 1000);
+      document.getElementById('time').textContent = time + 's';
+    }
+
+    function init() {
+      updateDisplay();
+      setInterval(updateTimer, 100);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

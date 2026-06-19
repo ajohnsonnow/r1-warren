@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Language Origin</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #family-name {
+      font-size: 16px; font-weight: bold; color: #4d9fff; text-align: center;
+    }
+    #family-info {
+      font-size: 12px; line-height: 1.5; color: #ddd;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    #sample-words {
+      font-size: 11px; color: #999; margin-top: 8px;
+    }
+    canvas {
+      max-width: 100%; height: 80px; background: #0d0d0d; margin: 5px 0;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      flex: 1; min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 11px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">LANGUAGE FAMILIES</div>
+  <div id="main">
+    <div id="family-name">Indo-European</div>
+    <canvas id="tree-canvas"></canvas>
+    <div id="family-info">Loading...</div>
+    <div id="sample-words"></div>
+  </div>
+  <div id="controls">
+    <button id="prev-btn">← Prev</button>
+    <button id="next-btn">Next →</button>
+  </div>
+  <div id="tip">← Long press: learn sample words</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'language-origin',
+    appName: 'Language Origin',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+
+  const families = [
+    {
+      name: 'Indo-European',
+      speakers: '3.2 billion',
+      examples: 'English, Spanish, Hindi, German, Russian',
+      facts: '1. Most widely spoken language family worldwide. 2. Originated in Bronze Age steppes. 3. Spread through migration and conquest.'
+    },
+    {
+      name: 'Sino-Tibetan',
+      speakers: '1.4 billion',
+      examples: 'Mandarin, Cantonese, Tibetan',
+      facts: '1. Second most speakers globally. 2. Known for tonal languages. 3. Ancient written tradition over 3000 years.'
+    },
+    {
+      name: 'Afro-Asiatic',
+      speakers: '370 million',
+      examples: 'Arabic, Hebrew, Amharic',
+      facts: '1. Spans Africa and Middle East. 2. Rich literary traditions. 3. Many spoken across multiple countries.'
+    },
+    {
+      name: 'Dravidian',
+      speakers: '220 million',
+      examples: 'Tamil, Telugu, Kannada',
+      facts: '1. Primarily in South India. 2. Ancient language family. 3. Tamil has oldest literary tradition.'
+    },
+    {
+      name: 'Austronesian',
+      speakers: '380 million',
+      examples: 'Tagalog, Indonesian, Javanese',
+      facts: '1. Spans islands from Madagascar to Easter Island. 2. Geographically most widespread. 3. Over 1200 languages.'
+    },
+    {
+      name: 'Niger-Congo',
+      speakers: '500 million',
+      examples: 'Swahili, Yoruba, Zulu',
+      facts: '1. Most languages of any family. 2. Spans West to East Africa. 3. Rapid linguistic diversity.'
+    }
+  ];
+
+  (function(){"use strict";
+    let currentIdx = 0;
+    const treeCanvas = document.getElementById('tree-canvas');
+    const ctx = treeCanvas.getContext('2d');
+    const familyNameEl = document.getElementById('family-name');
+    const familyInfoEl = document.getElementById('family-info');
+    const sampleWordsEl = document.getElementById('sample-words');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+
+    function drawSimpleTree() {
+      const w = treeCanvas.width;
+      const h = treeCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = '#666';
+      ctx.fillStyle = '#4d9fff';
+
+      // Simple tree branches
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w / 2, h / 3);
+      ctx.stroke();
+
+      for (let i = 0; i < 3; i++) {
+        const angle = (i - 1) * 0.4;
+        const x = w / 2 + angle * w / 3;
+        const y = h / 2;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 3);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function displayFamily(idx) {
+      idx = idx % families.length;
+      currentIdx = idx;
+      const f = families[idx];
+      familyNameEl.textContent = f.name;
+      familyInfoEl.textContent = `${f.speakers} speakers\n\n${f.examples}\n\n${f.facts}`;
+      sampleWordsEl.textContent = '';
+      drawSimpleTree();
+      speak(f.name + '. ' + f.speakers + ' speakers. Examples: ' + f.examples);
+      R1.blinkLED('cyan', { pattern: 'pulse' });
+    }
+
+    function learnSampleWords() {
+      const f = families[currentIdx];
+      const prompt = `Give me 5 interesting cognates or basic words in the ${f.name} language family, across different languages in that family. Show how they relate.`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          sampleWordsEl.textContent = data.text;
+          speak(data.text);
+        }
+      };
+    }
+
+    function init() {
+      displayFamily(0);
+      prevBtn.addEventListener('click', () => displayFamily(currentIdx - 1));
+      nextBtn.addEventListener('click', () => displayFamily(currentIdx + 1));
+
+      document.addEventListener('scrollUp', () => displayFamily(currentIdx - 1));
+      document.addEventListener('scrollDown', () => displayFamily(currentIdx + 1));
+      document.addEventListener('longPressStart', learnSampleWords);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

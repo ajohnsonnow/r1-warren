@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chore Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; font-size: 14px; font-weight: bold; }
+    .chore-list { flex: 1; overflow-y: auto; padding: 8px; }
+    .chore-item { padding: 8px; margin: 4px 0; background: #1a1a1a; border-radius: 4px; display: flex; flex-direction: column; gap: 4px; min-height: 44px; justify-content: center; }
+    .chore-item.done { background: #1a3a1a; }
+    .chore-day { font-size: 11px; color: #888; }
+    .chore-name { font-weight: bold; }
+    .empty-text { text-align: center; color: #666; padding: 40px 20px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">Today's Chores</div>
+  <div class="chore-list" id="chore-list">
+    <div class="empty-text">No chores today.</div>
+  </div>
+  <div class="controls">
+    <div class="btn" id="add-btn">+ Add</div>
+    <div class="btn" id="summary-btn">Week</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'chore-tracker',
+    appName: 'Chore Tracker',
+    version: '1.0.0',
+    category: 'Home',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    let chores = {};
+    let waitingForSTT = false;
+
+    function loadChores() {
+      const stored = R1.storageGet('chore-list');
+      chores = (stored && typeof stored === 'object') ? stored : {};
+    }
+
+    function saveChores() {
+      R1.storageSet('chore-list', chores);
+    }
+
+    function getTodayChores() {
+      const today = days[new Date().getDay()];
+      return (chores[today] || []).map((c, idx) => ({...c, idx, day: today}));
+    }
+
+    function renderToday() {
+      const today = getTodayChores();
+      const container = document.getElementById('chore-list');
+      if (today.length === 0) {
+        container.innerHTML = '<div class="empty-text">No chores today.</div>';
+        return;
+      }
+      container.innerHTML = today.map(c => `
+        <div class="chore-item ${c.done ? 'done' : ''}" data-day="${c.day}" data-idx="${c.idx}">
+          <div class="chore-day">${c.day}</div>
+          <div class="chore-name">${escapeHtml(c.name)}</div>
+        </div>
+      `).join('');
+      container.querySelectorAll('.chore-item').forEach(el => {
+        el.addEventListener('pointerdown', () => toggleChore(el.dataset.day, parseInt(el.dataset.idx)));
+      });
+    }
+
+    function toggleChore(day, idx) {
+      if (!chores[day]) chores[day] = [];
+      chores[day][idx].done = !chores[day][idx].done;
+      chores[day][idx].doneTime = chores[day][idx].done ? Date.now() : null;
+      saveChores();
+      renderToday();
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const text = (data.transcript || '').trim();
+        if (text) {
+          const parts = text.split('on');
+          const name = parts[0].trim();
+          const dayStr = (parts[1] || '').trim().toLowerCase();
+          let targetDay = null;
+          for (let d of days) {
+            if (d.toLowerCase().startsWith(dayStr.substring(0, 3))) {
+              targetDay = d;
+              break;
+            }
+          }
+          if (!targetDay) targetDay = days[new Date().getDay()];
+          if (!chores[targetDay]) chores[targetDay] = [];
+          chores[targetDay].push({ name, done: false, doneTime: null });
+          saveChores();
+          renderToday();
+          speak(name + ' added for ' + targetDay);
+        }
+      }
+    };
+
+    document.getElementById('add-btn').addEventListener('pointerdown', function() {
+      if (!waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('What chore?');
+      }
+    });
+
+    document.getElementById('summary-btn').addEventListener('pointerdown', function() {
+      let done = 0, total = 0;
+      for (let day in chores) {
+        for (let c of chores[day]) {
+          total++;
+          if (c.done) done++;
+        }
+      }
+      speak(done + ' of ' + total + ' chores done this week');
+    });
+
+    document.addEventListener('sideClick', function() {
+      const focused = document.activeElement;
+      if (focused.id === 'add-btn') {
+        if (!waitingForSTT) {
+          waitingForSTT = true;
+          CreationVoiceHandler.postMessage('start');
+          speak('What chore?');
+        }
+      }
+    });
+
+    function init() {
+      loadChores();
+      renderToday();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

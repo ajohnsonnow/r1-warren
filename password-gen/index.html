@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Password Generator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #length { font-size: 18px; font-weight: bold; text-align: center; margin: 10px 0; }
+    #password { font-size: 16px; font-family: monospace; text-align: center; margin: 15px 0; min-height: 30px; word-break: break-all; }
+    #classes { font-size: 12px; text-align: center; color: #888; margin: 10px 0; }
+    .hint { font-size: 11px; color: #555; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div>Password Generator</div>
+  <div id="length">Length: 16</div>
+  <div id="classes">Upper, Numbers, Symbols</div>
+  <div id="password">Press side button to generate</div>
+  <div class="hint">Scroll = length, Long-press = toggle classes, Double-click = read aloud</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'password-gen',
+    appName: 'Password Generator',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let length = 16;
+    let hasUpper = true;
+    let hasNumbers = true;
+    let hasSymbols = true;
+    let currentPassword = '';
+    let history = [];
+
+    const lengthEl = document.getElementById('length');
+    const passwordEl = document.getElementById('password');
+    const classesEl = document.getElementById('classes');
+
+    function updateClassDisplay() {
+      const classes = [];
+      if (hasUpper) classes.push('Upper');
+      if (hasNumbers) classes.push('Numbers');
+      if (hasSymbols) classes.push('Symbols');
+      classesEl.textContent = classes.join(', ') || 'None selected';
+    }
+
+    function generatePassword() {
+      let chars = 'abcdefghijklmnopqrstuvwxyz';
+      if (hasUpper) chars += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      if (hasNumbers) chars += '0123456789';
+      if (hasSymbols) chars += '!@#$%^&*-_=+';
+
+      if (chars === 'abcdefghijklmnopqrstuvwxyz') {
+        speak('Select at least one character class');
+        return;
+      }
+
+      let pwd = '';
+      const arr = new Uint8Array(length);
+      crypto.getRandomValues(arr);
+      for (let i = 0; i < length; i++) {
+        pwd += chars[arr[i] % chars.length];
+      }
+
+      currentPassword = pwd;
+      history.push(pwd);
+      if (history.length > 3) history.shift();
+      R1.storageSet('password-history', JSON.stringify(history));
+
+      passwordEl.textContent = pwd;
+      speak('Generated password with ' + length + ' characters');
+    }
+
+    function readPasswordAloud() {
+      if (!currentPassword) return;
+      const chars = currentPassword.split('').join(' ');
+      speak('Password: ' + chars);
+    }
+
+    document.addEventListener('scrollUp', function() {
+      if (length > 8) {
+        length -= 1;
+        lengthEl.textContent = 'Length: ' + length;
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (length < 32) {
+        length += 1;
+        lengthEl.textContent = 'Length: ' + length;
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      hasUpper = !hasUpper;
+      hasNumbers = !hasNumbers;
+      hasSymbols = !hasSymbols;
+      updateClassDisplay();
+    });
+
+    document.addEventListener('sideClick', function() {
+      generatePassword();
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      readPasswordAloud();
+    });
+
+    function init() {
+      R1.storageGet('password-history').then(data => {
+        history = data ? JSON.parse(data) : [];
+      }).catch(() => {});
+      updateClassDisplay();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

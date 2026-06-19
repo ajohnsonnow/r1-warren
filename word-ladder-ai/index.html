@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Word Ladder</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+        #puzzle {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        #status {
+            font-size: 14px;
+            text-align: center;
+            margin-bottom: 15px;
+            min-height: 40px;
+            line-height: 1.3;
+        }
+        #ladder {
+            background: rgba(255,255,255,0.1);
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 12px;
+            min-height: 50px;
+            max-height: 80px;
+            overflow-y: auto;
+        }
+        .ladder-item {
+            padding: 4px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+        #controls {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 8px;
+            background: rgba(255,255,255,0.2);
+            color: #fff;
+            border: 1px solid #fff;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        button:active { background: rgba(255,255,255,0.4); }
+    </style>
+</head>
+<body>
+    <div id="puzzle">CAT → DOG</div>
+    <div id="status">Transform one letter at a time</div>
+    <div id="ladder">
+        <div class="ladder-item">CAT (start)</div>
+    </div>
+    <div id="controls">
+        <button id="nextBtn">Next Word</button>
+        <button id="hintBtn">Hint</button>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "word-ladder-ai",
+            category: "games",
+            events: ["puzzle_solved", "hint_used", "new_puzzle"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const puzzleEl = document.getElementById('puzzle');
+            const statusEl = document.getElementById('status');
+            const ladderEl = document.getElementById('ladder');
+            const nextBtn = document.getElementById('nextBtn');
+            const hintBtn = document.getElementById('hintBtn');
+
+            const PUZZLES = [
+                { start: 'CAT', end: 'DOG', path: ['CAT', 'COT', 'COG', 'DOG'] },
+                { start: 'COLD', end: 'WARM', path: ['COLD', 'CORD', 'CARD', 'WARD', 'WARM'] },
+                { start: 'BLACK', end: 'WHITE', path: ['BLACK', 'BLANK', 'BLINK', 'CLINK', 'CHINK', 'THINK', 'WHINE', 'WHITE'] },
+                { start: 'LOVE', end: 'HATE', path: ['LOVE', 'HOVE', 'HAVE', 'HAZE', 'HATE'] },
+                { start: 'SLOW', end: 'FAST', path: ['SLOW', 'SLAW', 'FLAW', 'FAST'] },
+                { start: 'JUMP', end: 'LAND', path: ['JUMP', 'LUMP', 'LAND'] },
+                { start: 'FIRE', end: 'WATER', path: ['FIRE', 'WIRE', 'WAGER', 'WATER'] },
+                { start: 'SOFT', end: 'HARD', path: ['SOFT', 'LOFT', 'LORD', 'LARD', 'HARD'] },
+                { start: 'DARK', end: 'LIGHT', path: ['DARK', 'LARK', 'LAKE', 'LIKE', 'LITE', 'LIGHT'] },
+                { start: 'GOOD', end: 'EVIL', path: ['GOOD', 'GOAD', 'LOAD', 'LEAD', 'BEAD', 'EVIL'] }
+            ];
+
+            let gameState = {
+                currentPuzzle: null,
+                currentPath: [],
+                solvedCount: 0,
+                hintsUsed: 0,
+                score: 0
+            };
+
+            function pickNewPuzzle() {
+                gameState.currentPuzzle = PUZZLES[Math.floor(Math.random() * PUZZLES.length)];
+                gameState.currentPath = [gameState.currentPuzzle.start];
+                gameState.hintsUsed = 0;
+
+                puzzleEl.textContent = `${gameState.currentPuzzle.start} → ${gameState.currentPuzzle.end}`;
+                statusEl.textContent = `Steps needed: ${gameState.currentPuzzle.path.length - 1}`;
+                drawLadder();
+            }
+
+            function drawLadder() {
+                ladderEl.innerHTML = '';
+                gameState.currentPath.forEach((word, i) => {
+                    const div = document.createElement('div');
+                    div.className = 'ladder-item';
+                    div.textContent = word + (i === 0 ? ' (start)' : '');
+                    ladderEl.appendChild(div);
+                });
+            }
+
+            function checkWord(word) {
+                word = word.toUpperCase().trim();
+
+                if (word === gameState.currentPath[gameState.currentPath.length - 1]) {
+                    statusEl.textContent = 'Same word!';
+                    return false;
+                }
+
+                // Check if one letter different
+                const last = gameState.currentPath[gameState.currentPath.length - 1];
+                if (word.length !== last.length) {
+                    statusEl.textContent = 'Must be same length!';
+                    return false;
+                }
+
+                let diffCount = 0;
+                for (let i = 0; i < word.length; i++) {
+                    if (word[i] !== last[i]) diffCount++;
+                }
+
+                if (diffCount !== 1) {
+                    statusEl.textContent = 'Change one letter!';
+                    return false;
+                }
+
+                gameState.currentPath.push(word);
+
+                if (word === gameState.currentPuzzle.end) {
+                    const stepsUsed = gameState.currentPath.length - 1;
+                    const optimalSteps = gameState.currentPuzzle.path.length - 1;
+                    const bonus = Math.max(0, (optimalSteps - stepsUsed + 1) * 10);
+                    gameState.score += 50 + bonus;
+                    gameState.solvedCount++;
+
+                    statusEl.textContent = `Solved! Bonus: +${bonus}`;
+                    R1.blinkLED('green');
+                    if (window.R1TipJar) window.R1TipJar.recordWin();
+
+                    setTimeout(pickNewPuzzle, 2000);
+                    return true;
+                }
+
+                drawLadder();
+                return true;
+            }
+
+            function init() {
+                pickNewPuzzle();
+
+                nextBtn.addEventListener('click', () => {
+                    statusEl.textContent = 'Listening...';
+                    R1.startSTT((results) => {
+                        if (results && results.length > 0) {
+                            checkWord(results[0]);
+                        }
+                    });
+                });
+
+                hintBtn.addEventListener('click', () => {
+                    if (gameState.hintsUsed < 2 && gameState.currentPuzzle) {
+                        gameState.hintsUsed++;
+                        const nextIdx = gameState.currentPath.length;
+                        if (nextIdx < gameState.currentPuzzle.path.length) {
+                            const hint = gameState.currentPuzzle.path[nextIdx];
+                            R1.speakText(`Next word is: ${hint}`);
+                            statusEl.textContent = `Hint: ${hint}`;
+                        }
+                    }
+                });
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick') {
+                        nextBtn.click();
+                    } else if (msg.type === 'doubleSideClick') {
+                        hintBtn.click();
+                    }
+                };
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

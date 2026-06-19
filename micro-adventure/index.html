@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Micro Adventure</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    #app { width: 240px; height: 282px; display: flex; flex-direction: column; }
+
+    /* Header */
+    #header { background: #1a0e00; border-bottom: 1px solid #ff8c00; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+    #header-title { font-size: 11px; font-weight: 700; color: #ff8c00; letter-spacing: 1px; text-transform: uppercase; }
+    #day-count { font-size: 10px; color: #cc6600; background: #2a1500; border: 1px solid #cc6600; border-radius: 10px; padding: 1px 6px; }
+
+    /* Main content */
+    #main { flex: 1; display: flex; flex-direction: column; padding: 8px; overflow: hidden; }
+
+    /* Status badge */
+    #status-badge { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: 1px; padding: 2px 8px; border-radius: 10px; margin-bottom: 6px; flex-shrink: 0; }
+    .badge-loading { background: #2a1a00; color: #ff8c00; border: 1px solid #ff8c00; }
+    .badge-pending { background: #1a1200; color: #ffaa00; border: 1px solid #ffaa00; }
+    .badge-accepted { background: #001a00; color: #00cc44; border: 1px solid #00cc44; }
+    .badge-reporting { background: #00001a; color: #4488ff; border: 1px solid #4488ff; }
+    .badge-responded { background: #001a10; color: #00ffaa; border: 1px solid #00ffaa; }
+
+    /* Adventure text area */
+    #adventure-wrap { flex: 1; overflow: hidden; position: relative; }
+    #adventure-text { font-size: 13px; line-height: 1.45; color: #f0e8d8; word-wrap: break-word; position: absolute; top: 0; left: 0; right: 0; transition: transform 0.15s ease; }
+
+    /* Response text area */
+    #response-text { font-size: 12px; line-height: 1.4; color: #aaffcc; word-wrap: break-word; margin-top: 4px; font-style: italic; }
+
+    /* Pulse animation for loading */
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+    .pulsing { animation: pulse 1.2s ease-in-out infinite; }
+
+    /* Footer hints */
+    #footer { background: #0f0800; border-top: 1px solid #331800; padding: 4px 8px; flex-shrink: 0; }
+    #hint { font-size: 10px; color: #664400; line-height: 1.3; text-align: center; }
+
+    /* Accept button visual */
+    #accept-btn { width: 100%; margin-top: 6px; padding: 5px; background: #1a0e00; border: 1px solid #ff8c00; border-radius: 6px; color: #ff8c00; font-size: 11px; font-weight: 700; text-align: center; flex-shrink: 0; cursor: pointer; }
+    #accept-btn:active { background: #2a1800; }
+
+    /* Scroll indicator */
+    #scroll-indicator { position: absolute; bottom: 0; right: 0; font-size: 10px; color: #664400; }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'micro-adventure', appName: 'Micro Adventure', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── State ──────────────────────────────────────────────────────────────
+    const TODAY = new Date().toISOString().slice(0, 10);
+    let state = 'LOADING'; // LOADING | PENDING | ACCEPTED | REPORTING | RESPONDED
+    let adventureText = '';
+    let responseText = '';
+    let scrollOffset = 0;
+    let ledStopFn = null;
+    let lineHeight = 19; // px per line at font-size 13px line-height 1.45
+    let adventureLineCount = 0;
+    let visibleLines = 8; // rough lines visible in adventure-wrap (~152px / 19px)
+
+    // ── DOM ────────────────────────────────────────────────────────────────
+    document.body.innerHTML = `
+      <div id="app">
+        <div id="header">
+          <span id="header-title">Micro Adventure</span>
+          <span id="day-count">Day 0</span>
+        </div>
+        <div id="main">
+          <span id="status-badge" class="badge-loading">LOADING</span>
+          <div id="adventure-wrap">
+            <div id="adventure-text" class="pulsing">Generating your adventure...</div>
+            <span id="scroll-indicator"></span>
+          </div>
+          <div id="response-text"></div>
+        </div>
+        <div id="footer"><div id="hint">Loading...</div></div>
+      </div>`;
+
+    const $badge    = document.getElementById('status-badge');
+    const $advText  = document.getElementById('adventure-text');
+    const $respText = document.getElementById('response-text');
+    const $hint     = document.getElementById('hint');
+    const $dayCount = document.getElementById('day-count');
+    const $scrollInd = document.getElementById('scroll-indicator');
+    const $advWrap  = document.getElementById('adventure-wrap');
+
+    // ── LED helpers ────────────────────────────────────────────────────────
+    function clearLED() {
+      if (ledStopFn) { ledStopFn(); ledStopFn = null; }
+      R1.setLED(0, 0, 0);
+    }
+    function setAmberBlink() {
+      clearLED();
+      ledStopFn = R1.blinkLED(255, 140, 0, 400, 400);
+    }
+    function setGreenSolid() {
+      clearLED();
+      R1.setLED(0, 200, 60);
+    }
+    function setBlueBlink() {
+      clearLED();
+      ledStopFn = R1.blinkLED(30, 100, 255, 300, 300);
+    }
+
+    // ── Storage ────────────────────────────────────────────────────────────
+    function getToday(cb) { R1.storageGet('ma-today', cb); }
+    function setToday(data) { R1.storageSet('ma-today', data); }
+    function getHistory(cb) { R1.storageGet('ma-history', cb); }
+    function setHistory(data) { R1.storageSet('ma-history', data); }
+
+    // ── Scroll logic ───────────────────────────────────────────────────────
+    function measureLines() {
+      // Count approximate lines by measuring rendered height
+      const wrapH = $advWrap.offsetHeight || 152;
+      visibleLines = Math.floor(wrapH / lineHeight);
+      const textH = $advText.scrollHeight || $advText.offsetHeight;
+      adventureLineCount = Math.ceil(textH / lineHeight);
+    }
+
+    function applyScroll() {
+      const maxOffset = Math.max(0, adventureLineCount - visibleLines);
+      scrollOffset = Math.max(0, Math.min(scrollOffset, maxOffset));
+      $advText.style.transform = `translateY(${-scrollOffset * lineHeight}px)`;
+      if (adventureLineCount > visibleLines) {
+        $scrollInd.textContent = scrollOffset < (adventureLineCount - visibleLines) ? '▼' : '▲';
+      } else {
+        $scrollInd.textContent = '';
+      }
+    }
+
+    function scrollTextUp() {
+      scrollOffset = Math.max(0, scrollOffset - 1);
+      applyScroll();
+    }
+
+    function scrollTextDown() {
+      const maxOffset = Math.max(0, adventureLineCount - visibleLines);
+      scrollOffset = Math.min(maxOffset, scrollOffset + 1);
+      applyScroll();
+    }
+
+    // ── UI Rendering ───────────────────────────────────────────────────────
+    function updateDayCount(history) {
+      const accepted = (history || []).filter(h => h.accepted).length;
+      $dayCount.textContent = 'Day ' + accepted;
+    }
+
+    function renderState(history) {
+      scrollOffset = 0;
+      $respText.textContent = '';
+
+      if (state === 'LOADING') {
+        $badge.className = 'badge-loading';
+        $badge.textContent = 'LOADING';
+        $advText.className = 'pulsing';
+        $advText.textContent = 'Generating your adventure...';
+        $hint.textContent = 'Hang tight...';
+        setAmberBlink();
+        return;
+      }
+
+      if (state === 'PENDING') {
+        $badge.className = 'badge-pending';
+        $badge.textContent = 'PENDING';
+        $advText.className = '';
+        $advText.textContent = adventureText;
+        $hint.textContent = 'Click = accept  |  Scroll = new';
+        clearLED();
+      } else if (state === 'ACCEPTED') {
+        $badge.className = 'badge-accepted';
+        $badge.textContent = 'ACCEPTED';
+        $advText.className = '';
+        $advText.textContent = adventureText;
+        $hint.textContent = 'Double-click = report back';
+        setGreenSolid();
+      } else if (state === 'REPORTING') {
+        $badge.className = 'badge-reporting';
+        $badge.textContent = 'REPORTING';
+        $advText.className = '';
+        $advText.textContent = adventureText;
+        $hint.textContent = 'Listening... tell your story';
+        setBlueBlink();
+      } else if (state === 'RESPONDED') {
+        $badge.className = 'badge-responded';
+        $badge.textContent = 'DONE';
+        $advText.className = '';
+        $advText.textContent = adventureText;
+        $respText.textContent = responseText;
+        $hint.textContent = 'Scroll = new adventure';
+        clearLED();
+        R1.setLED(0, 180, 100);
+      }
+
+      // Measure after render tick
+      setTimeout(() => { measureLines(); applyScroll(); }, 50);
+    }
+
+    // ── LLM: Generate Adventure ────────────────────────────────────────────
+    function generateAdventure(onDone) {
+      state = 'LOADING';
+      renderState(null);
+      const prompt = 'Generate one micro-adventure for today. It should be completable in under 30 minutes, require no special equipment, and push the person gently outside their comfort zone. Examples: \'Walk to the furthest point from home you can reach in 10 minutes and back\', \'Find something you have never noticed on your regular route\', \'Start a conversation with a stranger and learn one thing about them\'. Give just the adventure description in 1-2 sentences, no preamble.';
+      window.onPluginMessage = function(msg) {
+        if (msg && msg.content) {
+          adventureText = msg.content.trim();
+          const todayData = { date: TODAY, adventure: adventureText, accepted: false };
+          setToday(todayData);
+          state = 'PENDING';
+          getHistory(function(history) {
+            renderState(history || []);
+            updateDayCount(history || []);
+            if (onDone) onDone();
+          });
+        }
+      };
+      window.creation.sendMessage({ role: 'user', content: [{ type: 'text', text: prompt }] });
+    }
+
+    // ── LLM: Respond to Report ─────────────────────────────────────────────
+    function respondToReport(report) {
+      state = 'REPORTING';
+      renderState(null);
+      const prompt = 'The person just completed a micro-adventure: "' + adventureText + '". Their report: "' + report + '". Give a warm, enthusiastic 1-2 sentence encouragement that acknowledges what they did and celebrates the small brave step.';
+      window.onPluginMessage = function(msg) {
+        if (msg && msg.content) {
+          responseText = msg.content.trim();
+          state = 'RESPONDED';
+
+          getHistory(function(rawHistory) {
+            const history = rawHistory || [];
+            // Mark accepted and store report
+            const entry = { date: TODAY, adventure: adventureText, accepted: true, report: report, response: responseText };
+            const idx = history.findIndex(h => h.date === TODAY);
+            if (idx >= 0) { history[idx] = entry; } else { history.push(entry); }
+            setHistory(history);
+            // Update today
+            setToday({ date: TODAY, adventure: adventureText, accepted: true });
+
+            renderState(history);
+            updateDayCount(history);
+            speak(responseText);
+
+            // After 30 completions, analyze pattern
+            const completedCount = history.filter(h => h.accepted).length;
+            if (completedCount === 30) {
+              revealPattern(history);
+            }
+          });
+        }
+      };
+      window.creation.sendMessage({ role: 'user', content: [{ type: 'text', text: prompt }] });
+    }
+
+    // ── LLM: Pattern Analysis ──────────────────────────────────────────────
+    function revealPattern(history) {
+      const adventures = history.filter(h => h.accepted).map(h => h.adventure).join('\n- ');
+      const prompt = 'Here are 30 micro-adventures someone completed:\n- ' + adventures + '\n\nWhat pattern do you see in their adventurous spirit? Give a 2-3 sentence insight that reveals something meaningful about who they are as an explorer.';
+      window.onPluginMessage = function(msg) {
+        if (msg && msg.content) {
+          speak('Adventure pattern revealed: ' + msg.content);
+          responseText = msg.content.trim();
+          renderState(history);
+        }
+      };
+      window.creation.sendMessage({ role: 'user', content: [{ type: 'text', text: prompt }] });
+    }
+
+    // ── STT Handling ───────────────────────────────────────────────────────
+    let sttActive = false;
+    function startSTT() {
+      sttActive = true;
+      state = 'REPORTING';
+      renderState(null);
+      speak('Tell me about your adventure.');
+      window.onPluginMessage = function(msg) {
+        if (msg && msg.transcript) {
+          sttActive = false;
+          CreationVoiceHandler.postMessage('stop');
+          respondToReport(msg.transcript);
+        } else if (msg && msg.content && state === 'REPORTING') {
+          // LLM response during report — handled by respondToReport
+        }
+      };
+      CreationVoiceHandler.postMessage('start');
+    }
+
+    // ── Input Handlers ─────────────────────────────────────────────────────
+    document.addEventListener('sideClick', function() {
+      if (state === 'PENDING') {
+        // Accept adventure
+        state = 'ACCEPTED';
+        setToday({ date: TODAY, adventure: adventureText, accepted: true });
+        getHistory(function(rawHistory) {
+          const history = rawHistory || [];
+          const idx = history.findIndex(h => h.date === TODAY);
+          const entry = { date: TODAY, adventure: adventureText, accepted: true };
+          if (idx >= 0) { history[idx] = entry; } else { history.push(entry); }
+          setHistory(history);
+          renderState(history);
+          updateDayCount(history);
+        });
+        speak('Adventure accepted!');
+        setGreenSolid();
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (state === 'ACCEPTED' || state === 'RESPONDED') {
+        if (!sttActive) { startSTT(); }
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (state === 'PENDING' || state === 'ACCEPTED') {
+        // If text overflows, scroll text up first; if at top, request new adventure
+        measureLines();
+        if (adventureLineCount > visibleLines && scrollOffset > 0) {
+          scrollTextUp();
+        } else {
+          // Request a new adventure
+          generateAdventure(null);
+        }
+      } else if (state === 'RESPONDED') {
+        generateAdventure(null);
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (state === 'PENDING' || state === 'ACCEPTED') {
+        measureLines();
+        const maxOffset = Math.max(0, adventureLineCount - visibleLines);
+        if (adventureLineCount > visibleLines && scrollOffset < maxOffset) {
+          scrollTextDown();
+        } else {
+          // At bottom of text — request new adventure
+          generateAdventure(null);
+        }
+      } else if (state === 'RESPONDED') {
+        generateAdventure(null);
+      }
+    });
+
+    // ── Init ───────────────────────────────────────────────────────────────
+    function init() {
+      getToday(function(todayData) {
+        getHistory(function(rawHistory) {
+          const history = rawHistory || [];
+          updateDayCount(history);
+
+          if (todayData && todayData.date === TODAY && todayData.adventure) {
+            // Restore today
+            adventureText = todayData.adventure;
+            if (todayData.accepted) {
+              // Check if there's a completed entry with a response
+              const completed = history.find(h => h.date === TODAY && h.response);
+              if (completed) {
+                responseText = completed.response || '';
+                state = 'RESPONDED';
+              } else {
+                state = 'ACCEPTED';
+              }
+            } else {
+              state = 'PENDING';
+            }
+            renderState(history);
+          } else {
+            // New day — generate fresh adventure
+            generateAdventure(null);
+          }
+        });
+      });
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

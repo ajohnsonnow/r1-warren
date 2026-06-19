@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Heartbeat Art</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'heartbeat-art',
+	features: ['tap_rhythm', 'creative']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let tapTimes = [];
+let ripples = [];
+let bpm = 0;
+let isRunning = false;
+let tapCount = 0;
+
+function calculateBPM() {
+	if (tapTimes.length < 2) return 0;
+	const intervals = [];
+	for (let i = 1; i < tapTimes.length; i++) {
+		intervals.push(tapTimes[i] - tapTimes[i-1]);
+	}
+	const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+	return Math.round(60000 / avgInterval);
+}
+
+function hslToRgb(h, s, l) {
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const hp = h / 60;
+	const x = c * (1 - Math.abs((hp % 2) - 1));
+	let r, g, b;
+	if (hp < 1) { r = c; g = x; b = 0; }
+	else if (hp < 2) { r = x; g = c; b = 0; }
+	else if (hp < 3) { r = 0; g = c; b = x; }
+	else if (hp < 4) { r = 0; g = x; b = c; }
+	else if (hp < 5) { r = x; g = 0; b = c; }
+	else { r = c; g = 0; b = x; }
+	const m = l - c / 2;
+	return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function update() {
+	ripples = ripples.filter(r => r.radius < 100);
+	ripples.forEach(r => {
+		r.radius += 2;
+		r.life -= 0.03;
+	});
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+
+	ctx.fillStyle = '#fff';
+	ctx.font = 'bold 16px Arial';
+	ctx.textAlign = 'center';
+	if (bpm > 0) {
+		ctx.fillText(bpm + ' BPM', 120, 30);
+	} else {
+		ctx.fillText('Tap Heartbeat', 120, 30);
+	}
+
+	ripples.forEach(ripple => {
+		const [r, g, b] = hslToRgb(ripple.hue, 1, 0.5);
+		ctx.save();
+		ctx.globalAlpha = ripple.life;
+		ctx.strokeStyle = `rgb(${r}, ${g}, ${b})`;
+		ctx.lineWidth = 2;
+		ctx.beginPath();
+		ctx.arc(120, 140, ripple.radius, 0, Math.PI * 2);
+		ctx.stroke();
+		ctx.restore();
+	});
+
+	ctx.fillStyle = '#ff3366';
+	ctx.beginPath();
+	ctx.arc(120, 140, 10, 0, Math.PI * 2);
+	ctx.fill();
+
+	ctx.fillStyle = '#888';
+	ctx.font = '10px Arial';
+	ctx.textAlign = 'left';
+	ctx.fillText('Taps: ' + tapCount, 10, 270);
+}
+
+function animate() {
+	update();
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleSideClick() {
+	const now = Date.now();
+	tapTimes.push(now);
+	tapCount++;
+
+	if (tapTimes.length > 10) {
+		tapTimes.shift();
+	}
+
+	const hue = tapCount > 10 ? 0 : (60 + tapCount * 30) % 360;
+	ripples.push({
+		radius: 5,
+		life: 1,
+		hue: hue
+	});
+
+	if (tapTimes.length > 3) {
+		bpm = calculateBPM();
+		if (bpm > 0) {
+			const [r, g, b] = hslToRgb(bpm < 80 ? 240 : (bpm < 100 ? 30 : 0), 1, 0.5);
+			R1.blinkLED(r, g, b, 100);
+		}
+	}
+
+	if (tapCount >= 10 && !isRunning) {
+		isRunning = true;
+	}
+}
+
+function init() {
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

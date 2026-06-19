@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Absurd Inventions</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #2d1b1b;
+			color: #f5e6d3;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #ffb347;
+		}
+		.invention {
+			font-size: 12px;
+			line-height: 1.5;
+			margin-bottom: 8px;
+			color: #e8d4b8;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Absurd Inventions</h1>
+		<div class="invention" id="invention"></div>
+		<div class="button-hint">Press side button to generate</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "absurd-inventions",
+	category: "Fun",
+	features: ["creativity", "humor", "imagination"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+let inventionCount = 0;
+let savedInventions = [];
+
+// Load saved from storage
+function loadSaved() {
+	const stored = R1.storageGet("absurdInventions");
+	if (stored) {
+		try {
+			savedInventions = JSON.parse(stored);
+		} catch (e) {
+			savedInventions = [];
+		}
+	}
+}
+
+function saveSaved() {
+	R1.storageSet("absurdInventions", JSON.stringify(savedInventions));
+}
+
+async function generateInvention() {
+	const prompt = `Create one absolutely ridiculous but technically plausible invention. Format your response exactly as:
+
+NAME: [creative absurd name]
+FUNCTION: [what it does, described seriously]
+SOLVES: [the "problem" it solves, even if that problem is absurd]
+FATAL FLAW: [why it would never actually work, described matter-of-factly]
+
+Be clever, witty, and deadpan in your descriptions. The absurdity should come from the seriousness of tone applied to something ridiculous. For example, don't make a joke about it - just describe a genuinely absurd thing as if it's a serious patent proposal.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			inventionCount++;
+			document.getElementById("status").textContent = `Invention ${inventionCount}`;
+			document.getElementById("invention").textContent = response;
+			R1.textToSpeech(response);
+			R1.blinkLED({ color: "yellow", duration: 2000 });
+		}
+	});
+}
+
+async function rateAndAnalyze() {
+	R1.startVoiceInput();
+	const prompt = `The user will rate the absurdity and feasibility of the previous invention on a scale of 1-10. Ask them: "How absurd is this invention on a scale of 1-10, and would you actually patent it?" Wait briefly for voice input.`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			R1.textToSpeech(response);
+			setTimeout(() => {
+				// This would capture their voice response in practice
+				R1.startVoiceInput();
+			}, 2000);
+		}
+	});
+}
+
+function save() {
+	const invText = document.getElementById("invention").textContent;
+	if (invText && invText !== "") {
+		savedInventions.push({
+			text: invText,
+			date: new Date().toISOString()
+		});
+		saveSaved();
+		R1.textToSpeech("Invention saved to Patent Pending list!");
+		R1.blinkLED({ color: "green", duration: 2000 });
+	}
+}
+
+function viewCollection() {
+	loadSaved();
+	if (savedInventions.length === 0) {
+		R1.textToSpeech("No saved inventions yet. Create and save some first!");
+		return;
+	}
+
+	const prompt = `Format this collection of inventions as a dramatic product lineup. Keep it to 3-4 sentences, reading like a luxury brand catalog: ${JSON.stringify(savedInventions.map(i => i.text).slice(-5))}`;
+
+	R1.callLLM({
+		prompt,
+		onSuccess: (response) => {
+			R1.textToSpeech(`Your Patent Pending collection: ${response}`);
+		}
+	});
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		generateInvention();
+	} else if (e.type === "longPressStart") {
+		save();
+	} else if (e.type === "doubleSideClick") {
+		viewCollection();
+	}
+};
+
+function init() {
+	loadSaved();
+	document.getElementById("status").textContent = "Ready";
+	R1.textToSpeech("Welcome to Absurd Inventions! Press the side button to generate ridiculous but somehow plausible inventions.");
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

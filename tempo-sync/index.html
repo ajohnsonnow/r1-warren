@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tempo Sync</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.25);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .bpm {
+      font-weight: bold;
+      font-size: 14px;
+      margin: 2px 0;
+      font-family: monospace;
+    }
+    .activity {
+      font-size: 10px;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="bpm">120 BPM</div>
+    <div class="activity">Running • Tap for sync</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "tempo-sync",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const activities = ['Running', 'Cycling', 'Jump Rope', 'Walking', 'Dancing'];
+const recommendations = {
+  'Running': {cadence: 180, range: [160, 200]},
+  'Cycling': {cadence: 90, range: [60, 120]},
+  'Jump Rope': {cadence: 120, range: [100, 140]},
+  'Walking': {cadence: 100, range: [80, 120]},
+  'Dancing': {cadence: 140, range: [120, 160]},
+};
+
+let currentActivityIdx = 0;
+let spotifyBpm = 120;
+let userTempoBpm = 0;
+let syncPercentage = 0;
+let isPlaying = false;
+let beatTime = 0;
+let lastTapTime = 0;
+let userBpmEstimate = 0;
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+
+  const gradient = ctx.createLinearGradient(0, 0, w, h);
+  gradient.addColorStop(0, '#667eea');
+  gradient.addColorStop(1, '#764ba2');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  const activity = activities[currentActivityIdx];
+  const rec = recommendations[activity];
+
+  // BPM display
+  ctx.fillStyle = '#ffeb3b';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(spotifyBpm + ' BPM', w / 2, 40);
+
+  // Sync percentage
+  if (userTempoBpm > 0) {
+    syncPercentage = Math.round((Math.min(spotifyBpm, userTempoBpm) / Math.max(spotifyBpm, userTempoBpm)) * 100);
+    ctx.fillStyle = syncPercentage > 80 ? '#4caf50' : syncPercentage > 60 ? '#ffeb3b' : '#f44336';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(syncPercentage + '%', w / 2, 90);
+  }
+
+  // Activity recommendation
+  ctx.fillStyle = '#e0f2f1';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${activity}: ${rec.cadence} steps/min`, w / 2, 130);
+
+  // Beat indicator
+  if (isPlaying) {
+    const now = Date.now();
+    const beatMs = 60000 / spotifyBpm;
+    const phaseFraction = (now - beatTime) % beatMs / beatMs;
+    const beatSize = 8 + phaseFraction * 4;
+
+    ctx.fillStyle = '#ffeb3b';
+    ctx.beginPath();
+    ctx.arc(w / 2, 160, beatSize, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Instructions
+  ctx.fillStyle = '#aaa';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Tap to match beat • Scroll to change activity', w / 2, h - 10);
+}
+
+function updateInfo() {
+  const activity = activities[currentActivityIdx];
+  infoDiv.innerHTML = `
+    <div class="bpm">${spotifyBpm} BPM</div>
+    <div class="activity">${activity} • ${syncPercentage}% sync</div>
+  `;
+}
+
+function startPlayback() {
+  if (isPlaying) {
+    isPlaying = false;
+    return;
+  }
+
+  isPlaying = true;
+  beatTime = Date.now();
+  updateBeat();
+  R1.blinkLED({color: '#ffeb3b', duration: 100});
+
+  function updateBeat() {
+    if (!isPlaying) return;
+
+    const now = Date.now();
+    const beatMs = 60000 / spotifyBpm;
+    const elapsed = (now - beatTime) % beatMs;
+
+    if (elapsed < 100) {
+      playBeat();
+      R1.blinkLED({color: '#ffeb3b', duration: 50});
+    }
+
+    setTimeout(updateBeat, 50);
+  }
+}
+
+function playBeat() {
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.value = 800;
+  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.1);
+}
+
+function tapTempo() {
+  const now = Date.now();
+  if (lastTapTime > 0) {
+    const interval = now - lastTapTime;
+    userBpmEstimate = Math.round(60000 / interval);
+    userTempoBpm = userBpmEstimate;
+    syncPercentage = Math.round((Math.min(spotifyBpm, userTempoBpm) / Math.max(spotifyBpm, userTempoBpm)) * 100);
+
+    updateInfo();
+    drawCanvas();
+
+    const feedback = syncPercentage > 90 ? 'Perfect!' :
+                     syncPercentage > 70 ? 'Good match' :
+                     userTempoBpm > spotifyBpm ? 'Too fast' : 'Too slow';
+    R1.speak({text: feedback, speed: 1.0});
+  }
+  lastTapTime = now;
+  R1.blinkLED({color: '#ffeb3b', duration: 150});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    startPlayback();
+  } else if (data.type === 'scrollUp') {
+    tapTempo();
+  } else if (data.type === 'scrollDown') {
+    currentActivityIdx = (currentActivityIdx + 1) % activities.length;
+    const activity = activities[currentActivityIdx];
+    const rec = recommendations[activity];
+    R1.speak({text: `${activity}. Ideal cadence ${rec.cadence} steps per minute.`, speed: 1.0});
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'doubleSideClick') {
+    if (userTempoBpm > 0) {
+      const feedback = syncPercentage > 80 ?
+        `You're synced at ${syncPercentage}%. Perfect!` :
+        `You're at ${syncPercentage}% sync. ${userTempoBpm > spotifyBpm ? 'Slow down slightly.' : 'Speed up slightly.'}`;
+      R1.speak({text: feedback, speed: 1.0});
+    }
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+
+  // Fetch Spotify BPM if available
+  window.onPluginMessage = function(data) {
+    if (data.type === 'playerStatus' && data.bpm) {
+      spotifyBpm = data.bpm;
+      updateInfo();
+      drawCanvas();
+    }
+  };
+
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#764ba2', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

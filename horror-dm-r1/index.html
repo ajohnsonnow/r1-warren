@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+  <title>Horror DM</title>
+  <script src="../tools/shared/r1-sdk-helpers.js"></script>
+  <script src="../tools/shared/r1-stats-engine.js"></script>
+  <script src="../tools/shared/r1-backend-client.js"></script>
+  <script src="../tools/shared/r1-tipjar.js"></script>
+  <script src="../tools/shared/r1-gamification.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 240px; height: 282px; overflow: hidden; background: #08050a; color: #d9c5e8; font-family: serif; }
+
+    #scene-img { display: block; width: 240px; height: 200px; object-fit: cover; background: #000; filter: contrast(1.1) brightness(0.85); }
+
+    #scene-label {
+      position: absolute; top: 170px; left: 0; right: 0;
+      text-align: center; font-size: 11px; font-weight: bold;
+      color: #e0cfee; text-shadow: 0 0 4px #000, 0 1px 3px #000;
+      padding: 2px 4px; font-style: italic;
+    }
+
+    #status-bar {
+      position: absolute; top: 200px; left: 0; right: 0; height: 32px;
+      background: rgba(5,2,10,0.85);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 11px;
+      border-bottom: 1px solid #4a2a6a;
+    }
+    #hp-text { color: #c08ad0; }
+    #gold-text { color: #b8a0d8; }
+    #loc-text { color: #8844aa; }
+
+    #choices {
+      position: absolute; top: 232px; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; background: #0c0710;
+    }
+    .choice-btn {
+      display: block; width: 100%; min-height: 44px; padding: 10px 8px;
+      background: #120a18; border: none; border-bottom: 1px solid #241430;
+      color: #d9c5e8; font-size: 11px; text-align: left; cursor: pointer; font-family: serif;
+    }
+    .choice-btn.active { background: #2a1840; color: #e8c5ff; }
+    .choice-btn:active { background: #382050; }
+
+    #sheet-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(4,2,8,0.96); padding: 12px; overflow-y: auto;
+      font-size: 11px; line-height: 1.6; z-index: 10; font-family: serif;
+    }
+    #sheet-overlay h2 { font-size: 13px; margin-bottom: 8px; color: #8844aa; font-style: italic; }
+    #sheet-close {
+      display: block; width: 100%; min-height: 44px; margin-top: 12px;
+      background: #4a2a6a; border: none; color: #eee; font-size: 12px; cursor: pointer;
+    }
+
+    #loading {
+      display: none; position: absolute; inset: 0;
+      background: rgba(0,0,0,0.7); align-items: center; justify-content: center;
+      font-size: 12px; color: #8844aa; z-index: 5; font-style: italic;
+    }
+    #loading.show { display: flex; }
+  </style>
+</head>
+<body>
+
+  <img id="scene-img" src="" alt="scene" width="240" height="200">
+  <div id="scene-label">Horror DM</div>
+
+  <div id="status-bar">
+    <span id="hp-text">SAN:20/20</span>
+    <span id="loc-text">Arkham</span>
+    <span id="gold-text">CLUES:0</span>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="sheet-overlay">
+    <h2>Investigator's Journal</h2>
+    <div id="sheet-content"></div>
+    <button id="sheet-close">Close</button>
+  </div>
+
+  <div id="loading">Whispers...</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const R1StatsConfig = {
+    appId: 'horror-dm-r1',
+    appName: 'Horror DM',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+
+  const THEME = 'cosmic Lovecraftian horror investigation - sanity points, eldritch creatures, forbidden knowledge, 1920s New England setting';
+  const IMAGE_STYLE = 'dark horror atmospheric fog gothic architecture ominous shadows Lovecraftian';
+  const AMBIENT_FREQ_A = 38;
+  const AMBIENT_FREQ_B = 41;
+  const STARTING_LOCATION = 'Arkham, 1923, outside the old Marsh estate';
+
+  const DEFAULT_STATE = {
+    hp: 20, maxHp: 20, gold: 0, level: 1, xp: 0,
+    location: STARTING_LOCATION,
+    inventory: [], questFlags: {}, log: [],
+    characterClass: 'investigator'
+  };
+
+  let state = loadState();
+  let prevHp = state.hp;
+  let prevGold = state.gold;
+  let lastNarration = '';
+  let selectedChoice = 0;
+  let choices = [];
+  let imageCache = {};
+  let sheetOpen = false;
+
+  function loadState() {
+    const raw = R1.storageGet('state_' + R1StatsConfig.appId);
+    if (!raw) return Object.assign({}, DEFAULT_STATE);
+    try { return JSON.parse(raw); } catch (e) { return Object.assign({}, DEFAULT_STATE); }
+  }
+
+  function saveState() {
+    R1.storageSet('state_' + R1StatsConfig.appId, JSON.stringify(state));
+  }
+
+  let ambientCtx = null;
+
+  function startAmbient() {
+    if (ambientCtx) return;
+    try {
+      ambientCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const gain = ambientCtx.createGain();
+      gain.connect(ambientCtx.destination);
+      gain.gain.value = 0.035;
+      const oA = ambientCtx.createOscillator();
+      oA.type = 'sine'; oA.frequency.value = AMBIENT_FREQ_A; oA.connect(gain); oA.start();
+      const oB = ambientCtx.createOscillator();
+      oB.type = 'sine'; oB.frequency.value = AMBIENT_FREQ_B; oB.connect(gain); oB.start();
+    } catch (e) {}
+  }
+
+  function playSFX(type) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const sfxMap = {
+        sword:      { type: 'sawtooth', startFreq: 800,  endFreq: 100,  dur: 0.3, g: 0.22 },
+        footstep:   { type: 'sine',     startFreq: 80,   endFreq: 80,   dur: 0.1, g: 0.12 },
+        magic:      { type: 'sine',     startFreq: 2000, endFreq: 4000, dur: 0.5, g: 0.18 },
+        door_creak: { type: 'sawtooth', startFreq: 200,  endFreq: 60,   dur: 1.2, g: 0.22 },
+        victory:    { type: 'sine',     startFreq: 523,  endFreq: 784,  dur: 0.6, g: 0.22 },
+        hurt:       { type: 'sawtooth', startFreq: 300,  endFreq: 80,   dur: 0.2, g: 0.28 },
+        gold:       { type: 'sine',     startFreq: 1046, endFreq: 1046, dur: 0.15, g: 0.18 },
+        whisper:    { type: 'sawtooth', startFreq: 180,  endFreq: 70,   dur: 1.4, g: 0.14 }
+      };
+      const s = sfxMap[type] || sfxMap.footstep;
+      osc.type = s.type;
+      osc.frequency.setValueAtTime(s.startFreq, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(s.endFreq, 1), ctx.currentTime + s.dur);
+      gain.gain.setValueAtTime(s.g, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + s.dur);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + s.dur);
+    } catch (e) {}
+  }
+
+  function updateLED(eventHint) {
+    if (state.hp <= 0) { R1.setLED('off'); return; }
+    if (eventHint === 'clue')      { R1.blinkLED('white', { interval: 500 }); return; }
+    if (eventHint === 'sanityLoss'){ R1.blinkLED('red', { interval: 400 }); return; }
+    R1.setLED('off');
+  }
+
+  function buildImageUrl(prompt, seed) {
+    const encoded = encodeURIComponent(prompt + ', ' + IMAGE_STYLE);
+    return 'https://image.pollinations.ai/prompt/' + encoded + '?width=240&height=200&nologo=true&seed=' + seed;
+  }
+
+  function setSceneImage(prompt) {
+    if (!prompt) return;
+    let url = imageCache[prompt];
+    if (!url) {
+      url = buildImageUrl(prompt, Math.floor(Math.random() * 9999));
+      imageCache[prompt] = url;
+    }
+    document.getElementById('scene-img').src = url;
+  }
+
+  function preloadImages(prompts) {
+    (prompts || []).forEach(function(p, i) {
+      if (p && !imageCache[p]) {
+        const img = new Image();
+        const url = buildImageUrl(p, Date.now() + i);
+        img.src = url;
+        imageCache[p] = url;
+      }
+    });
+  }
+
+  function updateStatus() {
+    document.getElementById('hp-text').textContent = 'SAN:' + state.hp + '/' + state.maxHp;
+    document.getElementById('gold-text').textContent = 'CLUES:' + state.gold;
+    document.getElementById('loc-text').textContent = String(state.location).slice(0, 14);
+  }
+
+  function renderChoices(list) {
+    choices = (list && list.length) ? list.slice(0, 4) : ['Continue'];
+    selectedChoice = 0;
+    const container = document.getElementById('choices');
+    container.innerHTML = '';
+    choices.forEach(function(text, i) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = text;
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('pointerdown', function() { selectChoice(i); });
+      container.appendChild(btn);
+    });
+  }
+
+  function highlightChoice(idx) {
+    selectedChoice = Math.max(0, Math.min(choices.length - 1, idx));
+    const btns = document.querySelectorAll('.choice-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === selectedChoice);
+    }
+  }
+
+  function selectChoice(idx) {
+    if (idx < 0 || idx >= choices.length) return;
+    playSFX('footstep');
+    sendToLLM(choices[idx]);
+  }
+
+  function showLoading(on) {
+    document.getElementById('loading').classList.toggle('show', on);
+  }
+
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    const overlay = document.getElementById('sheet-overlay');
+    overlay.style.display = sheetOpen ? 'block' : 'none';
+    if (sheetOpen) {
+      document.getElementById('sheet-content').innerHTML =
+        '<b>Role:</b> ' + state.characterClass + '<br>' +
+        '<b>Sanity:</b> ' + state.hp + '/' + state.maxHp + '<br>' +
+        '<b>Clues:</b> ' + state.gold + '<br>' +
+        '<b>Location:</b> ' + state.location + '<br>' +
+        '<b>Evidence:</b> ' + (state.inventory.length ? state.inventory.join(', ') : 'none');
+    }
+  }
+
+  function buildSystemPrompt(playerAction) {
+    return 'You are a Keeper for a ' + THEME + '.\n' +
+      'The investigator: Role=' + state.characterClass + ', Sanity=' + state.hp + '/' + state.maxHp +
+      ', Clues=' + state.gold + ', Location=' + state.location + '.\n' +
+      'Recent events: ' + state.log.slice(-3).join(' | ') + '\n' +
+      'Player action: ' + playerAction + '\n\n' +
+      'Respond ONLY as valid JSON:\n' +
+      '{"narration":"string","sfx":"string|null","imagePrompt":"string","nextImagePrompts":["string","string"],"choices":["string","string","string"],"hp":number,"gold":number}\n\n' +
+      'IMPORTANT: hp here represents SANITY. It DECREASES when the investigator witnesses eldritch horrors, reads forbidden tomes, or encounters non-Euclidean geometry. gold represents CLUES discovered.\n' +
+      'sfx: one of sword/footstep/magic/door_creak/victory/hurt/gold/whisper or null.\n' +
+      'imagePrompt: ominous scene (style: ' + IMAGE_STYLE + ').\n' +
+      'nextImagePrompts: 2 prompts for likely next scenes.\n' +
+      'choices: 2-3 options max 30 chars each.\n' +
+      'Narration under 120 words. Slow-burn dread. Maintain continuity.';
+  }
+
+  function parseResponse(raw) {
+    try {
+      const json = JSON.parse(raw);
+      return {
+        narration: typeof json.narration === 'string' ? json.narration : raw,
+        sfx: json.sfx == null ? null : json.sfx,
+        imagePrompt: typeof json.imagePrompt === 'string' ? json.imagePrompt : '',
+        nextImagePrompts: Array.isArray(json.nextImagePrompts) ? json.nextImagePrompts : [],
+        choices: (Array.isArray(json.choices) && json.choices.length) ? json.choices : ['Continue'],
+        hp: typeof json.hp === 'number' ? json.hp : state.hp,
+        gold: typeof json.gold === 'number' ? json.gold : state.gold
+      };
+    } catch (e) {
+      return { narration: raw, sfx: null, imagePrompt: '', nextImagePrompts: [], choices: ['Continue'], hp: state.hp, gold: state.gold };
+    }
+  }
+
+  function sendToLLM(playerAction) {
+    showLoading(true);
+    renderChoices([]);
+    const prompt = buildSystemPrompt(playerAction);
+    try {
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    } catch (e) {
+      showLoading(false);
+      lastNarration = 'The lines go dead. Something in the walls listens. Try again.';
+      speak(lastNarration);
+      renderChoices(['Press on', 'Flee', 'Light a lantern']);
+    }
+  }
+
+  function resetToMadness() {
+    state = Object.assign({}, DEFAULT_STATE);
+    prevHp = state.hp;
+    prevGold = state.gold;
+    saveState();
+    lastNarration = 'Your mind shatters irreparably. You wake in Arkham Asylum, a new soul, remembering nothing but the shapes between the stars.';
+    speak(lastNarration);
+    setSceneImage('dark asylum cell moonlight barred window lovecraftian horror');
+    updateStatus();
+    updateLED();
+    renderChoices(['Begin again']);
+  }
+
+  function handleLLMResponse(raw) {
+    showLoading(false);
+    const r = parseResponse(raw);
+
+    state.hp = Math.max(0, Math.min(r.hp, state.maxHp));
+    state.gold = Math.max(0, r.gold);
+    state.log.push(r.narration.slice(0, 80));
+    if (state.log.length > 5) state.log.shift();
+
+    const sanityLost = prevHp - state.hp;
+    const clueFound = state.gold > prevGold;
+    prevHp = state.hp;
+    prevGold = state.gold;
+
+    saveState();
+
+    if (state.hp <= 0) {
+      updateStatus();
+      updateLED('sanityLoss');
+      resetToMadness();
+      return;
+    }
+
+    updateStatus();
+    let hint = null;
+    if (clueFound) hint = 'clue';
+    else if (sanityLost > 0) hint = 'sanityLoss';
+    updateLED(hint);
+
+    lastNarration = r.narration;
+    document.getElementById('scene-label').textContent = state.location;
+
+    if (r.imagePrompt) setSceneImage(r.imagePrompt);
+    if (r.sfx) playSFX(r.sfx);
+    speak(r.narration);
+
+    preloadImages(r.nextImagePrompts);
+    renderChoices(r.choices);
+  }
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const text = (data.text || '').trim();
+      if (text) sendToLLM(text);
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      if (typeof data.text === 'string') handleLLMResponse(data.text);
+      else if (typeof data.content === 'string') handleLLMResponse(data.content);
+    }
+  };
+
+  window.addEventListener('message', function(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d === 'string') return;
+    if (d.type === 'llmResponse' || d.type === 'message') {
+      const txt = typeof d.text === 'string' ? d.text : (typeof d.content === 'string' ? d.content : '');
+      if (txt) handleLLMResponse(txt);
+    }
+  });
+
+  document.addEventListener('longPressStart', function() {
+    try { CreationVoiceHandler.postMessage('start'); } catch (e) {}
+  });
+  document.addEventListener('longPressEnd', function() {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  });
+  document.addEventListener('sideClick', function() {
+    if (lastNarration) speak(lastNarration);
+  });
+  document.addEventListener('doubleSideClick', function() {
+    toggleSheet();
+  });
+  document.addEventListener('scrollUp', function() {
+    highlightChoice(selectedChoice - 1);
+  });
+  document.addEventListener('scrollDown', function() {
+    highlightChoice(selectedChoice + 1);
+  });
+
+  document.getElementById('sheet-close').addEventListener('pointerdown', toggleSheet);
+
+  window.addEventListener('devicemotion', function(e) {
+    const x = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x) ?? 0;
+    const y = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y) ?? 0;
+    const z = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.z) ?? 0;
+    if ((Math.abs(x) + Math.abs(y) + Math.abs(z)) > 30 && !sheetOpen) {
+      playSFX('whisper');
+    }
+  });
+
+  function init() {
+    updateStatus();
+    updateLED();
+    startAmbient();
+    setSceneImage('gothic marsh estate fog moonlight lovecraftian horror 1920s ominous');
+    speak('Horror DM. You stand where no one should. Long press to speak. Side click repeats. Double click for your journal.');
+    sendToLLM('Begin the investigation. The investigator arrives at ' + state.location + '. Establish an ominous scene.');
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

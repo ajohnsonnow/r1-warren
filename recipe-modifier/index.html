@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Recipe Modifier</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        #screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .mode {
+            font-size: 13px;
+            color: #888;
+            text-align: center;
+            margin: 6px 0;
+        }
+        .modification {
+            font-size: 14px;
+            font-weight: 500;
+            color: #10b981;
+            margin: 8px 0;
+        }
+        .explanation {
+            font-size: 12px;
+            line-height: 1.5;
+            margin: 8px 0;
+            padding: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+        }
+        .substitutions {
+            font-size: 11px;
+            margin: 8px 0;
+            padding: 8px;
+            background: rgba(16, 185, 129, 0.1);
+            border-radius: 4px;
+        }
+        .sub-item {
+            margin: 4px 0;
+        }
+        .sub-from {
+            color: #f87171;
+        }
+        .sub-to {
+            color: #10b981;
+        }
+        .tip {
+            font-size: 11px;
+            color: #666;
+            text-align: center;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div id="screen">
+        <h1>Recipe Modifier</h1>
+        <div class="mode" id="mode">Tap to speak</div>
+        <div class="modification" id="modification">Ready to adapt recipes</div>
+        <div class="explanation" id="explanation">
+            Ask me to: make a recipe vegan, scale for 2 people, substitute eggs, make it gluten-free, or adapt for allergies.
+        </div>
+        <div class="tip" id="tip">e.g., "Make this recipe vegan"</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+
+    <script>
+        const R1StatsConfig = {
+            appName: "recipe-modifier",
+            version: "1.0.0",
+            category: "Home",
+            features: ["voice", "tts", "llm"]
+        };
+    </script>
+
+    <script>
+        (function(){"use strict";
+
+        const substitutionLibrary = {
+            vegan: {
+                title: "Vegan Adaptation",
+                description: "Remove all animal products while maintaining moisture, binding, and richness.",
+                substitutions: [
+                    { ingredient: "Butter (1 cup)", replacement: "Coconut oil (1 cup)", reason: "1:1 replacement, similar fat content" },
+                    { ingredient: "Eggs (1 large)", replacement: "Flax egg: 1 tbsp ground flax + 2.5 tbsp water", reason: "Binds and adds moisture" },
+                    { ingredient: "Milk (1 cup)", replacement: "Almond/oat/soy milk (1 cup)", reason: "1:1 liquid replacement" },
+                    { ingredient: "Honey (1 cup)", replacement: "Maple syrup or agave (1 cup)", reason: "Same sweetness, slight flavor shift" },
+                    { ingredient: "Greek yogurt (1 cup)", replacement: "Coconut yogurt or applesauce (1 cup)", reason: "Adds moisture and tang" },
+                    { ingredient: "Cheese (1 cup shredded)", replacement: "Nutritional yeast (0.25 cup) + cashew cream", reason: "Savory depth + creaminess" }
+                ]
+            },
+            glutenfree: {
+                title: "Gluten-Free",
+                description: "Replace wheat flour with gluten-free alternatives. Ratios vary by flour type.",
+                substitutions: [
+                    { ingredient: "All-purpose flour (1 cup)", replacement: "Brown rice flour (1 cup)", reason: "Best for cookies, slightly dense" },
+                    { ingredient: "All-purpose flour (1 cup)", replacement: "GF flour blend (1 cup)", reason: "Xanthan gum included, best overall" },
+                    { ingredient: "All-purpose flour (1 cup)", replacement: "Almond flour (0.75 cup)", reason: "Very fine, good for cakes" },
+                    { ingredient: "Wheat pasta", replacement: "Rice or corn pasta", reason: "1:1 cooking time, slightly different texture" },
+                    { ingredient: "Breadcrumbs (1 cup)", replacement: "Crushed GF crackers or almond flour", reason: "Binds and coats equally well" },
+                    { ingredient: "Soy sauce", replacement: "Tamari (wheat-free soy)", reason: "Same umami, guaranteed GF" }
+                ]
+            },
+            dairyfree: {
+                title: "Dairy-Free",
+                description: "Remove milk, cheese, butter, and cream. Keep moisture and richness.",
+                substitutions: [
+                    { ingredient: "Milk (1 cup)", replacement: "Oat/almond/coconut milk (1 cup)", reason: "1:1 liquid swap" },
+                    { ingredient: "Butter (1 cup)", replacement: "Coconut oil or vegan butter (1 cup)", reason: "Same fat content" },
+                    { ingredient: "Cream (1 cup)", replacement: "Coconut cream or cashew cream (1 cup)", reason: "Rich, similar texture" },
+                    { ingredient: "Cheese (1 cup)", replacement: "Nutritional yeast + oil-based cashew spread", reason: "Umami + creaminess" },
+                    { ingredient: "Yogurt (1 cup)", replacement: "Coconut yogurt or applesauce (1 cup)", reason: "Moisture and tang" },
+                    { ingredient: "Sour cream (1 cup)", replacement: "Coconut yogurt + lime juice (1 cup)", reason: "Tanginess from acid" }
+                ]
+            },
+            eggfree: {
+                title: "Egg-Free",
+                description: "Replace eggs for binding and leavening. Choose based on recipe purpose.",
+                substitutions: [
+                    { ingredient: "Eggs (1 large) - Binding", replacement: "Flax egg: 1 tbsp ground flax + 2.5 tbsp water", reason: "Best for cookies, brownies" },
+                    { ingredient: "Eggs (1 large) - Leavening", replacement: "1 tbsp baking powder + 0.25 cup water", reason: "For cakes and cupcakes" },
+                    { ingredient: "Eggs (1 large) - Moisture", replacement: "0.25 cup applesauce or banana puree", reason: "For quick breads, muffins" },
+                    { ingredient: "Eggs (3) - Cake", replacement: "Aquafaba (1 cup) or 1 cup applesauce", reason: "Bulk and moisture" },
+                    { ingredient: "Eggs (1) - Omelets", replacement: "Tofu scramble: 1/2 cup crumbled firm tofu + turmeric + nutritional yeast", reason: "Texture and color" }
+                ]
+            },
+            allergies: {
+                title: "Common Allergen Swaps",
+                description: "For nut, soy, shellfish, sesame allergies.",
+                substitutions: [
+                    { ingredient: "Peanut butter", replacement: "Sunflower seed butter (1:1)", reason: "Same consistency, less common allergen" },
+                    { ingredient: "Tree nuts (almonds, walnuts)", replacement: "Seeds: sunflower, pumpkin, sesame", reason: "Similar crunch and nutrition" },
+                    { ingredient: "Soy sauce", replacement: "Coconut aminos or tamari", reason: "Same umami, soy-free" },
+                    { ingredient: "Sesame tahini", replacement: "Sunflower seed butter", reason: "Same consistency without sesame" },
+                    { ingredient: "Shellfish", replacement: "Firm white fish or mushrooms (umami)", reason: "Similar depth and texture" },
+                    { ingredient: "Sesame seeds", replacement: "Sunflower seeds or hemp seeds", reason: "Same nutrition, safe substitute" }
+                ]
+            },
+            scaling: {
+                title: "Scaling Tips",
+                description: "Adjust recipe for different servings.",
+                substitutions: [
+                    { ingredient: "Halving", replacement: "Divide all by 2 (except spices: use 0.75× instead)", reason: "Spices become too intense when halved exactly" },
+                    { ingredient: "Doubling", replacement: "Multiply by 2 (except salt/spices: use 1.5×)", reason: "Prevents over-seasoning" },
+                    { ingredient: "Cooking time when halving", replacement: "Usually reduce by 25% (not 50%)", reason: "Cooking is non-linear; food still needs time" },
+                    { ingredient: "Baking time when doubling", replacement: "Add 10-15 minutes", reason: "Thicker layers need more heat penetration" },
+                    { ingredient: "Liquid ratio", replacement: "Don't scale 1:1; thick dishes need less scaling", reason: "Evaporation rate doesn't scale linearly" }
+                ]
+            }
+        };
+
+        const state = {
+            currentModification: null,
+            isListening: false
+        };
+
+        function init() {
+            setupEventListeners();
+            renderScreen();
+        }
+
+        function renderScreen() {
+            const mode = document.getElementById("mode");
+            const modification = document.getElementById("modification");
+            const explanation = document.getElementById("explanation");
+            const tip = document.getElementById("tip");
+
+            if (state.currentModification === null) {
+                mode.textContent = "Tap to speak";
+                modification.textContent = "Ready";
+                explanation.textContent = "Ask me to: make a recipe vegan, scale for 2 people, substitute eggs, make it gluten-free, or adapt for allergies.";
+                tip.textContent = "e.g., 'Make this recipe vegan'";
+            } else {
+                const mod = substitutionLibrary[state.currentModification];
+                mode.textContent = "Scroll for other modifications";
+                modification.textContent = mod.title;
+                explanation.textContent = mod.description;
+
+                let html = "<div style='font-size: 11px;'>";
+                for (let sub of mod.substitutions.slice(0, 3)) {
+                    html += "<div class='sub-item'><span class='sub-from'>" + sub.ingredient + "</span> → <span class='sub-to'>" + sub.replacement + "</span><br/><span style='color: #888;'>→ " + sub.reason + "</span></div>";
+                }
+                html += "</div>";
+                document.getElementById("substitutions").innerHTML = html || "";
+                tip.textContent = "Tap for full details";
+            }
+        }
+
+        function setupEventListeners() {
+            if (window.R1) {
+                window.R1.onSideClick = function() {
+                    if (state.currentModification === null) {
+                        startListening();
+                    } else {
+                        speakDetails();
+                    }
+                };
+                window.R1.onScrollUp = function() {
+                    if (state.currentModification !== null) {
+                        const keys = Object.keys(substitutionLibrary);
+                        const idx = keys.indexOf(state.currentModification);
+                        state.currentModification = keys[(idx - 1 + keys.length) % keys.length];
+                        renderScreen();
+                    }
+                };
+                window.R1.onScrollDown = function() {
+                    if (state.currentModification !== null) {
+                        const keys = Object.keys(substitutionLibrary);
+                        const idx = keys.indexOf(state.currentModification);
+                        state.currentModification = keys[(idx + 1) % keys.length];
+                        renderScreen();
+                    }
+                };
+            }
+        }
+
+        function startListening() {
+            speak("What recipe modification do you need? Vegan, gluten-free, dairy-free, egg-free, allergen substitutions, or scaling?");
+            if (window.R1 && window.R1.transcribeAudio) {
+                window.R1.transcribeAudio({ duration: 10000 }, function(transcription) {
+                    processRequest(transcription);
+                });
+            }
+        }
+
+        function processRequest(text) {
+            const t = text.toLowerCase();
+            const keywords = {
+                vegan: ["vegan", "plant-based", "no animal"],
+                glutenfree: ["gluten-free", "gluten free", "no gluten"],
+                dairyfree: ["dairy-free", "dairy free", "no dairy"],
+                eggfree: ["egg-free", "egg free", "no eggs"],
+                allergies: ["allergy", "allergen", "allergic", "nuts", "soy", "shellfish"],
+                scaling: ["scale", "double", "half", "servings", "people"]
+            };
+
+            for (let key in keywords) {
+                if (keywords[key].some(kw => t.includes(kw))) {
+                    state.currentModification = key;
+                    renderScreen();
+                    const mod = substitutionLibrary[key];
+                    speak("Here are the " + mod.title.toLowerCase() + " substitutions. " + mod.description);
+                    return;
+                }
+            }
+
+            speak("I didn't catch that. Try asking for vegan, gluten-free, dairy-free, egg-free, allergies, or scaling.");
+        }
+
+        function speakDetails() {
+            const mod = substitutionLibrary[state.currentModification];
+            let text = mod.title + ". " + mod.description + ". ";
+            for (let sub of mod.substitutions) {
+                text += sub.ingredient + " becomes " + sub.replacement + ". ";
+            }
+            speak(text);
+        }
+
+        function speak(text) {
+            if (window.R1 && window.R1.speakText) {
+                window.R1.speakText(text);
+            }
+        }
+
+        window.onPluginMessage = function(msg) {
+            if (msg.type === "resumed") {
+                renderScreen();
+            }
+        };
+
+        init();
+
+        })();
+    </script>
+</body>
+</html>

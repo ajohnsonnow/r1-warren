@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cloud Spotter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .cloud-type { font-size: 14px; font-weight: 600; color: #1dd1a1; margin: 8px 0; }
+    .prediction { font-size: 12px; color: #bdc3c7; margin: 8px; line-height: 1.4; text-align: center; }
+    .guide { flex: 1; width: 100%; padding: 8px; overflow-y: auto; font-size: 11px; background: #1a1a2e; border-radius: 4px; margin: 4px; }
+    .guide-item { margin: 6px 0; }
+    .guide-name { font-weight: 600; color: #1dd1a1; }
+    button { background: #16a085; border: none; color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 12px; width: 90%; min-height: 44px; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <h1>Cloud Spotter</h1>
+  <div class="cloud-type" id="cloudType">Cloud Guide</div>
+  <div class="prediction" id="prediction">Tap to capture clouds</div>
+  <div class="guide" id="guide">
+    <div class="guide-item">
+      <div class="guide-name">Cumulus</div>
+      <div>Puffy white clouds, fair weather</div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-name">Stratus</div>
+      <div>Flat gray layer, overcast</div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-name">Cirrus</div>
+      <div>Thin feathery wisps, high altitude</div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-name">Cumulonimbus</div>
+      <div>Tall anvil shape, thunderstorms</div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-name">Altocumulus</div>
+      <div>Small white patches, mid-altitude</div>
+    </div>
+  </div>
+  <button id="captureBtn">Capture Sky</button>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'cloud-spotter', appName: 'Cloud Spotter', version: '1.0.0', category: 'Nature', author: 'Anth' };
+  (function(){"use strict";
+    let cloudType = '';
+    let prediction = '';
+
+    document.getElementById('captureBtn').addEventListener('pointerdown', () => {
+      speak('Capturing image');
+      if (window.creation && window.creation.captureImage) {
+        window.creation.captureImage().then(blob => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            window.creation.sendMessage({
+              type: 'llm',
+              image: reader.result,
+              prompt: 'Identify the cloud type in this image (cumulus, stratus, cirrus, cumulonimbus, altostratus, altocumulus, etc.) and briefly explain what weather it predicts.'
+            });
+          };
+          reader.readAsDataURL(blob);
+        });
+      }
+    });
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        const response = data.response || 'Cloud identified';
+        const lines = response.split('\n');
+        cloudType = lines[0] || 'Unknown Cloud';
+        prediction = lines[1] || 'Check conditions';
+        document.getElementById('cloudType').textContent = cloudType;
+        document.getElementById('prediction').textContent = prediction;
+        speak(cloudType + '. ' + prediction);
+      }
+    };
+
+    document.addEventListener('sideClick', () => {
+      speak('Capturing image');
+      if (window.creation && window.creation.captureImage) {
+        window.creation.captureImage().then(blob => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            window.creation.sendMessage({
+              type: 'llm',
+              image: reader.result,
+              prompt: 'Identify the cloud type in this image (cumulus, stratus, cirrus, cumulonimbus, altostratus, altocumulus, etc.) and briefly explain what weather it predicts.'
+            });
+          };
+          reader.readAsDataURL(blob);
+        });
+      }
+    });
+
+    document.addEventListener('scrollDown', () => {
+      const guides = document.querySelectorAll('.guide-item');
+      if (guides.length > 0) {
+        let next = document.querySelector('.guide-item.active');
+        if (next) {
+          next.classList.remove('active');
+          next = next.nextElementSibling || guides[0];
+        } else {
+          next = guides[0];
+        }
+        next.classList.add('active');
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

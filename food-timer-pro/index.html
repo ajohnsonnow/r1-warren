@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Food Timer Pro</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        #screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .timer-list {
+            flex: 1;
+            overflow-y: auto;
+            margin: 8px 0;
+        }
+        .timer-item {
+            background: rgba(255,255,255,0.08);
+            padding: 8px;
+            margin: 6px 0;
+            border-radius: 6px;
+            border-left: 3px solid;
+            font-size: 12px;
+        }
+        .timer-item.green {
+            border-color: #22c55e;
+        }
+        .timer-item.amber {
+            border-color: #f59e0b;
+        }
+        .timer-item.red {
+            border-color: #ef4444;
+        }
+        .timer-name {
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+        .timer-display {
+            font-size: 16px;
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+        }
+        .timer-bar {
+            width: 100%;
+            height: 3px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+        .timer-progress {
+            height: 100%;
+            background: currentColor;
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+        .controls {
+            font-size: 12px;
+            text-align: center;
+            margin-top: 8px;
+            color: #888;
+        }
+        .status {
+            font-size: 11px;
+            color: #666;
+            text-align: center;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div id="screen">
+        <h1>Food Timer Pro</h1>
+        <div class="timer-list" id="timer-list">
+            <div class="status">Say: "Set a timer for pasta 10 minutes"</div>
+        </div>
+        <div class="controls">Tap to add timer | Scroll to remove</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+
+    <script>
+        const R1StatsConfig = {
+            appName: "food-timer-pro",
+            version: "1.0.0",
+            category: "Home",
+            features: ["voice", "tts", "storage"]
+        };
+    </script>
+
+    <script>
+        (function(){"use strict";
+
+        const state = {
+            timers: [],
+            updateInterval: null
+        };
+
+        function init() {
+            setupEventListeners();
+            startUpdates();
+            loadState();
+            renderScreen();
+        }
+
+        function renderScreen() {
+            const list = document.getElementById("timer-list");
+            list.innerHTML = "";
+
+            if (state.timers.length === 0) {
+                list.innerHTML = "<div class='status' style='padding-top: 20px; text-align: center;'>No active timers</div>";
+            } else {
+                for (let i = 0; i < state.timers.length; i++) {
+                    const timer = state.timers[i];
+                    const remaining = Math.max(0, timer.targetMs - (Date.now() - timer.startTime));
+                    const totalDuration = timer.targetMs;
+                    const progress = Math.min(100, ((totalDuration - remaining) / totalDuration) * 100);
+
+                    const mins = Math.floor(remaining / 60000);
+                    const secs = Math.floor((remaining % 60000) / 1000);
+
+                    let colorClass = "green";
+                    if (remaining < 60000) colorClass = "amber";
+                    if (remaining < 1000) colorClass = "red";
+
+                    const elem = document.createElement("div");
+                    elem.className = "timer-item " + colorClass;
+                    elem.innerHTML = `
+                        <div class="timer-name">${timer.name}</div>
+                        <div class="timer-display">${mins < 10 ? "0" : ""}${mins}:${secs < 10 ? "0" : ""}${secs}</div>
+                        <div class="timer-bar"><div class="timer-progress" style="width: ${progress}%; background-color: ${colorClass === 'green' ? '#22c55e' : (colorClass === 'amber' ? '#f59e0b' : '#ef4444')};"></div></div>
+                    `;
+                    elem.onclick = function(e) {
+                        e.stopPropagation();
+                        removeTimer(i);
+                    };
+                    list.appendChild(elem);
+                }
+            }
+        }
+
+        function setupEventListeners() {
+            if (window.R1) {
+                window.R1.onSideClick = function() {
+                    startListening();
+                };
+                window.R1.onScrollDown = function() {
+                    if (state.timers.length > 0) {
+                        removeTimer(state.timers.length - 1);
+                    }
+                };
+                window.R1.onScrollUp = function() {
+                    if (state.timers.length > 0) {
+                        removeTimer(0);
+                    }
+                };
+            }
+        }
+
+        function startListening() {
+            speak("Set a timer. Say the food name and duration. For example: pasta 10 minutes, or chicken 25 minutes.");
+            if (window.R1 && window.R1.transcribeAudio) {
+                window.R1.transcribeAudio({ duration: 10000 }, function(transcription) {
+                    parseAndAddTimers(transcription);
+                });
+            }
+        }
+
+        function parseAndAddTimers(text) {
+            const text_lower = text.toLowerCase();
+            const parts = text_lower.split(/(?:and|comma|,)/);
+
+            for (let part of parts) {
+                const match = part.match(/([a-z\s]+?)(\d+)\s*(minutes?|secs?|hours?)/);
+                if (match) {
+                    const name = match[1].trim();
+                    const duration = parseInt(match[2]);
+                    const unit = match[3];
+
+                    let ms = duration * 1000;
+                    if (unit.includes("min")) ms = duration * 60000;
+                    if (unit.includes("hour")) ms = duration * 3600000;
+
+                    if (name && ms > 0) {
+                        addTimer(name, ms);
+                    }
+                }
+            }
+
+            if (state.timers.length === 0) {
+                speak("I couldn't parse that. Try: pasta 10 minutes, chicken 25 minutes.");
+            } else {
+                speak("Timers set. " + state.timers.map(t => t.name + " for " + formatDuration(t.targetMs)).join(", "));
+            }
+        }
+
+        function addTimer(name, ms) {
+            const timer = {
+                id: Date.now() + Math.random(),
+                name: name.charAt(0).toUpperCase() + name.slice(1),
+                startTime: Date.now(),
+                targetMs: ms
+            };
+            state.timers.push(timer);
+            saveState();
+            renderScreen();
+            triggerLED(timer);
+        }
+
+        function removeTimer(index) {
+            if (index >= 0 && index < state.timers.length) {
+                state.timers.splice(index, 1);
+                saveState();
+                renderScreen();
+            }
+        }
+
+        function startUpdates() {
+            state.updateInterval = setInterval(() => {
+                renderScreen();
+
+                for (let i = 0; i < state.timers.length; i++) {
+                    const timer = state.timers[i];
+                    const remaining = Math.max(0, timer.targetMs - (Date.now() - timer.startTime));
+
+                    if (remaining === 0) {
+                        speak(timer.name + " is done!");
+                        triggerCompletion(timer);
+                        removeTimer(i);
+                        i--;
+                    }
+                }
+            }, 500);
+        }
+
+        function triggerLED(timer) {
+            if (window.R1 && window.R1.blinkLED) {
+                const cleanup = window.R1.blinkLED({ color: "cyan", duration: 200 });
+            }
+        }
+
+        function triggerCompletion(timer) {
+            if (window.R1 && window.R1.blinkLED) {
+                const cleanup = window.R1.blinkLED({ color: "green", duration: 500 });
+            }
+        }
+
+        function formatDuration(ms) {
+            const mins = Math.floor(ms / 60000);
+            if (mins >= 60) {
+                return Math.floor(mins / 60) + " hour" + (Math.floor(mins / 60) !== 1 ? "s" : "");
+            }
+            return mins + " minute" + (mins !== 1 ? "s" : "");
+        }
+
+        function speak(text) {
+            if (window.R1 && window.R1.speakText) {
+                window.R1.speakText(text);
+            }
+        }
+
+        function saveState() {
+            if (window.R1 && window.R1.storageSet) {
+                window.R1.storageSet("food-timer-pro-timers", JSON.stringify(state.timers.map(t => ({
+                    name: t.name,
+                    startTime: t.startTime,
+                    targetMs: t.targetMs
+                }))));
+            }
+        }
+
+        function loadState() {
+            if (window.R1 && window.R1.storageGet) {
+                const saved = window.R1.storageGet("food-timer-pro-timers");
+                if (saved) {
+                    try {
+                        const timers = JSON.parse(saved);
+                        state.timers = timers.filter(t => {
+                            const remaining = t.targetMs - (Date.now() - t.startTime);
+                            return remaining > 0;
+                        });
+                        saveState();
+                    } catch (e) {}
+                }
+            }
+        }
+
+        window.onPluginMessage = function(msg) {
+            if (msg.type === "resumed") {
+                loadState();
+                renderScreen();
+            }
+        };
+
+        init();
+
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Decibel Meter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #level { font-size: 48px; font-weight: bold; text-align: center; margin: 20px 0; }
+    #bar { width: 200px; height: 20px; background: #333; border-radius: 4px; margin: 15px 0; overflow: hidden; }
+    #barFill { height: 100%; background: #2BFF6B; width: 0%; transition: width 0.1s; }
+    #label { font-size: 12px; color: #888; }
+  </style>
+</head>
+<body>
+  <div id="label">Noise Level (approximation)</div>
+  <div id="level">0</div>
+  <div id="bar">
+    <div id="barFill"></div>
+  </div>
+  <div>Press side button to speak reading</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'decibel-meter',
+    appName: 'Decibel Meter',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let samples = [];
+    const maxSamples = 10;
+    let currentLevel = 0;
+    const levelEl = document.getElementById('level');
+    const barFill = document.getElementById('barFill');
+
+    function calculateVariance(arr) {
+      if (arr.length < 2) return 0;
+      const mean = arr.reduce((a, b) => a + b) / arr.length;
+      const variance = arr.reduce((a, b) => a + Math.pow(b - mean, 2)) / arr.length;
+      return Math.sqrt(variance);
+    }
+
+    window.addEventListener('devicemotion', function(e) {
+      const x = e.accelerationIncludingGravity?.x ?? 0;
+      const y = e.accelerationIncludingGravity?.y ?? 0;
+      const z = e.accelerationIncludingGravity?.z ?? 0;
+
+      const mag = Math.sqrt(x * x + y * y + z * z);
+      samples.push(mag);
+      if (samples.length > maxSamples) samples.shift();
+
+      const variance = calculateVariance(samples);
+      currentLevel = Math.min(100, Math.round(variance * 2));
+
+      levelEl.textContent = currentLevel;
+      barFill.style.width = currentLevel + '%';
+
+      let color = '#2BFF6B';
+      if (currentLevel > 70) {
+        color = '#FF2B2B';
+        R1.setLED('red');
+      } else if (currentLevel > 40) {
+        color = '#FFB02B';
+        R1.setLED('white');
+      } else {
+        color = '#2BFF6B';
+        R1.setLED('green');
+      }
+      barFill.style.backgroundColor = color;
+    });
+
+    document.addEventListener('sideClick', function() {
+      speak('Noise level: ' + currentLevel);
+    });
+
+    function init() {}
+    init();
+  })();
+  </script>
+</body>
+</html>

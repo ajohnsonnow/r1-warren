@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Life Chapter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    #app {
+      width: 240px;
+      height: 282px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 14px 10px;
+    }
+
+    #header {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f5c842;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+
+    #subtitle {
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+      margin-bottom: 10px;
+      min-height: 15px;
+    }
+
+    #chapter-title {
+      width: 212px;
+      min-height: 38px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #e8d07a;
+      text-align: center;
+      line-height: 1.3;
+      margin-bottom: 8px;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    #paragraph {
+      width: 212px;
+      flex: 1;
+      font-size: 11px;
+      color: #ccc;
+      line-height: 1.45;
+      text-align: left;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 7;
+      -webkit-box-orient: vertical;
+    }
+
+    #status-bar {
+      margin-top: 8px;
+      width: 212px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 20px;
+    }
+
+    #status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #555;
+      flex-shrink: 0;
+    }
+
+    #status-text {
+      font-size: 11px;
+      color: #888;
+    }
+
+    #hint {
+      margin-top: 6px;
+      font-size: 10px;
+      color: #555;
+      text-align: center;
+    }
+
+    .dot-recording { background: #e03030 !important; animation: pulse 0.7s ease-in-out infinite alternate; }
+    .dot-writing   { background: #f5c842 !important; animation: pulse 1s ease-in-out infinite alternate; }
+    .dot-speaking  { background: #50c878 !important; animation: pulse 0.8s ease-in-out infinite alternate; }
+    .dot-browsing  { background: #c08040 !important; }
+    .dot-idle      { background: #444 !important; }
+
+    @keyframes pulse { from { opacity: 1; } to { opacity: 0.3; } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="header">Life Chapter</div>
+    <div id="subtitle">Your memoir awaits</div>
+    <div id="chapter-title"></div>
+    <div id="paragraph"></div>
+    <div id="status-bar">
+      <div id="status-dot" class="dot-idle"></div>
+      <div id="status-text">ready</div>
+    </div>
+    <div id="hint">Tap to name a chapter</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'life-chapter', appName: 'Life Chapter', version: '1.0.0', category: 'Creative', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── State ──────────────────────────────────────────────────────────────
+    const STATE = { IDLE: 'IDLE', RECORDING: 'RECORDING', WRITING: 'WRITING', BROWSING: 'BROWSING' };
+    let state = STATE.IDLE;
+    let chapters = [];   // [{title, paragraph}]
+    let cursor = 0;
+    let ledCleanup = null;
+    let pendingTitle = null;
+
+    // ── DOM ────────────────────────────────────────────────────────────────
+    const elSubtitle  = document.getElementById('subtitle');
+    const elTitle     = document.getElementById('chapter-title');
+    const elParagraph = document.getElementById('paragraph');
+    const elDot       = document.getElementById('status-dot');
+    const elStatus    = document.getElementById('status-text');
+    const elHint      = document.getElementById('hint');
+
+    // ── LED helpers ────────────────────────────────────────────────────────
+    function clearLED() {
+      if (ledCleanup) { ledCleanup(); ledCleanup = null; }
+      if (typeof R1 !== 'undefined' && R1.setLED) R1.setLED(0, 0, 0);
+    }
+
+    function setWritingLED() {
+      clearLED();
+      if (typeof R1 !== 'undefined' && R1.blinkLED) {
+        ledCleanup = R1.blinkLED(255, 200, 50, 600, 400);
+      }
+    }
+
+    function setBrowsingLED() {
+      clearLED();
+      if (typeof R1 !== 'undefined' && R1.setLED) R1.setLED(100, 60, 0);
+    }
+
+    // ── UI update ──────────────────────────────────────────────────────────
+    function render() {
+      var count = chapters.length;
+
+      if (count === 0) {
+        elSubtitle.textContent  = 'Your memoir awaits';
+        elTitle.textContent     = '';
+        elParagraph.textContent = '';
+        elHint.textContent      = 'Tap to name a chapter';
+      } else {
+        var ch = chapters[cursor];
+        elSubtitle.textContent  = 'Chapter ' + (cursor + 1) + ' of ' + count;
+        elTitle.textContent     = ch.title;
+        elParagraph.textContent = ch.paragraph;
+        elHint.textContent      = 'Tap to add  •  Scroll to browse';
+      }
+
+      if (state === STATE.IDLE) {
+        elDot.className  = 'dot-idle';
+        elStatus.textContent = 'ready';
+      } else if (state === STATE.RECORDING) {
+        elDot.className  = 'dot-recording';
+        elStatus.textContent = 'listening…';
+      } else if (state === STATE.WRITING) {
+        elDot.className  = 'dot-writing';
+        elStatus.textContent = 'writing…';
+      } else if (state === STATE.BROWSING) {
+        elDot.className  = 'dot-browsing';
+        elStatus.textContent = 'browsing';
+      }
+    }
+
+    // ── Storage ────────────────────────────────────────────────────────────
+    function saveChapters() {
+      if (typeof R1 !== 'undefined' && R1.storageSet) {
+        R1.storageSet('chapters', JSON.stringify(chapters));
+      }
+    }
+
+    function loadChapters() {
+      if (typeof R1 !== 'undefined' && R1.storageGet) {
+        var raw = R1.storageGet('chapters');
+        if (raw) {
+          try { chapters = JSON.parse(raw); } catch (e) { chapters = []; console.warn('life-chapter: corrupt storage, resetting', e); }
+        }
+      }
+    }
+
+    // ── TTS helper ─────────────────────────────────────────────────────────
+    function say(text) {
+      if (typeof speak === 'function') speak(text);
+    }
+
+    // ── STT ───────────────────────────────────────────────────────────────
+    function startRecording() {
+      if (state !== STATE.IDLE && state !== STATE.BROWSING) return;
+      state = STATE.RECORDING;
+      render();
+      if (typeof CreationVoiceHandler !== 'undefined') {
+        CreationVoiceHandler.postMessage('start');
+      }
+    }
+
+    function stopRecording() {
+      if (typeof CreationVoiceHandler !== 'undefined') {
+        CreationVoiceHandler.postMessage('stop');
+      }
+    }
+
+    // ── LLM request ────────────────────────────────────────────────────────
+    function requestParagraph(title) {
+      pendingTitle = title;
+      state = STATE.WRITING;
+      render();
+      setWritingLED();
+
+      var prompt = 'Write one paragraph for the memoir chapter titled "' + title +
+        '". Write in evocative, third-person memoir style. 3-4 sentences. Make it lyrical and resonant.';
+
+      if (window.creation && window.creation.sendMessage) {
+        window.creation.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text: prompt }]
+        });
+      }
+    }
+
+    // ── Extract text from a plugin message ────────────────────────────────
+    function extractText(msg, fields) {
+      if (typeof msg === 'string') return msg;
+      if (msg && typeof msg === 'object') {
+        for (var field of fields) {
+          if (msg[field]) return msg[field];
+        }
+      }
+      return '';
+    }
+
+    // ── Handle voice transcript result ─────────────────────────────────────
+    function handleVoiceResult(msg) {
+      var chapterTitle = String(extractText(msg, ['transcript', 'text', 'result', 'message'])).trim();
+      stopRecording();
+      if (chapterTitle) {
+        requestParagraph(chapterTitle);
+      } else {
+        state = chapters.length > 0 ? STATE.BROWSING : STATE.IDLE;
+        render();
+        say('No chapter name heard. Tap to try again.');
+      }
+    }
+
+    // ── Handle LLM paragraph result ────────────────────────────────────────
+    function handleLLMResult(msg) {
+      var paragraph = String(extractText(msg, ['text', 'content', 'result', 'message'])).trim();
+      if (!paragraph) paragraph = 'A chapter without words — but not without meaning.';
+
+      var chapterTitle = pendingTitle || 'Untitled Chapter';
+      pendingTitle = null;
+
+      chapters.push({ title: chapterTitle, paragraph: paragraph });
+      cursor = chapters.length - 1;
+      saveChapters();
+
+      clearLED();
+      setBrowsingLED();
+      state = STATE.BROWSING;
+      render();
+      say(chapterTitle + '. ' + paragraph);
+    }
+
+    // ── onPluginMessage: dispatch by current state ─────────────────────────
+    window.onPluginMessage = function(msg) {
+      if (state === STATE.RECORDING) { handleVoiceResult(msg); return; }
+      if (state === STATE.WRITING)   { handleLLMResult(msg); }
+    };
+
+    // ── Input: sideClick → record a new chapter ────────────────────────────
+    window.addEventListener('sideClick', function() {
+      startRecording();
+    });
+
+    // ── Input: scrollUp → previous chapter ─────────────────────────────────
+    window.addEventListener('scrollUp', function() {
+      if (chapters.length === 0) {
+        say('No chapters yet. Tap to add your first chapter.');
+        return;
+      }
+      cursor = (cursor - 1 + chapters.length) % chapters.length;
+      state = STATE.BROWSING;
+      setBrowsingLED();
+      render();
+      var ch = chapters[cursor];
+      say('Chapter ' + (cursor + 1) + '. ' + ch.title + '. ' + ch.paragraph);
+    });
+
+    // ── Input: scrollDown → next chapter ──────────────────────────────────
+    window.addEventListener('scrollDown', function() {
+      if (chapters.length === 0) {
+        say('No chapters yet. Tap to add your first chapter.');
+        return;
+      }
+      cursor = (cursor + 1) % chapters.length;
+      state = STATE.BROWSING;
+      setBrowsingLED();
+      render();
+      var ch = chapters[cursor];
+      say('Chapter ' + (cursor + 1) + '. ' + ch.title + '. ' + ch.paragraph);
+    });
+
+    // ── Input: doubleSideClick → read entire memoir ────────────────────────
+    window.addEventListener('doubleSideClick', function() {
+      if (chapters.length === 0) {
+        say('Your memoir has no chapters yet. Tap to begin.');
+        return;
+      }
+      state = STATE.BROWSING;
+      setBrowsingLED();
+      render();
+
+      var full = 'Your memoir begins. ';
+      for (var i = 0; i < chapters.length; i++) {
+        full += 'Chapter ' + (i + 1) + '. ' + chapters[i].title + '. ' + chapters[i].paragraph + ' ';
+      }
+      say(full.trim());
+    });
+
+    // ── Init ────────────────────────────────────────────────────────────────
+    function init() {
+      loadChapters();
+      if (chapters.length > 0) {
+        cursor = chapters.length - 1;
+        state = STATE.BROWSING;
+        setBrowsingLED();
+      } else {
+        state = STATE.IDLE;
+      }
+      render();
+      say('Name a chapter of your life — a period, a place, a transformation.');
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

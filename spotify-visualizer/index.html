@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Spotify Visualizer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #07070b; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#vfx { position: absolute; top: 0; left: 0; width: 240px; height: 282px; z-index: 0; }
+#ui { position: relative; z-index: 1; width: 240px; height: 282px; display: flex; flex-direction: column;
+  justify-content: flex-end; padding: 10px; pointer-events: none; }
+#track { font-size: 16px; font-weight: 700; text-align: center; line-height: 1.2; text-shadow: 0 1px 4px #000; }
+#artist { font-size: 13px; color: #b8a0c8; text-align: center; margin-top: 2px; text-shadow: 0 1px 4px #000; }
+#bar { width: 220px; height: 4px; background: rgba(255,255,255,0.18); border-radius: 2px; margin: 8px auto 0; overflow: hidden; }
+#barfill { height: 100%; width: 0%; background: #1ed760; border-radius: 2px; transition: width 0.25s linear; }
+#hint { font-size: 10px; color: #8a8a96; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+<canvas id="vfx"></canvas>
+<div id="ui">
+  <div id="track">No track playing</div>
+  <div id="artist">Open Spotify to begin</div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="hint">PTT = announce track</div>
+</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'spotify-visualizer', appName: 'Spotify Visualizer', appIcon: '🎵' };
+(function(){"use strict";
+
+  const cv = document.getElementById('vfx');
+  const ctx = cv.getContext('2d');
+  const $track = document.getElementById('track');
+  const $artist = document.getElementById('artist');
+  const $barfill = document.getElementById('barfill');
+
+  let bpm = 0, phase = 0, beatTimer = null, playing = false;
+  let progressMs = 0, durationMs = 0, lastTick = 0;
+
+  function resize(){ cv.width = 240; cv.height = 282; }
+  resize();
+
+  function draw(){
+    ctx.clearRect(0,0,240,282);
+    const cx = 120, cy = 110;
+    const pulse = bpm > 0 ? (Math.sin(phase) * 0.5 + 0.5) : 0.25 + Math.sin(Date.now()/700)*0.12;
+    for (let i = 5; i >= 0; i--) {
+      const r = 14 + i * 16 + pulse * (bpm > 0 ? 22 : 6);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      const a = Math.max(0.04, 0.32 - i * 0.05);
+      ctx.strokeStyle = bpm > 120 ? `rgba(226,75,74,${a*1.4})` : bpm >= 80 ? `rgba(99,153,34,${a*1.4})` : `rgba(55,138,221,${a*1.4})`;
+      ctx.lineWidth = 3; ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9 + pulse * 4, 0, Math.PI * 2);
+    ctx.fillStyle = playing ? '#1ed760' : '#5a5a66';
+    ctx.fill();
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  function syncBeat(){
+    if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+    if (bpm > 0) {
+      const interval = Math.max(120, 60000 / bpm);
+      beatTimer = setInterval(function(){ phase += (Math.PI * 2) / (interval > 0 ? (60000 / bpm) / interval * 8 : 8); }, interval);
+      phase = 0;
+      if (bpm > 120) setLED('red');
+      else if (bpm >= 80) setLED('green');
+      else setLED('blue');
+    } else {
+      setLED('off');
+    }
+  }
+
+  function advanceProgress(){
+    if (!playing || durationMs <= 0) return;
+    const now = Date.now();
+    if (lastTick) progressMs += (now - lastTick);
+    lastTick = now;
+    if (progressMs > durationMs) progressMs = durationMs;
+    $barfill.style.width = Math.min(100, (progressMs / durationMs) * 100) + '%';
+  }
+  setInterval(advanceProgress, 500);
+
+  window.onPluginMessage = function(data){
+    if (!data || data.type !== 'playerStatus') return;
+    if (data.track) $track.textContent = data.track;
+    if (data.artist) $artist.textContent = data.artist;
+    if (typeof data.bpm === 'number' && data.bpm > 0 && data.bpm !== bpm) { bpm = data.bpm; syncBeat(); }
+    playing = !!data.isPlaying;
+    if (typeof data.progress_ms === 'number') progressMs = data.progress_ms;
+    if (typeof data.duration_ms === 'number') durationMs = data.duration_ms;
+    lastTick = Date.now();
+    if (!playing) lastTick = 0;
+  };
+
+  document.addEventListener('sideClick', function(){
+    if ($track.textContent && $track.textContent !== 'No track playing') {
+      speak('Now playing ' + $track.textContent + ' by ' + $artist.textContent);
+    } else {
+      speak('Nothing is playing. Open Spotify first.');
+    }
+  });
+
+  speak('Spotify Visualizer ready.');
+})();
+</script>
+</body>
+</html>

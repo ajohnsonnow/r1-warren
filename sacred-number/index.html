@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Sacred Number</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #0a0e27, #1a0a2e);
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #numberLabel {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    #largeNumber {
+      font-size: 48px;
+      font-weight: bold;
+      color: #ffd700;
+      margin: 8px 0;
+      font-family: monospace;
+    }
+    #numerologyType {
+      font-size: 12px;
+      color: #a0aec0;
+      margin: 4px 0;
+    }
+    #meaning {
+      font-size: 11px;
+      color: #cbd5e0;
+      margin: 4px 0;
+    }
+    #instruction {
+      font-size: 10px;
+      color: #718096;
+      margin-top: 6px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="numberLabel">Sacred Number</div>
+    <div id="largeNumber">7</div>
+    <div id="numerologyType">Life Path Number</div>
+    <div id="meaning">Seeker, spiritual awareness, inner wisdom</div>
+    <div id="instruction">Press side to calculate, scroll for daily</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "sacred-number",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["numbers_calculated"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const NUMBER_MEANINGS = {
+    1: { meaning: "Leadership, independence, ambition, new beginnings" },
+    2: { meaning: "Diplomacy, cooperation, balance, partnership" },
+    3: { meaning: "Creativity, self-expression, joy, communication" },
+    4: { meaning: "Stability, foundation, hard work, practicality" },
+    5: { meaning: "Freedom, adaptability, adventure, change" },
+    6: { meaning: "Harmony, nurturing, responsibility, love" },
+    7: { meaning: "Spirituality, analysis, seeking, inner wisdom" },
+    8: { meaning: "Abundance, success, power, material achievement" },
+    9: { meaning: "Completion, humanitarianism, universal love, endings" },
+    0: { meaning: "Potential, wholeness, unity, eternity" }
+  };
+
+  function reduceToSingleDigit(num) {
+    while (num >= 10) {
+      num = Math.floor(num / 10) + (num % 10);
+    }
+    return num;
+  }
+
+  function calculateLifePath(month, day, year) {
+    const m = reduceToSingleDigit(month);
+    const d = reduceToSingleDigit(day);
+    const y = reduceToSingleDigit(year);
+    return reduceToSingleDigit(m + d + y);
+  }
+
+  function calculateExpressionNumber(name) {
+    const letters = name.replace(/[^a-z]/gi, '').toUpperCase();
+    const values = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 1, K: 2, L: 3, M: 4, N: 5, O: 6, P: 7, Q: 8, R: 9, S: 1, T: 2, U: 3, V: 4, W: 5, X: 6, Y: 7, Z: 8 };
+    const sum = letters.split('').reduce((acc, char) => acc + (values[char] || 0), 0);
+    return reduceToSingleDigit(sum);
+  }
+
+  function calculateSoulUrge(name) {
+    const vowels = name.replace(/[^aeiou]/gi, '').toUpperCase();
+    const values = { A: 1, E: 5, I: 9, O: 6, U: 3 };
+    const sum = vowels.split('').reduce((acc, char) => acc + (values[char] || 0), 0);
+    return reduceToSingleDigit(sum);
+  }
+
+  function getDailyNumber() {
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const day = now.getDate();
+    const m = reduceToSingleDigit(month);
+    const d = reduceToSingleDigit(day);
+    return reduceToSingleDigit(m + d);
+  }
+
+  function displayNumber(num, type, meaning) {
+    document.getElementById('largeNumber').textContent = num;
+    document.getElementById('numerologyType').textContent = type;
+    document.getElementById('meaning').textContent = NUMBER_MEANINGS[num].meaning + (meaning ? ` — ${meaning}` : '');
+    playLEDFeedback(num);
+    readNumber(num, type);
+  }
+
+  function playLEDFeedback(num) {
+    const colors = ['#ffffff', '#ff0000', '#ff9900', '#ffff00', '#00ff00', '#0099ff', '#6633ff', '#ff00ff', '#ffc0cb', '#808080'];
+    R1.blinkLED?.({ color: colors[num % 10], duration: 1500, frequency: 0.6 });
+  }
+
+  function readNumber(num, type) {
+    const text = `Number ${num}. ${type}. ${NUMBER_MEANINGS[num].meaning}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    R1.input?.startSTT?.((text) => {
+      if (text) {
+        handleInput(text);
+      }
+    });
+  }
+
+  function handleInput(input) {
+    // Try to parse as date (MM/DD/YYYY or similar)
+    const dateMatch = input.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dateMatch) {
+      const [, month, day, year] = dateMatch;
+      const lpNum = calculateLifePath(parseInt(month), parseInt(day), parseInt(year));
+      displayNumber(lpNum, 'Life Path Number', 'from your birth date');
+      R1.stats?.increment('numbers_calculated');
+      return;
+    }
+
+    // Try name input
+    if (input.length > 2) {
+      const exprNum = calculateExpressionNumber(input);
+      const soulNum = calculateSoulUrge(input);
+      document.getElementById('largeNumber').textContent = `${exprNum}/${soulNum}`;
+      document.getElementById('numerologyType').textContent = 'Expression / Soul Urge';
+      document.getElementById('meaning').textContent = `Expression: ${NUMBER_MEANINGS[exprNum].meaning} | Soul Urge: ${NUMBER_MEANINGS[soulNum].meaning}`;
+      const text = `Expression number is ${exprNum}: ${NUMBER_MEANINGS[exprNum].meaning}. Soul Urge is ${soulNum}: ${NUMBER_MEANINGS[soulNum].meaning}`;
+      R1.tts?.speak?.(text);
+      R1.stats?.increment('numbers_calculated');
+      return;
+    }
+
+    R1.tts?.speak?.("Please say a date like May 15 1990, or your name.");
+  }
+
+  function handleScrollDown() {
+    const dailyNum = getDailyNumber();
+    displayNumber(dailyNum, "Today's Number", "based on today's date");
+  }
+
+  function handleDoubleClick() {
+    const prompt = "Explain the spiritual significance of numerology as a system of self-reflection, in 2-3 sentences, focusing on its role as a symbolic tool for understanding ourselves.";
+    if (R1.backend?.generateText) {
+      R1.backend.generateText(prompt, (text) => {
+        R1.tts?.speak?.(text);
+      });
+    }
+  }
+
+  function init() {
+    R1.stats?.init?.(R1StatsConfig);
+
+    const dailyNum = getDailyNumber();
+    displayNumber(dailyNum, "Today's Number", "based on today's date");
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('scrollDown', handleScrollDown);
+    R1.input?.on?.('doubleSideClick', handleDoubleClick);
+
+    R1.tts?.speak?.("Welcome to Sacred Number. Say a birthdate like May 15 1990, or your name to calculate your numbers.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

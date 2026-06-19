@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rep Counter</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0d0a; color:#e0e8e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050805; border-bottom:1px solid #1a2a1a; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#5a7a5a; flex-shrink:0; }
+.hdr b { color:#60b060; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:8px; }
+#reps-big { font-size:80px; font-weight:900; color:#60c060; line-height:1; font-variant-numeric:tabular-nums; text-shadow:0 0 18px rgba(96,192,96,0.3); }
+#reps-label { font-size:10px; color:#6a8a6a; text-transform:uppercase; letter-spacing:0.12em; }
+#set-line { font-size:14px; color:#a0c0a0; }
+#set-line b { color:#60c060; }
+#rest-line { font-size:12px; color:#c0a060; min-height:16px; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a7a5a; background:#050805; border-top:1px solid #1a2a1a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Rep Counter</span><b id="motion-badge">move device</b></div>
+<div class="body">
+  <div id="reps-big">0</div>
+  <div id="reps-label">reps this set</div>
+  <div id="set-line">set <b id="set-num">1</b></div>
+  <div id="rest-line">PTT = new set</div>
+</div>
+<div class="hint">lift the device &middot; PTT=new set &middot; hold=reset</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Rep Counter', appIcon:'💪', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let reps = 0, setNum = 1, phase = 0, lastPeak = 0, resting = false, restEnd = 0, restTimer = null;
+
+  function render() {
+    $('reps-big').textContent = reps;
+    $('set-num').textContent = setNum;
+    if (resting) {
+      const rem = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+      $('rest-line').textContent = 'rest: ' + rem + 's';
+    } else {
+      $('rest-line').textContent = reps === 0 ? 'start lifting' : 'keep going';
+    }
+  }
+  async function logSet() {
+    try {
+      const hist = (await R1.storageGet('rep-history')) || [];
+      hist.push({ set: setNum, reps, ts: Date.now() });
+      await R1.storageSet('rep-history', hist.slice(-50));
+    } catch(e){}
+  }
+  function newSet() {
+    if (reps > 0) { logSet(); startRest(); return; }
+    setNum++; reps = 0; phase = 0; render();
+    R1.speak('Set ' + setNum + '. Go.');
+  }
+  function startRest() {
+    resting = true; restEnd = Date.now() + 60000;
+    R1.speak('Set done. Sixty second rest.');
+    R1.setLED('amber');
+    if (restTimer) clearInterval(restTimer);
+    restTimer = setInterval(() => {
+      render();
+      if (Date.now() >= restEnd) {
+        clearInterval(restTimer); resting = false;
+        setNum++; reps = 0; phase = 0;
+        R1.setLED('off'); render();
+        R1.speak('Rest over. Set ' + setNum + '.');
+      }
+    }, 500);
+  }
+  function resetAll() {
+    reps = 0; setNum = 1; phase = 0; resting = false;
+    if (restTimer) { clearInterval(restTimer); restTimer = null; }
+    R1.setLED('off'); render(); R1.speak('Reset.');
+  }
+
+  window.addEventListener('devicemotion', (e) => {
+    const a = e.accelerationIncludingGravity || {};
+    const y = a.y ?? 0;
+    const now = Date.now();
+    if (now - lastPeak < 500) return;
+    if (phase === 0 && y > 11) { phase = 1; lastPeak = now; }
+    else if (phase === 1 && y < 7) {
+      phase = 0; lastPeak = now; reps++;
+      render();
+      R1.setLED('green'); setTimeout(() => R1.setLED('off'), 90);
+      R1.speak(String(reps));
+    }
+  });
+
+  window.addEventListener('sideClick', newSet);
+  window.addEventListener('longPressStart', resetAll);
+
+  function init(){ render(); setTimeout(() => R1.speak('Rep Counter. Lift the device to count reps.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

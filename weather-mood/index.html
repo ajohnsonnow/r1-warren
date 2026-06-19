@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Weather Mood</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .temp { font-size: 32px; font-weight: 600; margin: 8px 0; }
+    .condition { font-size: 13px; color: #bdc3c7; margin: 4px 0; }
+    .mood { font-size: 12px; color: #95a5a6; margin: 6px 0; text-align: center; line-height: 1.4; }
+    .wind { font-size: 11px; color: #95a5a6; }
+  </style>
+</head>
+<body>
+  <h1>Weather Mood</h1>
+  <div class="temp" id="tempDisplay">--°F</div>
+  <div class="condition" id="conditionDisplay">Loading...</div>
+  <div class="wind" id="windDisplay">Wind: -- mph</div>
+  <div class="mood" id="moodDisplay"></div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'weather-mood', appName: 'Weather Mood', version: '1.0.0', category: 'Outdoors', author: 'Anth' };
+  (function(){"use strict";
+    const weatherCodes = {
+      0: 'Clear sky', 1: 'Partly cloudy', 2: 'Overcast', 3: 'Foggy',
+      45: 'Foggy', 48: 'Depositing rime fog', 51: 'Light drizzle',
+      53: 'Moderate drizzle', 55: 'Heavy drizzle', 61: 'Slight rain',
+      63: 'Moderate rain', 65: 'Heavy rain', 71: 'Slight snow',
+      73: 'Moderate snow', 75: 'Heavy snow', 80: 'Slight showers',
+      81: 'Moderate showers', 82: 'Heavy showers', 85: 'Slight snow showers',
+      86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail',
+      99: 'Thunderstorm with hail'
+    };
+
+    function getWeatherDescription(code) {
+      return weatherCodes[code] || 'Unknown';
+    }
+
+    function setLEDForWeather(code) {
+      if (code === 0 || code === 1) R1.setLED('blue');
+      else if (code === 2) R1.setLED('white');
+      else if (code >= 51 && code <= 82) R1.blinkLED('blue', 'slow');
+      else if (code >= 95) R1.blinkLED('red', 'medium');
+    }
+
+    function fetchWeather() {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=40.71&longitude=-74.01&current=temperature_2m,weathercode,windspeed_10m&temperature_unit=fahrenheit';
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          const current = data.current;
+          const temp = Math.round(current.temperature_2m);
+          const code = current.weathercode;
+          const wind = Math.round(current.windspeed_10m);
+          const condition = getWeatherDescription(code);
+
+          document.getElementById('tempDisplay').textContent = temp + '°F';
+          document.getElementById('conditionDisplay').textContent = condition;
+          document.getElementById('windDisplay').textContent = 'Wind: ' + wind + ' mph';
+
+          setLEDForWeather(code);
+
+          const prompt = `Describe this weather poetically in one sentence: ${condition}, ${temp} degrees, wind ${wind} mph`;
+          window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+        })
+        .catch(() => speak('Could not load weather data'));
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        document.getElementById('moodDisplay').textContent = data.response || 'Beautiful day outside';
+        speak(data.response || 'A beautiful day');
+      }
+    };
+
+    function init() {
+      fetchWeather();
+      document.addEventListener('sideClick', fetchWeather);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

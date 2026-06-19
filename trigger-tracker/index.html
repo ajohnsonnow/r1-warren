@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Trigger Tracker</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+    #screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .entry {
+      background: rgba(0,0,0,0.2);
+      padding: 8px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      font-size: 11px;
+    }
+    .trigger-type {
+      display: inline-block;
+      background: rgba(255,255,255,0.2);
+      padding: 2px 6px;
+      border-radius: 12px;
+      font-size: 10px;
+      font-weight: bold;
+      margin-right: 4px;
+    }
+    .pattern-box {
+      background: rgba(255,200,0,0.15);
+      border-left: 3px solid #FFD700;
+      padding: 8px;
+      border-radius: 4px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: #fff;
+    }
+    .status {
+      text-align: center;
+      font-size: 11px;
+      color: #ddd;
+      margin-top: 6px;
+    }
+    .listening {
+      text-align: center;
+      font-size: 12px;
+      color: #fff;
+      margin-top: 12px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div class="header">Trigger Tracker</div>
+    <div id="content"></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "trigger-tracker",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const contentDiv = document.getElementById('content');
+let triggers = [];
+let waitingForVoice = null;
+
+const triggerTypes = {
+  'threat': 'Threat',
+  'loss': 'Loss',
+  'injustice': 'Injustice',
+  'rejection': 'Rejection'
+};
+
+async function loadTriggers() {
+  try {
+    const data = await R1.storageGet('triggers');
+    triggers = data ? JSON.parse(data) : [];
+  } catch (e) {
+    triggers = [];
+  }
+}
+
+async function saveTriggers() {
+  try {
+    await R1.storageSet('triggers', JSON.stringify(triggers));
+  } catch (e) {
+    console.error('Save failed:', e);
+  }
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function getDayOfWeek(dateStr) {
+  return new Date(dateStr).toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function renderView() {
+  if (triggers.length === 0) {
+    contentDiv.innerHTML = '<div class="status" style="margin-top:20px;">No triggers logged yet.<br><br>Press button to log a trigger.</div>';
+    return;
+  }
+
+  let html = '';
+  triggers.slice(-10).reverse().forEach((t, i) => {
+    const typeDisplay = triggerTypes[t.type] || t.type;
+    html += `
+      <div class="entry">
+        <div style="font-weight:bold;">
+          <span class="trigger-type">${typeDisplay}</span>
+          <span style="font-size:10px; color:#ddd;">${getDayOfWeek(t.date)}</span>
+        </div>
+        <div style="margin-top:2px; color:#eee;">${t.situation.substring(0, 60)}</div>
+        ${t.need ? `<div style="font-size:10px; color:#FFD700; margin-top:2px;">Need: ${t.need.substring(0, 40)}</div>` : ''}
+      </div>
+    `;
+  });
+
+  html += '<div class="status" style="margin-top:8px;">Button: Log trigger | Double: Analyze</div>';
+  contentDiv.innerHTML = html;
+}
+
+function renderListening(prompt) {
+  contentDiv.innerHTML = `
+    <div class="listening">${prompt}</div>
+    <div style="text-align:center; color:#ddd; margin-top:12px; font-size:11px;">Listening...</div>
+  `;
+}
+
+async function analyzeTriggers() {
+  if (triggers.length < 3) {
+    await R1.speak({text: 'Log at least 3 triggers to find patterns.'});
+    return;
+  }
+
+  const triggerCounts = {};
+  const dayOfWeekCounts = {};
+
+  triggers.forEach(t => {
+    triggerCounts[t.type] = (triggerCounts[t.type] || 0) + 1;
+    const day = getDayOfWeek(t.date);
+    dayOfWeekCounts[day] = (dayOfWeekCounts[day] || 0) + 1;
+  });
+
+  const mostCommon = Object.entries(triggerCounts).sort((a, b) => b[1] - a[1])[0];
+  const worstDay = Object.entries(dayOfWeekCounts).sort((a, b) => b[1] - a[1])[0];
+
+  const prompt = `Analyze these emotional trigger patterns and provide 2-3 key insights in 2-3 sentences:
+${triggers.map(t => `${t.type} trigger: "${t.situation.substring(0,40)}". Underlying need: "${t.need || 'not specified'}".`).join(' | ')}
+
+Most common trigger type: ${triggerTypes[mostCommon[0]]} (${mostCommon[1]}× times). Most triggered on: ${worstDay[0]}s.
+Focus on: what's the core emotional need, actionable coping strategies, self-compassion message.`;
+
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, maxTokens: 120})
+    });
+    const data = await response.json();
+
+    contentDiv.innerHTML = `<div class="pattern-box"><strong>Your Trigger Patterns:</strong><br>${data.response}</div>`;
+    await R1.speak({text: data.response});
+    R1.blinkLED({color: '#FFD700', duration: 300});
+  } catch (e) {
+    await R1.speak({text: 'Could not analyze triggers yet.'});
+  }
+}
+
+async function identifyTrigger(situation) {
+  if (!situation || situation.trim().length === 0) return;
+
+  const prompt = `Given this upset situation, identify the trigger type (threat/loss/injustice/rejection), emotional pattern, and underlying need in 2 sentences:
+"${situation}"
+
+Respond with JSON: {"type": "threat|loss|injustice|rejection", "pattern": "brief description", "need": "what they fundamentally need"}`;
+
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, maxTokens: 100})
+    });
+    const data = await response.json();
+
+    let parsed = {type: 'threat', pattern: 'Unclear', need: 'To feel safe'};
+    try {
+      const json = JSON.parse(data.response);
+      parsed = {...parsed, ...json};
+    } catch (e) {
+      parsed.pattern = data.response;
+    }
+
+    const now = new Date().toISOString();
+    triggers.push({
+      date: now,
+      situation: situation,
+      type: parsed.type,
+      pattern: parsed.pattern,
+      need: parsed.need
+    });
+
+    await saveTriggers();
+    await R1.speak({text: `I see a ${triggerTypes[parsed.type] || parsed.type} trigger. Your underlying need is to ${parsed.need}. Let me suggest a coping strategy.`});
+    R1.blinkLED({color: '#f093fb', duration: 200});
+
+    // Suggest one coping strategy
+    const copingPrompt = `For someone with a ${parsed.type} trigger (needing "${parsed.need}"), suggest ONE specific, actionable coping strategy in 1 sentence. Be warm and practical.`;
+    const copingResponse = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt: copingPrompt, maxTokens: 50})
+    });
+    const copingData = await copingResponse.json();
+    await R1.speak({text: copingData.response});
+
+    waitingForVoice = null;
+    renderView();
+  } catch (e) {
+    await R1.speak({text: 'Could not identify trigger. Try again.'});
+  }
+}
+
+window.onPluginMessage = async function(data) {
+  if (data.type === 'voiceInput') {
+    if (waitingForVoice === 'situation') {
+      await identifyTrigger(data.text);
+    }
+  } else if (data.type === 'sideClick') {
+    if (!waitingForVoice) {
+      R1.blinkLED({color: '#f5576c', duration: 100});
+      await R1.speak({text: 'Tell me about the situation that upset you.'});
+      waitingForVoice = 'situation';
+      renderListening('Describe what upset you...');
+    }
+  } else if (data.type === 'doubleSideClick') {
+    if (triggers.length > 0) {
+      await analyzeTriggers();
+    }
+  }
+};
+
+async function init() {
+  await loadTriggers();
+  R1.blinkLED({color: '#f093fb', duration: 150});
+  renderView();
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

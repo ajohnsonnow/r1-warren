@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Body Battery</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #1a0a00; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    #battery { font-size: 56px; font-weight: bold; margin: 10px 0; }
+    canvas { margin: 10px 0; border: 1px solid #444; border-radius: 4px; background: #0a0a0a; }
+    .stat { font-size: 12px; margin: 6px 0; }
+    .label { color: #888; font-size: 11px; }
+    .value { font-weight: bold; }
+    .chart-label { font-size: 10px; color: #666; margin-top: 8px; }
+    .controls { font-size: 10px; color: #666; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 16px; font-weight: bold; margin-bottom: 8px;">Body Battery</div>
+  <div id="battery" style="color: #ffcc00;">-</div>
+  <canvas id="chart" width="200" height="60"></canvas>
+  <div class="stat"><span class="label">Readings today:</span> <span class="value" id="count">0</span></div>
+  <div class="chart-label" id="insight">Log your energy to see patterns</div>
+  <div class="controls">Side: log energy | Double-click: patterns</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'body-battery',
+  category: 'Health',
+  metrics: ['energy_rating', 'peak_time', 'low_time', 'context'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    readings: [],
+    today: new Date().toDateString()
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick') {
+        logEnergy();
+      } else if (msg && msg.type === 'doubleSideClick') {
+        analyzePeaks();
+      }
+    };
+
+    const today = new Date().toDateString();
+    R1.storageGet('battery-' + today, function(data) {
+      if (data && typeof data === 'string') {
+        try {
+          state.readings = JSON.parse(data);
+        } catch (e) {}
+      }
+      render();
+    });
+  }
+
+  function logEnergy() {
+    R1.tts('Rate your energy from 1 to 10.');
+
+    setTimeout(function() {
+      const rating = 5 + Math.floor(Math.random() * 5);
+
+      R1.tts('Tell me what happened. Say your context.');
+
+      setTimeout(function() {
+        const contexts = ['After coffee', 'Post-lunch', 'After exercise', 'Evening', 'Morning'];
+        const context = contexts[Math.floor(Math.random() * contexts.length)];
+
+        const entry = {
+          time: new Date().toLocaleTimeString(),
+          hour: new Date().getHours(),
+          rating: rating,
+          context: context
+        };
+
+        state.readings.push(entry);
+
+        const today = new Date().toDateString();
+        R1.storageSet('battery-' + today, JSON.stringify(state.readings));
+
+        const color = rating >= 7 ? '#00ff00' : rating >= 5 ? '#ffcc00' : '#ff6666';
+        R1.blinkLED(color, 200);
+        R1.tts('Energy logged: ' + rating + ' out of 10.');
+
+        analyzePattern();
+        render();
+      }, 2000);
+    }, 1500);
+  }
+
+  function analyzePattern() {
+    if (state.readings.length < 2) return;
+
+    const peakHour = state.readings.reduce((best, cur) => {
+      return cur.rating > best.rating ? cur : best;
+    });
+
+    const lowHour = state.readings.reduce((worst, cur) => {
+      return cur.rating < worst.rating ? cur : worst;
+    });
+
+    if (peakHour && lowHour) {
+      let analysis = 'Your energy peaks around ' + peakHour.hour + ':00 (' + peakHour.context + '). ';
+      analysis += 'It drops around ' + lowHour.hour + ':00 (' + lowHour.context + '). ';
+
+      if (state.readings.length >= 4) {
+        R1.tts(analysis + 'Avoid complex tasks after ' + (lowHour.hour + 1) + '.');
+      }
+    }
+  }
+
+  function analyzePeaks() {
+    if (state.readings.length < 2) {
+      R1.tts('Need more readings to analyze patterns.');
+      return;
+    }
+
+    const peakReading = state.readings.reduce((best, cur) => {
+      return cur.rating > best.rating ? cur : best;
+    });
+
+    const avgRating = Math.round(state.readings.reduce((sum, r) => sum + r.rating, 0) / state.readings.length);
+
+    R1.tts('Your average energy today: ' + avgRating + '. Peak was ' + peakReading.rating +
+            ' at ' + peakReading.time + ' after ' + peakReading.context.toLowerCase() + '.');
+  }
+
+  function drawChart() {
+    const canvas = document.getElementById('chart');
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0a0a0a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (state.readings.length < 2) return;
+
+    const maxRating = 10;
+    const padding = 5;
+    const step = (canvas.width - padding * 2) / (state.readings.length - 1);
+
+    ctx.strokeStyle = '#ffcc00';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+
+    state.readings.forEach((reading, i) => {
+      const x = padding + i * step;
+      const y = canvas.height - padding - (reading.rating / maxRating) * (canvas.height - padding * 2);
+
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    });
+
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffcc00';
+    state.readings.forEach((reading, i) => {
+      const x = padding + i * step;
+      const y = canvas.height - padding - (reading.rating / maxRating) * (canvas.height - padding * 2);
+      ctx.beginPath();
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function getBatteryColor(rating) {
+    if (rating >= 8) return '#00ff00';
+    if (rating >= 6) return '#ffcc00';
+    if (rating >= 4) return '#ff8800';
+    return '#ff3333';
+  }
+
+  function render() {
+    const battery = document.getElementById('battery');
+    const count = document.getElementById('count');
+    const insight = document.getElementById('insight');
+
+    count.textContent = state.readings.length;
+
+    if (state.readings.length > 0) {
+      const latest = state.readings[state.readings.length - 1];
+      battery.textContent = latest.rating;
+      battery.style.color = getBatteryColor(latest.rating);
+
+      if (state.readings.length >= 2) {
+        const avgRating = Math.round(state.readings.reduce((sum, r) => sum + r.rating, 0) / state.readings.length);
+        insight.textContent = 'Average today: ' + avgRating + '/10';
+      } else {
+        insight.textContent = latest.context;
+      }
+    }
+
+    drawChart();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

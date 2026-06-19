@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Compass Draw</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'compass-draw',
+	features: ['orientation', 'motion', 'sensor_art']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let heading = 0;
+let lastHeading = 0;
+let x = 120, y = 141;
+let isDrawing = false;
+let lastMotionTime = 0;
+let pathColor = '#0088ff';
+
+const directionColors = {
+	0: '#0088ff',   // N - blue
+	90: '#00dd00',  // E - green
+	180: '#ff3333', // S - red
+	270: '#ffff00'  // W - yellow
+};
+
+function getColorForHeading(h) {
+	const normal = ((h + 360) % 360);
+	if (normal < 45 || normal >= 315) return directionColors[0];
+	if (normal < 135) return directionColors[90];
+	if (normal < 225) return directionColors[180];
+	return directionColors[270];
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+
+	ctx.fillStyle = '#444';
+	ctx.font = '10px Arial';
+	ctx.fillText('Compass Draw', 10, 15);
+	ctx.fillText('Heading: ' + Math.round(heading) + '°', 10, 30);
+}
+
+function animate() {
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleOrientation(e) {
+	heading = e.alpha ?? 0;
+	pathColor = getColorForHeading(heading);
+}
+
+function handleMotion(e) {
+	const ax = e.accelerationIncludingGravity?.x ?? 0;
+	const ay = e.accelerationIncludingGravity?.y ?? 0;
+	const az = e.accelerationIncludingGravity?.z ?? 0;
+	const accel = Math.sqrt(ax * ax + ay * ay + az * az);
+
+	const now = Date.now();
+	if (accel > 11 && now - lastMotionTime > 100) {
+		lastMotionTime = now;
+		isDrawing = true;
+
+		const rad = (heading - 90) * Math.PI / 180;
+		const dx = Math.cos(rad) * 5;
+		const dy = Math.sin(rad) * 5;
+
+		const newX = x + dx;
+		const newY = y + dy;
+
+		if (newX >= 10 && newX <= 230 && newY >= 10 && newY <= 272) {
+			ctx.strokeStyle = pathColor;
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.moveTo(x, y);
+			ctx.lineTo(newX, newY);
+			ctx.stroke();
+			x = newX;
+			y = newY;
+		}
+	}
+}
+
+function handleSideClick() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+	x = 120;
+	y = 141;
+	isDrawing = false;
+}
+
+function init() {
+	window.addEventListener('deviceorientation', handleOrientation);
+	window.addEventListener('devicemotion', handleMotion);
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

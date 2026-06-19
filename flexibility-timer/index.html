@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Flexibility Timer</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0d0a; color:#e0e8e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050805; border-bottom:1px solid #1a2a1a; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#5a7a5a; flex-shrink:0; }
+.hdr b { color:#60b060; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:8px; }
+#muscle { font-size:18px; font-weight:800; color:#60c060; text-align:center; }
+#timer-big { font-size:54px; font-weight:900; color:#a0d0a0; line-height:1; font-variant-numeric:tabular-nums; }
+canvas { width:180px; height:90px; }
+#status { font-size:12px; color:#8aaa8a; text-align:center; min-height:16px; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a7a5a; background:#050805; border-top:1px solid #1a2a1a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Flexibility Timer</span><b id="state">READY</b></div>
+<div class="body">
+  <div id="muscle">Hamstrings</div>
+  <div id="timer-big">0:30</div>
+  <canvas id="arc" width="180" height="90"></canvas>
+  <div id="status">scroll to pick muscle &middot; PTT to stretch</div>
+</div>
+<div class="hint">scroll=muscle &middot; PTT=start &middot; double=+15s</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Flexibility Timer', appIcon:'🧘', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const MUSCLES = ['Neck','Shoulders','Chest','Hamstrings','Quads','Calves','Hip flexors','Lower back'];
+  let idx = 3, total = 30, remaining = 30, running = false, timer = null;
+  const cv = $('arc'); const ctx = cv.getContext('2d');
+
+  function drawArc() {
+    ctx.clearRect(0, 0, 180, 90);
+    const frac = remaining / total;
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = '#1a2a1a';
+    ctx.beginPath(); ctx.arc(90, 85, 75, Math.PI, 2 * Math.PI); ctx.stroke();
+    const col = frac < 0.33 ? '#e07070' : (frac < 0.66 ? '#c0a040' : '#60c060');
+    ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.arc(90, 85, 75, Math.PI, Math.PI + Math.PI * frac); ctx.stroke();
+  }
+  function render() {
+    $('muscle').textContent = MUSCLES[idx];
+    const m = Math.floor(remaining / 60), s = Math.floor(remaining % 60);
+    $('timer-big').textContent = m + ':' + String(s).padStart(2, '0');
+    $('state').textContent = running ? 'STRETCH' : 'READY';
+    drawArc();
+  }
+  function countdownTick() {
+    remaining--;
+    if (remaining === 10 || remaining === 5) R1.speak(String(remaining));
+    if (remaining <= 0) {
+      remaining = 0; running = false; clearInterval(timer); timer = null;
+      R1.setLED('green'); setTimeout(() => R1.setLED('off'), 800);
+      R1.speak('Done. Release the stretch.');
+      $('status').textContent = 'great job';
+    }
+    render();
+  }
+  function start() {
+    if (running) { running = false; clearInterval(timer); timer = null; $('status').textContent = 'paused'; render(); return; }
+    remaining = total; running = true;
+    $('status').textContent = 'hold the stretch';
+    R1.speak('Hold ' + MUSCLES[idx] + ' stretch for ' + total + ' seconds.');
+    R1.setLED('green');
+    render();
+    timer = setInterval(countdownTick, 1000);
+  }
+
+  window.addEventListener('scrollUp', () => { if(!running){ idx = (idx - 1 + MUSCLES.length) % MUSCLES.length; render(); } });
+  window.addEventListener('scrollDown', () => { if(!running){ idx = (idx + 1) % MUSCLES.length; render(); } });
+  window.addEventListener('sideClick', start);
+  window.addEventListener('doubleSideClick', () => { total += 15; remaining += 15; render(); R1.speak('Plus 15 seconds.'); });
+
+  function init(){ render(); setTimeout(() => R1.speak('Flexibility Timer. Pick a muscle and stretch.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

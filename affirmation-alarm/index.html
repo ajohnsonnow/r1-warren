@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Affirmation Alarm</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #status-area {
+      padding: 20px; text-align: center;
+    }
+    #armed-status {
+      font-size: 13px; color: #999; margin-bottom: 10px;
+    }
+    #next-alarm {
+      font-size: 18px; font-weight: bold; margin-bottom: 10px;
+    }
+    #countdown {
+      font-size: 16px; color: #4d9fff;
+    }
+    #controls {
+      display: flex; flex-direction: column; gap: 8px; margin-top: 15px;
+    }
+    .button-row {
+      display: flex; gap: 8px; justify-content: center;
+    }
+    button {
+      min-width: 50px; min-height: 44px; padding: 8px 10px;
+      background: #2ed573; color: white; border: none; border-radius: 6px;
+      font-size: 11px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #hour-display, #minute-display {
+      font-size: 20px; font-weight: bold; color: #fff; min-height: 40px; display: flex; align-items: center; justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="status-area">
+    <div id="armed-status">Disarmed</div>
+    <div id="next-alarm">--:--</div>
+    <div id="countdown">--:-- until next</div>
+    <div id="controls">
+      <div class="button-row">
+        <button id="hour-up">Hour ↑</button>
+        <button id="hour-down">Hour ↓</button>
+      </div>
+      <div id="hour-display">00</div>
+      <div class="button-row">
+        <button id="min-up">Min ↑</button>
+        <button id="min-down">Min ↓</button>
+      </div>
+      <div id="minute-display">00</div>
+      <button id="arm-btn" style="width: 100%; margin-top: 8px;">Arm Alarm</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'affirmation-alarm',
+    appName: 'Affirmation Alarm',
+    version: '1.0.0',
+    category: 'Wellness',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const affirmations = [
+      "You are capable of amazing things.",
+      "Today is full of possibilities.",
+      "You are stronger than you think.",
+      "Your potential is limitless.",
+      "You deserve all the good things coming your way.",
+      "You are worthy of success.",
+      "Every day brings new opportunities.",
+      "You are enough, just as you are."
+    ];
+
+    let hour = 0;
+    let minute = 0;
+    let isArmed = false;
+    let affirmationIndex = 0;
+    const armedStatusEl = document.getElementById('armed-status');
+    const nextAlarmEl = document.getElementById('next-alarm');
+    const countdownEl = document.getElementById('countdown');
+    const hourDisplayEl = document.getElementById('hour-display');
+    const minuteDisplayEl = document.getElementById('minute-display');
+    const armBtn = document.getElementById('arm-btn');
+    const hourUpBtn = document.getElementById('hour-up');
+    const hourDownBtn = document.getElementById('hour-down');
+    const minUpBtn = document.getElementById('min-up');
+    const minDownBtn = document.getElementById('min-down');
+
+    function updateDisplay() {
+      hourDisplayEl.textContent = String(hour).padStart(2, '0');
+      minuteDisplayEl.textContent = String(minute).padStart(2, '0');
+      if (isArmed) {
+        nextAlarmEl.textContent = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+      }
+    }
+
+    function checkAlarm() {
+      if (!isArmed) return;
+      const now = new Date();
+      const currentHour = now.getHours();
+      const currentMin = now.getMinutes();
+      if (currentHour === hour && currentMin === minute) {
+        triggerAlarm();
+      }
+    }
+
+    function triggerAlarm() {
+      const affirmation = affirmations[affirmationIndex % affirmations.length];
+      affirmationIndex++;
+      speak(affirmation);
+      const cleanup = R1.blinkLED('white', { pattern: 'pulse' });
+      setTimeout(() => {
+        if (cleanup) cleanup();
+      }, 3000);
+    }
+
+    function toggleArm() {
+      isArmed = !isArmed;
+      armedStatusEl.textContent = isArmed ? 'Armed ✓' : 'Disarmed';
+      armBtn.textContent = isArmed ? 'Disarm' : 'Arm Alarm';
+      if (isArmed) {
+        speak('Alarm armed for ' + String(hour).padStart(2, '0') + ' ' + String(minute).padStart(2, '0'));
+      }
+    }
+
+    function init() {
+      hourUpBtn.addEventListener('click', () => {
+        hour = (hour + 1) % 24;
+        updateDisplay();
+      });
+      hourDownBtn.addEventListener('click', () => {
+        hour = (hour - 1 + 24) % 24;
+        updateDisplay();
+      });
+      minUpBtn.addEventListener('click', () => {
+        minute = (minute + 1) % 60;
+        updateDisplay();
+      });
+      minDownBtn.addEventListener('click', () => {
+        minute = (minute - 1 + 60) % 60;
+        updateDisplay();
+      });
+      armBtn.addEventListener('click', toggleArm);
+      document.addEventListener('sideClick', toggleArm);
+
+      setInterval(checkAlarm, 30000);
+      updateDisplay();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

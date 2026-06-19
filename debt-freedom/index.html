@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Debt Freedom</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px; }
+		h1 { font-size: 14px; font-weight: 600; color: #ff6b6b; }
+		#debts { font-size: 11px; color: #aaa; margin: 4px 0; max-height: 80px; overflow-y: auto; }
+		#comparison { font-size: 12px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 4px 0; color: #4ade80; }
+		button { background: #2a2a4e; color: #ff6b6b; border: 1px solid #ff6b6b; border-radius: 3px; padding: 3px 6px; font-size: 10px; margin: 2px; cursor: pointer; }
+		.debt-item { font-size: 10px; padding: 3px; color: #ddd; border-bottom: 1px solid #333; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>💳 Debt Freedom</h1>
+		<div id="debts"></div>
+		<div id="comparison">Add debts to compare strategies</div>
+		<div style="display: flex; gap: 4px;">
+			<button id="addBtn">Add Debt</button>
+			<button id="calcBtn">Compare</button>
+		</div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "debt-freedom",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let debts = R1.storageGet('debts') ? JSON.parse(R1.storageGet('debts')) : [];
+
+			function parseDebtVoice(text) {
+				const nameMatch = text.match(/(\w+)/);
+				const balanceMatch = text.match(/\$?([\d,]+)/);
+				const rateMatch = text.match(/([\d.]+)%/);
+				const paymentMatch = text.match(/\$?([\d.]+).*month/i);
+
+				if (balanceMatch) {
+					const debt = {
+						name: nameMatch ? nameMatch[1] : 'Debt',
+						balance: parseInt(balanceMatch[1].replace(/,/g, '')) || 0,
+						rate: parseFloat(rateMatch?.[1] || 0) || 0,
+						payment: parseInt(paymentMatch?.[1] || 100) || 100,
+						id: Date.now()
+					};
+					debts.push(debt);
+					R1.storageSet('debts', JSON.stringify(debts));
+				}
+			}
+
+			function calculateAvalanche() {
+				const sorted = [...debts].sort((a, b) => b.rate - a.rate);
+				let totalInterest = 0, months = 0;
+				const remaining = sorted.map(d => ({ ...d }));
+
+				for (let m = 0; m < 600; m++) {
+					if (remaining.every(d => d.balance <= 0)) break;
+					const minPayment = remaining.reduce((acc, d) => acc + (d.balance > 0 ? 1 : 0), 0) * 100;
+					let extraPayment = 0;
+
+					remaining.forEach((d, i) => {
+						if (d.balance > 0) {
+							const interest = d.balance * (d.rate / 100 / 12);
+							d.balance += interest;
+							totalInterest += interest;
+
+							if (i === 0) {
+								d.balance -= Math.min(d.balance, d.payment + extraPayment);
+								if (d.balance <= 0) extraPayment = Math.abs(d.balance);
+							} else {
+								d.balance -= d.payment;
+							}
+						}
+					});
+					months = m;
+				}
+				return { months: Math.ceil(months / 12), interest: Math.round(totalInterest) };
+			}
+
+			function calculateSnowball() {
+				const sorted = [...debts].sort((a, b) => a.balance - b.balance);
+				let totalInterest = 0, months = 0;
+				const remaining = sorted.map(d => ({ ...d }));
+
+				for (let m = 0; m < 600; m++) {
+					if (remaining.every(d => d.balance <= 0)) break;
+					let extraPayment = 0;
+
+					remaining.forEach((d, i) => {
+						if (d.balance > 0) {
+							const interest = d.balance * (d.rate / 100 / 12);
+							d.balance += interest;
+							totalInterest += interest;
+
+							if (i === 0) {
+								d.balance -= Math.min(d.balance, d.payment + extraPayment);
+								if (d.balance <= 0) extraPayment = Math.abs(d.balance);
+							} else {
+								d.balance -= d.payment;
+							}
+						}
+					});
+					months = m;
+				}
+				return { months: Math.ceil(months / 12), interest: Math.round(totalInterest) };
+			}
+
+			function updateDisplay() {
+				const debtsDiv = document.getElementById('debts');
+				debtsDiv.innerHTML = debts.map(d =>
+					`<div class="debt-item">${d.name}: $${d.balance} @ ${d.rate}%</div>`
+				).join('');
+			}
+
+			function compare() {
+				if (debts.length === 0) {
+					R1.speechSynthesize('Add at least one debt first');
+					return;
+				}
+
+				const avalanche = calculateAvalanche();
+				const snowball = calculateSnowball();
+				const savings = avalanche.interest - snowball.interest;
+
+				const compDiv = document.getElementById('comparison');
+				compDiv.innerHTML = `
+					Avalanche: ${avalanche.months}y, $${avalanche.interest}<br>
+					Snowball: ${snowball.months}y, $${snowball.interest}<br>
+					Saves: $${Math.max(0, savings)}
+				`;
+
+				const voiceMsg = `Avalanche saves you $${Math.max(0, savings)} and ${Math.abs(avalanche.months - snowball.months)} months.`;
+				R1.speechSynthesize(voiceMsg);
+				R1.blinkLED('green', 500);
+			}
+
+			function init() {
+				document.getElementById('addBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parseDebtVoice(text);
+						updateDisplay();
+						R1.speechSynthesize('Debt added. Say something like: credit card 4500 22% or use the compare button');
+					});
+				});
+
+				document.getElementById('calcBtn').addEventListener('click', compare);
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('doubleSideClick')) compare();
+				};
+
+				updateDisplay();
+				R1.speechSynthesize('Say: credit card, 4500 dollars, 22 percent APR');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

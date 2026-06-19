@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Invisible Maze</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #000;
+        }
+        #status {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 12px;
+            color: #aaa;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="status"></div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "invisible-maze",
+            category: "games",
+            events: ["maze_solved", "level_completed", "hint_used"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const statusEl = document.getElementById('status');
+
+            canvas.width = 240;
+            canvas.height = 282;
+
+            const GRID_SIZE = 10;
+            const CELL_SIZE = 20;
+
+            let gameState = {
+                level: 0,
+                playerX: 0,
+                playerY: 0,
+                targetX: 9,
+                targetY: 9,
+                maze: [],
+                complete: false,
+                moves: 0
+            };
+
+            function generateMaze(level) {
+                const maze = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+
+                // Recursive backtracking maze
+                function carvePath(x, y) {
+                    maze[y][x] = 1;
+                    const directions = [[0,-2], [2,0], [0,2], [-2,0]].sort(() => Math.random() - 0.5);
+
+                    for (const [dx, dy] of directions) {
+                        const nx = x + dx, ny = y + dy;
+                        if (nx > 0 && nx < GRID_SIZE && ny > 0 && ny < GRID_SIZE && maze[ny][nx] === 0) {
+                            maze[y + dy/2][x + dx/2] = 1;
+                            carvePath(nx, ny);
+                        }
+                    }
+                }
+
+                carvePath(0, 0);
+                return maze;
+            }
+
+            function isValidMove(x, y) {
+                return x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE && gameState.maze[y][x] === 1;
+            }
+
+            function updateAudio() {
+                const dist = Math.sqrt(
+                    Math.pow(gameState.playerX - gameState.targetX, 2) +
+                    Math.pow(gameState.playerY - gameState.targetY, 2)
+                );
+                const freq = 200 + (GRID_SIZE - dist) * 30; // Higher as closer
+
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.frequency.value = Math.max(200, Math.min(800, freq));
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.1);
+                } catch(e) {}
+            }
+
+            function tryMove(dx, dy) {
+                const newX = gameState.playerX + dx;
+                const newY = gameState.playerY + dy;
+
+                if (isValidMove(newX, newY)) {
+                    gameState.playerX = newX;
+                    gameState.playerY = newY;
+                    gameState.moves++;
+                    updateAudio();
+
+                    if (gameState.playerX === gameState.targetX && gameState.playerY === gameState.targetY) {
+                        gameState.complete = true;
+                        R1.blinkLED('green');
+                        if (window.R1TipJar) window.R1TipJar.recordWin();
+                    }
+                }
+            }
+
+            function draw() {
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                if (!gameState.complete) {
+                    // Draw player position only as dot
+                    ctx.fillStyle = '#0f0';
+                    ctx.beginPath();
+                    ctx.arc(
+                        gameState.playerX * CELL_SIZE + CELL_SIZE/2,
+                        gameState.playerY * CELL_SIZE + CELL_SIZE/2,
+                        3,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                } else {
+                    // Draw maze on completion
+                    ctx.strokeStyle = '#666';
+                    ctx.lineWidth = 1;
+                    for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            if (gameState.maze[y][x] === 0) {
+                                ctx.fillStyle = '#333';
+                                ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                            }
+                        }
+                    }
+
+                    ctx.fillStyle = '#0f0';
+                    ctx.fillText(`Level ${gameState.level + 1} Complete!`, 20, 140);
+                    ctx.fillText(`Moves: ${gameState.moves}`, 20, 160);
+                }
+
+                statusEl.textContent = `Lvl ${gameState.level + 1} | Moves: ${gameState.moves}`;
+            }
+
+            function init() {
+                gameState.maze = generateMaze(gameState.level);
+                gameState.playerX = 0;
+                gameState.playerY = 0;
+                gameState.targetX = 9;
+                gameState.targetY = 9;
+                gameState.complete = false;
+                gameState.moves = 0;
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'pointerdown') {
+                        const touch = msg.touches?.[0];
+                        if (touch) {
+                            const rect = canvas.getBoundingClientRect();
+                            const x = touch.clientX - rect.left;
+                            const y = touch.clientY - rect.top;
+
+                            if (x < canvas.width / 2) tryMove(-1, 0);
+                            else tryMove(1, 0);
+
+                            if (y < canvas.height / 2) tryMove(0, -1);
+                            else tryMove(0, 1);
+                        }
+                    } else if (msg.type === 'sideClick' && gameState.complete && gameState.level < 4) {
+                        gameState.level++;
+                        gameState.maze = generateMaze(gameState.level);
+                        gameState.playerX = 0;
+                        gameState.playerY = 0;
+                        gameState.complete = false;
+                        gameState.moves = 0;
+                    }
+                };
+
+                function animate() {
+                    draw();
+                    requestAnimationFrame(animate);
+                }
+                animate();
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Noir Detective</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0c; color:#d0d0d0;
+  font-family: Georgia, 'Times New Roman', serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #2a2a2a; font-size:9px; letter-spacing:0.06em; text-transform:uppercase; color:#8a7a5a; flex-shrink:0; }
+.hdr b { color:#c8a050; font-family:system-ui; }
+.body { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+#scene-title { padding:4px 8px; font-size:11px; font-style:italic; color:#8a7a5a; border-bottom:1px solid #1a1a1a; flex-shrink:0; }
+#text-area { flex:1; overflow-y:auto; padding:7px 9px; scrollbar-width:none; font-size:12.5px; line-height:1.55; color:#c8c8c0; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .narr { color:#c8c8c0; }
+#text-area .you { color:#c8a050; font-style:italic; }
+#text-area .lead { color:#a0a0a0; }
+#panel { flex-shrink:0; border-top:1px solid #2a2a2a; background:#060606; padding:4px 7px; font-size:9px; color:#6a6a6a; display:flex; gap:5px; justify-content:space-between; font-family:system-ui; }
+.pill { padding:2px 6px; border-radius:6px; background:#151515; color:#9a9a9a; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; font-family:system-ui; }
+#listen { display:none; position:absolute; top:30px; right:8px; width:9px; height:9px; border-radius:50%; background:#c8a050; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span style="font-family:Georgia;font-style:italic;">Noir Detective</span><b id="case-badge">1947</b></div>
+<div class="body">
+  <div id="scene-title">The Case of the Vanishing Starlet</div>
+  <div id="text-area"></div>
+  <div id="panel">
+    <span class="pill" id="scene-pill">Scene: Office</span>
+    <span class="pill" id="susp-pill">Suspects: 0</span>
+  </div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=interrogate &middot; hold=speak &middot; scroll=read</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Noir Detective', appIcon:'🕵', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const SYS = "You are a 1940s noir crime narrator in the style of Raymond Chandler. The player is a hardboiled detective. Write in moody first-person prose, 2-4 sentences per response. Cigarettes, rain, long shadows, terse dialogue. When a suspect appears, note their name. If the case is cracked, say 'CASE CLOSED: <killer>'. Stay in period and genre.";
+
+  let st = { scene:'Office', suspects:[], solved:false, log:[], busy:false };
+
+  async function load() {
+    try { const s = await R1.storageGet('noir-detective'); if (s) st = Object.assign(st, s); } catch(e){}
+  }
+  async function save() {
+    try { await R1.storageSet('noir-detective', { scene:st.scene, suspects:st.suspects, solved:st.solved, log:st.log.slice(-24) }); } catch(e){}
+  }
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function render() {
+    $('scene-pill').textContent = 'Scene: ' + st.scene;
+    $('susp-pill').textContent = 'Suspects: ' + st.suspects.length;
+    $('case-badge').textContent = st.solved ? 'CLOSED' : '1947';
+    const ta = $('text-area');
+    ta.innerHTML = st.log.slice(-40).map((l) => {
+      if (l.k === 'you') return '<div class="you">&gt; ' + esc(l.t) + '</div>';
+      if (l.k === 'lead') return '<div class="lead">' + esc(l.t) + '</div>';
+      return '<div class="narr">' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+  }
+
+  let humCtx = null, humOsc = null, humGain = null;
+  function startHum() {
+    try {
+      humCtx = new (window.AudioContext || window.webkitAudioContext)();
+      humOsc = humCtx.createOscillator();
+      humGain = humCtx.createGain();
+      humOsc.type = 'sine';
+      humOsc.frequency.value = 70;
+      humGain.gain.value = 0.025;
+      humOsc.connect(humGain); humGain.connect(humCtx.destination);
+      humOsc.start();
+    } catch(e){}
+  }
+  function stopHum() {
+    try {
+      if (humOsc) humOsc.stop();
+      if (humCtx) humCtx.close();
+    } catch(e){}
+    humOsc = null; humCtx = null; humGain = null;
+  }
+
+  async function act(action) {
+    if (st.busy) return;
+    st.busy = true;
+    st.log.push({ k:'you', t:action });
+    render();
+    R1.setLED('amber');
+    let resp = '';
+    try {
+      const ctx = 'Scene: ' + st.scene + '. Suspects: ' + (st.suspects.join(', ') || 'none') + '. Solved: ' + (st.solved ? 'yes' : 'no') + '.';
+      const r = await window.creation.sendMessage({ message: ctx + '\nDETECTIVE: ' + action + '\nRespond in noir prose. Note new scene or suspects.', wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The rain kept falling. Nothing broke the silence but my own breath.';
+    if (/CASE CLOSED:\s*(.+)/i.test(resp)) { st.solved = true; st.log.push({k:'lead', t: 'CASE CLOSED'}); }
+    const sm = resp.match(/\b([A-Z][a-z]+ (Mc[A-Z][a-z]+|[A-Z][a-z]+))\b/);
+    if (sm && st.suspects.indexOf(sm[1]) < 0 && sm[1] !== 'The Detective') st.suspects.push(sm[1]);
+    st.log.push({ k:'narr', t: resp.slice(0, 320) });
+    st.busy = false; render(); save();
+    startHum();
+    try { await R1.speak(resp.slice(0, 260)); } catch(e){}
+    stopHum();
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript(''), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('Speak to the witness, detective.'); return; }
+    act(txt);
+  }
+
+  window.addEventListener('sideClick', () => { if(!st.busy) startSTT(); });
+  window.addEventListener('longPressStart', () => { if(!st.busy) startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+  window.addEventListener('scrollUp', () => { $('text-area').scrollTop -= 60; });
+  window.addEventListener('scrollDown', () => { $('text-area').scrollTop += 60; });
+
+  function init(){
+    if (!st.log.length) {
+      st.log.push({k:'narr', t:'She walked into my office like trouble wearing a raincoat. The starlet was missing, and her agent was the one asking questions. I had a long night ahead.'});
+      save();
+    }
+    render();
+    setTimeout(() => R1.speak('Noir Detective. Press the button to interrogate.'), 400);
+  }
+  load().then(init);
+})();
+</script>
+</body>
+</html>

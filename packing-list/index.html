@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Packing List</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; font-size: 14px; font-weight: bold; }
+    .items-container { flex: 1; overflow-y: auto; padding: 8px; }
+    .category-header { font-weight: bold; color: #888; font-size: 12px; margin-top: 8px; margin-bottom: 4px; padding-left: 4px; }
+    .item { padding: 8px; margin: 2px 0; background: #1a1a1a; border-radius: 4px; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+    .item.checked { opacity: 0.5; }
+    .item.checked .item-text { text-decoration: line-through; }
+    .checkbox { width: 18px; height: 18px; border: 2px solid #666; border-radius: 3px; flex-shrink: 0; }
+    .item.checked .checkbox { background: #4a4; border-color: #4a4; }
+    .item-text { flex: 1; }
+    .empty { text-align: center; color: #666; padding: 40px 20px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .counter { font-size: 11px; text-align: center; color: #888; padding: 4px; }
+  </style>
+</head>
+<body>
+  <div class="header">Packing List</div>
+  <div class="counter" id="counter"></div>
+  <div class="items-container" id="items-container">
+    <div class="empty">Tap Generate to create a packing list</div>
+  </div>
+  <div class="controls">
+    <div class="btn" id="gen-btn">Generate</div>
+    <div class="btn" id="unchecked-btn">Missing</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'packing-list',
+    appName: 'Packing List',
+    version: '1.0.0',
+    category: 'Travel',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let categories = {};
+    let waitingForSTT = false;
+
+    function loadList() {
+      const stored = R1.storageGet('packing-list');
+      categories = (stored && typeof stored === 'object') ? stored : {};
+    }
+
+    function saveList() {
+      R1.storageSet('packing-list', categories);
+    }
+
+    function renderList() {
+      const container = document.getElementById('items-container');
+      if (Object.keys(categories).length === 0) {
+        container.innerHTML = '<div class="empty">Tap Generate to create a packing list</div>';
+        document.getElementById('counter').textContent = '';
+        return;
+      }
+
+      let html = '';
+      let checked = 0, total = 0;
+      for (let cat in categories) {
+        html += '<div class="category-header">' + cat + '</div>';
+        for (let item of categories[cat]) {
+          total++;
+          if (item.checked) checked++;
+          html += `<div class="item ${item.checked ? 'checked' : ''}" data-cat="${cat}" data-idx="${categories[cat].indexOf(item)}">
+            <div class="checkbox"></div>
+            <div class="item-text">${escapeHtml(item.text)}</div>
+          </div>`;
+        }
+      }
+      container.innerHTML = html;
+      document.getElementById('counter').textContent = checked + ' / ' + total + ' packed';
+
+      container.querySelectorAll('.item').forEach(el => {
+        el.addEventListener('pointerdown', () => {
+          const cat = el.dataset.cat;
+          const idx = parseInt(el.dataset.idx);
+          categories[cat][idx].checked = !categories[cat][idx].checked;
+          saveList();
+          renderList();
+        });
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function generateList(destination) {
+      const prompt = `Generate a packing list for: ${destination}. Format as categories with items listed under each category. Return as plain text with categories in CAPS followed by items. Example: CLOTHES\\n- shirt\\n- pants\\nTOILETRIES\\n- toothbrush\\n- soap`;
+      window.creation.sendMessage({
+        message: prompt,
+        wantsR1Response: false
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const destination = (data.transcript || '').trim();
+        if (destination) {
+          speak('Generating list...');
+          generateList(destination);
+        }
+      } else if (data.type === 'response') {
+        const text = data.response || '';
+        const lines = text.split('\n');
+        categories = {};
+        let currentCat = 'Other';
+
+        for (let line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          if (trimmed === trimmed.toUpperCase() && trimmed.length > 2) {
+            currentCat = trimmed.charAt(0) + trimmed.slice(1).toLowerCase();
+            categories[currentCat] = [];
+          } else if (trimmed.startsWith('- ')) {
+            const itemText = trimmed.substring(2);
+            if (!categories[currentCat]) categories[currentCat] = [];
+            categories[currentCat].push({ text: itemText, checked: false });
+          }
+        }
+
+        saveList();
+        renderList();
+        speak('List ready. ' + Object.keys(categories).length + ' categories created.');
+      }
+    };
+
+    document.getElementById('gen-btn').addEventListener('pointerdown', function() {
+      if (!waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Where are you going?');
+      }
+    });
+
+    document.getElementById('unchecked-btn').addEventListener('pointerdown', function() {
+      const unchecked = [];
+      for (let cat in categories) {
+        for (let item of categories[cat]) {
+          if (!item.checked) unchecked.push(item.text);
+        }
+      }
+      if (unchecked.length > 0) {
+        speak('Missing: ' + unchecked.join(', '));
+      } else {
+        speak('All packed!');
+      }
+    });
+
+    function init() {
+      loadList();
+      renderList();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

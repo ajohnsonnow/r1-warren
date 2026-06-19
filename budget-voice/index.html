@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Budget Voice</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; }
+    .budget-info { flex: 1; padding: 12px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+    .total { font-size: 32px; font-weight: bold; text-align: center; }
+    .label { font-size: 12px; color: #888; }
+    .row { display: flex; justify-content: space-between; }
+    .category { font-size: 12px; }
+    .amount { font-size: 12px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">Budget Tracker</div>
+  <div class="budget-info">
+    <div class="label">Today's Total</div>
+    <div class="total" id="today-total">$0.00</div>
+    <div class="label">This Week</div>
+    <div id="week-total">$0.00</div>
+    <div class="label">Top Category</div>
+    <div id="top-category">—</div>
+  </div>
+  <div class="controls">
+    <div class="btn" id="add-btn">+ Log</div>
+    <div class="btn" id="budget-btn">Budget</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'budget-voice',
+    appName: 'Budget Voice',
+    version: '1.0.0',
+    category: 'Finance',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let expenses = [];
+    let weeklyBudget = 100;
+    let waitingForSTT = false;
+
+    function loadData() {
+      const stored = R1.storageGet('budget-expenses');
+      expenses = (stored && Array.isArray(stored)) ? stored : [];
+      const budget = R1.storageGet('weekly-budget');
+      if (budget) weeklyBudget = budget;
+    }
+
+    function saveData() {
+      R1.storageSet('budget-expenses', expenses);
+      R1.storageSet('weekly-budget', weeklyBudget);
+    }
+
+    function getTodayTotal() {
+      const today = new Date().toDateString();
+      return expenses.filter(e => new Date(e.date).toDateString() === today).reduce((sum, e) => sum + e.amount, 0);
+    }
+
+    function getWeekTotal() {
+      const now = Date.now();
+      const week = 7 * 24 * 60 * 60 * 1000;
+      return expenses.filter(e => now - e.date < week).reduce((sum, e) => sum + e.amount, 0);
+    }
+
+    function getTopCategory() {
+      const cats = {};
+      expenses.forEach(e => {
+        cats[e.category] = (cats[e.category] || 0) + e.amount;
+      });
+      let top = null, topAmt = 0;
+      for (let c in cats) {
+        if (cats[c] > topAmt) {
+          topAmt = cats[c];
+          top = c;
+        }
+      }
+      return top ? top + ': $' + topAmt.toFixed(2) : '—';
+    }
+
+    function render() {
+      document.getElementById('today-total').textContent = '$' + getTodayTotal().toFixed(2);
+      document.getElementById('week-total').textContent = '$' + getWeekTotal().toFixed(2);
+      document.getElementById('top-category').textContent = getTopCategory();
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const text = (data.transcript || '').trim().toLowerCase();
+        const amtMatch = text.match(/(\d+(?:\.\d{2})?)/);
+        if (amtMatch) {
+          const amount = parseFloat(amtMatch[1]);
+          let category = 'other';
+          if (text.includes('food') || text.includes('lunch') || text.includes('breakfast') || text.includes('dinner')) category = 'food';
+          else if (text.includes('gas') || text.includes('transport') || text.includes('uber')) category = 'transport';
+          else if (text.includes('movie') || text.includes('entertainment') || text.includes('game')) category = 'entertainment';
+          else if (text.includes('utility') || text.includes('electric') || text.includes('water')) category = 'utilities';
+
+          expenses.push({ amount, category, date: Date.now() });
+          saveData();
+          render();
+          speak('Logged $' + amount.toFixed(2) + ' for ' + category);
+
+          const week = getWeekTotal();
+          if (week > weeklyBudget) {
+            speak('You have exceeded your weekly budget of $' + weeklyBudget.toFixed(2));
+          }
+        }
+      }
+    };
+
+    document.getElementById('add-btn').addEventListener('pointerdown', function() {
+      if (!waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Describe the expense');
+      }
+    });
+
+    document.getElementById('budget-btn').addEventListener('pointerdown', function() {
+      speak('Weekly budget is $' + weeklyBudget.toFixed(2));
+    });
+
+    function init() {
+      loadData();
+      render();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

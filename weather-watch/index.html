@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Weather Watch</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0a0a0f;
+  color: #e8e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.3;
+  border: 5px solid #378ADD;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 6px;
+}
+.screen.hidden { display: none; }
+
+/* ── Header ────────────────────────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+#title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #7a7a8a;
+}
+
+#threat-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  color: #fff;
+  background: #1a1a2e;
+}
+#threat-badge.safe { background: #1a2a1a; color: #7eff6a; }
+#threat-badge.caution { background: #2a2410; color: #ffb73d; }
+#threat-badge.danger { background: #2a1a1a; color: #ff9933; }
+#threat-badge.severe { background: #3a1a1a; color: #ff4444; }
+
+/* ── Current Conditions Card ─────────────────────────────────────────────── */
+#conditions-card {
+  background: #0f0f18;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 6px;
+  border: 1px solid #1a1a2e;
+  flex-shrink: 0;
+}
+
+.cond-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  border-bottom: 1px solid #0a0a14;
+}
+.cond-row:last-child { border-bottom: none; }
+
+.cond-label {
+  font-size: 11px;
+  color: #888;
+  letter-spacing: 0.04em;
+}
+
+.cond-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e8e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Action Guides (scrolling) ─────────────────────────────────────────── */
+#guides-container {
+  flex: 1;
+  overflow: hidden;
+  background: #0f0f18;
+  border-radius: 8px;
+  border: 1px solid #1a1a2e;
+  padding: 8px;
+  position: relative;
+}
+
+#guides-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform: translateY(0);
+  transition: transform 0.2s ease;
+}
+
+.guide-card {
+  background: #0a0a14;
+  border-radius: 6px;
+  padding: 6px 8px;
+  border-left: 3px solid #378ADD;
+  flex-shrink: 0;
+  min-height: 70px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.guide-card.tornado { border-left-color: #9944ff; }
+.guide-card.hurricane { border-left-color: #ff6644; }
+.guide-card.blizzard { border-left-color: #44ccff; }
+.guide-card.flood { border-left-color: #00cc99; }
+.guide-card.lightning { border-left-color: #ffdd00; }
+
+.guide-title {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 2px;
+  color: #e8e8f0;
+}
+
+.guide-text {
+  font-size: 10px;
+  color: #a8a8b8;
+  line-height: 1.4;
+}
+
+/* ── Hint bar ──────────────────────────────────────────────────────────── */
+#hint {
+  font-size: 9px;
+  color: #7a7a8a;
+  text-align: center;
+  margin-top: 6px;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+/* ── Loading state ────────────────────────────────────────────────────── */
+#loading-spinner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 15, 0.9);
+  border-radius: 8px;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#loading-spinner.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid #378ADD;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────── */
+#toast {
+  position: fixed;
+  bottom: 12px;
+  left: 6px;
+  right: 6px;
+  background: #1a1a2e;
+  border: 1px solid #378ADD;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #e8e8f0;
+  text-align: center;
+  z-index: 200;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#toast.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="main-screen" class="screen">
+  <div id="header">
+    <div id="title">Weather Watch</div>
+    <div id="threat-badge" class="safe">SAFE</div>
+  </div>
+
+  <div id="conditions-card">
+    <div class="cond-row">
+      <span class="cond-label">TEMPERATURE</span>
+      <span class="cond-value" id="temp-val">--°F</span>
+    </div>
+    <div class="cond-row">
+      <span class="cond-label">WIND SPEED</span>
+      <span class="cond-value" id="wind-val">-- mph</span>
+    </div>
+    <div class="cond-row">
+      <span class="cond-label">PRECIPITATION</span>
+      <span class="cond-value" id="precip-val">--%</span>
+    </div>
+  </div>
+
+  <div id="guides-container">
+    <div id="loading-spinner">
+      <div class="spinner"></div>
+    </div>
+    <div id="guides-inner">
+      <!-- Action guides inserted here -->
+    </div>
+  </div>
+
+  <div id="hint">scroll = guides · PTT = read guide · hold PTT = stats</div>
+</div>
+
+<div id="toast"></div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+"use strict";
+
+/* ─── R1StatsConfig (OUTSIDE IIFE) ──────────────────────────────────────── */
+const R1StatsConfig = {
+  appName: 'Weather Watch',
+  appIcon: '⛈️',
+  version: '1.0.0',
+  xpPerSession: 25,
+  statKeys: [
+    { key: 'checksTotal', label: 'Weather Checks', icon: '👁️' },
+    { key: 'severalAlerts', label: 'Severe Alerts', icon: '🚨' },
+    { key: 'guidesRead', label: 'Guides Read', icon: '📖' },
+  ],
+  levelTitles: [
+    [1, 'Observer'],
+    [5, 'Spotter'],
+    [10, 'Forecaster'],
+    [20, 'Storm Chaser'],
+    [40, 'Meteorologist'],
+  ],
+  achievements: [
+    { id: 'first_check', name: 'First Check', icon: '👁️', rarity: 'common',
+      condition: (s) => s.checksTotal >= 1 },
+    { id: 'severe_alert', name: 'Severe Alert', icon: '🚨', rarity: 'rare',
+      condition: (s) => s.severalAlerts >= 1 },
+    { id: 'guide_master', name: 'Prepared', icon: '🎖️', rarity: 'uncommon',
+      condition: (s) => s.guidesRead >= 5 },
+  ],
+};
+
+(function init() {
+  "use strict";
+
+  /* ─── ACTION GUIDES (threat-specific safety steps) ───────────────────────── */
+  const GUIDES = [
+    {
+      id: 'tornado',
+      title: 'Tornado Safety',
+      emoji: '🌪️',
+      shortSteps: [
+        'Move to basement or interior room',
+        'Stay away from windows',
+        'Cover yourself with mattresses',
+        'Do not try to outrun in vehicle',
+      ],
+      fullText: 'Tornado Preparedness. Move to the basement or interior room on the lowest floor of your building. Stay away from windows. If possible, cover yourself with blankets or mattresses. If you are outdoors and cannot reach shelter, lie flat in a ditch or low spot and cover your head. Do not try to outrun a tornado in your vehicle. Call 911 if trapped.',
+    },
+    {
+      id: 'hurricane',
+      title: 'Hurricane Safety',
+      emoji: '🌀',
+      shortSteps: [
+        'Evacuate if ordered',
+        'Stay indoors, away from windows',
+        'Secure loose outdoor items',
+        'Stock food, water, medication',
+      ],
+      fullText: 'Hurricane Preparedness. If ordered to evacuate, leave immediately. Stock at least one week of non-perishable food, water, and necessary medications. Stay indoors away from windows. Board up windows and secure loose outdoor items. Do not go outside during the storm. Keep flashlights, batteries, and a first aid kit ready.',
+    },
+    {
+      id: 'blizzard',
+      title: 'Blizzard Safety',
+      emoji: '❄️',
+      shortSteps: [
+        'Stay indoors if possible',
+        'Dress in layers and wool',
+        'Keep dry and warm',
+        'Never travel during storm',
+      ],
+      fullText: 'Blizzard Preparedness. Avoid traveling during a blizzard. If stranded in a vehicle, stay inside and run the engine and heat for 10 minutes each hour. Stay indoors and dress in layers. Use wool or synthetics that retain heat when wet. Eat and drink to maintain energy. Keep your home warm, and stock extra fuel if using a wood stove or fireplace.',
+    },
+    {
+      id: 'flood',
+      title: 'Flood Safety',
+      emoji: '🌊',
+      shortSteps: [
+        'Evacuate to high ground',
+        'Never drive through water',
+        'Move to upper floors',
+        'Turn off utilities if time',
+      ],
+      fullText: 'Flood Preparedness. Turn off utilities at the main switches or valves if there is time before evacuating. Do not walk or drive through flooded areas. Six inches of water can knock you off your feet. Move to the highest level of your home if evacuation is not possible. Create an emergency kit with food, water, medications, and important documents in waterproof containers.',
+    },
+    {
+      id: 'lightning',
+      title: 'Lightning Safety',
+      emoji: '⚡',
+      shortSteps: [
+        'Get inside a building or car',
+        'Avoid metal objects',
+        'Stay away from windows',
+        'Wait 30 min after last thunder',
+      ],
+      fullText: 'Lightning Preparedness. If you see lightning, immediately get inside a building or a hard-topped vehicle. Avoid metal objects, plumbing, and corded phones. Stay away from windows and doors. If outside with no shelter, crouch low but do not lie flat. Wait at least 30 minutes after the last thunder before resuming outdoor activity.',
+    },
+  ];
+
+  /* ─── APP STATE ────────────────────────────────────────────────────────── */
+  let currentWeather = null;
+  let guideScrollIdx = 0;
+  let stats = null;
+
+  const API_URL = 'https://api.open-meteo.com/v1/forecast';
+  const LATITUDE = 40.71;
+  const LONGITUDE = -74.01;
+
+  const SK = {
+    lastWeather: 'ww:weather',
+    prefs: 'ww:prefs',
+  };
+
+  /* ─── DOM refs ───────────────────────────────────────────────────────── */
+  const threatBadge = document.getElementById('threat-badge');
+  const tempVal = document.getElementById('temp-val');
+  const windVal = document.getElementById('wind-val');
+  const precipVal = document.getElementById('precip-val');
+  const guidesInner = document.getElementById('guides-inner');
+  const loadingSpinner = document.getElementById('loading-spinner');
+  const toastEl = document.getElementById('toast');
+
+  /* ─── THREAT LEVEL DETECTION ────────────────────────────────────────────── */
+  function detectThreatLevel(weather) {
+    const windMph = weather.windspeed_10m || 0;
+    const precipProb = weather.precip_prob || 0;
+
+    // Severe: wind > 40mph or heavy precip
+    if (windMph > 40 || precipProb > 80) return 'severe';
+
+    // Danger: significant wind or precip
+    if (windMph > 25 || precipProb > 60) return 'danger';
+
+    // Caution: moderate conditions
+    if (windMph > 15 || precipProb > 40) return 'caution';
+
+    return 'safe';
+  }
+
+  /* ─── THREAT BADGE UPDATE ──────────────────────────────────────────────── */
+  function updateThreatBadge(threat) {
+    const labels = {
+      safe: 'SAFE',
+      caution: 'CAUTION',
+      danger: 'DANGER',
+      severe: 'SEVERE',
+    };
+    threatBadge.textContent = labels[threat] || 'SAFE';
+    threatBadge.className = threat || 'safe';
+  }
+
+  /* ─── LED & AUDIO ALERTS FOR SEVERE ─────────────────────────────────── */
+  async function handleSevereAlert(threat) {
+    if (threat === 'severe') {
+      const cleanup = R1.blinkLED('red', { intervalMs: 300, count: 8 });
+      try {
+        await R1.speak('Severe weather alert. High winds or heavy precipitation detected. Review safety procedures immediately.');
+      } catch (_) {}
+      setTimeout(cleanup, 2400);
+      await stats.increment('severalAlerts');
+    }
+  }
+
+  /* ─── FETCH WEATHER FROM OPEN-METEO ─────────────────────────────────── */
+  async function fetchWeather() {
+    loadingSpinner.classList.add('visible');
+    try {
+      const params = new URLSearchParams({
+        latitude: LATITUDE,
+        longitude: LONGITUDE,
+        current: 'weathercode,windspeed_10m,temperature_2m',
+        hourly: 'precipitation_probability,windgusts_10m',
+        forecast_days: '1',
+      });
+
+      const resp = await fetch(`${API_URL}?${params}`, { method: 'GET' });
+      if (!resp.ok) throw new Error(`API error: ${resp.status}`);
+
+      const data = await resp.json();
+      const current = data.current || {};
+
+      currentWeather = {
+        temp: Math.round(current.temperature_2m || 0),
+        windspeed_10m: Math.round(current.windspeed_10m || 0),
+        weathercode: current.weathercode || 0,
+        precip_prob: data.hourly?.precipitation_probability?.[0] ?? 0,
+        windgusts: Math.round(data.hourly?.windgusts_10m?.[0] || 0),
+      };
+
+      await R1.storageSet(SK.lastWeather, currentWeather);
+      return currentWeather;
+    } catch (err) {
+      console.error('Weather fetch failed:', err);
+      showToast('Network error. Showing cached data.');
+      const cached = await R1.storageGet(SK.lastWeather);
+      return cached || { temp: 0, windspeed_10m: 0, weathercode: 0, precip_prob: 0, windgusts: 0 };
+    } finally {
+      loadingSpinner.classList.remove('visible');
+    }
+  }
+
+  /* ─── RENDER CONDITIONS ─────────────────────────────────────────────── */
+  function renderConditions(weather) {
+    tempVal.textContent = `${weather.temp}°F`;
+    windVal.textContent = `${weather.windspeed_10m} mph`;
+    precipVal.textContent = `${Math.round(weather.precip_prob)}%`;
+  }
+
+  /* ─── RENDER GUIDE CARDS ────────────────────────────────────────────── */
+  function renderGuides() {
+    guidesInner.innerHTML = GUIDES.map((guide, i) => {
+      const steps = guide.shortSteps.slice(0, 2).join(' • ');
+      return `
+        <div class="guide-card ${guide.id}" data-idx="${i}">
+          <div class="guide-title">${guide.emoji} ${guide.title}</div>
+          <div class="guide-text">${steps}…</div>
+        </div>
+      `;
+    }).join('');
+    scrollGuideToIndex(0);
+  }
+
+  /* ─── GUIDE SCROLL ──────────────────────────────────────────────────── */
+  function scrollGuideToIndex(idx) {
+    guideScrollIdx = idx % GUIDES.length;
+    const offset = guideScrollIdx * 80; // ~80px per card
+    guidesInner.style.transform = `translateY(-${offset}px)`;
+  }
+
+  /* ─── TOAST NOTIFICATION ────────────────────────────────────────────── */
+  function showToast(msg, ms = 2000) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('visible');
+    setTimeout(() => toastEl.classList.remove('visible'), ms);
+  }
+
+  /* ─── READ CURRENT GUIDE ALOUD ──────────────────────────────────────── */
+  async function speakCurrentGuide() {
+    const guide = GUIDES[guideScrollIdx];
+    try {
+      await R1.speak(guide.fullText);
+    } catch (_) {}
+  }
+
+  /* ─── STATS SUMMARY ─────────────────────────────────────────────────── */
+  async function speakStats() {
+    const checks = stats.getStat('checksTotal');
+    const alerts = stats.getStat('severalAlerts');
+    const guides = stats.getStat('guidesRead');
+    const title = stats.title;
+
+    const text = `${title}. ${checks} weather checks. ${alerts} severe alerts. ${guides} guides read. Level ${stats.level}.`;
+    try {
+      await R1.speak(text);
+    } catch (_) {}
+  }
+
+  /* ─── INPUT HANDLERS ────────────────────────────────────────────────── */
+  window.addEventListener('scrollDown', () => {
+    scrollGuideToIndex(guideScrollIdx + 1);
+    const guide = GUIDES[guideScrollIdx];
+    showToast(guide.title);
+  });
+
+  window.addEventListener('scrollUp', () => {
+    scrollGuideToIndex(guideScrollIdx - 1);
+    const guide = GUIDES[guideScrollIdx];
+    showToast(guide.title);
+  });
+
+  window.addEventListener('sideClick', async () => {
+    await speakCurrentGuide();
+  });
+
+  window.addEventListener('longPressStart', async () => {
+    await speakStats();
+  });
+
+  /* ─── BOOT ──────────────────────────────────────────────────────────── */
+  async function boot() {
+    R1.setLED('blue');
+
+    // Init stats engine
+    stats = new R1Stats(R1StatsConfig);
+    await stats.load();
+
+    // Load or fetch weather
+    currentWeather = await fetchWeather();
+
+    // Render UI
+    renderConditions(currentWeather);
+    const threat = detectThreatLevel(currentWeather);
+    updateThreatBadge(threat);
+    renderGuides();
+
+    // Track check and handle severe alert
+    await stats.increment('checksTotal');
+    await handleSevereAlert(threat);
+
+    // Check achievements
+    const newAchs = await stats.checkAchievements();
+    for (const ach of newAchs) {
+      stats.showUnlockToast(ach);
+      await new Promise(r => setTimeout(r, 400));
+    }
+
+    // Set LED color based on threat
+    const ledColors = {
+      safe: 'green',
+      caution: 'amber',
+      danger: 'orange',
+      severe: 'red',
+    };
+    R1.setLED(ledColors[threat] || 'green');
+
+    // Speak greeting
+    const threatText = threat === 'severe' ? ' Severe conditions detected.' : '';
+    try {
+      await R1.speak(`Weather Watch.${threatText} Scroll to review safety guides.`);
+    } catch (_) {}
+  }
+
+  boot().catch(err => {
+    console.error('Boot error:', err);
+    showToast('Startup error');
+  });
+})();
+</script>
+</body>
+</html>

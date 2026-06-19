@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Campfire Timer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .status { flex: 1; width: 100%; padding: 8px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+    .time-display { font-size: 32px; font-weight: 600; color: #1dd1a1; margin: 8px 0; }
+    .interval-display { font-size: 12px; color: #bdc3c7; margin: 4px 0; }
+    .next-wood { font-size: 11px; color: #95a5a6; }
+    .controls { display: flex; gap: 4px; width: 95%; }
+    button { background: #16a085; border: none; color: #fff; padding: 6px; border-radius: 4px; font-size: 11px; flex: 1; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <h1>Campfire Timer</h1>
+  <div class="status">
+    <div class="time-display" id="timeDisplay">00:00</div>
+    <div class="interval-display" id="intervalDisplay">Interval: 20 min</div>
+    <div class="next-wood" id="nextWood">Next wood: --:--</div>
+  </div>
+  <div class="controls">
+    <button id="startBtn">Start</button>
+    <button id="intervalBtn">Set</button>
+    <button id="endBtn">End</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'campfire-timer', appName: 'Campfire Timer', version: '1.0.0', category: 'Outdoors', author: 'Anth' };
+  (function(){"use strict";
+    let isRunning = false;
+    let startTime = 0;
+    let elapsedSeconds = 0;
+    let interval = 20;
+    let nextWoodTime = 0;
+    let history = [];
+    let timerInterval = null;
+    let audioCtx = null;
+
+    function playAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = 200;
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.start();
+      osc.stop(now + 0.2);
+    }
+
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+
+    function updateDisplay() {
+      if (!isRunning) return;
+      const elapsed = (Date.now() - startTime) / 1000;
+      elapsedSeconds = Math.floor(elapsed);
+      document.getElementById('timeDisplay').textContent = formatTime(elapsedSeconds);
+
+      const nextWood = startTime + (nextWoodTime * 60000);
+      const now = Date.now();
+      if (now >= nextWood) {
+        playAudio();
+        R1.blinkLED('red', 'medium');
+        speak('Time to add wood');
+        nextWoodTime += interval;
+      }
+
+      const msUntilWood = (startTime + (nextWoodTime * 60000)) - now;
+      const secsUntilWood = Math.floor(msUntilWood / 1000);
+      document.getElementById('nextWood').textContent = 'Next wood: ' + formatTime(secsUntilWood);
+    }
+
+    function startSession() {
+      if (!isRunning) {
+        isRunning = true;
+        startTime = Date.now();
+        nextWoodTime = interval;
+        speak('Fire session started');
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(updateDisplay, 500);
+      }
+    }
+
+    function endSession() {
+      if (isRunning) {
+        isRunning = false;
+        if (timerInterval) clearInterval(timerInterval);
+        const session = { duration: elapsedSeconds, timestamp: new Date().toISOString() };
+        history.push(session);
+        R1.storageSet('campfire-history', history);
+        speak(`Session ended. Burned for ${formatTime(elapsedSeconds)}`);
+        document.getElementById('timeDisplay').textContent = '00:00';
+        document.getElementById('nextWood').textContent = 'Next wood: --:--';
+      }
+    }
+
+    function init() {
+      document.getElementById('startBtn').addEventListener('pointerdown', startSession);
+
+      document.getElementById('intervalBtn').addEventListener('pointerdown', () => {
+        const options = [15, 20, 30, 45];
+        const idx = options.indexOf(interval);
+        interval = options[(idx + 1) % options.length];
+        document.getElementById('intervalDisplay').textContent = 'Interval: ' + interval + ' min';
+        speak('Interval set to ' + interval + ' minutes');
+      });
+
+      document.getElementById('endBtn').addEventListener('pointerdown', endSession);
+
+      document.addEventListener('sideClick', startSession);
+
+      document.addEventListener('longPressStart', endSession);
+
+      document.addEventListener('scrollUp', () => {
+        if (!isRunning) {
+          const options = [15, 20, 30, 45];
+          const idx = options.indexOf(interval);
+          interval = options[(idx - 1 + options.length) % options.length];
+          document.getElementById('intervalDisplay').textContent = 'Interval: ' + interval + ' min';
+        }
+      });
+
+      document.addEventListener('scrollDown', () => {
+        if (!isRunning) {
+          const options = [15, 20, 30, 45];
+          const idx = options.indexOf(interval);
+          interval = options[(idx + 1) % options.length];
+          document.getElementById('intervalDisplay').textContent = 'Interval: ' + interval + ' min';
+        }
+      });
+
+      R1.storageGet('campfire-history').then(stored => {
+        if (stored) history = stored;
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

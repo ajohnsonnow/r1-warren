@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Subscription Audit</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; }
+		h1 { font-size: 15px; font-weight: 600; color: #06b6d4; margin-bottom: 6px; }
+		#subs { font-size: 10px; color: #ddd; max-height: 100px; overflow-y: auto; margin: 6px 0; }
+		.sub-item { padding: 2px; border-bottom: 1px solid #333; }
+		#totals { font-size: 12px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 6px 0; color: #4ade80; }
+		#warning { font-size: 10px; color: #ff6b6b; padding: 2px; }
+		.btn { background: #2a2a4e; color: #06b6d4; border: 1px solid #06b6d4; border-radius: 3px; padding: 3px 6px; font-size: 10px; margin: 2px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>📱 Subscription Audit</h1>
+		<div id="subs"></div>
+		<div id="totals">Monthly: $0 | Annual: $0</div>
+		<div id="warning"></div>
+		<button class="btn" id="addBtn">Add Sub</button>
+		<button class="btn" id="analyzeBtn">Analyze</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "subscription-audit",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let subscriptions = JSON.parse(R1.storageGet('subscriptions') || '[]');
+
+			function addSubscription(text) {
+				const nameMatch = text.match(/([a-z\s]+?)\s*[,$]/i);
+				const costMatch = text.match(/\$?([\d.]+)/);
+
+				if (nameMatch && costMatch) {
+					const sub = {
+						name: nameMatch[1].trim(),
+						cost: parseFloat(costMatch[1]),
+						id: Date.now()
+					};
+					subscriptions.push(sub);
+					R1.storageSet('subscriptions', JSON.stringify(subscriptions));
+					updateDisplay();
+					R1.speechSynthesize(`Added ${sub.name}, $${sub.cost} per month`);
+				}
+			}
+
+			function updateDisplay() {
+				const subsDiv = document.getElementById('subs');
+				subsDiv.innerHTML = subscriptions.map((s, i) =>
+					`<div class="sub-item">${s.name}: $${s.cost.toFixed(2)}/mo</div>`
+				).join('');
+
+				const monthly = subscriptions.reduce((sum, s) => sum + s.cost, 0);
+				const annual = monthly * 12;
+
+				document.getElementById('totals').innerHTML =
+					`Monthly: $${monthly.toFixed(2)} | Annual: $${annual.toFixed(0)}`;
+
+				const warningDiv = document.getElementById('warning');
+				if (monthly > 100) {
+					warningDiv.textContent = `⚠️ Over $100/month! That's ${Math.round(annual)} per year.`;
+					R1.blinkLED('red', 300);
+				} else if (monthly > 50) {
+					warningDiv.textContent = 'Consider which ones you actually use.';
+				} else {
+					warningDiv.textContent = '';
+				}
+			}
+
+			function analyze() {
+				if (subscriptions.length === 0) {
+					R1.speechSynthesize('Add subscriptions first');
+					return;
+				}
+
+				const total = subscriptions.reduce((sum, s) => sum + s.cost, 0);
+				const topUnused = subscriptions.length > 0 ? subscriptions[Math.floor(Math.random() * subscriptions.length)] : null;
+
+				R1.speechSynthesize(
+					`You spend $${total.toFixed(2)} monthly on ${subscriptions.length} subscriptions. ` +
+					`That's $${(total * 12).toFixed(0)} per year. Do you really use ${topUnused.name}?`
+				);
+				R1.blinkLED('cyan', 500);
+			}
+
+			function init() {
+				document.getElementById('addBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						addSubscription(text);
+					});
+				});
+
+				document.getElementById('analyzeBtn').addEventListener('click', analyze);
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => addSubscription(text));
+					} else if (msg.includes('doubleSideClick')) {
+						analyze();
+					}
+				};
+
+				updateDisplay();
+				R1.speechSynthesize('Say subscription name and cost. For example: Netflix, 15.99 per month');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

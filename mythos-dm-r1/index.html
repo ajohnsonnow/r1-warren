@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+  <title>Mythos DM</title>
+  <script src="../tools/shared/r1-sdk-helpers.js"></script>
+  <script src="../tools/shared/r1-stats-engine.js"></script>
+  <script src="../tools/shared/r1-backend-client.js"></script>
+  <script src="../tools/shared/r1-tipjar.js"></script>
+  <script src="../tools/shared/r1-gamification.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 240px; height: 282px; overflow: hidden; background: #14110a; color: #f0e0b0; font-family: serif; }
+
+    #scene-img { display: block; width: 240px; height: 200px; object-fit: cover; background: #000; }
+
+    #scene-label {
+      position: absolute; top: 170px; left: 0; right: 0;
+      text-align: center; font-size: 11px; font-weight: bold;
+      color: #ffe8b0; text-shadow: 0 1px 3px #000;
+      padding: 2px 4px; font-style: italic;
+    }
+
+    #status-bar {
+      position: absolute; top: 200px; left: 0; right: 0; height: 32px;
+      background: rgba(20,17,10,0.88);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 11px;
+      border-bottom: 1px solid #c0a060;
+    }
+    #hp-text { color: #e04040; }
+    #gold-text { color: #ffc040; }
+    #fav-text { color: #ffe8a0; }
+
+    #choices {
+      position: absolute; top: 232px; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; background: #1c1810;
+    }
+    .choice-btn {
+      display: block; width: 100%; min-height: 44px; padding: 10px 8px;
+      background: #241f14; border: none; border-bottom: 1px solid #3a3018;
+      color: #f0e0b0; font-size: 11px; text-align: left; cursor: pointer; font-family: serif;
+    }
+    .choice-btn.active { background: #3a3018; color: #ffe8a0; }
+    .choice-btn:active { background: #4a3a20; }
+
+    #sheet-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(14,12,6,0.96); padding: 12px; overflow-y: auto;
+      font-size: 11px; line-height: 1.6; z-index: 10; font-family: serif;
+    }
+    #sheet-overlay h2 { font-size: 13px; margin-bottom: 8px; color: #c0a060; font-style: italic; }
+    #sheet-close {
+      display: block; width: 100%; min-height: 44px; margin-top: 12px;
+      background: #c0a060; border: none; color: #14110a; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+
+    #loading {
+      display: none; position: absolute; inset: 0;
+      background: rgba(0,0,0,0.6); align-items: center; justify-content: center;
+      font-size: 12px; color: #c0a060; z-index: 5; font-style: italic;
+    }
+    #loading.show { display: flex; }
+  </style>
+</head>
+<body>
+
+  <img id="scene-img" src="" alt="scene" width="240" height="200">
+  <div id="scene-label">Mythos DM</div>
+
+  <div id="status-bar">
+    <span id="hp-text">HP:20/20</span>
+    <span id="fav-text">FAV:50</span>
+    <span id="gold-text">D:0</span>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="sheet-overlay">
+    <h2>Hero's Codex</h2>
+    <div id="sheet-content"></div>
+    <button id="sheet-close">Close</button>
+  </div>
+
+  <div id="loading">The Oracle speaks...</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const R1StatsConfig = {
+    appId: 'mythos-dm-r1',
+    appName: 'Mythos DM',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+
+  const THEME = 'ancient Greek mythology - Olympian gods, legendary heroes, mythological monsters, heroic quests, divine favor';
+  const IMAGE_STYLE = 'ancient Greek mythology dramatic classical painting heroes gods Olympus marble';
+  const AMBIENT_FREQ = 50;
+  const STARTING_LOCATION = 'The Oracle at Delphi, Ancient Greece';
+
+  const DEFAULT_STATE = {
+    hp: 20, maxHp: 20, gold: 0, level: 1, xp: 0, divineF: 50,
+    location: STARTING_LOCATION,
+    inventory: [], questFlags: {}, log: [],
+    characterClass: 'hero'
+  };
+
+  let state = loadState();
+  let lastNarration = '';
+  let selectedChoice = 0;
+  let choices = [];
+  let imageCache = {};
+  let sheetOpen = false;
+
+  function loadState() {
+    const raw = R1.storageGet('state_' + R1StatsConfig.appId);
+    if (!raw) return Object.assign({}, DEFAULT_STATE);
+    try { return JSON.parse(raw); } catch (e) { return Object.assign({}, DEFAULT_STATE); }
+  }
+
+  function saveState() {
+    R1.storageSet('state_' + R1StatsConfig.appId, JSON.stringify(state));
+  }
+
+  let ambientCtx = null;
+  let ambientOsc = null;
+
+  function startAmbient() {
+    if (ambientCtx) return;
+    try {
+      ambientCtx = new (window.AudioContext || window.webkitAudioContext)();
+      ambientOsc = ambientCtx.createOscillator();
+      const gain = ambientCtx.createGain();
+      ambientOsc.connect(gain);
+      gain.connect(ambientCtx.destination);
+      ambientOsc.type = 'sine';
+      ambientOsc.frequency.value = AMBIENT_FREQ;
+      gain.gain.value = 0.04;
+      ambientOsc.start();
+    } catch (e) {}
+  }
+
+  function playSFX(type) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const sfxMap = {
+        sword:      { type: 'sawtooth', startFreq: 800,  endFreq: 100,  dur: 0.3, g: 0.3  },
+        footstep:   { type: 'sine',     startFreq: 80,   endFreq: 80,   dur: 0.1, g: 0.15 },
+        magic:      { type: 'sine',     startFreq: 2000, endFreq: 4000, dur: 0.5, g: 0.2  },
+        door_creak: { type: 'sawtooth', startFreq: 200,  endFreq: 60,   dur: 1.0, g: 0.2  },
+        victory:    { type: 'sine',     startFreq: 523,  endFreq: 784,  dur: 0.6, g: 0.25 },
+        hurt:       { type: 'sawtooth', startFreq: 300,  endFreq: 80,   dur: 0.2, g: 0.3  },
+        gold:       { type: 'sine',     startFreq: 1046, endFreq: 1046, dur: 0.15, g: 0.2 },
+        lyre:       { type: 'sine',     startFreq: 880,  endFreq: 1320, dur: 0.4, g: 0.18 },
+        thunder:    { type: 'square',   startFreq: 60,   endFreq: 20,   dur: 0.8, g: 0.28 }
+      };
+      const s = sfxMap[type] || sfxMap.footstep;
+      osc.type = s.type;
+      osc.frequency.setValueAtTime(s.startFreq, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(s.endFreq, 1), ctx.currentTime + s.dur);
+      gain.gain.setValueAtTime(s.g, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + s.dur);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + s.dur);
+    } catch (e) {}
+  }
+
+  function updateLED() {
+    if (state.divineF > 70) { R1.setLED('white'); return; }
+    const pct = state.hp / state.maxHp;
+    if (state.hp <= 0)     { R1.setLED('off'); }
+    else if (pct >= 0.75)  { R1.setLED('green'); }
+    else if (pct >= 0.40)  { R1.setLED('yellow'); }
+    else if (pct >= 0.15)  { R1.blinkLED('red', { interval: 1000 }); }
+    else                   { R1.blinkLED('red', { interval: 300 }); }
+  }
+
+  function buildImageUrl(prompt, seed) {
+    const encoded = encodeURIComponent(prompt + ', ' + IMAGE_STYLE);
+    return 'https://image.pollinations.ai/prompt/' + encoded + '?width=240&height=200&nologo=true&seed=' + seed;
+  }
+
+  function setSceneImage(prompt) {
+    if (!prompt) return;
+    let url = imageCache[prompt];
+    if (!url) {
+      url = buildImageUrl(prompt, Math.floor(Math.random() * 9999));
+      imageCache[prompt] = url;
+    }
+    document.getElementById('scene-img').src = url;
+  }
+
+  function preloadImages(prompts) {
+    (prompts || []).forEach(function(p, i) {
+      if (p && !imageCache[p]) {
+        const img = new Image();
+        const url = buildImageUrl(p, Date.now() + i);
+        img.src = url;
+        imageCache[p] = url;
+      }
+    });
+  }
+
+  function updateStatus() {
+    document.getElementById('hp-text').textContent = 'HP:' + state.hp + '/' + state.maxHp;
+    document.getElementById('gold-text').textContent = 'D:' + state.gold;
+    document.getElementById('fav-text').textContent = 'FAV:' + state.divineF;
+  }
+
+  function renderChoices(list) {
+    choices = (list && list.length) ? list.slice(0, 4) : ['Continue'];
+    selectedChoice = 0;
+    const container = document.getElementById('choices');
+    container.innerHTML = '';
+    choices.forEach(function(text, i) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = text;
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('pointerdown', function() { selectChoice(i); });
+      container.appendChild(btn);
+    });
+  }
+
+  function highlightChoice(idx) {
+    selectedChoice = Math.max(0, Math.min(choices.length - 1, idx));
+    const btns = document.querySelectorAll('.choice-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === selectedChoice);
+    }
+  }
+
+  function selectChoice(idx) {
+    if (idx < 0 || idx >= choices.length) return;
+    playSFX('footstep');
+    sendToLLM(choices[idx]);
+  }
+
+  function showLoading(on) {
+    document.getElementById('loading').classList.toggle('show', on);
+  }
+
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    const overlay = document.getElementById('sheet-overlay');
+    overlay.style.display = sheetOpen ? 'block' : 'none';
+    if (sheetOpen) {
+      document.getElementById('sheet-content').innerHTML =
+        '<b>Role:</b> ' + state.characterClass + '<br>' +
+        '<b>Level:</b> ' + state.level + ' &nbsp; <b>XP:</b> ' + state.xp + '<br>' +
+        '<b>HP:</b> ' + state.hp + '/' + state.maxHp + '<br>' +
+        '<b>Drachma:</b> ' + state.gold + '<br>' +
+        '<b>Divine Favor:</b> ' + state.divineF + '/100<br>' +
+        '<b>Location:</b> ' + state.location + '<br>' +
+        '<b>Relics:</b> ' + (state.inventory.length ? state.inventory.join(', ') : 'empty');
+    }
+  }
+
+  function buildSystemPrompt(playerAction) {
+    return 'You are the Muse narrating a ' + THEME + ' epic.\n' +
+      'The hero: HP=' + state.hp + '/' + state.maxHp +
+      ', Drachma=' + state.gold + ', Divine Favor=' + state.divineF + '/100, Location=' + state.location + '.\n' +
+      'Recent events: ' + state.log.slice(-3).join(' | ') + '\n' +
+      'Player action: ' + playerAction + '\n\n' +
+      'Respond ONLY as valid JSON:\n' +
+      '{"narration":"string","sfx":"string|null","imagePrompt":"string","nextImagePrompts":["string","string"],"choices":["string","string","string"],"hp":number,"gold":number,"divineF":number}\n\n' +
+      'divineF: 0-100. Rises with piety, sacrifices, noble deeds; falls with hubris and sacrilege. Above 70 the gods may intervene to aid the hero.\n' +
+      'sfx: one of sword/footstep/magic/door_creak/victory/hurt/gold/lyre/thunder or null.\n' +
+      'imagePrompt: vivid mythic scene (style: ' + IMAGE_STYLE + ').\n' +
+      'nextImagePrompts: 2 prompts for likely next scenes.\n' +
+      'choices: 2-3 options max 30 chars each.\n' +
+      'Narration under 120 words, elevated Homeric voice. Maintain continuity.';
+  }
+
+  function parseResponse(raw) {
+    try {
+      const json = JSON.parse(raw);
+      return {
+        narration: typeof json.narration === 'string' ? json.narration : raw,
+        sfx: json.sfx == null ? null : json.sfx,
+        imagePrompt: typeof json.imagePrompt === 'string' ? json.imagePrompt : '',
+        nextImagePrompts: Array.isArray(json.nextImagePrompts) ? json.nextImagePrompts : [],
+        choices: (Array.isArray(json.choices) && json.choices.length) ? json.choices : ['Continue'],
+        hp: typeof json.hp === 'number' ? json.hp : state.hp,
+        gold: typeof json.gold === 'number' ? json.gold : state.gold,
+        divineF: typeof json.divineF === 'number' ? json.divineF : state.divineF
+      };
+    } catch (e) {
+      return { narration: raw, sfx: null, imagePrompt: '', nextImagePrompts: [], choices: ['Continue'], hp: state.hp, gold: state.gold, divineF: state.divineF };
+    }
+  }
+
+  function sendToLLM(playerAction) {
+    showLoading(true);
+    renderChoices([]);
+    const prompt = buildSystemPrompt(playerAction);
+    try {
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    } catch (e) {
+      showLoading(false);
+      lastNarration = 'The Pythia falls silent, the vapors fade. Try again, hero.';
+      speak(lastNarration);
+      renderChoices(['Pray', 'Draw bronze', 'Consult the Oracle']);
+    }
+  }
+
+  function handleLLMResponse(raw) {
+    showLoading(false);
+    const r = parseResponse(raw);
+
+    state.hp = Math.max(0, Math.min(r.hp, state.maxHp));
+    state.gold = Math.max(0, r.gold);
+    state.divineF = Math.max(0, Math.min(100, r.divineF));
+    state.log.push(r.narration.slice(0, 80));
+    if (state.log.length > 5) state.log.shift();
+    saveState();
+
+    updateStatus();
+    updateLED();
+    if (state.divineF > 70) playSFX('lyre');
+    lastNarration = r.narration;
+    document.getElementById('scene-label').textContent = state.location;
+
+    if (r.imagePrompt) setSceneImage(r.imagePrompt);
+    if (r.sfx) playSFX(r.sfx);
+    speak(r.narration);
+
+    preloadImages(r.nextImagePrompts);
+    renderChoices(r.choices);
+  }
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const text = (data.text || '').trim();
+      if (text) sendToLLM(text);
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      if (typeof data.text === 'string') handleLLMResponse(data.text);
+      else if (typeof data.content === 'string') handleLLMResponse(data.content);
+    }
+  };
+
+  window.addEventListener('message', function(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d === 'string') return;
+    if (d.type === 'llmResponse' || d.type === 'message') {
+      const txt = typeof d.text === 'string' ? d.text : (typeof d.content === 'string' ? d.content : '');
+      if (txt) handleLLMResponse(txt);
+    }
+  });
+
+  document.addEventListener('longPressStart', function() {
+    try { CreationVoiceHandler.postMessage('start'); } catch (e) {}
+  });
+  document.addEventListener('longPressEnd', function() {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  });
+  document.addEventListener('sideClick', function() {
+    if (lastNarration) speak(lastNarration);
+  });
+  document.addEventListener('doubleSideClick', function() {
+    toggleSheet();
+  });
+  document.addEventListener('scrollUp', function() {
+    highlightChoice(selectedChoice - 1);
+  });
+  document.addEventListener('scrollDown', function() {
+    highlightChoice(selectedChoice + 1);
+  });
+
+  document.getElementById('sheet-close').addEventListener('pointerdown', toggleSheet);
+
+  window.addEventListener('devicemotion', function(e) {
+    const x = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x) ?? 0;
+    const y = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y) ?? 0;
+    const z = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.z) ?? 0;
+    if ((Math.abs(x) + Math.abs(y) + Math.abs(z)) > 28 && !sheetOpen) {
+      playSFX('thunder');
+    }
+  });
+
+  function init() {
+    updateStatus();
+    updateLED();
+    startAmbient();
+    setSceneImage('oracle at delphi ancient greece marble temple columns priestess mystic');
+    speak('Mythos DM. The gods are watching. Long press to speak. Side click repeats. Double click for your codex.');
+    sendToLLM('Begin the epic. The hero arrives at ' + state.location + '. Set the mythic scene.');
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

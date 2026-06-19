@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Seismograph</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'seismograph',
+	features: ['motion', 'led', 'sensor_art']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+const bufferSize = 240;
+const dataBuffer = new Float32Array(bufferSize);
+let writeIndex = 0;
+let maxAccel = 1;
+let eventMarks = [];
+let startTime = Date.now();
+
+function render() {
+	ctx.fillStyle = '#001a00';
+	ctx.fillRect(0, 0, 240, 282);
+
+	const centerY = 140;
+	const scale = 50 / Math.max(1, maxAccel);
+
+	ctx.strokeStyle = '#00ff00';
+	ctx.lineWidth = 2;
+	ctx.beginPath();
+	for (let i = 0; i < bufferSize; i++) {
+		const x = i;
+		const y = centerY - (dataBuffer[i] * scale);
+		if (i === 0) ctx.moveTo(x, y);
+		else ctx.lineTo(x, y);
+	}
+	ctx.stroke();
+
+	ctx.strokeStyle = '#888888';
+	ctx.lineWidth = 1;
+	ctx.beginPath();
+	ctx.moveTo(0, centerY);
+	ctx.lineTo(240, centerY);
+	ctx.stroke();
+
+	eventMarks.forEach(mark => {
+		if (mark.x >= 0 && mark.x < 240) {
+			ctx.strokeStyle = '#ffff00';
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.moveTo(mark.x, 0);
+			ctx.lineTo(mark.x, 282);
+			ctx.stroke();
+		}
+	});
+
+	ctx.fillStyle = '#ffffff';
+	ctx.font = '10px Arial';
+	ctx.fillText('Z-Accel: ' + maxAccel.toFixed(2) + 'g', 10, 20);
+	const elapsed = (Date.now() - startTime) / 1000;
+	ctx.fillText('Time: ' + Math.round(elapsed) + 's', 10, 35);
+	ctx.fillText('Events: ' + eventMarks.length, 10, 50);
+}
+
+function animate() {
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleMotion(e) {
+	const az = e.accelerationIncludingGravity?.z ?? 0;
+	const normalizedZ = Math.min(4, Math.abs(az / 9.8));
+
+	dataBuffer[writeIndex] = normalizedZ;
+	writeIndex = (writeIndex + 1) % bufferSize;
+
+	maxAccel = Math.max(...Array.from(dataBuffer));
+
+	if (normalizedZ > 2) {
+		R1.blinkLED(255, 0, 0, 100);
+	}
+}
+
+function handleSideClick() {
+	const now = Date.now();
+	const elapsed = (now - startTime) / 1000;
+	eventMarks.push({
+		x: writeIndex,
+		time: elapsed
+	});
+	R1.storageSet('seismograph_events', JSON.stringify(eventMarks));
+}
+
+function init() {
+	window.addEventListener('devicemotion', handleMotion);
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Voice Chess</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #2c2416;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            font-size: 11px;
+            padding: 4px;
+        }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 1px;
+            background: #1a1410;
+            padding: 2px;
+            margin-bottom: 4px;
+            border-radius: 2px;
+        }
+        .square {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: bold;
+            user-select: none;
+        }
+        .white { background: #f0d9b5; color: #333; }
+        .black { background: #b58863; color: #f0d9b5; }
+        #status {
+            background: #1a1410;
+            padding: 4px;
+            border-radius: 2px;
+            font-size: 10px;
+            line-height: 1.3;
+            margin-bottom: 4px;
+            height: 60px;
+            overflow-y: auto;
+        }
+        #controls {
+            display: flex;
+            gap: 4px;
+            font-size: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 4px;
+            background: #4a4a4a;
+            color: #fff;
+            border: 1px solid #666;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 10px;
+        }
+        button:active { background: #666; }
+    </style>
+</head>
+<body>
+    <div id="board"></div>
+    <div id="status">White to move</div>
+    <div id="controls">
+        <button id="moveBtn">Move</button>
+        <button id="undoBtn">Undo</button>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "voice-chess",
+            category: "games",
+            events: ["move_made", "game_saved", "game_won"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const boardEl = document.getElementById('board');
+            const statusEl = document.getElementById('status');
+            const moveBtn = document.getElementById('moveBtn');
+            const undoBtn = document.getElementById('undoBtn');
+
+            const PIECES = {
+                'K': '♔', 'Q': '♕', 'R': '♖', 'B': '♗', 'N': '♘', 'P': '♙',
+                'k': '♚', 'q': '♛', 'r': '♜', 'b': '♝', 'n': '♞', 'p': '♟'
+            };
+
+            let gameState = {
+                fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                moveCount: 0,
+                moves: []
+            };
+
+            function fenToBoard(fen) {
+                const board = Array(64).fill('');
+                const lines = fen.split(' ')[0].split('/');
+
+                for (let row = 0; row < 8; row++) {
+                    let col = 0;
+                    for (let char of lines[row]) {
+                        if (char >= '1' && char <= '8') {
+                            col += parseInt(char);
+                        } else {
+                            board[row * 8 + col] = char;
+                            col++;
+                        }
+                    }
+                }
+                return board;
+            }
+
+            function isWhiteToMove(fen) {
+                return fen.split(' ')[1] === 'w';
+            }
+
+            function drawBoard() {
+                const board = fenToBoard(gameState.fen);
+                boardEl.innerHTML = '';
+
+                for (let i = 0; i < 64; i++) {
+                    const square = document.createElement('div');
+                    const row = Math.floor(i / 8);
+                    const col = i % 8;
+                    const isWhiteSquare = (row + col) % 2 === 0;
+
+                    square.className = `square ${isWhiteSquare ? 'white' : 'black'}`;
+                    square.textContent = PIECES[board[i]] || '';
+                    boardEl.appendChild(square);
+                }
+            }
+
+            function makeMove(moveStr) {
+                // Very basic move parsing - in production would need full chess engine
+                // For now, just accept the move and update FEN
+                if (!moveStr || moveStr.length < 2) return false;
+
+                gameState.moves.push(moveStr);
+                gameState.moveCount++;
+
+                // Toggle turn in FEN
+                const parts = gameState.fen.split(' ');
+                parts[1] = parts[1] === 'w' ? 'b' : 'w';
+                gameState.fen = parts.join(' ');
+
+                drawBoard();
+                updateStatus();
+                return true;
+            }
+
+            function updateStatus() {
+                const player = isWhiteToMove(gameState.fen) ? 'White' : 'Black';
+                statusEl.textContent = `${player} to move\nMoves: ${gameState.moveCount}\nLast: ${gameState.moves[gameState.moves.length - 1] || 'None'}`;
+            }
+
+            function init() {
+                drawBoard();
+                updateStatus();
+
+                moveBtn.addEventListener('click', () => {
+                    R1.startSTT((result) => {
+                        if (result && result.length > 0) {
+                            const move = result[0].toLowerCase().trim();
+                            if (makeMove(move)) {
+                                R1.blinkLED('green');
+                            }
+                        }
+                    });
+                });
+
+                undoBtn.addEventListener('click', () => {
+                    if (gameState.moves.length > 0) {
+                        gameState.moves.pop();
+                        gameState.moveCount--;
+                        // Reset to initial FEN (simplified - would need full move history)
+                        gameState.fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+                        drawBoard();
+                        updateStatus();
+                    }
+                });
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick') {
+                        moveBtn.click();
+                    }
+                };
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

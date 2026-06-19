@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Book Club</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 10px;
+  gap: 8px;
+}
+
+.book-info {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 10px;
+  text-align: center;
+}
+
+.book-info h2 {
+  font-size: 14px;
+  color: #58a6ff;
+  margin-bottom: 3px;
+}
+
+.book-info p {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.question-block {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 10px;
+}
+
+.question-block h3 {
+  font-size: 12px;
+  color: #79c0ff;
+  margin-bottom: 6px;
+  word-wrap: break-word;
+  line-height: 1.3;
+}
+
+.answer-block {
+  background: #0d1117;
+  border-left: 3px solid #238636;
+  padding: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  word-wrap: break-word;
+}
+
+.response-block {
+  background: #0d1117;
+  border-left: 3px solid #79c0ff;
+  padding: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  word-wrap: break-word;
+}
+
+.empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 30px 10px;
+}
+
+.empty-state p {
+  font-size: 12px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.engagement-summary {
+  background: #161b22;
+  border: 2px solid #238636;
+  border-radius: 4px;
+  padding: 12px;
+  margin-top: 8px;
+}
+
+.engagement-summary h4 {
+  font-size: 12px;
+  color: #58a6ff;
+  margin-bottom: 6px;
+}
+
+.engagement-score {
+  font-size: 13px;
+  color: #79c0ff;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.recommendations {
+  font-size: 11px;
+  color: #8b949e;
+  line-height: 1.4;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background: #30363d;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #238636;
+  transition: width 0.3s;
+}
+
+.actions {
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.recording {
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+</style>
+</head>
+<body>
+
+<div id="screen-discuss" class="screen active">
+  <div class="header">
+    <h1>Book Club</h1>
+    <p>Deep discussion</p>
+  </div>
+
+  <div class="content" id="content">
+    <div class="empty-state">
+      <p>📖 Welcome to Book Club</p>
+      <p>Press to select a book</p>
+    </div>
+  </div>
+
+  <div class="actions">
+    <div>[Click] Select/Answer | [Scroll] Next</div>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "book-club",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  // Book club discussion state
+  let discussion = (() => {
+    const stored = R1.storageGet('bookclub:discussion');
+    return stored ? JSON.parse(stored) : null;
+  })();
+
+  let state = 'selectBook'; // selectBook, discussing, finished
+  let currentQuestion = 0;
+  let answers = [];
+  let bookTitle = '';
+  let bookAuthor = '';
+  let questionAwaitingAnswer = false;
+
+  const DISCUSSION_QUESTIONS = [
+    "What did you think of the main character's journey?",
+    "How did the themes resonate with your own life experiences?",
+    "Which scene or moment stood out most to you and why?",
+    "What would you have done differently in the protagonist's situation?",
+    "What message or lesson do you think the author wanted to convey?"
+  ];
+
+  function saveSessions() {
+    if (discussion) {
+      R1.storageSet('bookclub:discussion', JSON.stringify(discussion));
+    }
+  }
+
+  function startNewDiscussion() {
+    discussion = {
+      id: Date.now(),
+      timestamp: new Date().toLocaleString(),
+      bookTitle: '',
+      bookAuthor: '',
+      questions: [],
+      answers: [],
+      responses: [],
+      engagement: null,
+      recommendations: [],
+      createdAt: Date.now()
+    };
+    state = 'selectBook';
+    currentQuestion = 0;
+    answers = [];
+    questionAwaitingAnswer = false;
+    displayScreen();
+  }
+
+  function captureBook() {
+    R1.blinkLED('blue', 300);
+    R1.speechSynthesize('Tell me the book title and author');
+
+    window.onPluginMessage = function(message) {
+      if (message.type === 'voiceResult') {
+        const text = message.text || message.transcript || '';
+        if (text) {
+          discussion.bookTitle = text.substring(0, 50);
+          bookTitle = discussion.bookTitle;
+
+          // Parse author if provided
+          const authorMatch = text.match(/by\s+([^,]+)/i);
+          if (authorMatch) {
+            discussion.bookAuthor = authorMatch[1];
+            bookAuthor = discussion.bookAuthor;
+          }
+
+          R1.speechSynthesize(`Starting discussion about ${discussion.bookTitle}`);
+          state = 'discussing';
+          currentQuestion = 0;
+          displayScreen();
+          askQuestion();
+        }
+      }
+    };
+
+    CreationVoiceHandler.postMessage('start');
+    setTimeout(() => CreationVoiceHandler.postMessage('stop'), 5000);
+  }
+
+  function askQuestion() {
+    if (currentQuestion >= DISCUSSION_QUESTIONS.length) {
+      finishDiscussion();
+      return;
+    }
+
+    const question = DISCUSSION_QUESTIONS[currentQuestion];
+    discussion.questions.push(question);
+
+    R1.blinkLED('white', 300);
+    R1.speechSynthesize(question);
+    questionAwaitingAnswer = true;
+    displayScreen();
+  }
+
+  function captureAnswer() {
+    if (!questionAwaitingAnswer) return;
+
+    R1.blinkLED('green', 300);
+    R1.speechSynthesize('Go ahead');
+
+    window.onPluginMessage = function(message) {
+      if (message.type === 'voiceResult') {
+        const answer = message.text || message.transcript || '';
+        if (answer) {
+          answers.push(answer);
+          discussion.answers.push(answer);
+          questionAwaitingAnswer = false;
+          generateResponse(answer);
+        }
+      }
+    };
+
+    CreationVoiceHandler.postMessage('start');
+    setTimeout(() => CreationVoiceHandler.postMessage('stop'), 8000);
+  }
+
+  async function generateResponse(answer) {
+    R1.blinkLED('amber', 500);
+    R1.speechSynthesize('Thinking...');
+
+    try {
+      const question = DISCUSSION_QUESTIONS[currentQuestion];
+      const prompt = `You are a thoughtful book club facilitator discussing "${discussion.bookTitle}". The member just answered this question: "${question}"\n\nTheir answer: "${answer}"\n\nProvide a brief follow-up response (1-2 sentences) that either deepens their thinking or offers a different perspective.`;
+
+      window.onPluginMessage = function(message) {
+        if (message.type === 'llmResponse' || message.response) {
+          const response = message.response || message.text || '';
+          if (response) {
+            discussion.responses.push(response);
+            R1.speechSynthesize(response);
+            R1.blinkLED('green', 200);
+
+            // Move to next question after a pause
+            currentQuestion++;
+            setTimeout(() => {
+              if (currentQuestion < DISCUSSION_QUESTIONS.length) {
+                askQuestion();
+              } else {
+                finishDiscussion();
+              }
+            }, 2000);
+          }
+        }
+      };
+
+      window.creation.sendMessage({
+        type: 'llm',
+        prompt: prompt,
+        wantsR1Response: true
+      });
+    } catch (error) {
+      R1.speechSynthesize('Unable to process response');
+      R1.blinkLED('red', 300);
+      currentQuestion++;
+      setTimeout(() => askQuestion(), 1000);
+    }
+  }
+
+  async function finishDiscussion() {
+    R1.blinkLED('white', 500);
+    R1.speechSynthesize('Analyzing your engagement');
+
+    try {
+      const answersText = discussion.answers.join(' ');
+      const questionsContext = DISCUSSION_QUESTIONS.slice(0, Math.min(5, discussion.answers.length)).join('\n');
+
+      const prompt = `Based on this book discussion about "${discussion.bookTitle}", rate the reader's engagement with the text on a scale of 1-10 and provide 2-3 similar books they might enjoy.\n\nQuestions asked:\n${questionsContext}\n\nReader's answers:\n${answersText}\n\nProvide: 1) engagement rating (1-10) with brief reason, 2) 2-3 book recommendations with titles and authors.`;
+
+      window.onPluginMessage = function(message) {
+        if (message.type === 'llmResponse' || message.response) {
+          const response = message.response || message.text || '';
+          if (response) {
+            discussion.engagement = response;
+            state = 'finished';
+            displayScreen();
+            R1.speechSynthesize(response);
+            R1.blinkLED('green', 400);
+            saveSessions();
+          }
+        }
+      };
+
+      window.creation.sendMessage({
+        type: 'llm',
+        prompt: prompt,
+        wantsR1Response: true
+      });
+    } catch (error) {
+      R1.speechSynthesize('Discussion complete');
+      state = 'finished';
+      displayScreen();
+      R1.blinkLED('amber', 300);
+    }
+  }
+
+  function displayScreen() {
+    const content = document.getElementById('content');
+
+    if (state === 'selectBook') {
+      content.innerHTML = `
+        <div class="empty-state">
+          <p>📖 Book Club Discussion</p>
+          <p>Click to select a book</p>
+          <p style="font-size: 10px; margin-top: 12px; color: #6e7681;">You will answer 5 thoughtful questions about the text.</p>
+        </div>
+      `;
+    } else if (state === 'discussing') {
+      const progress = ((currentQuestion + 1) / DISCUSSION_QUESTIONS.length) * 100;
+      let html = `
+        <div class="book-info">
+          <h2>${escapeHtml(discussion.bookTitle)}</h2>
+          <p>${escapeHtml(discussion.bookAuthor || 'Unknown Author')}</p>
+          <div class="progress-bar">
+            <div class="progress-fill" style="width: ${progress}%"></div>
+          </div>
+          <p style="font-size: 10px; margin-top: 4px;">Question ${currentQuestion + 1}/5</p>
+        </div>
+      `;
+
+      // Display previous Q&A pairs
+      for (let i = 0; i < currentQuestion; i++) {
+        html += `
+          <div class="question-block">
+            <h3>${escapeHtml(DISCUSSION_QUESTIONS[i])}</h3>
+            <div class="answer-block">
+              <strong>Your answer:</strong><br>
+              ${escapeHtml(discussion.answers[i] || '')}
+            </div>
+            ${discussion.responses[i] ? `
+              <div class="response-block">
+                <strong>Response:</strong><br>
+                ${escapeHtml(discussion.responses[i])}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // Display current question
+      if (currentQuestion < DISCUSSION_QUESTIONS.length) {
+        html += `
+          <div class="question-block" style="background: #1f6feb; border-color: #79c0ff;">
+            <h3>${escapeHtml(DISCUSSION_QUESTIONS[currentQuestion])}</h3>
+            ${questionAwaitingAnswer ? `
+              <div style="color: #79c0ff; font-size: 11px; margin-top: 6px; padding: 6px; background: rgba(121, 192, 255, 0.1); border-radius: 3px;">
+                🎤 Listening...
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      content.innerHTML = html;
+    } else if (state === 'finished') {
+      let html = `
+        <div class="book-info">
+          <h2>${escapeHtml(discussion.bookTitle)}</h2>
+          <p>${escapeHtml(discussion.bookAuthor || 'Unknown Author')}</p>
+        </div>
+        <div class="engagement-summary">
+          <h4>Discussion Summary</h4>
+          <div class="engagement-score">${escapeHtml(discussion.engagement || 'Thank you for participating!')}</div>
+        </div>
+      `;
+
+      content.innerHTML = html;
+    }
+  }
+
+  function escapeHtml(text) {
+    const map = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    };
+    return String(text).replace(/[&<>"']/g, m => map[m]);
+  }
+
+  // Event handlers
+  window.addEventListener('sideClick', () => {
+    if (state === 'selectBook') {
+      captureBook();
+    } else if (state === 'discussing' && !questionAwaitingAnswer) {
+      captureAnswer();
+    } else if (state === 'finished') {
+      startNewDiscussion();
+    }
+  });
+
+  window.addEventListener('scrollDown', () => {
+    if (state === 'discussing' && questionAwaitingAnswer) {
+      captureAnswer();
+    }
+  });
+
+  window.addEventListener('backHome', () => {
+    saveSessions();
+  });
+
+  // Initialize
+  function init() {
+    if (!discussion) {
+      startNewDiscussion();
+    } else {
+      state = 'finished';
+      displayScreen();
+    }
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

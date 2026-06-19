@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Unit Converter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #input { font-size: 13px; color: #aaa; margin: 10px 0; text-align: center; min-height: 40px; }
+    #result { font-size: 24px; font-weight: bold; text-align: center; margin: 15px 0; }
+    .button-hint { font-size: 12px; color: #666; margin-top: 15px; }
+    #history { font-size: 11px; color: #555; margin-top: 10px; max-height: 60px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div>Unit Converter</div>
+  <div id="input">Press side button to speak a conversion</div>
+  <div id="result">-</div>
+  <div id="history"></div>
+  <div class="button-hint">Scroll down for history</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'unit-converter-voice',
+    appName: 'Unit Converter Voice',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let waiting = false;
+    let history = [];
+    const inputEl = document.getElementById('input');
+    const resultEl = document.getElementById('result');
+    const historyEl = document.getElementById('history');
+
+    function loadHistory() {
+      R1.storageGet('unit-history').then(data => {
+        history = data ? JSON.parse(data) : [];
+        updateHistoryDisplay();
+      }).catch(() => {
+        history = [];
+      });
+    }
+
+    function updateHistoryDisplay() {
+      historyEl.innerHTML = history.slice(-5).map(h => '<div>' + h + '</div>').join('');
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waiting) {
+        waiting = false;
+        const transcript = data.transcript || '';
+        if (!transcript) {
+          speak('No conversion heard');
+          return;
+        }
+
+        inputEl.textContent = 'Converting: ' + transcript;
+        window.creation.sendMessage({
+          message: 'User says: "' + transcript + '". Parse this conversion request and perform the conversion. Return the result clearly, e.g., "5 miles equals 8.05 kilometers."',
+          wantsR1Response: false
+        });
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      if (!waiting) {
+        waiting = true;
+        inputEl.textContent = 'Listening...';
+        speak('What conversion do you need?');
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      updateHistoryDisplay();
+    });
+
+    function init() {
+      loadHistory();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

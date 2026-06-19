@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Science Myth</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #myth-label {
+      font-size: 11px; color: #666; text-align: center;
+    }
+    #myth-text {
+      font-size: 12px; font-weight: bold; color: #ff6b6b; line-height: 1.4;
+    }
+    #truth-label {
+      font-size: 11px; color: #666; text-align: center; margin-top: 8px;
+    }
+    #truth-text {
+      font-size: 12px; color: #51cf66; line-height: 1.4;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">SCIENCE MYTH BUSTER</div>
+  <div id="main">
+    <div id="myth-label">MYTH</div>
+    <div id="myth-text">Loading myth...</div>
+    <div id="truth-label">TRUTH</div>
+    <div id="truth-text">Loading truth...</div>
+  </div>
+  <div id="controls">
+    <button id="next-myth">Next Myth</button>
+    <button id="quiz-mode">Quiz Mode</button>
+  </div>
+  <div id="tip">← Side button: next myth</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'science-myth',
+    appName: 'Science Myth',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+
+  const myths = [
+    { myth: 'We only use 10% of our brain', truth: 'We use virtually all of our brain nearly all the time. Even during sleep, all areas of the brain are active.' },
+    { myth: 'Lightning never strikes the same place twice', truth: 'Lightning can and does strike the same place multiple times. The Empire State Building is hit about 20-25 times per year.' },
+    { myth: 'Carrots improve your vision', truth: 'While carrots contain beta-carotene (vitamin A), eating them cannot improve vision beyond normal levels or fix poor eyesight.' },
+    { myth: 'We have five senses', truth: 'Humans have at least 9 senses: sight, sound, taste, smell, touch, balance, temperature, pain, and proprioception.' },
+    { myth: 'Sugar makes children hyperactive', truth: 'Multiple scientific studies show sugar does not cause hyperactivity. The expectation of hyperactivity may cause parents to perceive it.' },
+    { myth: 'Humans share 50% DNA with bananas', truth: 'This is misleading. We share DNA sequences, but that does not mean 50% functional similarity. Context matters.' },
+    { myth: 'The Great Wall of China is visible from space', truth: 'The Great Wall is not easily visible from space without magnification. It is too narrow relative to Earth\'s size.' },
+    { myth: 'Goldfish have 3-second memories', truth: 'Goldfish can remember things for months and can be trained to recognize shapes and colors.' },
+    { myth: 'Hot water freezes faster than cold water', truth: 'Cold water freezes faster. The "Mpemba Effect" is debated and requires very specific conditions.' },
+    { myth: 'Cracking knuckles causes arthritis', truth: 'There is no scientific evidence that cracking knuckles leads to arthritis.' }
+  ];
+
+  (function(){"use strict";
+    let currentMythIdx = 0;
+    let quizMode = false;
+
+    const mythTextEl = document.getElementById('myth-text');
+    const truthTextEl = document.getElementById('truth-text');
+    const nextMythBtn = document.getElementById('next-myth');
+    const quizModeBtn = document.getElementById('quiz-mode');
+
+    function displayMyth(idx) {
+      idx = idx % myths.length;
+      currentMythIdx = idx;
+      const m = myths[idx];
+      mythTextEl.textContent = m.myth;
+      truthTextEl.textContent = m.truth;
+      speak('Myth: ' + m.myth + '. Truth: ' + m.truth);
+      R1.blinkLED('white', { pattern: 'pulse' });
+      quizMode = false;
+    }
+
+    function startQuiz() {
+      const m = myths[currentMythIdx];
+      const isTrue = Math.random() > 0.5;
+      const statement = isTrue ? m.truth : m.myth;
+      speak('True or false. ' + statement);
+      window.onPluginMessage = (data) => {
+        if (data.type === 'sttEnded' && data.transcript) {
+          const answer = data.transcript.toLowerCase();
+          const correct = (answer.includes('true') && isTrue) || (answer.includes('false') && !isTrue);
+          if (correct) {
+            speak('Correct!');
+            R1.setLED('green');
+          } else {
+            speak('Incorrect. The correct answer is ' + (isTrue ? 'true' : 'false') + '.');
+            R1.setLED('red');
+          }
+          setTimeout(() => {
+            const m = myths[currentMythIdx];
+            mythTextEl.textContent = m.myth;
+            truthTextEl.textContent = m.truth;
+            speak(m.myth + '. ' + m.truth);
+          }, 2000);
+        }
+      };
+    }
+
+    function init() {
+      displayMyth(0);
+      nextMythBtn.addEventListener('click', () => displayMyth(currentMythIdx + 1));
+      quizModeBtn.addEventListener('click', startQuiz);
+
+      document.addEventListener('sideClick', () => {
+        displayMyth(currentMythIdx + 1);
+      });
+      document.addEventListener('doubleSideClick', startQuiz);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

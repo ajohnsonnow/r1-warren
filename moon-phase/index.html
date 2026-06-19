@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Moon Phase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .content { flex: 1; width: 100%; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    canvas { margin: 8px 0; }
+    .phase-info { text-align: center; background: #1a1a2e; padding: 8px; border-radius: 4px; margin: 8px 0; }
+    .phase-name { font-size: 14px; font-weight: 600; color: #ffd700; }
+    .phase-pct { font-size: 12px; color: #bdc3c7; margin: 2px 0; }
+    button { background: #16a085; border: none; color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 12px; width: 100%; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <h1>Moon Phase</h1>
+  <div class="content">
+    <canvas id="moonCanvas" width="100" height="100"></canvas>
+    <div class="phase-info">
+      <div class="phase-name" id="phaseName">Calculating...</div>
+      <div class="phase-pct" id="phaseIllum">Loading...</div>
+    </div>
+    <button id="infoBtn">Get Rise/Set Times</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'moon-phase', appName: 'Moon Phase', version: '1.0.0', category: 'Nature', author: 'Anth' };
+  (function(){"use strict";
+    const phaseNames = ['New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous', 'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent'];
+
+    function calculateMoonPhase() {
+      const known = new Date(2000, 0, 6);
+      const cycle = 29.53059;
+      const now = new Date();
+      const diff = (now - known) / (1000 * 60 * 60 * 24);
+      const phase = (diff % cycle) / cycle;
+      const illumination = Math.round((1 - Math.cos(2 * Math.PI * phase)) / 2 * 100);
+      const phaseIndex = Math.round(phase * 8) % 8;
+      return { phase, illumination, phaseIndex, phaseName: phaseNames[phaseIndex] };
+    }
+
+    function drawMoon(ctx, illumination) {
+      const radius = 40;
+      const x = 50, y = 50;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 100, 100);
+      ctx.fillStyle = '#aaa';
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      const shadowWidth = radius * 2 * (1 - illumination / 100);
+      if (illumination < 50) {
+        ctx.beginPath();
+        ctx.ellipse(x + radius - shadowWidth / 2, y, shadowWidth / 2, radius, 0, 0, 2 * Math.PI);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(x - radius + shadowWidth / 2, y, shadowWidth / 2, radius, 0, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+
+    function render() {
+      const data = calculateMoonPhase();
+      document.getElementById('phaseName').textContent = data.phaseName;
+      document.getElementById('phaseIllum').textContent = data.illumination + '% illuminated';
+      const canvas = document.getElementById('moonCanvas');
+      const ctx = canvas.getContext('2d');
+      drawMoon(ctx, data.illumination);
+      const ledColor = data.illumination === 100 ? 'white' : (data.illumination === 0 ? 'off' : 'white');
+      if (ledColor !== 'off') R1.setLED(ledColor);
+    }
+
+    function init() {
+      render();
+      document.getElementById('infoBtn').addEventListener('pointerdown', () => {
+        fetch('https://api.sunrise-sunset.org/json?lat=40.71&lng=-74.01&formatted=0')
+          .then(r => r.json())
+          .then(data => {
+            const results = data.results;
+            const sunrise = new Date(results.sunrise).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            const sunset = new Date(results.sunset).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            const moonData = calculateMoonPhase();
+            speak(`${moonData.phaseName}. Moon rises around ${sunrise}, sets around ${sunset}`);
+          })
+          .catch(() => speak('Could not fetch rise and set times'));
+      });
+      document.addEventListener('sideClick', () => {
+        const moonData = calculateMoonPhase();
+        speak(`${moonData.phaseName}, ${moonData.illumination} percent illuminated`);
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

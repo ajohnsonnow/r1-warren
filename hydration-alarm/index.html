@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Hydration Alarm</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#08101a; color:#d0e0f0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #102030;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#040810; border-bottom:1px solid #102030; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#4070a0; flex-shrink:0; }
+.hdr b { color:#40a0e0; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:8px; }
+#count-big { font-size:64px; font-weight:900; color:#40a0e0; line-height:1; font-variant-numeric:tabular-nums; }
+#count-label { font-size:10px; color:#5080a0; text-transform:uppercase; letter-spacing:0.1em; }
+#next-line { font-size:14px; color:#a0c0d0; }
+#next-line b { color:#40a0e0; }
+#interval-line { font-size:12px; color:#7090b0; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#406080; background:#040810; border-top:1px solid #102030; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Hydration Alarm</span><b id="armed">OFF</b></div>
+<div class="body">
+  <div id="count-big">0</div>
+  <div id="count-label">drinks today</div>
+  <div id="next-line">next in <b id="next">--:--</b></div>
+  <div id="interval-line">interval: 45 min</div>
+</div>
+<div class="hint">scroll=interval &middot; PTT=start &middot; hold=log drink</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Hydration Alarm', appIcon:'💧', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const INTERVALS = [30, 45, 60, 90];
+  let iIdx = 1, running = false, count = 0, nextAt = 0, timer = null;
+
+  function dateKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }
+  async function loadLog() {
+    try {
+      const log = (await R1.storageGet('hydration-log')) || {};
+      const today = log[dateKey()] || 0;
+      count = today;
+      render();
+    } catch(e){}
+  }
+  async function saveCount() {
+    try {
+      const log = (await R1.storageGet('hydration-log')) || {};
+      log[dateKey()] = count;
+      await R1.storageSet('hydration-log', log);
+    } catch(e){}
+  }
+
+  function render() {
+    $('count-big').textContent = count;
+    $('interval-line').textContent = 'interval: ' + INTERVALS[iIdx] + ' min';
+    if (running) {
+      const rem = Math.max(0, nextAt - Date.now());
+      const m = Math.floor(rem / 60000), s = Math.floor((rem % 60000) / 1000);
+      $('next').textContent = m + ':' + String(s).padStart(2, '0');
+      $('armed').textContent = 'ON';
+    } else { $('next').textContent = '--:--'; $('armed').textContent = 'OFF'; }
+  }
+  function start() {
+    if (running) {
+      running = false;
+      if(timer) clearInterval(timer);
+      timer = null;
+      render();
+      R1.speak('Stopped.');
+      R1.setLED('off');
+      return;
+    }
+    running = true;
+    nextAt = Date.now() + INTERVALS[iIdx] * 60000;
+    R1.speak('Hydration on. I will remind you every ' + INTERVALS[iIdx] + ' minutes.');
+    render();
+    timer = setInterval(() => {
+      render();
+      if (Date.now() >= nextAt) {
+        R1.setLED('blue');
+        R1.speak('Time to drink water!');
+        nextAt = Date.now() + INTERVALS[iIdx] * 60000;
+      }
+    }, 1000);
+  }
+  function logDrink() {
+    count++; saveCount(); render();
+    R1.setLED('green'); setTimeout(() => R1.setLED('off'), 600);
+    R1.speak('Logged. ' + count + ' drinks today.');
+  }
+
+  window.addEventListener('scrollUp', () => { iIdx = (iIdx - 1 + INTERVALS.length) % INTERVALS.length; render(); });
+  window.addEventListener('scrollDown', () => { iIdx = (iIdx + 1) % INTERVALS.length; render(); });
+  window.addEventListener('sideClick', start);
+  window.addEventListener('longPressStart', logDrink);
+
+  function init(){ loadHist(); loadLog(); setTimeout(() => R1.speak('Hydration Alarm. Set an interval and stay hydrated.'), 400); }
+  function loadHist(){}
+  init();
+})();
+</script>
+</body>
+</html>

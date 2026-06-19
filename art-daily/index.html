@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Art Daily</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #100d0a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#pic { width: 200px; height: 150px; object-fit: cover; border-radius: 8px; margin-top: 8px; background: #241a12; }
+#title { font-size: 13px; font-weight: 700; color: #e8d090; text-align: center; padding: 4px 14px; line-height: 1.25; }
+#artist { font-size: 10px; color: #9fb0a0; text-align: center; padding: 0 14px; min-height: 24px; }
+#desc { font-size: 10.5px; line-height: 1.4; color: #cfd0d4; padding: 2px 14px; text-align: center; min-height: 30px; max-height: 50px; overflow: hidden; }
+#hint { position: absolute; bottom: 3px; font-size: 10px; color: #5a4830; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<img id="pic" alt="">
+<div id="title">Loading artwork...</div>
+<div id="artist"></div>
+<div id="desc"></div>
+<div id="hint">PTT = next piece</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'art-daily', appName: 'Art Daily', appIcon: '🖼️' };
+(function(){"use strict";
+  const $pic = document.getElementById('pic');
+  const $title = document.getElementById('title');
+  const $artist = document.getElementById('artist');
+  const $desc = document.getElementById('desc');
+  let busy = false;
+
+  async function load(){
+    if (busy) return;
+    busy = true;
+    try {
+      const page = 1 + Math.floor(Math.random()*100);
+      const r = await fetch('https://api.artic.edu/api/v1/artworks?page=' + page + '&limit=1&fields=id,title,artist_display,date_display,medium_display,image_id');
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      const a = j.data && j.data[0];
+      if (!a || !a.image_id) { busy = false; load(); return; }
+      $pic.src = 'https://www.artic.edu/iiif/2/' + a.image_id + '/full/400,/0/default.jpg';
+      $title.textContent = a.title || 'Untitled';
+      $artist.textContent = (a.artist_display || 'Unknown').slice(0, 70);
+      try {
+        const out = await R1.sendToLLM('Describe this artwork by ' + (a.artist_display||'an unknown artist') + ', titled "' + (a.title||'') + '" (' + (a.date_display||'') + '). What is the mood, technique, and why it is significant? Under 50 words. Plain text.', { speak:false });
+        $desc.textContent = (out || '').slice(0, 200);
+        speak($desc.textContent);
+      } catch(e){ $desc.textContent = ''; }
+    } catch(e){ $title.textContent = 'Could not load art.'; }
+    busy = false;
+  }
+
+  document.addEventListener('sideClick', load);
+  load();
+})();
+</script>
+</body>
+</html>

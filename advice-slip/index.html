@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Advice Slip</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0c1410; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 30px; margin-top: 14px; }
+#advice { font-size: 15px; font-weight: 600; line-height: 1.5; color: #cfe8d8; padding: 14px 20px; text-align: center; font-style: italic; min-height: 100px; }
+#id { font-size: 11px; color: #6fbf8f; margin-top: 4px; letter-spacing: 0.08em; }
+#count { font-size: 10px; color: #5a7060; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a5a50; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🪶</div>
+<div id="advice">Press PTT for advice.</div>
+<div id="id">advice slip</div>
+<div id="count"></div>
+<div id="hint">PTT = new · hold = save · 2-tap = read all</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'advice-slip', appName: 'Advice Slip', appIcon: '🪶' };
+(function(){"use strict";
+  const $advice = document.getElementById('advice');
+  const $id = document.getElementById('id');
+  const $count = document.getElementById('count');
+  let favs = [], busy = false;
+
+  async function load(){ favs = await R1.storageGet('advice-favs') || []; $count.textContent = favs.length ? favs.length + ' saved' : ''; }
+  async function fetchAdvice(){
+    if (busy) return;
+    busy = true;
+    $advice.textContent = '...';
+    try {
+      const r = await fetch('https://api.adviceslip.com/advice');
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      $advice.textContent = '"' + j.slip.advice + '"';
+      $id.textContent = 'advice #' + j.slip.id;
+      speak(j.slip.advice);
+    } catch(e){ $advice.textContent = 'Could not fetch advice.'; }
+    busy = false;
+  }
+  async function readAll(){
+    if (!favs.length) { speak('No saved advice yet.'); return; }
+    speak('Your saved advice.');
+    favs.forEach(function(a, i){ setTimeout(function(){ speak(a); }, (i+1)*5500); });
+  }
+
+  document.addEventListener('sideClick', fetchAdvice);
+  document.addEventListener('longPressStart', async function(){
+    const t = $advice.textContent.replace(/"/g,'');
+    if (t && t !== '...' && !favs.includes(t)) { favs.push(t); favs = favs.slice(-20); await R1.storageSet('advice-favs', favs); $count.textContent = favs.length + ' saved'; speak('Saved.'); }
+  });
+  document.addEventListener('doubleSideClick', readAll);
+
+  load();
+})();
+</script>
+</body>
+</html>

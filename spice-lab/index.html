@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Spice Lab</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        #screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .mode-indicator {
+            font-size: 12px;
+            color: #888;
+            text-align: center;
+            margin: 4px 0;
+        }
+        .blend-name {
+            font-size: 16px;
+            font-weight: 600;
+            color: #f97316;
+            margin: 8px 0;
+            text-align: center;
+        }
+        .spice-list {
+            font-size: 12px;
+            line-height: 1.6;
+            margin: 8px 0;
+            padding: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+        }
+        .spice-item {
+            margin: 4px 0;
+            display: flex;
+            justify-content: space-between;
+        }
+        .spice-name {
+            flex: 1;
+        }
+        .spice-amount {
+            color: #888;
+        }
+        .rationale {
+            font-size: 11px;
+            color: #999;
+            margin-top: 6px;
+            line-height: 1.4;
+        }
+        .tip {
+            font-size: 11px;
+            color: #666;
+            text-align: center;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div id="screen">
+        <h1>Spice Lab</h1>
+        <div class="mode-indicator" id="mode">Tap to speak</div>
+        <div class="blend-name" id="blend-name">Ready</div>
+        <div class="spice-list" id="spice-list">Tell me what you're cooking...</div>
+        <div class="tip" id="tip">e.g., "I'm making Moroccan lamb"</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+
+    <script>
+        const R1StatsConfig = {
+            appName: "spice-lab",
+            version: "1.0.0",
+            category: "Home",
+            features: ["voice", "llm"]
+        };
+    </script>
+
+    <script>
+        (function(){"use strict";
+
+        const blendLibrary = [
+            {
+                name: "Moroccan Spice",
+                description: "For lamb, chicken, tagines",
+                spices: [
+                    { name: "Cumin", amount: "1 tbsp", reason: "Base earthy warmth" },
+                    { name: "Coriander", amount: "1 tbsp", reason: "Sweet citrus note" },
+                    { name: "Cinnamon", amount: "1 tsp", reason: "Deep warmth, sweetness" },
+                    { name: "Ginger", amount: "0.5 tsp", reason: "Peppery heat, freshness" },
+                    { name: "Paprika", amount: "2 tsp", reason: "Mild heat, color" },
+                    { name: "Turmeric", amount: "0.5 tsp", reason: "Golden color, slight bitterness" }
+                ],
+                alternatives: "No cinnamon? Use more ginger. No coriander? Add more cumin and a pinch of clove."
+            },
+            {
+                name: "Indian Curry",
+                description: "For dal, curries, rice",
+                spices: [
+                    { name: "Cumin seeds", amount: "1 tbsp", reason: "Base warmth, temper in oil" },
+                    { name: "Coriander", amount: "1 tbsp", reason: "Sweet undertone" },
+                    { name: "Turmeric", amount: "2 tsp", reason: "Golden color, anti-inflammatory" },
+                    { name: "Ginger", amount: "1 tsp", reason: "Peppery warmth" },
+                    { name: "Fenugreek", amount: "0.5 tsp", reason: "Maple-like depth" },
+                    { name: "Asafetida", amount: "pinch", reason: "Umami, replaces onion/garlic taste" }
+                ],
+                alternatives: "No fenugreek? Use more coriander. No asafetida? Use extra salt and black pepper."
+            },
+            {
+                name: "Chinese Five Spice",
+                description: "For duck, pork, noodles",
+                spices: [
+                    { name: "Star anise", amount: "2 whole", reason: "Licorice, sweet warmth" },
+                    { name: "Cloves", amount: "4-6", reason: "Deep, numbing heat" },
+                    { name: "Cinnamon", amount: "1 stick", reason: "Sweet warmth" },
+                    { name: "Sichuan pepper", amount: "1 tsp", reason: "Numbing heat, citrus" },
+                    { name: "Fennel seed", amount: "0.5 tsp", reason: "Subtle licorice sweetness" }
+                ],
+                alternatives: "No star anise? Use fennel. No Sichuan pepper? Substitute with black pepper and a tiny bit extra clove."
+            },
+            {
+                name: "Mexican Spice",
+                description: "For tacos, salsas, chilis",
+                spices: [
+                    { name: "Cumin", amount: "2 tbsp", reason: "Earthy base" },
+                    { name: "Chili powder", amount: "2 tbsp", reason: "Heat and depth" },
+                    { name: "Paprika", amount: "1 tbsp", reason: "Mild heat, color" },
+                    { name: "Garlic powder", amount: "1 tsp", reason: "Umami depth" },
+                    { name: "Oregano", amount: "1 tbsp", reason: "Herbal earthiness" },
+                    { name: "Cayenne", amount: "0.5 tsp", reason: "Heat kick" }
+                ],
+                alternatives: "No chili powder? Use paprika + cayenne. No oregano? Add more cumin instead."
+            },
+            {
+                name: "Middle Eastern Za'atar",
+                description: "For bread, dips, lamb",
+                spices: [
+                    { name: "Sumac", amount: "3 tbsp", reason: "Tangy, lemony bright note" },
+                    { name: "Thyme", amount: "3 tbsp", reason: "Herbal, slightly minty" },
+                    { name: "Sesame seeds", amount: "2 tbsp", reason: "Nutty depth" },
+                    { name: "Salt", amount: "1 tsp", reason: "Balance" },
+                    { name: "Marjoram", amount: "1 tbsp", reason: "Herbal warmth" }
+                ],
+                alternatives: "No sumac? Use lemon zest + extra salt. No thyme? Use oregano instead."
+            },
+            {
+                name: "Indian Garam Masala",
+                description: "For finishing, slow-cooked dishes",
+                spices: [
+                    { name: "Cardamom", amount: "6 pods", reason: "Floral, aromatic" },
+                    { name: "Cinnamon", amount: "1 stick", reason: "Sweet warmth" },
+                    { name: "Cloves", amount: "6", reason: "Deep, complex" },
+                    { name: "Black peppercorns", amount: "1 tbsp", reason: "Heat, sharpness" },
+                    { name: "Bay leaves", amount: "3", reason: "Subtle earthiness" }
+                ],
+                alternatives: "Toast whole spices together in a dry pan for 2 min before grinding. This blooms their flavors."
+            },
+            {
+                name: "Italian Herb Blend",
+                description: "For pasta, tomato, chicken",
+                spices: [
+                    { name: "Dried basil", amount: "1 tbsp", reason: "Classic sweet herb" },
+                    { name: "Dried oregano", amount: "1 tbsp", reason: "Earthy, slightly minty" },
+                    { name: "Dried thyme", amount: "1 tsp", reason: "Subtle earthiness" },
+                    { name: "Garlic powder", amount: "1 tsp", reason: "Savory depth" },
+                    { name: "Black pepper", amount: "0.5 tsp", reason: "Heat and bite" }
+                ],
+                alternatives: "Use fresh herbs if available: 3× more fresh than dried. Fresh basil never cooked — add at end."
+            },
+            {
+                name: "Thai Red Curry",
+                description: "For curry pastes, seafood",
+                spices: [
+                    { name: "Red chilies", amount: "6-8", reason: "Main heat source" },
+                    { name: "Coriander seed", amount: "1 tbsp", reason: "Sweet, balances heat" },
+                    { name: "Cumin", amount: "1 tsp", reason: "Base warmth" },
+                    { name: "Galangal", amount: "1 tbsp fresh", reason: "Peppery, slightly sweet" },
+                    { name: "Lemongrass", amount: "2 stalks", reason: "Citrus brightness" }
+                ],
+                alternatives: "No galangal? Use more ginger. No lemongrass? Use lime zest + a bit extra cilantro."
+            },
+            {
+                name: "BBQ Spice Rub",
+                description: "For meat, smoking, grilling",
+                spices: [
+                    { name: "Brown sugar", amount: "3 tbsp", reason: "Caramelization, sweetness" },
+                    { name: "Paprika", amount: "2 tbsp", reason: "Smoky depth, color" },
+                    { name: "Chili powder", amount: "1 tbsp", reason: "Heat and warmth" },
+                    { name: "Cumin", amount: "1 tbsp", reason: "Earthy base" },
+                    { name: "Garlic powder", amount: "1 tbsp", reason: "Umami" },
+                    { name: "Black pepper", amount: "1 tbsp", reason: "Sharpness, heat" }
+                ],
+                alternatives: "Brown sugar adds authentic BBQ sweetness. No brown sugar? Use white + a touch of molasses."
+            },
+            {
+                name: "Pickling Spice",
+                description: "For pickles, brines, preserves",
+                spices: [
+                    { name: "Black peppercorns", amount: "1 tbsp", reason: "Heat, crunch" },
+                    { name: "Mustard seeds", amount: "1 tbsp", reason: "Slight heat, crunch" },
+                    { name: "Dill seed", amount: "1 tsp", reason: "Herbal freshness" },
+                    { name: "Coriander seed", amount: "1 tbsp", reason: "Sweet spice note" },
+                    { name: "Bay leaves", amount: "2-3", reason: "Earthiness" },
+                    { name: "Red pepper flakes", amount: "0.5 tsp", reason: "Heat and color" }
+                ],
+                alternatives: "Add fresh dill, garlic cloves, and a few dried chilies to the jar with these spices."
+            }
+        ];
+
+        const state = {
+            currentBlend: null,
+            mode: "select",
+            listeningForIngredients: false
+        };
+
+        function init() {
+            setupEventListeners();
+            renderScreen();
+        }
+
+        function renderScreen() {
+            const blend = document.getElementById("blend-name");
+            const spices = document.getElementById("spice-list");
+            const mode = document.getElementById("mode");
+            const tip = document.getElementById("tip");
+
+            if (state.currentBlend === null) {
+                blend.textContent = "Ready";
+                spices.textContent = "Tell me what you're cooking...";
+                mode.textContent = "Tap to speak";
+                tip.textContent = "e.g., 'I'm making Moroccan lamb'";
+            } else {
+                const b = blendLibrary[state.currentBlend];
+                blend.textContent = b.name;
+                spices.innerHTML = "<div><strong>" + b.description + "</strong></div>";
+                for (let spice of b.spices) {
+                    spices.innerHTML += "<div class='spice-item'><span class='spice-name'>" + spice.name + "</span><span class='spice-amount'>" + spice.amount + "</span></div><div class='rationale'>→ " + spice.reason + "</div>";
+                }
+                spices.innerHTML += "<div class='rationale' style='margin-top: 8px;'><strong>Alternatives:</strong> " + b.alternatives + "</div>";
+                mode.textContent = "Scroll for other blends, tap to hear more";
+                tip.textContent = "Double-tap to get alternatives";
+            }
+        }
+
+        function setupEventListeners() {
+            if (window.R1) {
+                window.R1.onSideClick = function() {
+                    if (state.currentBlend === null) {
+                        startListening();
+                    } else {
+                        const b = blendLibrary[state.currentBlend];
+                        speak(b.name + " blend. " + b.description + ". " + b.alternatives);
+                    }
+                };
+                window.R1.onScrollUp = function() {
+                    if (state.currentBlend !== null) {
+                        state.currentBlend = (state.currentBlend - 1 + blendLibrary.length) % blendLibrary.length;
+                        renderScreen();
+                    }
+                };
+                window.R1.onScrollDown = function() {
+                    if (state.currentBlend !== null) {
+                        state.currentBlend = (state.currentBlend + 1) % blendLibrary.length;
+                        renderScreen();
+                    }
+                };
+                window.R1.onDoubleSideClick = function() {
+                    if (state.currentBlend === null) {
+                        // Use reverse mode
+                        speak("What spices do you have? I'll suggest what to cook.");
+                        if (window.R1 && window.R1.transcribeAudio) {
+                            window.R1.transcribeAudio({ duration: 8000 }, function(text) {
+                                const words = text.toLowerCase().split(/\s+/);
+                                let bestMatch = -1;
+                                let bestScore = 0;
+
+                                for (let i = 0; i < blendLibrary.length; i++) {
+                                    let score = 0;
+                                    for (let spice of blendLibrary[i].spices) {
+                                        const spiceName = spice.name.toLowerCase();
+                                        if (words.some(w => spiceName.includes(w) || w.includes(spiceName))) {
+                                            score++;
+                                        }
+                                    }
+                                    if (score > bestScore) {
+                                        bestScore = score;
+                                        bestMatch = i;
+                                    }
+                                }
+
+                                if (bestMatch >= 0) {
+                                    state.currentBlend = bestMatch;
+                                    renderScreen();
+                                    speak("With those spices, try this: " + blendLibrary[bestMatch].name);
+                                } else {
+                                    speak("I couldn't find a match. Try cumin, coriander, and chili powder for Indian curry flavor.");
+                                }
+                            });
+                        }
+                    }
+                };
+            }
+        }
+
+        function startListening() {
+            speak("What are you cooking?");
+            if (window.R1 && window.R1.transcribeAudio) {
+                window.R1.transcribeAudio({ duration: 8000 }, function(transcription) {
+                    processRequest(transcription);
+                });
+            }
+        }
+
+        function processRequest(question) {
+            const q = question.toLowerCase();
+            let bestMatch = -1;
+            let bestScore = 0;
+
+            for (let i = 0; i < blendLibrary.length; i++) {
+                const blend = blendLibrary[i];
+                const blendName = blend.name.toLowerCase();
+                const description = blend.description.toLowerCase();
+
+                if (blendName.split(/\s+/).some(word => q.includes(word)) || description.split(/\s+/).some(word => q.includes(word))) {
+                    bestScore = 100;
+                    bestMatch = i;
+                    break;
+                }
+
+                let score = 0;
+                const keywords = ["moroccan", "indian", "curry", "chinese", "mexican", "middle eastern", "za'atar", "garam masala", "italian", "thai", "bbq", "pickling"];
+                for (let keyword of keywords) {
+                    if (q.includes(keyword)) {
+                        const matchingBlends = blendLibrary.filter(b => b.name.toLowerCase().includes(keyword.split(/\s+/)[0]));
+                        if (matchingBlends.length > 0) {
+                            bestMatch = blendLibrary.indexOf(matchingBlends[0]);
+                            bestScore = 100;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (bestMatch >= 0) {
+                state.currentBlend = bestMatch;
+                renderScreen();
+                const b = blendLibrary[bestMatch];
+                speak(b.name + " blend. Mix together: " + b.spices.slice(0, 3).map(s => s.amount + " " + s.name).join(", ") + ", and more. I'll show you all the details.");
+            } else {
+                speak("I didn't catch that. Try asking for Moroccan, Indian curry, Thai, Mexican, or Italian blends.");
+            }
+        }
+
+        function speak(text) {
+            if (window.R1 && window.R1.speakText) {
+                window.R1.speakText(text);
+            }
+        }
+
+        window.onPluginMessage = function(msg) {
+            if (msg.type === "resumed") {
+                renderScreen();
+            }
+        };
+
+        init();
+
+        })();
+    </script>
+</body>
+</html>

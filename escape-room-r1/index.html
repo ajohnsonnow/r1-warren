@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Escape Room</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; }
+    #timer { font-size: 24px; font-weight: bold; margin: 4px; color: #4a9a4a; }
+    #attempts { font-size: 11px; margin: 4px; }
+    #room-desc { flex: 1; padding: 12px; overflow-y: auto; font-size: 12px; line-height: 1.4; }
+    #items { font-size: 11px; margin: 4px 0; padding: 4px; background: #1a1a1a; }
+    #footer { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="timer">10:00</div>
+    <div id="attempts">Attempts: 0 / 3</div>
+  </div>
+  <div id="room-desc">Loading room...</div>
+  <div id="items"></div>
+  <div id="footer">Click to solve | Long-press to give up</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'escape-room-r1',
+    appName: 'Escape Room',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let timeLeft = 600;
+    let attempts = 0;
+    let maxAttempts = 3;
+    let roomDescription = '';
+    let roomItems = [];
+    let roomClues = [];
+    let waitingForSTT = false;
+    let gameActive = true;
+    let timerInterval = null;
+    let escaped = false;
+
+    function generateRoom() {
+      const prompt = `Generate an escape room scenario. Format as JSON: {"description":"...", "items":"item1, item2, item3", "clues":["clue1", "clue2", "clue3"]}`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    }
+
+    function handleRoomData(text) {
+      try {
+        const match = text.match(/{[^}]+}/);
+        if (!match) return;
+        const data = JSON.parse(match[0]);
+        roomDescription = data.description;
+        roomItems = data.items.split(',').map(i => i.trim());
+        roomClues = data.clues;
+        attempts = 0;
+        escaped = false;
+        gameActive = true;
+        timeLeft = 600;
+
+        updateDisplay();
+        speak(`Escape room: ${roomDescription}`);
+        startTimer();
+      } catch(e) {}
+    }
+
+    function startTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        const mins = Math.floor(timeLeft / 60);
+        const secs = timeLeft % 60;
+        document.getElementById('timer').textContent =
+          mins + ':' + (secs < 10 ? '0' : '') + secs;
+
+        if (mins === 1 && secs === 0) {
+          speak('One minute remaining!');
+        }
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          gameActive = false;
+          speak('Time is up! You did not escape.');
+          updateLED();
+          setTimeout(generateRoom, 2000);
+        }
+      }, 1000);
+    }
+
+    function updateLED() {
+      const timeProgress = (600 - timeLeft) / 600;
+      if (timeProgress > 0.8) {
+        R1.setLED('red');
+      } else if (timeProgress > 0.5) {
+        R1.setLED('white');
+      } else {
+        R1.setLED('green');
+      }
+    }
+
+    function updateDisplay() {
+      const mins = Math.floor(timeLeft / 60);
+      const secs = timeLeft % 60;
+      document.getElementById('timer').textContent =
+        mins + ':' + (secs < 10 ? '0' : '') + secs;
+      document.getElementById('attempts').textContent = `Attempts: ${attempts} / ${maxAttempts}`;
+      document.getElementById('room-desc').textContent = roomDescription;
+      document.getElementById('items').textContent = `Items: ${roomItems.join(', ')}`;
+      updateLED();
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = data.transcript || '';
+        attempts++;
+
+        const checkPrompt = `The player attempted to escape with: "${transcript}". Given these clues: ${roomClues.join(', ')}, is this a valid escape? Answer yes or no, briefly.`;
+        window.creation.sendMessage({ message: checkPrompt, wantsR1Response: false });
+      } else if (data.type === 'llmResponse') {
+        handleEscapeAttempt(data.message || '');
+      }
+    };
+
+    function handleEscapeAttempt(response) {
+      if (response.toLowerCase().includes('yes')) {
+        escaped = true;
+        gameActive = false;
+        clearInterval(timerInterval);
+        R1.setLED('green');
+        const timeUsed = 600 - timeLeft;
+        const mins = Math.floor(timeUsed / 60);
+        speak(`You escaped in ${mins} minutes!`);
+        setTimeout(generateRoom, 2000);
+      } else {
+        if (attempts >= maxAttempts) {
+          gameActive = false;
+          clearInterval(timerInterval);
+          R1.setLED('red');
+          speak('Game over. You did not find the escape.');
+          const revealPrompt = `Reveal the correct solution to this escape room with clues: ${roomClues.join(', ')}`;
+          window.creation.sendMessage({ message: revealPrompt, wantsR1Response: false });
+          setTimeout(generateRoom, 3000);
+        } else {
+          R1.setLED('red');
+          speak(`Wrong. ${maxAttempts - attempts} attempt${maxAttempts - attempts > 1 ? 's' : ''} left.`);
+          updateDisplay();
+        }
+      }
+    }
+
+    document.addEventListener('sideClick', function() {
+      if (gameActive && !waitingForSTT) {
+        waitingForSTT = true;
+        speak('Describe your escape attempt.');
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    let longPressTimer = null;
+    document.addEventListener('pointerdown', function() {
+      longPressTimer = setTimeout(() => {
+        if (gameActive) {
+          gameActive = false;
+          clearInterval(timerInterval);
+          speak('Gave up. Better luck next time.');
+          setTimeout(generateRoom, 2000);
+        }
+      }, 500);
+    });
+
+    document.addEventListener('pointerup', function() {
+      if (longPressTimer) clearTimeout(longPressTimer);
+    });
+
+    function init() {
+      generateRoom();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

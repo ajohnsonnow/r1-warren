@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Haunted Journal</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0608; color:#d8c8c8;
+  font-family: Georgia, serif; font-size:13px;
+  border:5px solid #2a0a0a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#060304; border-bottom:1px solid #2a0a0a; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a4040; flex-shrink:0; font-family:system-ui; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+#scene-num { font-size:9px; color:#5a3030; letter-spacing:0.1em; text-transform:uppercase; font-family:system-ui; }
+#fear-line { font-size:10px; color:#8a5050; font-style:italic; margin:2px 0 6px; font-family:system-ui; }
+#scene-text { flex:1; overflow-y:auto; font-size:13px; line-height:1.6; color:#d0b8b8; scrollbar-width:none; }
+#scene-text::-webkit-scrollbar { display:none; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a3030; background:#060304; border-top:1px solid #2a0a0a; flex-shrink:0; font-family:system-ui; }
+#listen { display:none; position:absolute; top:30px; right:8px; width:9px; height:9px; border-radius:50%; background:#a02020; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+#ask { text-align:center; padding:30px 10px; font-size:13px; color:#9a6060; font-style:italic; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Haunted Journal</span><span id="badge">3 scenes</span></div>
+<div class="body">
+  <div id="scene-num">Speak your fear...</div>
+  <div id="fear-line"></div>
+  <div id="scene-text"><div id="ask">Press PTT and whisper what terrifies you most.</div></div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=speak fear &middot; then PTT=next scene</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Haunted Journal', appIcon:'🕯', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const SYS = "You write short, atmospheric horror stories. The reader speaks a personal fear. Write 3 scenes, each under 200 characters, that build dread around that fear. Slow burn, psychological, suggestive rather than gory. When asked for scene N of 3, return ONLY that scene's prose.";
+
+  let st = { fear:'', scenes:[], idx:-1, busy:false };
+
+  async function genScene(n, fear) {
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'The reader\'s fear: "' + fear + '". Write ONLY scene ' + n + ' of 3. Under 200 characters. End scene 3 with a chilling final line.', wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    return resp || 'The dark pressed closer. Something breathed your name.';
+  }
+
+  async function buildStory(fear) {
+    if (st.busy) return;
+    st.busy = true;
+    st.fear = fear; st.scenes = []; st.idx = -1;
+    $('fear-line').textContent = 'your fear: ' + fear;
+    $('scene-text').innerHTML = '<div id="ask">The candle dims... writing your doom...</div>';
+    R1.setLED('blue');
+    for (let n = 1; n <= 3; n++) {
+      const s = await genScene(n, fear);
+      st.scenes.push(s.slice(0, 220));
+    }
+    R1.setLED('off');
+    st.busy = false;
+    await showScene(0);
+  }
+
+  async function showScene(i) {
+    st.idx = i;
+    $('scene-num').textContent = 'Scene ' + (i + 1) + ' of 3';
+    $('scene-text').textContent = st.scenes[i] || '...';
+    if (i < 2) {
+      R1.blinkLED('red', { count:4, intervalMs:300 });
+      setTimeout(() => R1.setLED('off'), 1400);
+    } else {
+      R1.setLED('red');
+      setTimeout(() => R1.setLED('off'), 3000);
+    }
+    await R1.speak(st.scenes[i]);
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript('the dark'), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('Tell me your fear.'); return; }
+    buildStory(txt);
+  }
+
+  window.addEventListener('sideClick', () => {
+    if (st.busy) return;
+    if (!st.scenes.length) { startSTT(); return; }
+    if (st.idx < st.scenes.length - 1) showScene(st.idx + 1);
+    else { R1.speak('The story ends. Press and hold to speak a new fear.'); }
+  });
+  window.addEventListener('longPressStart', () => { if(!st.busy) startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+
+  function init(){}
+  init();
+})();
+</script>
+</body>
+</html>

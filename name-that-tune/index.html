@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Name That Tune</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    /* Header */
+    #hdr {
+      width: 240px; height: 26px; flex-shrink: 0;
+      background: #111; border-bottom: 1px solid #1e1e1e;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px;
+    }
+    #hdr-title { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ccc; }
+    #hdr-score { font-size: 10px; color: #7ecfa0; }
+
+    /* Main content area */
+    #main {
+      flex: 1; width: 240px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 8px 10px; overflow: hidden;
+    }
+
+    /* Status bar */
+    #status {
+      width: 240px; height: 22px; flex-shrink: 0;
+      background: #111; border-top: 1px solid #1a1a1a;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; color: #555; letter-spacing: 0.05em; text-transform: uppercase;
+    }
+
+    /* ── IDLE ── */
+    #v-idle { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+    #idle-icon { font-size: 48px; animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    #idle-title { font-size: 17px; font-weight: 800; color: #fff; }
+    #idle-hint { font-size: 10px; color: #555; line-height: 1.5; }
+
+    /* ── HUMMING ── */
+    #v-hum { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+    #hum-icon { font-size: 46px; animation: pulse 0.8s ease-in-out infinite alternate; }
+    @keyframes pulse { from { transform: scale(0.92); opacity: 0.75; } to { transform: scale(1.08); opacity: 1; } }
+    #hum-label { font-size: 15px; font-weight: 700; color: #4af; }
+    #hum-sub   { font-size: 10px; color: #666; }
+
+    /* ── THINKING ── */
+    #v-think { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+    #think-icon { font-size: 40px; animation: spin 2s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #think-label { font-size: 13px; color: #8af; font-weight: 600; }
+    .dots { display: flex; gap: 5px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #4af; animation: blink 1.2s ease-in-out infinite; }
+    .dot:nth-child(2) { animation-delay: 0.4s; }
+    .dot:nth-child(3) { animation-delay: 0.8s; }
+    @keyframes blink { 0%,80%,100% { opacity: 0.2; } 40% { opacity: 1; } }
+
+    /* ── RESULT ── */
+    #v-result { width: 220px; display: flex; flex-direction: column; gap: 0; }
+    .card { background: #161616; border: 1px solid #252525; border-radius: 5px; padding: 8px 10px; }
+    #res-title  { font-size: 14px; font-weight: 800; color: #fff; line-height: 1.25; margin-bottom: 2px; }
+    #res-artist { font-size: 11px; color: #7af; margin-bottom: 1px; }
+    #res-year   { font-size: 10px; color: #666; margin-bottom: 5px; }
+    #res-fact   { font-size: 10px; color: #999; line-height: 1.4; border-top: 1px solid #222; padding-top: 5px; }
+    #res-unknown { font-size: 11px; color: #fa6; line-height: 1.4; }
+    #res-score  { font-size: 10px; color: #7ecfa0; text-align: right; margin-top: 5px; }
+    #res-actions { font-size: 9px; color: #444; text-align: center; margin-top: 4px; letter-spacing: 0.03em; }
+
+    /* ── BROWSE ── */
+    #v-browse { width: 220px; display: flex; flex-direction: column; gap: 4px; }
+    #br-head  { font-size: 9px; color: #555; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; margin-bottom: 2px; }
+    #br-title  { font-size: 14px; font-weight: 700; color: #fff; }
+    #br-artist { font-size: 11px; color: #7af; margin-bottom: 1px; }
+    #br-year   { font-size: 10px; color: #666; }
+    #br-verdict { display: inline-block; font-size: 10px; border-radius: 3px; padding: 1px 6px; margin-top: 3px; }
+    .v-ok  { background: #1a3a1a; color: #4d4; }
+    .v-no  { background: #3a1a1a; color: #ff6a6a; }
+    #br-idx { font-size: 9px; color: #444; text-align: right; margin-top: 4px; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div id="hdr">
+  <div id="hdr-title">Name That Tune</div>
+  <div id="hdr-score">✓ 0  ✗ 0</div>
+</div>
+
+<div id="main">
+
+  <!-- IDLE -->
+  <div id="v-idle">
+    <div id="idle-icon">🎵</div>
+    <div id="idle-title">Hum It!</div>
+    <div id="idle-hint">Side-click to start humming<br>Scroll down to browse history</div>
+  </div>
+
+  <!-- HUMMING -->
+  <div id="v-hum" class="hidden">
+    <div id="hum-icon">🎤</div>
+    <div id="hum-label">Humming...</div>
+    <div id="hum-sub">Side-click to stop<br>Long press = hum again</div>
+  </div>
+
+  <!-- THINKING -->
+  <div id="v-think" class="hidden">
+    <div id="think-icon">🎼</div>
+    <div id="think-label">Identifying...</div>
+    <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="v-result" class="hidden">
+    <div class="card">
+      <div id="res-title"></div>
+      <div id="res-artist"></div>
+      <div id="res-year"></div>
+      <div id="res-fact"></div>
+      <div id="res-unknown" class="hidden"></div>
+      <div id="res-score"></div>
+    </div>
+    <div id="res-actions">Tap = Right! &nbsp;·&nbsp; Double-tap = Wrong</div>
+  </div>
+
+  <!-- BROWSE -->
+  <div id="v-browse" class="hidden">
+    <div id="br-head">Song History</div>
+    <div class="card">
+      <div id="br-title"></div>
+      <div id="br-artist"></div>
+      <div id="br-year"></div>
+      <div><span id="br-verdict"></span></div>
+      <div id="br-idx"></div>
+    </div>
+  </div>
+
+</div>
+
+<div id="status">Side-click to hum a song</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+const R1StatsConfig = { appId: 'name-that-tune', appName: 'Name That Tune', version: '1.0.0', category: 'Entertainment', author: 'Anth' };
+(function(){"use strict";
+
+  // ── State ──────────────────────────────────────────────────────────────
+  var state = 'IDLE'; // IDLE | HUMMING | THINKING | RESULT | BROWSE
+  var score = { correct: 0, wrong: 0 };
+  var songs = [];            // [{ title, artist, year, correct }]
+  var lastResult = null;     // parsed result from latest LLM response
+  var browseIdx  = 0;
+  var llmBusy    = false;
+  var rainbowTimer = null;
+
+  // ── DOM ────────────────────────────────────────────────────────────────
+  function $(id) { return document.getElementById(id); }
+
+  var VIEWS = ['v-idle','v-hum','v-think','v-result','v-browse'];
+  function show(name) {
+    VIEWS.forEach(function(v) {
+      $(v).classList.toggle('hidden', v !== name);
+    });
+  }
+
+  function setStatus(txt) { $('status').textContent = txt; }
+
+  function updateScore() {
+    $('hdr-score').textContent = '✓ ' + score.correct + '  ✗ ' + score.wrong;
+  }
+
+  // ── Storage ────────────────────────────────────────────────────────────
+  function loadData() {
+    var s = R1.storageGet('ntt_score');
+    var sg = R1.storageGet('ntt_songs');
+    if (s && typeof s.correct === 'number') score = s;
+    if (Array.isArray(sg)) songs = sg;
+    updateScore();
+  }
+
+  function saveData() {
+    R1.storageSet('ntt_score', score);
+    R1.storageSet('ntt_songs', songs.slice(-60));
+  }
+
+  // ── LED ────────────────────────────────────────────────────────────────
+  function stopRainbow() {
+    if (rainbowTimer) { clearInterval(rainbowTimer); rainbowTimer = null; }
+  }
+
+  function rainbowLED() {
+    stopRainbow();
+    var seq = ['red','amber','green','teal','blue'];
+    var i = 0, rounds = 0;
+    rainbowTimer = setInterval(function() {
+      R1.setLED(seq[i % seq.length]);
+      i++;
+      if (i % seq.length === 0) rounds++;
+      if (rounds >= 2) { stopRainbow(); R1.setLED('off'); }
+    }, 200);
+  }
+
+  function flashLED(color, ms) {
+    stopRainbow();
+    R1.setLED(color);
+    setTimeout(function() { R1.setLED('off'); }, ms || 600);
+  }
+
+  // ── STT ────────────────────────────────────────────────────────────────
+  function startSTT() { try { CreationVoiceHandler.postMessage('start'); } catch(e) { console.warn('STT start failed', e); } }
+  function stopSTT()  { try { CreationVoiceHandler.postMessage('stop');  } catch(e) { console.warn('STT stop failed',  e); } }
+
+  // ── LLM: fire-and-forget, response arrives via onPluginMessage ─────────
+  function askLLM(prompt) {
+    try {
+      globalThis.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    } catch(e) {
+      console.error('LLM sendMessage failed', e);
+      llmBusy = false;
+      showError('LLM unavailable');
+    }
+  }
+
+  // ── Parse LLM identify response ────────────────────────────────────────
+  function parseResponse(text) {
+    var lines = text.trim().split('\n').filter(function(l) { return l.trim(); });
+    var first = lines[0] || '';
+    var title = '', artist = '', year = '', fact = '';
+
+    // Pattern: "Title - Artist (Year)"
+    var m = first.match(/^(.+?)\s*[-–]\s*(.+?)\s*\((\d{4})\)\s*\.?$/);
+    if (m) { title = m[1].trim(); artist = m[2].trim(); year = m[3]; }
+    else {
+      // Pattern: "Title - Artist"
+      var m2 = first.match(/^(.+?)\s*[-–]\s*(.+)$/);
+      if (m2) { title = m2[1].trim(); artist = m2[2].trim(); }
+      else { title = first; }
+    }
+
+    fact = lines.slice(1).join(' ').trim();
+    if (!fact) fact = 'A classic!';
+
+    return { title: title, artist: artist, year: year, fact: fact };
+  }
+
+  // ── Views ──────────────────────────────────────────────────────────────
+  function goIdle() {
+    state = 'IDLE';
+    stopRainbow();
+    R1.setLED('off');
+    show('v-idle');
+    setStatus('Side-click to hum a song');
+    updateScore();
+  }
+
+  function goHumming() {
+    state = 'HUMMING';
+    show('v-hum');
+    R1.blinkLED('blue', { intervalMs: 300 });
+    setStatus('Humming... side-click to stop');
+    speak('Hum it!');
+    startSTT();
+  }
+
+  function goThinking(transcript) {
+    state = 'THINKING';
+    llmBusy = true;
+    stopRainbow();
+    R1.setLED('teal');
+    show('v-think');
+    setStatus('AI is thinking...');
+    var prompt = 'The user hummed or sang this: "' + transcript + '". ' +
+      'Identify the song. Respond with exactly: Song Title - Artist (Year). ' +
+      'Then on a new line, one fun fact about the song. ' +
+      'If unsure, make your best guess.';
+    askLLM(prompt);
+  }
+
+  function goResult(res) {
+    state = 'RESULT';
+    lastResult = res;
+    llmBusy = false;
+
+    $('res-unknown').classList.add('hidden');
+    $('res-fact').classList.remove('hidden');
+
+    $('res-title').textContent  = res.title  || 'Unknown Song';
+    $('res-artist').textContent = res.artist ? 'by ' + res.artist : '';
+    $('res-year').textContent   = res.year   ? '(' + res.year + ')' : '';
+    $('res-fact').textContent   = res.fact   || '';
+    $('res-score').textContent  = '✓ ' + score.correct + '  ✗ ' + score.wrong;
+
+    show('v-result');
+    setStatus('Tap = Right!  ·  Double-tap = Wrong');
+    rainbowLED();
+
+    var announcement = 'I think this is ' + (res.title || 'a song');
+    if (res.artist) announcement += ' by ' + res.artist;
+    if (res.year)   announcement += ', from ' + res.year;
+    if (res.fact)   announcement += '. ' + res.fact;
+    speak(announcement);
+  }
+
+  function showError(msg) {
+    state = 'RESULT';
+    lastResult = null;
+    llmBusy = false;
+    $('res-title').textContent  = 'Oops';
+    $('res-artist').textContent = '';
+    $('res-year').textContent   = '';
+    $('res-fact').classList.add('hidden');
+    $('res-unknown').textContent = msg || 'Something went wrong.';
+    $('res-unknown').classList.remove('hidden');
+    $('res-score').textContent  = '';
+    show('v-result');
+    setStatus('Double-tap to go back');
+    flashLED('amber', 800);
+    speak(msg || 'Something went wrong. Try again.');
+  }
+
+  // ── Scoring ────────────────────────────────────────────────────────────
+  function markCorrect() {
+    if (!lastResult) return;
+    score.correct++;
+    songs.push({ title: lastResult.title, artist: lastResult.artist, year: lastResult.year, correct: true });
+    saveData();
+    speak('Score!');
+    flashLED('green', 700);
+    setTimeout(goIdle, 800);
+  }
+
+  function markWrong() {
+    var res = lastResult;
+    if (res) {
+      score.wrong++;
+      songs.push({ title: res.title, artist: res.artist, year: res.year, correct: false });
+      saveData();
+    }
+    speak('Wrong!');
+    flashLED('red', 700);
+    setTimeout(goIdle, 800);
+  }
+
+  // ── Browse ─────────────────────────────────────────────────────────────
+  function goBrowse() {
+    if (songs.length === 0) {
+      speak('No song history yet. Hum something first!');
+      return;
+    }
+    state = 'BROWSE';
+    browseIdx = songs.length - 1;
+    R1.setLED('teal');
+    showBrowseEntry();
+    setStatus('Scroll ↕ to navigate  ·  Side-click to exit');
+  }
+
+  function showBrowseEntry() {
+    var s = songs[browseIdx];
+    if (!s) return;
+    show('v-browse');
+    $('br-title').textContent  = s.title  || '(Unknown)';
+    $('br-artist').textContent = s.artist ? 'by ' + s.artist : '';
+    $('br-year').textContent   = s.year   ? '(' + s.year + ')' : '';
+    var el = $('br-verdict');
+    if (s.correct) { el.textContent = '✓ Correct'; el.className = 'v-ok'; }
+    else           { el.textContent = '✗ Wrong';   el.className = 'v-no'; }
+    $('br-idx').textContent = (browseIdx + 1) + ' / ' + songs.length;
+    speak((s.title || 'Unknown') + (s.artist ? ' by ' + s.artist : '') + '. ' + (s.correct ? 'Correct!' : 'Wrong.'));
+  }
+
+  // ── onPluginMessage helpers ────────────────────────────────────────────
+  function handleSTT(transcript) {
+    if (state !== 'HUMMING') return;
+    var t = (transcript || '').trim();
+    if (t) { goThinking(t); }
+    else { speak("I didn't catch that. Try humming more clearly."); goIdle(); }
+  }
+
+  function extractLLMText(content) {
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content.reduce(function(acc, c) { return acc + (c && c.type === 'text' ? c.text : ''); }, '');
+  }
+
+  function handleLLM(content) {
+    if (state !== 'THINKING') return;
+    var text = extractLLMText(content).trim();
+    if (text) { goResult(parseResponse(text)); }
+    else      { showError('No response. Try again.'); }
+  }
+
+  // ── onPluginMessage: single assignment handles STT + LLM ───────────────
+  globalThis.onPluginMessage = function(msg) {
+    if (!msg) return;
+    if (msg.transcript !== undefined) { handleSTT(msg.transcript); return; }
+    if (msg.content    !== undefined) { handleLLM(msg.content); }
+  };
+
+  // ── Input: double/single PTT detection ────────────────────────────────
+  R1.onDoublePTT(
+    // double-click → Wrong / go back
+    function() {
+      if (state === 'RESULT') { markWrong(); }
+      else if (state === 'BROWSE' || state === 'HUMMING') { stopSTT(); goIdle(); }
+    },
+    // single-click
+    function() {
+      if (state === 'IDLE') {
+        goHumming();
+      } else if (state === 'HUMMING') {
+        stopSTT();
+        // response arrives via onPluginMessage
+      } else if (state === 'RESULT') {
+        markCorrect();
+      } else if (state === 'BROWSE') {
+        goIdle();
+      }
+    }
+  );
+
+  // Scroll down: browse history from IDLE; navigate backwards in BROWSE
+  window.addEventListener('scrollDown', function() {
+    if (state === 'IDLE') {
+      goBrowse();
+    } else if (state === 'BROWSE') {
+      if (browseIdx > 0) { browseIdx--; showBrowseEntry(); }
+      else speak('Oldest song.');
+    }
+  });
+
+  // Scroll up: navigate forward in BROWSE
+  window.addEventListener('scrollUp', function() {
+    if (state === 'BROWSE') {
+      if (browseIdx < songs.length - 1) { browseIdx++; showBrowseEntry(); }
+      else speak('Most recent song.');
+    }
+  });
+
+  // Long press: restart STT for another hum attempt
+  window.addEventListener('longPressStart', function() {
+    if (state === 'RESULT') {
+      speak('Hum more!');
+      lastResult = null;
+      goHumming();
+    } else if (state === 'IDLE') {
+      speak('Hum more!');
+      goHumming();
+    } else if (state === 'HUMMING') {
+      stopSTT();
+      R1.setLED('off');
+      setTimeout(function() {
+        speak('Try again!');
+        startSTT();
+        R1.blinkLED('blue', { intervalMs: 300 });
+      }, 500);
+    }
+  });
+
+  // ── Boot ───────────────────────────────────────────────────────────────
+  try { loadData(); } catch(e) { console.warn('loadData failed', e); }
+  show('v-idle');
+  setStatus('Side-click to hum a song');
+  speak("Name That Tune! Hum a melody and I'll identify it. Side-click to start.");
+
+})();
+</script>
+</body>
+</html>

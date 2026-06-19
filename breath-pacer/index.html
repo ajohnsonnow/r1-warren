@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Breath Pacer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    #pattern-name { width: 240px; text-align: center; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #888; padding-top: 8px; height: 24px; }
+    #canvas-wrap { position: relative; width: 240px; height: 190px; display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; }
+    #phase-label { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; font-weight: 700; letter-spacing: 0.04em; pointer-events: none; text-shadow: 0 0 12px rgba(0,0,0,0.8); }
+    #idle-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #666; white-space: nowrap; }
+    #footer { width: 240px; height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-top: 1px solid #1a1a1a; }
+    #rep-count { font-size: 13px; color: #aaa; }
+    #elapsed { font-size: 12px; color: #555; }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'breath-pacer', appName: 'Breath Pacer', version: '1.0.0', category: 'Health', author: 'Anth' };
+  (function(){"use strict";
+
+    /* ── Patterns ──────────────────────────────────────────────────────────── */
+    const PATTERNS = [
+      { name: 'Box Breathing',    inhale: 4, holdIn: 4, exhale: 4, holdOut: 4 },
+      { name: '4-7-8 Relaxing',   inhale: 4, holdIn: 7, exhale: 8, holdOut: 0 },
+      { name: '2-1-4-1 Energize', inhale: 2, holdIn: 1, exhale: 4, holdOut: 1 },
+      { name: '6-2-6-2 Balance',  inhale: 6, holdIn: 2, exhale: 6, holdOut: 2 },
+    ];
+
+    /* ── State ─────────────────────────────────────────────────────────────── */
+    let patternIdx = 0;
+    let totalMinutes = 0;
+    let running = false;
+    let phaseIdx = 0;     // 0=inhale,1=holdIn,2=exhale,3=holdOut
+    let phaseStart = 0;   // performance.now() timestamp
+    let sessionStart = 0; // performance.now()
+    let repCount = 0;
+    let ledCleanup = null;
+    let afId = null;
+    let lastAnnouncedPhase = -1;
+    let sessionSeconds = 0;
+
+    const PHASE_NAMES = ['Breathe in', 'Hold', 'Breathe out', 'Hold'];
+    const PHASE_KEYS  = ['inhale', 'holdIn', 'exhale', 'holdOut'];
+    const PHASE_COLORS = ['#4caf50', '#e0e0e0', '#2196f3', '#444'];
+
+    /* ── DOM ───────────────────────────────────────────────────────────────── */
+    const patternNameEl = document.createElement('div');
+    patternNameEl.id = 'pattern-name';
+    document.body.appendChild(patternNameEl);
+
+    const canvasWrap = document.createElement('div');
+    canvasWrap.id = 'canvas-wrap';
+    document.body.appendChild(canvasWrap);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 190;
+    canvasWrap.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+
+    const phaseLabel = document.createElement('div');
+    phaseLabel.id = 'phase-label';
+    canvasWrap.appendChild(phaseLabel);
+
+    const idleHint = document.createElement('div');
+    idleHint.id = 'idle-hint';
+    idleHint.textContent = 'Tap to Start';
+    canvasWrap.appendChild(idleHint);
+
+    const footer = document.createElement('div');
+    footer.id = 'footer';
+    document.body.appendChild(footer);
+
+    const repCountEl = document.createElement('div');
+    repCountEl.id = 'rep-count';
+    footer.appendChild(repCountEl);
+
+    const elapsedEl = document.createElement('div');
+    elapsedEl.id = 'elapsed';
+    footer.appendChild(elapsedEl);
+
+    /* ── Storage load ──────────────────────────────────────────────────────── */
+    function loadStorage() {
+      try {
+        const pi = R1.storageGet('bp_patternIdx');
+        if (pi !== null && pi !== undefined) patternIdx = parseInt(pi, 10) || 0;
+        const tm = R1.storageGet('bp_totalMinutes');
+        if (tm !== null && tm !== undefined) totalMinutes = parseFloat(tm) || 0;
+      } catch(_) {}
+    }
+
+    function saveStorage() {
+      try {
+        R1.storageSet('bp_patternIdx', String(patternIdx));
+        R1.storageSet('bp_totalMinutes', String(totalMinutes));
+      } catch(_) {}
+    }
+
+    /* ── Audio ─────────────────────────────────────────────────────────────── */
+    function playTone(freq, duration) {
+      try {
+        const ac = new AudioContext();
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ac.currentTime);
+        gain.gain.setValueAtTime(0.18, ac.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+        osc.start(ac.currentTime);
+        osc.stop(ac.currentTime + duration);
+        osc.onended = function() { ac.close(); };
+      } catch(_) {}
+    }
+
+    /* ── LED ───────────────────────────────────────────────────────────────── */
+    function setLEDForPhase(phase) {
+      if (ledCleanup) { try { ledCleanup(); } catch(_) {} ledCleanup = null; }
+      try {
+        if (phase === 0)      ledCleanup = R1.blinkLED(0, 255, 60, 800, 200);   // green inhale
+        else if (phase === 1) { R1.setLED(255, 255, 255); }                      // white hold
+        else if (phase === 2) ledCleanup = R1.blinkLED(30, 120, 255, 600, 400); // blue exhale
+        else                  { R1.setLED(20, 20, 20); }                         // dim hold
+      } catch(_) {}
+    }
+
+    function clearLED() {
+      if (ledCleanup) { try { ledCleanup(); } catch(_) {} ledCleanup = null; }
+      try { R1.setLED(0, 0, 0); } catch(_) {}
+    }
+
+    /* ── TTS ───────────────────────────────────────────────────────────────── */
+    function announce(text) {
+      try { speak(text); } catch(_) {}
+    }
+
+    /* ── Drawing ───────────────────────────────────────────────────────────── */
+    const CX = 100, CY = 95, R_MIN = 28, R_MAX = 78;
+
+    function drawCircle(t) {
+      const pat = PATTERNS[patternIdx];
+      ctx.clearRect(0, 0, 200, 190);
+
+      let radius, colorHex, progress;
+      const phaseDur = (pat[PHASE_KEYS[phaseIdx]] || 0) * 1000;
+      progress = phaseDur > 0 ? Math.min(t / phaseDur, 1) : 1;
+
+      if (phaseIdx === 0) {
+        // inhale: grow
+        radius = R_MIN + (R_MAX - R_MIN) * easeInOut(progress);
+        colorHex = '#4caf50';
+      } else if (phaseIdx === 1) {
+        // hold in: steady max
+        radius = R_MAX;
+        colorHex = '#e0e0e0';
+      } else if (phaseIdx === 2) {
+        // exhale: shrink
+        radius = R_MAX - (R_MAX - R_MIN) * easeInOut(progress);
+        colorHex = '#2196f3';
+      } else {
+        // hold out: steady min
+        radius = R_MIN;
+        colorHex = '#444444';
+      }
+
+      // glow
+      const grad = ctx.createRadialGradient(CX, CY, radius * 0.3, CX, CY, radius + 20);
+      grad.addColorStop(0, colorHex + 'aa');
+      grad.addColorStop(0.7, colorHex + '33');
+      grad.addColorStop(1, colorHex + '00');
+      ctx.beginPath();
+      ctx.arc(CX, CY, radius + 20, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // circle
+      ctx.beginPath();
+      ctx.arc(CX, CY, radius, 0, Math.PI * 2);
+      ctx.fillStyle = colorHex + '55';
+      ctx.fill();
+      ctx.strokeStyle = colorHex;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // countdown arc
+      ctx.beginPath();
+      ctx.arc(CX, CY, radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.strokeStyle = colorHex + '99';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function drawIdle() {
+      const pat = PATTERNS[patternIdx];
+      ctx.clearRect(0, 0, 200, 190);
+      ctx.beginPath();
+      ctx.arc(CX, CY, R_MIN, 0, Math.PI * 2);
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fill();
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function easeInOut(t) {
+      return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+    }
+
+    /* ── Phase logic ───────────────────────────────────────────────────────── */
+    function getPhaseMs(pat, pi) {
+      return (pat[PHASE_KEYS[pi]] || 0) * 1000;
+    }
+
+    function nextPhase() {
+      const pat = PATTERNS[patternIdx];
+      let next = (phaseIdx + 1) % 4;
+      // skip 0-duration phases
+      let safety = 4;
+      while (getPhaseMs(pat, next) === 0 && safety-- > 0) {
+        next = (next + 1) % 4;
+      }
+      if (next === 0) repCount++;
+      phaseIdx = next;
+      phaseStart = performance.now();
+      enterPhase();
+    }
+
+    function enterPhase() {
+      setLEDForPhase(phaseIdx);
+      phaseLabel.textContent = PHASE_NAMES[phaseIdx];
+      phaseLabel.style.color = PHASE_COLORS[phaseIdx];
+      lastAnnouncedPhase = phaseIdx;
+      announce(PHASE_NAMES[phaseIdx]);
+
+      if (phaseIdx === 0) {
+        playTone(220, 0.8);
+      } else if (phaseIdx === 2) {
+        playTone(110, 0.8);
+      }
+    }
+
+    /* ── Main loop ─────────────────────────────────────────────────────────── */
+    function loop(now) {
+      if (!running) return;
+      const pat = PATTERNS[patternIdx];
+      const elapsed = now - phaseStart;
+      const phaseDur = getPhaseMs(pat, phaseIdx);
+
+      if (elapsed >= phaseDur) {
+        nextPhase();
+      }
+
+      const t = now - phaseStart;
+      drawCircle(t);
+      repCountEl.textContent = 'Rep ' + repCount + ' · Pattern ' + (patternIdx + 1) + '/4';
+      sessionSeconds = Math.floor((now - sessionStart) / 1000);
+      const m = Math.floor(sessionSeconds / 60);
+      const s = sessionSeconds % 60;
+      elapsedEl.textContent = (m > 0 ? m + 'm ' : '') + s + 's';
+
+      afId = requestAnimationFrame(loop);
+    }
+
+    /* ── Controls ──────────────────────────────────────────────────────────── */
+    function startSession() {
+      if (running) return;
+      running = true;
+      phaseIdx = 0;
+      phaseStart = performance.now();
+      sessionStart = performance.now();
+      repCount = 0;
+      lastAnnouncedPhase = -1;
+      idleHint.style.display = 'none';
+      enterPhase();
+      afId = requestAnimationFrame(loop);
+    }
+
+    function pauseSession() {
+      if (!running) return;
+      running = false;
+      if (afId) { cancelAnimationFrame(afId); afId = null; }
+      clearLED();
+      // accumulate minutes
+      totalMinutes += sessionSeconds / 60;
+      saveStorage();
+      phaseLabel.textContent = '';
+      idleHint.style.display = 'block';
+      drawIdle();
+      repCountEl.textContent = 'Paused · ' + repCount + ' reps';
+    }
+
+    function toggleSession() {
+      if (running) pauseSession();
+      else startSession();
+    }
+
+    function cyclePatternUp() {
+      const wasRunning = running;
+      if (wasRunning) pauseSession();
+      patternIdx = (patternIdx + 1) % PATTERNS.length;
+      saveStorage();
+      updatePatternDisplay();
+      if (wasRunning) setTimeout(startSession, 300);
+    }
+
+    function cyclePatternDown() {
+      const wasRunning = running;
+      if (wasRunning) pauseSession();
+      patternIdx = (patternIdx - 1 + PATTERNS.length) % PATTERNS.length;
+      saveStorage();
+      updatePatternDisplay();
+      if (wasRunning) setTimeout(startSession, 300);
+    }
+
+    function updatePatternDisplay() {
+      const pat = PATTERNS[patternIdx];
+      patternNameEl.textContent = pat.name;
+      const parts = [pat.inhale + '-' + pat.holdIn + '-' + pat.exhale];
+      if (pat.holdOut) parts.push('' + pat.holdOut);
+      const ratio = pat.holdOut ? pat.inhale + '-' + pat.holdIn + '-' + pat.exhale + '-' + pat.holdOut : pat.inhale + '-' + pat.holdIn + '-' + pat.exhale;
+      patternNameEl.textContent = pat.name + '  ' + ratio;
+    }
+
+    /* ── Event wiring ──────────────────────────────────────────────────────── */
+    window.addEventListener('sideClick', toggleSession);
+    window.addEventListener('scrollUp',   cyclePatternUp);
+    window.addEventListener('scrollDown', cyclePatternDown);
+
+    // touch on canvas as fallback tap
+    canvas.addEventListener('pointerdown', toggleSession);
+
+    /* ── Init ──────────────────────────────────────────────────────────────── */
+    function init() {
+      loadStorage();
+      updatePatternDisplay();
+      drawIdle();
+      phaseLabel.textContent = '';
+      repCountEl.textContent = 'Ready';
+      elapsedEl.textContent = totalMinutes > 0
+        ? 'Total: ' + Math.round(totalMinutes) + ' min breathed'
+        : 'Press side button to start';
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

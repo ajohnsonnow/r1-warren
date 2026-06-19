@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Time Value</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
+		h1 { font-size: 15px; font-weight: 600; color: #a78bfa; margin-bottom: 6px; }
+		#hourly { font-size: 12px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 4px 0; color: #4ade80; }
+		#tradeoff { font-size: 11px; color: #ddd; padding: 6px; margin: 4px 0; }
+		#recommendation { font-size: 10px; color: #a78bfa; padding: 4px; font-weight: 600; }
+		.scenario { font-size: 10px; color: #888; padding: 2px; }
+		.btn { background: #2a2a4e; color: #a78bfa; border: 1px solid #a78bfa; border-radius: 3px; padding: 3px 6px; font-size: 10px; margin: 2px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>⏱️ Time Value</h1>
+		<div id="hourly">Set your hourly rate</div>
+		<div id="tradeoff">Ready to analyze</div>
+		<div id="recommendation"></div>
+		<button class="btn" id="setRate">Set Rate</button>
+		<button class="btn" id="analyzeBtn">Analyze</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "time-value",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let hourlyRate = parseFloat(R1.storageGet('hourlyRate') || '0');
+			const scenarios = [
+				{ time: 2, task: 'commuting', savings: 30 },
+				{ time: 4, task: 'laundry', savings: 30 },
+				{ time: 3, task: 'cleaning', savings: 80 },
+				{ time: 1.5, task: 'grocery shopping', savings: 20 },
+				{ time: 2, task: 'meal prep', savings: 40 }
+			];
+
+			function parseRate(text) {
+				const rateMatch = text.match(/\$?([\d.]+)/);
+				if (rateMatch) {
+					hourlyRate = parseFloat(rateMatch[1]);
+					R1.storageSet('hourlyRate', hourlyRate.toString());
+					document.getElementById('hourly').innerHTML =
+						`Your time value: <strong>$${hourlyRate.toFixed(2)}/hour</strong>`;
+					R1.speechSynthesize(`Set hourly rate to $${hourlyRate.toFixed(2)}`);
+					R1.blinkLED('purple', 300);
+				}
+			}
+
+			function analyzeTradeoff(text) {
+				if (hourlyRate === 0) {
+					R1.speechSynthesize('Set your hourly rate first');
+					return;
+				}
+
+				const timeMatch = text.match(/(\d+(?:\.\d+)?)\s*hour/i);
+				const costMatch = text.match(/\$?([\d.]+)/);
+
+				if (!timeMatch || !costMatch) {
+					R1.speechSynthesize('Say: 2 hours cleaning or a 50 dollar cleaning service');
+					return;
+				}
+
+				const hours = parseFloat(timeMatch[1]);
+				const cost = parseFloat(costMatch[1]);
+				const timeValue = hours * hourlyRate;
+
+				let recommendation = '';
+				if (timeValue > cost * 1.2) {
+					recommendation = `Hire it out! Your time is worth $${timeValue.toFixed(2)}, but the service costs $${cost.toFixed(2)}.`;
+				} else if (cost > timeValue * 1.2) {
+					recommendation = `Do it yourself. You'd save $${(cost - timeValue).toFixed(2)}.`;
+				} else {
+					recommendation = 'Either way works. It\'s about preference.';
+				}
+
+				document.getElementById('tradeoff').innerHTML =
+					`${hours}h of work = $${timeValue.toFixed(2)}<br>Service costs $${cost.toFixed(2)}`;
+				document.getElementById('recommendation').textContent = recommendation;
+				R1.speechSynthesize(recommendation);
+				R1.blinkLED('purple', 400);
+			}
+
+			function showScenarios() {
+				if (hourlyRate === 0) {
+					R1.speechSynthesize('Set your hourly rate first');
+					return;
+				}
+
+				const scenarioList = scenarios.map(s => {
+					const timeValue = s.time * hourlyRate;
+					const shouldHire = timeValue > s.savings * 1.2;
+					return `${s.task}: ${shouldHire ? 'hire' : 'do it'}`;
+				}).join('. ');
+
+				R1.speechSynthesize(scenarioList);
+			}
+
+			function init() {
+				document.getElementById('setRate').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parseRate(text);
+					});
+				});
+
+				document.getElementById('analyzeBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						analyzeTradeoff(text);
+					});
+				});
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => parseRate(text));
+					} else if (msg.includes('scrollDown')) {
+						showScenarios();
+					}
+				};
+
+				if (hourlyRate > 0) {
+					document.getElementById('hourly').innerHTML =
+						`Your time value: <strong>$${hourlyRate.toFixed(2)}/hour</strong>`;
+				}
+
+				R1.speechSynthesize('Say your hourly rate. For example: 50 dollars per hour');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

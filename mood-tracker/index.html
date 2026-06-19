@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Mood Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .mood-number {
+      font-size: 48px; font-weight: bold; text-align: center;
+      color: #64B5F6;
+    }
+    .mood-label {
+      font-size: 11px; color: #aaa; text-align: center;
+    }
+    .chart-container {
+      width: 220px; height: 60px; display: flex;
+      align-items: flex-end; gap: 2px;
+      background: #1a1a1a; padding: 4px; border-radius: 4px;
+    }
+    .bar {
+      flex: 1; background: #2196F3; border-radius: 2px;
+      cursor: pointer;
+    }
+    .controls {
+      display: flex; gap: 12px; margin-top: 8px;
+    }
+    .btn {
+      background: #1a1a1a; border: 1px solid #333;
+      color: #f0f0f0; padding: 8px 12px; border-radius: 4px;
+      cursor: pointer; min-width: 44px; min-height: 44px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="mood-number" id="mood-value">5</div>
+    <div class="mood-label">How are you feeling?</div>
+    <div class="chart-container" id="chart"></div>
+    <div class="controls">
+      <button class="btn" id="minus">−</button>
+      <button class="btn" id="plus">+</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'mood-tracker',
+    appName: 'Mood Tracker',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let currentMood = 5;
+    let moods = [];
+
+    function getToday() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function loadMoods() {
+      const stored = R1.storageGet('mood-history');
+      if (stored) {
+        moods = JSON.parse(stored);
+      } else {
+        moods = [];
+      }
+      const today = getToday();
+      const todayMood = moods.find(m => m.date === today);
+      if (todayMood) {
+        currentMood = todayMood.value;
+      }
+      render();
+    }
+
+    function saveMood() {
+      const today = getToday();
+      let entry = moods.find(m => m.date === today);
+      if (entry) {
+        entry.value = currentMood;
+      } else {
+        moods.push({ date: today, value: currentMood });
+      }
+      moods = moods.slice(-7);
+      R1.storageSet('mood-history', JSON.stringify(moods));
+      render();
+    }
+
+    function render() {
+      document.getElementById('mood-value').textContent = currentMood;
+      const chart = document.getElementById('chart');
+      chart.innerHTML = '';
+      const maxMood = 10;
+      moods.forEach(m => {
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.height = (m.value / maxMood * 50) + 'px';
+        chart.appendChild(bar);
+      });
+    }
+
+    document.getElementById('plus').addEventListener('pointerdown', function() {
+      currentMood = Math.min(currentMood + 1, 10);
+      saveMood();
+    });
+
+    document.getElementById('minus').addEventListener('pointerdown', function() {
+      currentMood = Math.max(currentMood - 1, 1);
+      saveMood();
+    });
+
+    document.addEventListener('scrollUp', function() {
+      currentMood = Math.min(currentMood + 1, 10);
+      saveMood();
+    });
+
+    document.addEventListener('scrollDown', function() {
+      currentMood = Math.max(currentMood - 1, 1);
+      saveMood();
+    });
+
+    document.addEventListener('sideClick', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Add voice note');
+    });
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        saveMood();
+        speak('Mood logged');
+      }
+    };
+
+    document.addEventListener('doubleSideClick', function() {
+      if (moods.length >= 2) {
+        const recent = moods.slice(-7);
+        const avg = Math.round(recent.reduce((a,b) => a + b.value, 0) / recent.length);
+        const trend = recent[recent.length-1].value > recent[0].value ? 'improving' : 'declining';
+        const prompt = 'User mood trend: last 7 days average ' + avg + ', ' + trend + '. Give one sentence insight.';
+        window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      }
+    });
+
+    function init() {
+      loadMoods();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Vitamin Reminder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px;
+    }
+    .container {
+      width: 100%; height: 100%; display: flex;
+      flex-direction: column; gap: 8px;
+    }
+    .header {
+      font-size: 16px; font-weight: bold; text-align: center; padding: 4px 0;
+    }
+    .vitamin-item {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      border-left: 4px solid #FF9800; cursor: pointer;
+      min-height: 44px; display: flex; flex-direction: column;
+      justify-content: center;
+    }
+    .vitamin-item.taken {
+      border-left-color: #4CAF50;
+      text-decoration: line-through;
+      opacity: 0.6;
+    }
+    .vitamin-name { font-weight: bold; font-size: 13px; }
+    .streak { font-size: 11px; color: #aaa; }
+    .list-container {
+      flex: 1; overflow-y: auto; display: flex;
+      flex-direction: column; gap: 4px;
+    }
+    .info { font-size: 11px; color: #aaa; text-align: center; padding: 4px; }
+  </style>
+</head>
+<body>
+  <div class="header">Today's Supplements</div>
+  <div class="list-container" id="vitamin-list"></div>
+  <div class="info" id="info-box">Say supplement list to add</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'vitamin-reminder',
+    appName: 'Vitamin Reminder',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let supplements = [];
+    let todaysTaken = [];
+    let streak = 0;
+
+    function getToday() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function loadSupplements() {
+      const stored = R1.storageGet('vitamin-list');
+      if (stored) {
+        supplements = JSON.parse(stored);
+      } else {
+        supplements = [];
+      }
+      const todayKey = 'vitamin-taken-' + getToday();
+      const takenStored = R1.storageGet(todayKey);
+      if (takenStored) {
+        todaysTaken = JSON.parse(takenStored);
+      } else {
+        todaysTaken = [];
+      }
+      const streakStored = R1.storageGet('vitamin-streak');
+      if (streakStored) {
+        streak = parseInt(streakStored);
+      } else {
+        streak = 0;
+      }
+      render();
+    }
+
+    function parseSupplementInput(text) {
+      const items = text.split(/,|and/).map(s => s.trim()).filter(s => s.length > 0);
+      return items;
+    }
+
+    function addSupplements(names) {
+      supplements = names.map(name => ({ name: name, added: new Date() }));
+      R1.storageSet('vitamin-list', JSON.stringify(supplements));
+      render();
+      speak('Added ' + names.length + ' supplements');
+    }
+
+    function markTaken(idx) {
+      const supplement = supplements[idx];
+      if (!todaysTaken.includes(supplement.name)) {
+        todaysTaken.push(supplement.name);
+        const todayKey = 'vitamin-taken-' + getToday();
+        R1.storageSet(todayKey, JSON.stringify(todaysTaken));
+        render();
+        if (todaysTaken.length === supplements.length) {
+          streak++;
+          R1.storageSet('vitamin-streak', String(streak));
+          speak('All supplements taken. Streak: ' + streak);
+          R1.setLED('green');
+          setTimeout(() => R1.setLED('off'), 2000);
+        } else {
+          speak(supplement.name + ' taken');
+        }
+      }
+    }
+
+    function render() {
+      const container = document.getElementById('vitamin-list');
+      container.innerHTML = '';
+      if (supplements.length === 0) {
+        container.innerHTML = '<div class="info">No supplements added yet</div>';
+        return;
+      }
+      supplements.forEach((supp, idx) => {
+        const isTaken = todaysTaken.includes(supp.name);
+        const el = document.createElement('div');
+        el.className = 'vitamin-item' + (isTaken ? ' taken' : '');
+        el.innerHTML = `<div class="vitamin-name">${supp.name}</div><div class="streak">Streak: ${streak}</div>`;
+        el.addEventListener('pointerdown', () => markTaken(idx));
+        container.appendChild(el);
+      });
+      document.getElementById('info-box').textContent = todaysTaken.length + '/' + supplements.length + ' taken';
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        const items = parseSupplementInput(transcript);
+        if (items.length > 0) {
+          addSupplements(items);
+        }
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Say supplement list');
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (todaysTaken.length === supplements.length) {
+        speak('All supplements taken today. Streak is ' + streak);
+      } else {
+        const remaining = supplements.length - todaysTaken.length;
+        speak(remaining + ' supplements remaining');
+      }
+    });
+
+    function checkMorningReminder() {
+      const hour = new Date().getHours();
+      if (hour === 8) {
+        if (supplements.length > 0) {
+          const cleanup = R1.blinkLED('green', 'pulse');
+          speak('Take your supplements');
+          setTimeout(cleanup, 5000);
+        }
+      }
+    }
+
+    function init() {
+      loadSupplements();
+      setInterval(checkMorningReminder, 3600000);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

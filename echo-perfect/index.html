@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Echo Perfect</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #challenge {
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 20px;
+            line-height: 1.4;
+            min-height: 60px;
+        }
+        #score {
+            font-size: 24px;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+        #status {
+            font-size: 14px;
+            text-align: center;
+            margin-bottom: 20px;
+            min-height: 40px;
+            line-height: 1.3;
+        }
+        #controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.3);
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 25px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        button:active { background: rgba(255,255,255,0.5); }
+    </style>
+</head>
+<body>
+    <div id="challenge">Say this exactly:</div>
+    <div id="score">Streak: 0</div>
+    <div id="status">Ready...</div>
+    <div id="controls">
+        <button id="repeatBtn">Repeat</button>
+        <button id="recordBtn">Record</button>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "echo-perfect",
+            category: "games",
+            events: ["perfect_echo", "streak_extended", "round_complete"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const challengeEl = document.getElementById('challenge');
+            const scoreEl = document.getElementById('score');
+            const statusEl = document.getElementById('status');
+            const repeatBtn = document.getElementById('repeatBtn');
+            const recordBtn = document.getElementById('recordBtn');
+
+            const CHALLENGES = [
+                "Hello world",
+                "The quick brown fox",
+                "Machine learning is fascinating",
+                "One two three four five",
+                "Yesterday I saw three ships come sailing",
+                "Supercalifragilisticexpialidocious",
+                "The answer is forty two",
+                "Coffee is my best friend",
+                "Pack my box with five dozen liquor jugs",
+                "How vexingly quick daft zebras jump",
+                "The five boxing wizards jump quickly",
+                "Sphinx of black quartz judge my vow",
+                "Two hundred sixty seven million",
+                "I love programming in JavaScript",
+                "Technology changes the world every day"
+            ];
+
+            let gameState = {
+                currentChallenge: '',
+                streak: 0,
+                totalAttempts: 0,
+                perfectMatches: 0,
+                difficulty: 0
+            };
+
+            function getNextChallenge() {
+                gameState.difficulty = Math.floor(gameState.streak / 3);
+                const minLength = 3 + gameState.difficulty * 2;
+                const candidates = CHALLENGES.filter(c => c.split(' ').length >= minLength);
+                gameState.currentChallenge = candidates[Math.floor(Math.random() * candidates.length)] || CHALLENGES[0];
+                challengeEl.textContent = gameState.currentChallenge;
+            }
+
+            function calculateSimilarity(str1, str2) {
+                const s1 = str1.toLowerCase().trim();
+                const s2 = str2.toLowerCase().trim();
+
+                if (s1 === s2) return 100;
+
+                let matches = 0;
+                const maxLen = Math.max(s1.length, s2.length);
+
+                for (let i = 0; i < Math.min(s1.length, s2.length); i++) {
+                    if (s1[i] === s2[i]) matches++;
+                }
+
+                return Math.round((matches / maxLen) * 100);
+            }
+
+            function recordAttempt(result) {
+                gameState.totalAttempts++;
+                const similarity = calculateSimilarity(gameState.currentChallenge, result);
+
+                statusEl.textContent = `Match: ${similarity}%`;
+
+                if (similarity >= 95) {
+                    gameState.streak++;
+                    gameState.perfectMatches++;
+                    R1.blinkLED('green');
+                    statusEl.textContent = `Perfect! 🎯\nStreak: ${gameState.streak}`;
+                    if (window.R1TipJar) window.R1TipJar.recordWin();
+
+                    setTimeout(getNextChallenge, 1500);
+                } else if (similarity >= 80) {
+                    R1.blinkLED('yellow');
+                    statusEl.textContent = `Close! ${similarity}%\nTry again`;
+                } else {
+                    gameState.streak = 0;
+                    R1.blinkLED('red');
+                    statusEl.textContent = `${similarity}%\nStreak broken`;
+                    setTimeout(getNextChallenge, 1500);
+                }
+
+                scoreEl.textContent = `Streak: ${gameState.streak}`;
+            }
+
+            function init() {
+                getNextChallenge();
+
+                repeatBtn.addEventListener('click', () => {
+                    R1.speakText(gameState.currentChallenge);
+                });
+
+                recordBtn.addEventListener('click', () => {
+                    statusEl.textContent = 'Listening...';
+                    R1.startSTT((results) => {
+                        if (results && results.length > 0) {
+                            recordAttempt(results[0]);
+                        } else {
+                            statusEl.textContent = 'No input. Try again.';
+                        }
+                    });
+                });
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick') {
+                        recordBtn.click();
+                    } else if (msg.type === 'doubleSideClick') {
+                        repeatBtn.click();
+                    }
+                };
+
+                R1.speakText(gameState.currentChallenge);
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

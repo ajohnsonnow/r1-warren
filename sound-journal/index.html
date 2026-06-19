@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sound Journal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    /* ── HEADER ── */
+    #hdr {
+      width: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px 5px;
+      background: #0d0d14;
+      border-bottom: 1px solid #1a1a2e;
+      flex-shrink: 0;
+    }
+    #hdr-title {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #4a80c4;
+    }
+    #hdr-state {
+      font-size: 9px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 8px;
+      background: #111827;
+      color: #6ea8fe;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── MAIN CONTENT ── */
+    #main {
+      flex: 1;
+      width: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 10px 14px 0;
+      overflow: hidden;
+    }
+
+    /* Entry count */
+    #count-row {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      margin-bottom: 6px;
+      align-self: flex-start;
+    }
+    #entry-count {
+      font-size: 52px;
+      font-weight: 800;
+      line-height: 1;
+      color: #6ea8fe;
+      font-variant-numeric: tabular-nums;
+    }
+    #entry-label {
+      font-size: 11px;
+      color: #4a5568;
+      font-weight: 600;
+      align-self: flex-end;
+      padding-bottom: 6px;
+    }
+
+    /* Last entry time */
+    #last-time {
+      align-self: flex-start;
+      font-size: 10px;
+      color: #4a5568;
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    /* Preview */
+    #preview-wrap {
+      width: 212px;
+      background: #0d1220;
+      border-left: 2px solid #1e3a6e;
+      border-radius: 0 4px 4px 0;
+      padding: 7px 9px;
+      min-height: 50px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    #preview-label {
+      font-size: 8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #3a5a8a;
+    }
+    #preview-text {
+      font-size: 11px;
+      color: #9ab4d8;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Status overlay (LISTENING / COMPOSING / SPEAKING) */
+    #status-overlay {
+      position: absolute;
+      top: 26px;
+      left: 0;
+      width: 240px;
+      height: 256px;
+      background: rgba(10, 10, 20, 0.94);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      z-index: 10;
+    }
+    #status-overlay.visible { display: flex; }
+    #status-icon {
+      font-size: 36px;
+    }
+    #status-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #4a80c4;
+    }
+    #status-msg {
+      font-size: 11px;
+      color: #6a8aaa;
+      text-align: center;
+      padding: 0 24px;
+      line-height: 1.5;
+    }
+
+    /* Pulse animation for listening */
+    @keyframes sonar {
+      0%   { opacity: 1;   transform: scale(1); }
+      100% { opacity: 0;   transform: scale(2.2); }
+    }
+    .pulse-ring {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: 2px solid #2255aa;
+      animation: sonar 1.4s ease-out infinite;
+      pointer-events: none;
+    }
+
+    /* ── HINT BAR ── */
+    #hint {
+      width: 240px;
+      padding: 4px 10px;
+      background: #080810;
+      border-top: 1px solid #141428;
+      font-size: 9px;
+      color: #3a4a6a;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      flex-shrink: 0;
+    }
+    #hint span { color: #4a6a9a; }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+
+  <!-- HEADER -->
+  <div id="hdr">
+    <div id="hdr-title">Sound Journal</div>
+    <div id="hdr-state">IDLE</div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <div id="count-row">
+      <div id="entry-count">0</div>
+      <div id="entry-label">entries</div>
+    </div>
+    <div id="last-time">No entries yet</div>
+    <div id="preview-wrap">
+      <div id="preview-label">Last entry</div>
+      <div id="preview-text">Press side button to capture your sonic moment.</div>
+    </div>
+  </div>
+
+  <!-- STATUS OVERLAY -->
+  <div id="status-overlay">
+    <div class="pulse-ring" id="pulse-ring" style="display:none;"></div>
+    <div id="status-icon">🎙</div>
+    <div id="status-label">LISTENING</div>
+    <div id="status-msg">Describe what you hear…</div>
+  </div>
+
+  <!-- HINT BAR -->
+  <div id="hint">
+    <div><span>Side:</span> new entry</div>
+    <div id="hint-double" style="display:none;"><span>Double:</span> sonic portrait</div>
+  </div>
+
+  <script>
+  const R1StatsConfig = { appId: 'sound-journal', appName: 'Sound Journal', version: '1.0.0', category: 'Creative', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── STATE ──────────────────────────────────────────────────────────────
+    const S = {
+      state: 'IDLE',   // IDLE | LISTENING | COMPOSING | SPEAKING
+      entries: [],     // [{timestamp, raw, poetic}]
+      blinkStop: null, // cleanup fn from R1.blinkLED
+    };
+
+    // ── DOM REFS ──────────────────────────────────────────────────────────
+    const $count     = document.getElementById('entry-count');
+    const $lastTime  = document.getElementById('last-time');
+    const $preview   = document.getElementById('preview-text');
+    const $overlay   = document.getElementById('status-overlay');
+    const $hdrState  = document.getElementById('hdr-state');
+    const $statusIcon = document.getElementById('status-icon');
+    const $statusLabel = document.getElementById('status-label');
+    const $statusMsg = document.getElementById('status-msg');
+    const $pulseRing = document.getElementById('pulse-ring');
+    const $hintDouble = document.getElementById('hint-double');
+
+    // ── LED HELPERS ───────────────────────────────────────────────────────
+    function stopBlink() {
+      if (S.blinkStop) { try { S.blinkStop(); } catch (_) {} S.blinkStop = null; }
+    }
+
+    function ledOff() {
+      stopBlink();
+      try { R1.setLED(0, 0, 0); } catch (_) {}
+    }
+
+    function ledListening() {
+      stopBlink();
+      try { S.blinkStop = R1.blinkLED(0, 100, 255, 300, 300); } catch (_) {}
+    }
+
+    function ledComposing() {
+      stopBlink();
+      try { S.blinkStop = R1.blinkLED(0, 60, 180, 600, 400); } catch (_) {}
+    }
+
+    // ── TTS ───────────────────────────────────────────────────────────────
+    function tts(text) {
+      try { speak(text); } catch (_) {}
+    }
+
+    // ── STATE MACHINE ─────────────────────────────────────────────────────
+    function setState(newState, icon, label, msg, showPulse) {
+      S.state = newState;
+      $hdrState.textContent = newState;
+      if (newState === 'IDLE') {
+        $overlay.classList.remove('visible');
+        ledOff();
+        return;
+      }
+      $statusIcon.textContent = icon;
+      $statusLabel.textContent = label;
+      $statusMsg.textContent = msg;
+      $pulseRing.style.display = showPulse ? 'block' : 'none';
+      $overlay.classList.add('visible');
+    }
+
+    // ── STORAGE ───────────────────────────────────────────────────────────
+    async function saveEntries() {
+      try { await R1.storageSet('sj-entries', S.entries); } catch (_) {}
+    }
+
+    async function loadEntries() {
+      try {
+        const saved = await R1.storageGet('sj-entries');
+        if (Array.isArray(saved)) S.entries = saved;
+      } catch (_) {}
+    }
+
+    // ── RENDER ────────────────────────────────────────────────────────────
+    function timeSince(ts) {
+      const diff = Date.now() - ts;
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1)  return 'Just now';
+      if (mins < 60) return mins + 'm ago';
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24)  return hrs + 'h ago';
+      return Math.floor(hrs / 24) + 'd ago';
+    }
+
+    function render() {
+      const n = S.entries.length;
+      $count.textContent = n;
+      $hintDouble.style.display = n >= 10 ? 'block' : 'none';
+
+      if (n === 0) {
+        $lastTime.textContent = 'No entries yet';
+        $preview.textContent = 'Press side button to capture your sonic moment.';
+        return;
+      }
+
+      const last = S.entries[n - 1];
+      $lastTime.textContent = timeSince(last.timestamp);
+      $preview.textContent = last.poetic || last.raw || '';
+    }
+
+    // ── STT ───────────────────────────────────────────────────────────────
+    function startListening() {
+      if (S.state !== 'IDLE') return;
+      setState('LISTENING', '🎙', 'LISTENING', 'Describe what you hear…', true);
+      ledListening();
+      try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+    }
+
+    function stopListening() {
+      try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+    }
+
+    // ── LLM — SOUNDSCAPE ENTRY ────────────────────────────────────────────
+    function composeSoundscape(rawDescription) {
+      setState('COMPOSING', '✦', 'COMPOSING', 'Writing your soundscape…', false);
+      ledComposing();
+
+      const prompt = `You are a poetic writer. The user described their sonic environment: "${rawDescription}". Write a brief, evocative 2-3 sentence soundscape entry capturing this moment. Be lyrical and precise. No headings, just flowing prose.`;
+
+      try {
+        window.creation.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text: prompt }]
+        });
+      } catch (_) {
+        // Fallback to older API shape
+        try {
+          window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+        } catch (__) {
+          finishEntry(rawDescription, rawDescription);
+        }
+      }
+      S._pendingRaw = rawDescription;
+    }
+
+    // ── LLM — SONIC PORTRAIT ──────────────────────────────────────────────
+    function composeSonicPortrait() {
+      if (S.entries.length < 10) return;
+      if (S.state !== 'IDLE') return;
+      setState('COMPOSING', '◉', 'PORTRAIT', 'Weaving your sonic portrait…', false);
+      ledComposing();
+
+      const rawLines = S.entries.map((e, i) => `${i + 1}. ${e.raw}`).join('\n');
+      const prompt = `Here are ${S.entries.length} sonic moments a person captured throughout their life:\n\n${rawLines}\n\nBased solely on these sounds, write a revealing 3-4 sentence "sonic portrait" of this person's life — where they live, what they do, how they feel, what they value. Be poetic and insightful.`;
+
+      S._pendingRaw = null;
+      S._portraitMode = true;
+
+      try {
+        window.creation.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text: prompt }]
+        });
+      } catch (_) {
+        try {
+          window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+        } catch (__) {
+          setState('IDLE');
+          render();
+          tts('Unable to generate portrait. Try again.');
+        }
+      }
+    }
+
+    // ── FINISH ENTRY ──────────────────────────────────────────────────────
+    function finishEntry(raw, poetic) {
+      S.entries.push({ timestamp: Date.now(), raw: raw, poetic: poetic });
+      saveEntries();
+      render();
+      setState('SPEAKING', '♪', 'SPEAKING', poetic.length > 80 ? poetic.slice(0, 80) + '…' : poetic, false);
+      ledOff();
+      tts(poetic);
+      setTimeout(() => {
+        if (S.state === 'SPEAKING') setState('IDLE');
+        render();
+      }, 8000);
+    }
+
+    // ── onPluginMessage — single handler for STT + LLM ────────────────────
+    window.onPluginMessage = function(msg) {
+      if (!msg) return;
+
+      // STT result
+      if (msg.type === 'sttEnded') {
+        const transcript = (msg.transcript || '').trim();
+        if (S.state === 'LISTENING') {
+          if (transcript) {
+            composeSoundscape(transcript);
+          } else {
+            setState('IDLE');
+            render();
+            tts('Nothing heard. Try again.');
+          }
+        }
+        return;
+      }
+
+      // LLM response — comes as msg.text or msg.content
+      const llmText = (typeof msg.text === 'string' ? msg.text :
+                       typeof msg.content === 'string' ? msg.content : '').trim();
+
+      if (llmText && S.state === 'COMPOSING') {
+        if (S._portraitMode) {
+          S._portraitMode = false;
+          // Show portrait overlay then speak
+          setState('SPEAKING', '◉', 'SONIC PORTRAIT', llmText.slice(0, 100) + (llmText.length > 100 ? '…' : ''), false);
+          ledOff();
+          tts(llmText);
+          setTimeout(() => {
+            if (S.state === 'SPEAKING') {
+              setState('IDLE');
+              render();
+            }
+          }, 15000);
+        } else {
+          const raw = S._pendingRaw || '';
+          S._pendingRaw = null;
+          finishEntry(raw, llmText);
+        }
+      }
+    };
+
+    // ── INPUT EVENTS ──────────────────────────────────────────────────────
+    document.addEventListener('sideClick', function() {
+      if (S.state === 'IDLE') {
+        startListening();
+      } else if (S.state === 'LISTENING') {
+        stopListening();
+      } else if (S.state === 'SPEAKING') {
+        setState('IDLE');
+        render();
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (S.state === 'IDLE' && S.entries.length >= 10) {
+        composeSonicPortrait();
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (S.state === 'LISTENING') {
+        stopListening();
+        setState('IDLE');
+        render();
+        ledOff();
+      } else if (S.state === 'SPEAKING') {
+        setState('IDLE');
+        render();
+      }
+    });
+
+    // ── BOOT ──────────────────────────────────────────────────────────────
+    async function init() {
+      await loadEntries();
+      render();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

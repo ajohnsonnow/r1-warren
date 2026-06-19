@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bearing Hunter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #0a0d0a; color: #e6f0e3;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #34543a;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #050805; border-bottom: 1px solid #18241b;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7fae84; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #0e1a10; color: #7fae84; font-weight: 600; }
+
+.hud {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px; background: #060906; border-bottom: 1px solid #121b14; flex-shrink: 0; height: 26px;
+}
+.hud-cell { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.hud-lab { font-size: 7px; color: #5a7d5e; letter-spacing: 0.1em; text-transform: uppercase; }
+.hud-val { font-size: 12px; color: #d8f0d2; font-weight: 800; font-variant-numeric: tabular-nums; }
+#hud-score .hud-val { color: #f0c14f; }
+
+#dial-wrap {
+  flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+#dial-canvas { display: block; }
+
+#center-readout {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none;
+}
+#heading-deg { font-size: 30px; font-weight: 900; color: #e6f0e3; font-variant-numeric: tabular-nums; line-height: 1; }
+#heading-card { font-size: 10px; color: #7fae84; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 2px; }
+
+#target-strip {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  background: #0e1a10; border: 1px solid #2a4230; border-radius: 8px;
+  padding: 4px 12px; text-align: center; min-width: 150px;
+}
+#target-label { font-size: 7px; color: #5a7d5e; letter-spacing: 0.12em; text-transform: uppercase; }
+#target-val { font-size: 15px; color: #f0c14f; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+#prox-bar {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  width: 120px; height: 4px; background: #121b14; border-radius: 2px; overflow: hidden;
+}
+#prox-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ef5f5f, #f0c14f, #74d66a); transition: width 0.15s; }
+
+.hint { font-size: 9px; color: #4f6f53; text-align: center; padding: 3px 8px; border-top: 1px solid #121b14; flex-shrink: 0; letter-spacing: 0.03em; background: #050805; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 24px 16px; }
+#home-icon { font-size: 44px; animation: sweep 3s ease-in-out infinite; }
+@keyframes sweep { 0%,100% { transform: rotate(-40deg); } 50% { transform: rotate(40deg); } }
+#home-title { font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: #8fcf94; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #6a8d6e; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-best { font-size: 10px; color: #8fcf94; font-weight: 700; }
+
+/* GAMEOVER */
+#screen-gameover { align-items: center; justify-content: center; }
+#gameover-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+#go-title { font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #8fcf94; text-transform: uppercase; }
+#go-score { font-size: 30px; font-weight: 900; color: #f0c14f; font-variant-numeric: tabular-nums; }
+#go-best { font-size: 10px; color: #6a8d6e; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Bearing Hunter</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🧭</div>
+    <div id="home-title">Bearing Hunter</div>
+    <div id="home-sub">Rotate your R1 to point at each target bearing. Capture as many as you can in 45 seconds. The closer you are, the more you score.</div>
+    <div id="home-best">Best: 0</div>
+  </div>
+  <div class="hint">PTT = start · rotate device to aim</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr"><div class="hdr-title">Bearing Hunter</div><div class="hdr-badge" id="badge-time">0:45</div></div>
+  <div class="hud">
+    <div class="hud-cell" id="hud-score"><div class="hud-lab">Score</div><div class="hud-val">0</div></div>
+    <div class="hud-cell"><div class="hud-lab">Combo</div><div class="hud-val" id="hud-combo">×1</div></div>
+    <div class="hud-cell"><div class="hud-lab">Found</div><div class="hud-val" id="hud-found">0</div></div>
+  </div>
+  <div id="dial-wrap">
+    <div id="prox-bar"><div id="prox-fill"></div></div>
+    <canvas id="dial-canvas" width="200" height="200"></canvas>
+    <div id="center-readout">
+      <div id="heading-deg">0°</div>
+      <div id="heading-card">N</div>
+    </div>
+    <div id="target-strip">
+      <div id="target-label">Target Bearing</div>
+      <div id="target-val">— °</div>
+    </div>
+  </div>
+  <div class="hint">Rotate to align · PTT = stop</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr"><div class="hdr-title">Time Up</div><div class="hdr-badge">end</div></div>
+  <div id="gameover-content">
+    <div id="go-title">Final Score</div>
+    <div id="go-score">0</div>
+    <div id="go-best">Best: 0</div>
+    <div style="margin-top:8px;font-size:10px;color:#6a8d6e;letter-spacing:0.05em;">PTT to hunt again</div>
+  </div>
+  <div class="hint">PTT = again · scroll = home</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'Bearing Hunter', appIcon: '🧭' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const CARDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  function cardinal(deg) { return CARDS[Math.round(((deg % 360) / 45)) % 8]; }
+  function angleDiff(a, b) {
+    let d = ((a - b + 540) % 360) - 180;
+    return d;
+  }
+
+  const S = {
+    screen: 'home',
+    score: 0,
+    best: 0,
+    found: 0,
+    combo: 1,
+    target: 90,
+    heading: 0,
+    smoothHeading: 0,
+    timeLeft: 45,
+    playing: false,
+    lastSec: 0,
+    tickAccum: 0,
+    proxToneAccum: 0,
+    capturedFlash: 0,
+  };
+
+  const canvas = $('dial-canvas');
+  const ctx = canvas.getContext('2d');
+  const DIAL_R = 92;
+  const CX = 100, CY = 100;
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function playTone(freq, durMs, type, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq;
+      osc.type = type || 'sine';
+      g.gain.value = vol || 0.06;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  function newTarget() {
+    let t = Math.floor(Math.random() * 360);
+    // avoid targets too close to current heading
+    if (Math.abs(angleDiff(t, S.smoothHeading)) < 40) t = (t + 120) % 360;
+    S.target = t;
+    $('target-val').textContent = `${t}° ${cardinal(t)}`;
+  }
+
+  function tolerance() {
+    return Math.max(5, 13 - Math.floor(S.found / 3));
+  }
+
+  function startGame() {
+    S.score = 0; S.found = 0; S.combo = 1; S.timeLeft = 45; S.lastSec = 0;
+    S.capturedFlash = 0;
+    newTarget();
+    showScreen('game');
+    S.playing = true;
+    S.lastTickTs = performance.now();
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(loop);
+    try { window.R1.speak('Hunt the bearing. Rotate to align.'); } catch (_) {}
+  }
+
+  function endGame() {
+    S.playing = false;
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+    if (S.score > S.best) {
+      S.best = S.score;
+      try { window.R1.storageSet('bearinghunter-best', S.best); } catch (_) {}
+    }
+    $('go-score').textContent = String(S.score);
+    $('go-best').textContent = `Best: ${S.best}`;
+    try { window.R1.setLED('off'); } catch (_) {}
+    showScreen('gameover');
+    try { window.R1.speak(`Time up. You scored ${S.score}.`); } catch (_) {}
+  }
+
+  function capture() {
+    const diff = Math.abs(angleDiff(S.smoothHeading, S.target));
+    const tol = tolerance();
+    const precision = 1 - (diff / tol); // 0..1
+    const base = 50 + Math.round(precision * 70);
+    const gain = base * S.combo;
+    S.score += gain;
+    S.found += 1;
+    S.combo = Math.min(8, S.combo + 1);
+    S.capturedFlash = 12;
+    $('hud-score').querySelector('.hud-val').textContent = String(S.score);
+    $('hud-found').textContent = String(S.found);
+    $('hud-combo').textContent = `×${S.combo}`;
+    playTone(660, 90); setTimeout(() => playTone(990, 120), 80);
+    try { window.R1.setLED('green'); } catch (_) {}
+    setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 350);
+    if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('capture');
+    newTarget();
+  }
+
+  function drawDial() {
+    ctx.clearRect(0, 0, 200, 200);
+    // outer ring
+    ctx.beginPath();
+    ctx.arc(CX, CY, DIAL_R, 0, Math.PI * 2);
+    ctx.strokeStyle = '#243a28';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // ticks + cardinal letters rotate with -heading
+    const rot = -S.smoothHeading * Math.PI / 180;
+    for (let deg = 0; deg < 360; deg += 15) {
+      const a = (deg + 90) * Math.PI / 180 + rot;
+      const major = deg % 90 === 0;
+      const inner = major ? DIAL_R - 12 : DIAL_R - 6;
+      const x1 = CX + Math.cos(a) * inner;
+      const y1 = CY + Math.sin(a) * inner;
+      const x2 = CX + Math.cos(a) * DIAL_R;
+      const y2 = CY + Math.sin(a) * DIAL_R;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      ctx.strokeStyle = major ? '#8fcf94' : '#34543a';
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.stroke();
+    }
+    // cardinal letters
+    ctx.font = '700 10px system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 4; i++) {
+      const deg = i * 90;
+      const a = (deg + 90) * Math.PI / 180 + rot;
+      const rr = DIAL_R - 22;
+      const x = CX + Math.cos(a) * rr;
+      const y = CY + Math.sin(a) * rr;
+      ctx.fillStyle = '#d8f0d2';
+      ctx.fillText(['N','E','S','W'][i], x, y);
+    }
+
+    // target marker — placed at the TOP (12 o'clock) of the ring; align heading to it
+    ctx.save();
+    ctx.translate(CX, CY - DIAL_R);
+    ctx.fillStyle = '#f0c14f';
+    ctx.beginPath();
+    ctx.moveTo(0, -6); ctx.lineTo(-6, 6); ctx.lineTo(6, 6); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // top pointer (fixed) indicating capture zone
+    ctx.fillStyle = '#e6f0e3';
+    ctx.beginPath();
+    ctx.moveTo(CX, CY - DIAL_R + 14);
+    ctx.lineTo(CX - 5, CY - DIAL_R + 4);
+    ctx.lineTo(CX + 5, CY - DIAL_R + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // capture flash
+    if (S.capturedFlash > 0) {
+      ctx.beginPath();
+      ctx.arc(CX, CY, DIAL_R, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(116,214,106,${S.capturedFlash / 12})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  }
+
+  function loop(ts) {
+    if (!S.playing || S.screen !== 'game') return;
+    const dt = Math.min((ts - (S.lastTickTs || ts)) / 1000, 0.05);
+    S.lastTickTs = ts;
+
+    // smooth heading
+    let d = angleDiff(S.heading, S.smoothHeading);
+    S.smoothHeading = (S.smoothHeading + d * 0.25 + 360) % 360;
+    if (S.capturedFlash > 0) S.capturedFlash -= 1;
+
+    // readout
+    const hd = Math.round(S.smoothHeading);
+    $('heading-deg').textContent = `${hd}°`;
+    $('heading-card').textContent = cardinal(hd);
+
+    // proximity
+    const diff = Math.abs(angleDiff(S.smoothHeading, S.target));
+    const tol = tolerance();
+    const prox = Math.max(0, Math.min(1, 1 - (diff / 45)));
+    $('prox-fill').style.width = `${Math.round(prox * 100)}%`;
+
+    // LED + proximity tone
+    if (diff <= tol) {
+      capture();
+    } else if (diff <= tol + 8) {
+      try { window.R1.setLED('amber'); } catch (_) {}
+    } else {
+      try { window.R1.setLED('off'); } catch (_) {}
+    }
+
+    // periodic proximity tone (warm/cold), every ~600ms
+    S.proxToneAccum += dt;
+    if (S.proxToneAccum >= 0.6) {
+      S.proxToneAccum = 0;
+      if (prox > 0.15) playTone(220 + prox * 660, 70, 'sine', 0.04);
+    }
+
+    // timer
+    S.tickAccum += dt;
+    if (S.tickAccum >= 1) {
+      S.tickAccum -= 1;
+      S.timeLeft -= 1;
+      const m = Math.floor(S.timeLeft / 60);
+      const s = S.timeLeft % 60;
+      $('badge-time').textContent = `${m}:${String(s).padStart(2, '0')}`;
+      if (diff > tol + 8) S.combo = 1; // combo resets if you wander
+      if (S.timeLeft <= 0) { endGame(); return; }
+      else if (S.timeLeft <= 5) playTone(440, 60, 'square', 0.04);
+    }
+
+    drawDial();
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  // ── compass ──
+  window.addEventListener('deviceorientation', (e) => {
+    const a = Number(e.alpha);
+    if (Number.isNaN(a)) return;
+    // alpha is clockwise from north on most implementations; compass heading = 360 - alpha
+    S.heading = (360 - a) % 360;
+  });
+
+  // ── input ──
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') startGame();
+    else if (S.screen === 'game') endGame();
+    else if (S.screen === 'gameover') startGame();
+  });
+  window.addEventListener('scrollDown', () => { if (S.screen === 'gameover') showScreen('home'); });
+
+  async function init() {
+    const b = await window.R1.storageGet('bearinghunter-best');
+    if (typeof b === 'number') S.best = b;
+    $('home-best').textContent = `Best: ${S.best}`;
+    showScreen('home');
+    try { window.R1.speak('Bearing Hunter. Rotate your R1 to find each bearing. Press PTT to start.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

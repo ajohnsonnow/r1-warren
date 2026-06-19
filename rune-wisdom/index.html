@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Rune Wisdom</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #0d1b2a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #position {
+      font-size: 11px;
+      color: #888;
+      margin-bottom: 4px;
+    }
+    #rune {
+      font-size: 36px;
+      margin: 6px 0;
+      font-weight: bold;
+    }
+    #runeName {
+      font-size: 16px;
+      color: #ffc107;
+      margin: 4px 0;
+    }
+    #meaning {
+      font-size: 12px;
+      color: #bbb;
+      margin: 6px 0;
+    }
+    #guidance {
+      font-size: 11px;
+      color: #999;
+      margin-top: 4px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="position">Shake to cast</div>
+    <div id="rune">ᚠ</div>
+    <div id="runeName">Fehu</div>
+    <div id="meaning">Wealth, livestock, abundance</div>
+    <div id="guidance">Press side for wisdom</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "rune-wisdom",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["castings_count"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const RUNES = [
+    { name: "Fehu", symbol: "ᚠ", meaning: "Wealth, livestock, abundance", guidance: "Prosperity flows when earned with effort and shared generously." },
+    { name: "Uruz", symbol: "ᚢ", meaning: "Strength, health, vitality", guidance: "Draw on your inner strength. Physical and spiritual energy is yours." },
+    { name: "Thurisaz", symbol: "ᚦ", meaning: "Protection, gateway, challenge", guidance: "A threshold appears. Step through with courage and clarity." },
+    { name: "Ansuz", symbol: "ᚨ", meaning: "Signals, wisdom, deity", guidance: "Listen to the deeper message. Wisdom speaks if you hear it." },
+    { name: "Raidho", symbol: "ᚱ", meaning: "Journey, movement, progress", guidance: "Travel forward. The path unfolds beneath your feet." },
+    { name: "Kenaz", symbol: "ᚲ", meaning: "Torch, knowledge, clarity", guidance: "Light dispels darkness. Knowledge illuminates your way." },
+    { name: "Gebo", symbol: "ᚳ", meaning: "Gift, partnership, balance", guidance: "Give and receive in equal measure. Partnership strengthens all." },
+    { name: "Wunjo", symbol: "ᚹ", meaning: "Joy, harmony, success", guidance: "Harmony is within reach. Joy rewards aligned action." },
+    { name: "Hagalaz", symbol: "ᚼ", meaning: "Hail, destruction, transformation", guidance: "Change comes swiftly. From destruction, renewal emerges." },
+    { name: "Nauthiz", symbol: "ᚾ", meaning: "Need, constraint, resilience", guidance: "Constraint teaches. What is needed will strengthen you." },
+    { name: "Isa", symbol: "ᚲ", meaning: "Ice, stillness, pause", guidance: "Pause in the stillness. Clarity comes in silence." },
+    { name: "Jera", symbol: "ᚾ", meaning: "Year, harvest, cycles", guidance: "The wheel turns. Your season of harvest approaches." },
+    { name: "Eihwaz", symbol: "ᛇ", meaning: "Yew, reliability, endurance", guidance: "Like the yew tree, you endure. Strength grows with time." },
+    { name: "Perthro", symbol: "ᛈ", meaning: "Mysteries, fate, initiation", guidance: "Mysteries deepen understanding. Trust the unfolding path." },
+    { name: "Algiz", symbol: "ᛉ", meaning: "Elk, protection, defense", guidance: "You are protected. Stand firm in your truth." },
+    { name: "Sowulo", symbol: "ᛊ", meaning: "Sun, success, strength", guidance: "Victory is yours. The sun illuminates your triumph." },
+    { name: "Tiwaz", symbol: "ᛏ", meaning: "Warrior, justice, courage", guidance: "Face challenges with warrior spirit. Justice favors the true." },
+    { name: "Berkano", symbol: "ᛒ", meaning: "Birch, growth, renewal", guidance: "New growth emerges. Nurture what is beginning." },
+    { name: "Ehwaz", symbol: "ᛖ", meaning: "Horse, movement, loyalty", guidance: "Move forward with trust. Loyalty creates momentum." },
+    { name: "Mannaz", symbol: "ᛗ", meaning: "Human, self, family", guidance: "Remember your humanity. Family and self are one." },
+    { name: "Laguz", symbol: "ᛚ", meaning: "Water, flow, intuition", guidance: "Flow with intuition. Water finds its perfect path." },
+    { name: "Ingwaz", symbol: "ᛜ", meaning: "Fertility, completion, new beginning", guidance: "Completion brings new seeds. The cycle continues forward." },
+    { name: "Othala", symbol: "ᛟ", meaning: "Home, heritage, inheritance", guidance: "Return to your roots. Heritage guides your future." },
+    { name: "Blank", symbol: "?", meaning: "Fate, unknown, mystery", guidance: "The blank rune holds all possibilities. Trust the unknown." }
+  ];
+
+  let currentSpread = [];
+  let lastShakeTime = 0;
+  let browsingIndex = 0;
+
+  function getRandomRune() {
+    return RUNES[Math.floor(Math.random() * RUNES.length)];
+  }
+
+  function detectShake(e) {
+    const acc = e.accelerationIncludingGravity;
+    const total = Math.abs(acc?.x ?? 0) + Math.abs(acc?.y ?? 0) + Math.abs(acc?.z ?? 0);
+
+    if (total > 15 && Date.now() - lastShakeTime > 500) {
+      lastShakeTime = Date.now();
+      castRunes();
+    }
+  }
+
+  function castRunes() {
+    currentSpread = [getRandomRune(), getRandomRune(), getRandomRune()];
+    displaySpread(0);
+    playLEDFeedback();
+    R1.stats?.increment('castings_count');
+  }
+
+  function displaySpread(index) {
+    const positions = ["Past", "Present", "Advice"];
+    const rune = currentSpread[index];
+
+    document.getElementById('position').textContent = positions[index];
+    document.getElementById('rune').textContent = rune.symbol;
+    document.getElementById('runeName').textContent = rune.name;
+    document.getElementById('meaning').textContent = rune.meaning;
+    document.getElementById('guidance').textContent = rune.guidance;
+
+    readRune(rune);
+  }
+
+  function playLEDFeedback() {
+    R1.blinkLED?.({ frequency: 0.5, duration: 2000, color: '#d4af37' });
+  }
+
+  function readRune(rune) {
+    const text = `${rune.name}. ${rune.meaning}. Today's wisdom: ${rune.guidance}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    if (currentSpread.length === 0) {
+      castRunes();
+    } else {
+      const rune = currentSpread[0];
+      const prompt = `The Elder Futhark rune "${rune.name}" means "${rune.meaning}". Provide modern wisdom and practical guidance for someone drawing this rune today, in 2-3 sentences.`;
+      if (R1.backend?.generateText) {
+        R1.backend.generateText(prompt, (text) => {
+          R1.tts?.speak?.(text);
+          document.getElementById('guidance').textContent = 'Modern insight given';
+        });
+      }
+    }
+  }
+
+  function handleScrollDown() {
+    browsingIndex = (browsingIndex + 1) % RUNES.length;
+    document.getElementById('position').textContent = `Browse: ${browsingIndex + 1}/${RUNES.length}`;
+    document.getElementById('rune').textContent = RUNES[browsingIndex].symbol;
+    document.getElementById('runeName').textContent = RUNES[browsingIndex].name;
+    document.getElementById('meaning').textContent = RUNES[browsingIndex].meaning;
+    document.getElementById('guidance').textContent = RUNES[browsingIndex].guidance;
+  }
+
+  function handleScrollUp() {
+    browsingIndex = (browsingIndex - 1 + RUNES.length) % RUNES.length;
+    document.getElementById('position').textContent = `Browse: ${browsingIndex + 1}/${RUNES.length}`;
+    document.getElementById('rune').textContent = RUNES[browsingIndex].symbol;
+    document.getElementById('runeName').textContent = RUNES[browsingIndex].name;
+    document.getElementById('meaning').textContent = RUNES[browsingIndex].meaning;
+    document.getElementById('guidance').textContent = RUNES[browsingIndex].guidance;
+  }
+
+  function handleDoubleClick() {
+    if (currentSpread.length > 0) {
+      const prompt = `Provide a comprehensive interpretation of these three runes: Past="${currentSpread[0].name}", Present="${currentSpread[1].name}", Advice="${currentSpread[2].name}". Connect them into one coherent reading narrative.`;
+      if (R1.backend?.generateText) {
+        R1.backend.generateText(prompt, (text) => {
+          R1.tts?.speak?.(text);
+        });
+      }
+    }
+  }
+
+  function init() {
+    window.addEventListener('devicemotion', detectShake);
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('scrollDown', handleScrollDown);
+    R1.input?.on?.('scrollUp', handleScrollUp);
+    R1.input?.on?.('doubleSideClick', handleDoubleClick);
+
+    R1.stats?.init?.(R1StatsConfig);
+    R1.tts?.speak?.("Welcome to Rune Wisdom. Shake to cast three runes, or scroll to learn the Elder Futhark.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

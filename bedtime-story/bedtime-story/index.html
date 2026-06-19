@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bedtime Story</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Georgia, serif; background: #0a1a2a; color: #ccc; overflow: hidden; transition: opacity 0.5s; }
+        body.dim { background: #020408; color: #888; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #1a2a3a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.6; }
+        .chapter { color: #0099ff; margin: 8px 0; font-weight: bold; }
+        .story-text { color: #bbb; margin: 4px 0; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #666; background: #050a0f; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">🌙 BEDTIME STORY</div>
+        <div id="display"></div>
+        <div id="status">Click side = input info</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            childName: '',
+            animal: '',
+            color: '',
+            story: '',
+            chapters: [],
+            currentChapter: 0,
+            phase: 'ready',
+            ledBrightness: 100
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+        const body = document.body;
+
+        function updateDisplay() {
+            let html = '';
+            if (state.chapters.length > 0) {
+                html += `<div class="chapter">Chapter ${state.currentChapter + 1} of ${state.chapters.length}</div>`;
+                html += `<div class="story-text">${state.chapters[state.currentChapter]}</div>`;
+            } else if (state.childName) {
+                html += '<div style="text-align:center; padding:50px 8px; color:#666;">Creating a special story...</div>';
+            } else {
+                html += '<div style="text-align:center; padding:50px 8px; color:#666;">Click side to begin</div>';
+            }
+            display.innerHTML = html;
+        }
+
+        function startStory() {
+            if (state.phase !== 'ready') return;
+            state.phase = 'listening';
+            updateStatus('Listening...');
+
+            if (typeof CreationVoiceHandler !== 'undefined') {
+                CreationVoiceHandler.postMessage('start');
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sttEnded') {
+                        parseInput(msg.transcribedText || '');
+                    }
+                };
+            } else {
+                setTimeout(() => parseInput('Emma'), 2000);
+            }
+        }
+
+        function parseInput(text) {
+            const parts = text.split(/,|and|favorite|color|animal/i).map(p => p.trim()).filter(p => p);
+            state.childName = parts[0] || 'Friend';
+            state.animal = parts[1] || 'rabbit';
+            state.color = parts[2] || 'blue';
+            state.phase = 'generating';
+            updateDisplay();
+            updateStatus('Writing story...');
+            generateStory();
+        }
+
+        function generateStory() {
+            try {
+                const prompt = `Write a soothing 5-chapter bedtime story for a child named ${state.childName} featuring their favorite animal (${state.animal}) and favorite color (${state.color}). Each chapter should be 120-160 words, gentle and calming. Make it about a peaceful adventure and discovery. Format: Chapter 1: [text]\nChapter 2: [text]\netc.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishStory(['Once upon a time...']), 15000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            parseStory(msg.llmResponse);
+                        }
+                    };
+                } else {
+                    const sampleStory = [
+                        `Once upon a time, ${state.childName} met a gentle ${state.animal} by a ${state.color} stream. The ${state.animal} had the softest fur and kindest eyes. Together they explored a magical meadow filled with glowing flowers. The ${state.color} sky above them twinkled with stars. Everything felt peaceful and safe. ${state.childName} felt so loved and protected.`,
+                        `The ${state.animal} led ${state.childName} to a cozy nest made of clouds. The nest was warm and smelled like vanilla and honey. Stars floated around them like little fireflies. ${state.childName} and the ${state.animal} sat together, listening to the gentle songs of night birds. The ${state.color} moon smiled down at them. All was well in their world.`,
+                        `${state.childName} drifted into a peaceful dream inside the cloud nest. The ${state.animal} stayed close, keeping watch. Beautiful dreams filled with ${state.color} fields and gentle winds carried ${state.childName} deeper into restful sleep. The ${state.animal} whispered soft blessings. Everything was calm and beautiful.`,
+                        `As the night grew deeper, ${state.childName} sank into the deepest, most restful sleep. The ${state.animal} curled up nearby, purring softly. Dreams of peaceful places and safe moments filled ${state.childName}'s mind. The ${state.color} starlight covered everything like a warm blanket. Sleep felt like the greatest gift.`,
+                        `When morning would come, ${state.childName} would remember this night as the most peaceful ever. The ${state.animal} would always be there in dreams. Now, as the night deepened, close your eyes. Let sleep come gently. Sweet dreams await. Sleep now, dear child.`
+                    ];
+                    finishStory(sampleStory);
+                }
+            } catch (e) {
+                finishStory(['A story awaits you in dreams...']);
+            }
+        }
+
+        function parseStory(text) {
+            const chapters = text.split(/Chapter \d+:|Chapter \d+-?\d+:/i)
+                .filter(c => c.trim())
+                .map(c => c.trim())
+                .slice(0, 5);
+
+            if (chapters.length === 0) {
+                chapters.push('A peaceful story unfolds...');
+            }
+
+            finishStory(chapters);
+        }
+
+        function finishStory(chapters) {
+            state.chapters = chapters;
+            state.currentChapter = 0;
+            state.phase = 'reading';
+            updateDisplay();
+            updateStatus('Press side to advance chapters');
+            startReading();
+        }
+
+        function startReading() {
+            readChapter();
+        }
+
+        function readChapter() {
+            dimLED();
+            const text = state.chapters[state.currentChapter];
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.8;
+            utterance.pitch = 0.9;
+            utterance.volume = 0.7;
+            speechSynthesis.speak(utterance);
+        }
+
+        function nextChapter() {
+            if (state.currentChapter < state.chapters.length - 1) {
+                state.currentChapter++;
+                updateDisplay();
+                readChapter();
+            } else {
+                endStory();
+            }
+        }
+
+        function endStory() {
+            state.phase = 'done';
+            turnOffLED();
+            setTimeout(() => {
+                const farewell = 'Sweet dreams, ' + state.childName;
+                const utterance = new SpeechSynthesisUtterance(farewell);
+                utterance.rate = 0.7;
+                utterance.pitch = 0.85;
+                speechSynthesis.speak(utterance);
+                updateStatus('Sweet dreams...');
+                body.classList.add('dim');
+            }, 500);
+        }
+
+        function dimLED() {
+            if (R1.blinkLED) {
+                const cleanup = R1.blinkLED({ color: '#ffffff', frequency: 1 });
+                setTimeout(() => cleanup?.(), 100);
+            }
+        }
+
+        function turnOffLED() {
+            if (R1.blinkLED) {
+                const cleanup = R1.blinkLED({ color: '#000000', frequency: 0 });
+                setTimeout(() => cleanup?.(), 100);
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick = startStory;
+            R1.sideClick.nextClick = nextChapter;
+            updateDisplay();
+            updateStatus('Click side to start');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

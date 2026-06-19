@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Impossible List</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    #screen { width: 240px; height: 282px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px; }
+    #header { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; align-self: flex-start; }
+    #count { font-size: 36px; font-weight: 700; color: #4488ff; line-height: 1; }
+    #count-label { font-size: 11px; color: #666; }
+    #item-display { width: 100%; background: #111; border: 1px solid #222; border-radius: 8px; padding: 10px; min-height: 80px; display: flex; flex-direction: column; gap: 6px; }
+    #item-text { font-size: 13px; color: #e0e0e0; line-height: 1.4; }
+    #item-index { font-size: 10px; color: #555; margin-top: 4px; }
+    #status { font-size: 12px; color: #888; text-align: center; padding: 4px 0; min-height: 20px; }
+    #hint { font-size: 10px; color: #444; text-align: center; position: absolute; bottom: 8px; }
+    .pulse { animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'impossible-list', appName: 'Impossible List', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function(){"use strict";
+
+    let items = [];
+    let browseIndex = 0;
+    let mode = 'idle'; // 'idle' | 'listening' | 'processing' | 'browsing'
+    let blinkStop = null;
+
+    const screen = document.createElement('div');
+    screen.id = 'screen';
+    screen.innerHTML = `
+      <div id="header">Impossible List</div>
+      <div id="count">0</div>
+      <div id="count-label">impossible things</div>
+      <div id="item-display">
+        <div id="item-text" style="color:#444;font-style:italic;">Your impossible things live here.</div>
+        <div id="item-index"></div>
+      </div>
+      <div id="status">Hold side button to add something impossible</div>
+      <div id="hint">↑↓ browse · 2× = most impossible</div>
+    `;
+    document.body.appendChild(screen);
+
+    function $(id) { return document.getElementById(id); }
+
+    function loadItems() {
+      const raw = R1.storageGet('impossible_items');
+      if (raw) {
+        try { items = JSON.parse(raw); } catch(e) { items = []; }
+      }
+      browseIndex = Math.max(0, items.length - 1);
+      render();
+    }
+
+    function saveItems() {
+      R1.storageSet('impossible_items', JSON.stringify(items));
+    }
+
+    function render() {
+      $('count').textContent = items.length;
+      if (items.length === 0) {
+        $('item-text').textContent = 'Your impossible things live here.';
+        $('item-text').style.color = '#444';
+        $('item-text').style.fontStyle = 'italic';
+        $('item-index').textContent = '';
+      } else {
+        const item = items[browseIndex];
+        $('item-text').textContent = item.text;
+        $('item-text').style.color = '#e0e0e0';
+        $('item-text').style.fontStyle = 'normal';
+        $('item-index').textContent = `${browseIndex + 1} of ${items.length}`;
+      }
+    }
+
+    function setStatus(text, pulse) {
+      const el = $('status');
+      el.textContent = text;
+      if (pulse) { el.classList.add('pulse'); } else { el.classList.remove('pulse'); }
+    }
+
+    function stopBlink() {
+      if (blinkStop) { blinkStop(); blinkStop = null; }
+    }
+
+    function setElectricBlue() {
+      stopBlink();
+      blinkStop = R1.blinkLED(0, 100, 255, 400, 200);
+    }
+
+    function setAmber() {
+      stopBlink();
+      blinkStop = R1.blinkLED(255, 140, 0, 600, 400);
+    }
+
+    function setIdle() {
+      stopBlink();
+      R1.setLED(0, 0, 0);
+    }
+
+    function startListening() {
+      if (mode === 'listening' || mode === 'processing') return;
+      mode = 'listening';
+      setElectricBlue();
+      setStatus('Listening... say your impossible thing', true);
+      CreationVoiceHandler.postMessage('start');
+    }
+
+    function stopListening() {
+      if (mode !== 'listening') return;
+      CreationVoiceHandler.postMessage('stop');
+      setStatus('Processing...', true);
+    }
+
+    function addImpossibleThing(text) {
+      if (!text || text.trim().length === 0) {
+        setStatus('Nothing captured. Try again.', false);
+        setIdle();
+        mode = 'idle';
+        return;
+      }
+      mode = 'processing';
+      setStatus('Getting your roadmap...', true);
+
+      const prompt = `Someone said their impossible thing is: "${text.trim()}"
+
+Respond in exactly this format (no markdown, plain text):
+TIMELINE: [realistic timeline, e.g. "2-3 years with consistent effort"]
+FIRST STEP: [one concrete action they can take THIS WEEK, be specific]
+INSPIRATION: [one famous person who did something similar and a one-sentence note about them]
+
+Keep it brief, direct, and energizing.`;
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+
+      items.push({ text: text.trim(), added: new Date().toISOString() });
+      browseIndex = items.length - 1;
+      saveItems();
+      render();
+    }
+
+    function browseCurrent() {
+      if (items.length === 0) {
+        speak("Your impossible list is empty. Hold the side button to add something that scares and excites you.");
+        return;
+      }
+      setAmber();
+      mode = 'browsing';
+      const item = items[browseIndex];
+      speak(item.text);
+      setStatus(`Item ${browseIndex + 1} of ${items.length}`, false);
+    }
+
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.transcript) {
+        const transcript = msg.transcript.trim();
+        if (mode === 'listening') {
+          addImpossibleThing(transcript);
+        }
+      }
+
+      if (msg && msg.content) {
+        const response = msg.content;
+        speak(response);
+        setStatus('Added to your list!', false);
+        setTimeout(() => {
+          setIdle();
+          mode = 'idle';
+          setStatus('Hold to add · scroll to browse', false);
+        }, 500);
+      }
+    };
+
+    document.addEventListener('longPressStart', function() {
+      if (mode === 'idle' || mode === 'browsing') {
+        startListening();
+      }
+    });
+
+    document.addEventListener('longPressEnd', function() {
+      if (mode === 'listening') {
+        stopListening();
+      }
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (mode === 'idle' || mode === 'browsing') {
+        if (items.length === 0) {
+          speak("Your impossible list is empty. Hold the side button and tell me something that scares and excites you.");
+        } else {
+          browseCurrent();
+        }
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (items.length === 0) return;
+      browseIndex = (browseIndex + 1) % items.length;
+      render();
+      browseCurrent();
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (items.length === 0) return;
+      browseIndex = (browseIndex - 1 + items.length) % items.length;
+      render();
+      browseCurrent();
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (items.length === 0) {
+        speak("Your impossible list is empty. Add something impossible first.");
+        return;
+      }
+      const mostImpossible = items[0];
+      setElectricBlue();
+      mode = 'processing';
+      setStatus('Getting perspective...', true);
+
+      const prompt = `Someone's earliest impossible goal is: "${mostImpossible.text}"
+
+In 2-3 sentences, explain why this might actually be MORE possible than they think. Be inspiring, specific, and grounded. No fluff. Reference real-world examples or statistics if helpful.`;
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    });
+
+    loadItems();
+    speak("Impossible list. Hold the side button to add something that scares and excites you.");
+    setStatus('Hold to add · scroll to browse', false);
+
+  })();
+  </script>
+</body>
+</html>

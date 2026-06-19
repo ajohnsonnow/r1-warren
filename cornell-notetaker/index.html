@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cornell Notetaker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+.cornell-layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.cues-column {
+  width: 50px;
+  border-right: 1px solid #30363d;
+  padding-right: 8px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.cues-column h3 {
+  font-size: 10px;
+  color: #8b949e;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.cue-item {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 3px;
+  padding: 4px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: #58a6ff;
+  word-break: break-word;
+}
+
+.notes-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.notes-column h3 {
+  font-size: 10px;
+  color: #8b949e;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+#notes-display {
+  flex: 1;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 3px;
+  padding: 6px;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.4;
+  word-wrap: break-word;
+}
+
+.summary-section {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 6px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 3px;
+  border-color: #238636;
+}
+
+.summary-section h4 {
+  font-size: 10px;
+  color: #8b949e;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+#summary-display {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #e0e6ed;
+  word-wrap: break-word;
+}
+
+.empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 20px 10px;
+}
+
+.empty-state p {
+  font-size: 12px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.actions {
+  padding: 8px 10px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.session-nav {
+  padding: 8px 10px;
+  flex-shrink: 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 11px;
+}
+
+.session-nav button {
+  background: #238636;
+  color: #fff;
+  border: 1px solid #238636;
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-size: 10px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.session-nav button:hover { background: #2ea043; }
+.session-nav button:disabled {
+  background: #30363d;
+  color: #6e7681;
+  cursor: not-allowed;
+}
+
+#session-info {
+  color: #8b949e;
+  font-size: 10px;
+  flex: 1;
+  text-align: center;
+}
+
+.recording {
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+</style>
+</head>
+<body>
+
+<div id="screen-notes" class="screen active">
+  <div class="header">
+    <h1>Cornell Notes</h1>
+    <p>Research-backed note-taking</p>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+    <div id="notes-container" class="cornell-layout">
+      <div id="empty-state" class="empty-state">
+        <p>📝 No notes yet</p>
+        <p>Press & hold to record</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <div>[Long Press] Record | [Click] Cue | [2x Click] Summary | [Scroll] Browse</div>
+  </div>
+
+  <div class="session-nav">
+    <button id="prev-btn" disabled>← Prev</button>
+    <div id="session-info">Session 1</div>
+    <button id="next-btn" disabled>Next →</button>
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "cornell-notetaker",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  // Cornell note-taking state
+  let sessions = (() => {
+    const stored = R1.storageGet('cornell:sessions');
+    return stored ? JSON.parse(stored) : [];
+  })();
+
+  let currentSessionIndex = -1;
+  let isRecording = false;
+  let clickCount = 0;
+  let lastClickTime = 0;
+
+  const DOUBLE_CLICK_THRESHOLD = 400;
+
+  function newSession() {
+    return {
+      id: Date.now(),
+      timestamp: new Date().toLocaleString(),
+      cues: [],
+      notes: '',
+      summary: '',
+      createdAt: Date.now()
+    };
+  }
+
+  function saveSessions() {
+    R1.storageSet('cornell:sessions', JSON.stringify(sessions));
+  }
+
+  function getCurrentSession() {
+    if (currentSessionIndex < 0 || currentSessionIndex >= sessions.length) {
+      return null;
+    }
+    return sessions[currentSessionIndex];
+  }
+
+  function displaySession() {
+    const container = document.getElementById('notes-container');
+    const session = getCurrentSession();
+
+    if (!session) {
+      // Show empty state
+      container.innerHTML = `
+        <div class="empty-state">
+          <p>📝 No notes yet</p>
+          <p>Press & hold to record</p>
+        </div>
+      `;
+      document.getElementById('prev-btn').disabled = true;
+      document.getElementById('next-btn').disabled = true;
+      document.getElementById('session-info').textContent = 'No sessions';
+      return;
+    }
+
+    // Build Cornell layout
+    container.innerHTML = `
+      <div class="cues-column">
+        <h3>Cues</h3>
+        <div id="cues-list">
+          ${session.cues.map(cue => `<div class="cue-item">${escapeHtml(cue)}</div>`).join('')}
+        </div>
+      </div>
+      <div class="notes-column">
+        <h3>Notes</h3>
+        <div id="notes-display">${session.notes ? escapeHtml(session.notes) : '<em>No notes yet</em>'}</div>
+        ${session.summary ? `
+          <div class="summary-section">
+            <h4>Summary</h4>
+            <div id="summary-display">${escapeHtml(session.summary)}</div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    // Update navigation
+    const totalSessions = sessions.length;
+    document.getElementById('session-info').textContent = `Session ${currentSessionIndex + 1}/${totalSessions}`;
+    document.getElementById('prev-btn').disabled = currentSessionIndex === 0;
+    document.getElementById('next-btn').disabled = currentSessionIndex === totalSessions - 1;
+
+    // Read out notes via TTS
+    if (session.notes) {
+      R1.speechSynthesize(session.notes.substring(0, 500));
+    }
+  }
+
+  function startNewSession() {
+    const session = newSession();
+    sessions.push(session);
+    currentSessionIndex = sessions.length - 1;
+    saveSessions();
+    displaySession();
+    R1.blinkLED('blue', 200);
+    R1.speechSynthesize('New session started');
+  }
+
+  function recordNotes() {
+    isRecording = true;
+    R1.blinkLED('white', 500);
+    R1.speechSynthesize('Recording notes');
+
+    const session = getCurrentSession() || (() => {
+      startNewSession();
+      return getCurrentSession();
+    })();
+
+    // Use CreationVoiceHandler for continuous STT
+    window.onPluginMessage = function(message) {
+      if (message.type === 'voiceResult') {
+        const text = message.text || message.transcript || '';
+        if (text) {
+          session.notes = (session.notes ? session.notes + ' ' : '') + text;
+          saveSessions();
+          displaySession();
+          R1.speechSynthesize('Note recorded');
+        }
+      }
+    };
+
+    CreationVoiceHandler.postMessage('start');
+  }
+
+  function stopRecording() {
+    if (isRecording) {
+      isRecording = false;
+      CreationVoiceHandler.postMessage('stop');
+      R1.blinkLED('green', 200);
+    }
+  }
+
+  function recordCue() {
+    const session = getCurrentSession() || (() => {
+      startNewSession();
+      return getCurrentSession();
+    })();
+
+    R1.blinkLED('cyan', 300);
+    R1.speechSynthesize('Recording cue keyword');
+
+    window.onPluginMessage = function(message) {
+      if (message.type === 'voiceResult') {
+        const cue = message.text || message.transcript || '';
+        if (cue) {
+          session.cues.push(cue);
+          saveSessions();
+          displaySession();
+          R1.speechSynthesize('Cue added');
+        }
+      }
+    };
+
+    CreationVoiceHandler.postMessage('start');
+    setTimeout(() => CreationVoiceHandler.postMessage('stop'), 3000);
+  }
+
+  async function generateSummary() {
+    const session = getCurrentSession();
+    if (!session || !session.notes) {
+      R1.speechSynthesize('No notes to summarize');
+      return;
+    }
+
+    R1.blinkLED('amber', 500);
+    R1.speechSynthesize('Generating summary');
+
+    try {
+      // Send to LLM for summarization
+      const prompt = `Summarize the following notes in 2-3 sentences. Be concise and capture the main ideas:\n\n${session.notes}`;
+
+      window.onPluginMessage = function(message) {
+        if (message.type === 'llmResponse' || message.response) {
+          const summary = message.response || message.text || '';
+          if (summary) {
+            session.summary = summary;
+            saveSessions();
+            displaySession();
+            R1.speechSynthesize('Summary generated: ' + summary);
+            R1.blinkLED('green', 300);
+          }
+        }
+      };
+
+      window.creation.sendMessage({
+        type: 'llm',
+        prompt: prompt,
+        wantsR1Response: true
+      });
+    } catch (error) {
+      R1.speechSynthesize('Summary generation failed');
+      R1.blinkLED('red', 300);
+    }
+  }
+
+  function navigateSession(direction) {
+    if (direction === 'prev' && currentSessionIndex > 0) {
+      currentSessionIndex--;
+    } else if (direction === 'next' && currentSessionIndex < sessions.length - 1) {
+      currentSessionIndex++;
+    }
+    displaySession();
+  }
+
+  function escapeHtml(text) {
+    const map = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    };
+    return String(text).replace(/[&<>"']/g, m => map[m]);
+  }
+
+  // Event handlers
+  window.addEventListener('longPressStart', () => {
+    recordNotes();
+  });
+
+  window.addEventListener('longPressEnd', () => {
+    stopRecording();
+  });
+
+  window.addEventListener('sideClick', () => {
+    const now = Date.now();
+    if (now - lastClickTime < DOUBLE_CLICK_THRESHOLD) {
+      clickCount++;
+      if (clickCount === 2) {
+        generateSummary();
+        clickCount = 0;
+        lastClickTime = 0;
+      }
+    } else {
+      clickCount = 1;
+      lastClickTime = now;
+      // Single click = record cue
+      setTimeout(() => {
+        if (clickCount === 1) {
+          recordCue();
+        }
+      }, DOUBLE_CLICK_THRESHOLD);
+    }
+  });
+
+  window.addEventListener('scrollDown', () => {
+    navigateSession('next');
+  });
+
+  window.addEventListener('scrollUp', () => {
+    navigateSession('prev');
+  });
+
+  document.getElementById('prev-btn').addEventListener('click', () => {
+    navigateSession('prev');
+  });
+
+  document.getElementById('next-btn').addEventListener('click', () => {
+    navigateSession('next');
+  });
+
+  // Handle backHome to save state
+  window.addEventListener('backHome', () => {
+    saveSessions();
+  });
+
+  // Initialize
+  function init() {
+    if (sessions.length === 0) {
+      startNewSession();
+    } else {
+      currentSessionIndex = sessions.length - 1;
+      displaySession();
+    }
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

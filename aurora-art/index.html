@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Aurora Art</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'aurora-art',
+	features: ['motion', 'led', 'sensor_art']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let motionX = 0, motionY = 0, motionZ = 0;
+let time = 0;
+let colorPhase = 0;
+
+const auroraColors = [
+	{ h: 120, label: 'Green' },
+	{ h: 280, label: 'Purple' },
+	{ h: 320, label: 'Pink' },
+	{ h: 200, label: 'Blue' }
+];
+
+function hslToRgb(h, s, l) {
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const hp = h / 60;
+	const x = c * (1 - Math.abs((hp % 2) - 1));
+	let r, g, b;
+	if (hp < 1) { r = c; g = x; b = 0; }
+	else if (hp < 2) { r = x; g = c; b = 0; }
+	else if (hp < 3) { r = 0; g = c; b = x; }
+	else if (hp < 4) { r = 0; g = x; b = c; }
+	else if (hp < 5) { r = x; g = 0; b = c; }
+	else { r = c; g = 0; b = x; }
+	const m = l - c / 2;
+	return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+
+	const speed = Math.sqrt(motionX * motionX + motionY * motionY + motionZ * motionZ) / 10;
+	const brightness = Math.min(0.7, 0.2 + speed * 0.2);
+	const hue = (auroraColors[Math.floor(colorPhase) % 4].h + motionY * 10) % 360;
+
+	const curtainCount = 8;
+	for (let c = 0; c < curtainCount; c++) {
+		const xOffset = (c / curtainCount) * 240;
+		const wavePhase = (time * speed + c * Math.PI / 4);
+
+		for (let y = 0; y < 282; y++) {
+			const curtainX = xOffset + Math.sin(wavePhase + y / 30) * (10 + motionZ);
+			const alpha = 0.1 + brightness * Math.cos(y / 282 * Math.PI);
+			const [r, g, b] = hslToRgb(hue + c * 10, 0.8, 0.4);
+
+			ctx.save();
+			ctx.globalAlpha = alpha;
+			ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+			ctx.fillRect(curtainX, y, 2, 1);
+			ctx.restore();
+		}
+	}
+
+	time += 0.016;
+	if (time > 1000) time = 0;
+}
+
+function animate() {
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleMotion(e) {
+	motionX = e.accelerationIncludingGravity?.x ?? 0;
+	motionY = e.accelerationIncludingGravity?.y ?? 0;
+	motionZ = e.accelerationIncludingGravity?.z ?? 0;
+
+	const colorIdx = Math.floor(Math.abs(motionX) / 5) % 4;
+	const [r, g, b] = hslToRgb(auroraColors[colorIdx].h, 1, 0.5);
+	R1.blinkLED(r, g, b, 30);
+}
+
+function handleSideClick() {
+	const description = 'Aurora captured at ' + new Date().toLocaleTimeString();
+	R1.storageSet('aurora_moment', description);
+}
+
+function init() {
+	window.addEventListener('devicemotion', handleMotion);
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

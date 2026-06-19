@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Email Master</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
+		h1 { font-size: 15px; font-weight: 600; color: #ec4899; margin-bottom: 6px; }
+		#email { font-size: 10px; background: #2a2a4e; padding: 8px; border-radius: 3px; margin: 6px 0; color: #e0e0e0; max-height: 120px; overflow-y: auto; text-align: left; line-height: 1.3; min-height: 50px; }
+		#status { font-size: 11px; color: #888; margin: 4px 0; }
+		.btn { background: #2a2a4e; color: #ec4899; border: 1px solid #ec4899; border-radius: 3px; padding: 3px 6px; font-size: 10px; margin: 2px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>📧 Email Master</h1>
+		<div id="status">Describe what you need to say</div>
+		<div id="email">Draft will appear here</div>
+		<button class="btn" id="writeBtn">Write Email</button>
+		<button class="btn" id="compactBtn">Make Compact</button>
+		<button class="btn" id="saveBtn">Save</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "email-master",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let currentEmail = '';
+			let templates = JSON.parse(R1.storageGet('emailTemplates') || '[]');
+
+			function generateEmail(description) {
+				const prompts = {
+					raise: 'Generate a professional email requesting a salary raise. Be direct but respectful.',
+					feedback: 'Generate a professional email asking for constructive feedback.',
+					apology: 'Generate a sincere apology email.',
+					followup: 'Generate a polite follow-up email.',
+					request: 'Generate a professional request email.'
+				};
+
+				const type = description.toLowerCase().includes('raise') ? 'raise' :
+					description.includes('feedback') ? 'feedback' :
+					description.includes('apology') ? 'apology' :
+					description.includes('follow') ? 'followup' : 'request';
+
+				const templates_data = {
+					raise: `Dear [Manager Name],
+
+I appreciate the opportunities I've had here. Over the past [time period], I've taken on [projects/responsibilities], which has helped [impact].
+
+Based on my contributions and current market rates, I'd like to discuss adjusting my compensation to [amount/range].
+
+I believe this reflects the value I bring to the team. I'm happy to discuss this further.
+
+Best regards,
+[Your Name]`,
+					feedback: `Hi [Name],
+
+I'd value your perspective on my recent [work/project]. What areas could I improve in?
+
+Your insights would help me grow. Thank you!
+
+Best regards,
+[Your Name]`,
+					apology: `Dear [Name],
+
+I want to apologize for [specific action]. I understand how that affected you, and I take full responsibility.
+
+Going forward, I will [specific change]. I appreciate your understanding.
+
+Sincerely,
+[Your Name]`,
+					followup: `Hi [Name],
+
+Following up on our conversation about [topic]. Do you have any updates?
+
+I'm happy to discuss this further at your convenience.
+
+Best regards,
+[Your Name]`,
+					request: `Dear [Recipient],
+
+I'm reaching out to request [specific request]. This would help me [benefit].
+
+Would you be able to help with this? Thank you!
+
+Best regards,
+[Your Name]`
+				};
+
+				currentEmail = templates_data[type];
+				document.getElementById('email').textContent = currentEmail;
+				document.getElementById('status').textContent = 'Full email generated. Edit placeholders.';
+				R1.speechSynthesize('Email drafted. Review and customize the placeholders.');
+				R1.blinkLED('pink', 300);
+			}
+
+			function makeCompact() {
+				if (!currentEmail) {
+					R1.speechSynthesize('Write an email first');
+					return;
+				}
+
+				const lines = currentEmail.split('\n');
+				const compact = lines.filter(l => l.trim().length > 0).slice(0, 5).join('\n');
+				currentEmail = compact;
+				document.getElementById('email').textContent = currentEmail;
+				document.getElementById('status').textContent = 'Compact version ready';
+				R1.speechSynthesize('Email condensed to essential points.');
+				R1.blinkLED('pink', 300);
+			}
+
+			function saveTemplate() {
+				if (!currentEmail) {
+					R1.speechSynthesize('Create an email first');
+					return;
+				}
+
+				templates.push({
+					id: Date.now(),
+					content: currentEmail,
+					date: new Date().toLocaleDateString()
+				});
+
+				R1.storageSet('emailTemplates', JSON.stringify(templates));
+				R1.speechSynthesize('Template saved for later use');
+				R1.blinkLED('green', 400);
+			}
+
+			function init() {
+				document.getElementById('writeBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						generateEmail(text);
+					});
+				});
+
+				document.getElementById('compactBtn').addEventListener('click', makeCompact);
+				document.getElementById('saveBtn').addEventListener('click', saveTemplate);
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => generateEmail(text));
+					}
+				};
+
+				R1.speechSynthesize('Tell me what you need to say. For example: email my boss asking for a raise.');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

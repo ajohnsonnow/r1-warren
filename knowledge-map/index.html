@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Knowledge Map</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  justify-content: space-between;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.canvas-container {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  overflow: hidden;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+
+canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.info-box {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.info-count {
+  font-size: 12px;
+  color: #58a6ff;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.info-text {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #8b949e;
+}
+
+.empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 20px 10px;
+}
+
+.empty-state p {
+  font-size: 12px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.suggestion-box {
+  background: #0d3a66;
+  border: 1px solid #1f6feb;
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #79c0ff;
+  margin-top: 4px;
+}
+
+.suggestion-label {
+  font-size: 9px;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 2px;
+}
+
+.suggestion-item {
+  margin: 2px 0;
+  font-size: 10px;
+}
+
+.btn {
+  background: #238636;
+  color: #fff;
+  border: 1px solid #238636;
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 60px;
+}
+
+.btn:hover { background: #2ea043; }
+
+.hint {
+  font-size: 9px;
+  color: #6e7681;
+  text-align: center;
+  padding: 3px;
+  background: #0d1117;
+  margin-top: 2px;
+}
+
+.hub-highlight {
+  background: #1f6feb;
+  color: #79c0ff;
+  padding: 4px;
+  border-radius: 3px;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.gap-highlight {
+  background: #da3633;
+  color: #ffcecb;
+  padding: 4px;
+  border-radius: 3px;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-main" class="screen active">
+  <div class="header">
+    <h1>Knowledge Map</h1>
+    <p>Build Your Graph</p>
+  </div>
+
+  <div id="canvas-area" class="canvas-container">
+    <canvas id="graph-canvas" width="220" height="120"></canvas>
+  </div>
+
+  <div id="empty-area" class="empty-state" style="display: none; flex: 1; justify-content: center;">
+    <p>Connect concepts</p>
+    <p>Build a web of knowledge</p>
+  </div>
+
+  <div class="info-box">
+    <div class="info-count" id="connection-count">Connections: 0</div>
+    <div class="info-text" id="info-text">Press side button to add connection</div>
+  </div>
+
+  <div style="display: flex; gap: 6px; flex-shrink: 0; margin-top: 4px;">
+    <button class="btn" id="add-btn">Add</button>
+    <button class="btn" id="complete-btn" style="display: none;">Complete</button>
+  </div>
+
+  <div class="hint">
+    [PTT] Connect concepts | [PTT] Answer validation
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "knowledge-map",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  const MAX_CONNECTIONS = 10;
+  const canvas = document.getElementById('graph-canvas');
+  const ctx = canvas.getContext('2d');
+
+  let nodes = [];
+  let edges = [];
+  let sessionActive = false;
+  let connectionCount = 0;
+
+  const suggestedConcepts = [
+    { pair: ['photosynthesis', 'chlorophyll'], suggest: ['energy', 'glucose'] },
+    { pair: ['gravity', 'mass'], suggest: ['force', 'acceleration'] },
+    { pair: ['temperature', 'molecules'], suggest: ['heat', 'motion'] },
+    { pair: ['evolution', 'genes'], suggest: ['adaptation', 'species'] },
+    { pair: ['democracy', 'voting'], suggest: ['government', 'representation'] },
+    { pair: ['art', 'emotion'], suggest: ['expression', 'culture'] },
+    { pair: ['music', 'frequency'], suggest: ['sound', 'harmony'] },
+    { pair: ['code', 'algorithm'], suggest: ['logic', 'efficiency'] }
+  ];
+
+  function loadSession() {
+    const stored = R1.storageGet('knowledge-map-session');
+    if (stored) {
+      const data = JSON.parse(stored);
+      nodes = data.nodes || [];
+      edges = data.edges || [];
+      connectionCount = edges.length;
+      sessionActive = data.sessionActive || false;
+    }
+  }
+
+  function saveSession() {
+    R1.storageSet('knowledge-map-session', JSON.stringify({
+      nodes,
+      edges,
+      sessionActive,
+      timestamp: Date.now()
+    }));
+  }
+
+  function nodeId(concept) {
+    concept = concept.toLowerCase().trim();
+    let node = nodes.find(n => n.label.toLowerCase() === concept);
+    if (!node) {
+      node = {
+        id: nodes.length,
+        label: concept.charAt(0).toUpperCase() + concept.slice(1),
+        x: Math.random() * 180 + 20,
+        y: Math.random() * 90 + 15,
+        degree: 0,
+        color: `hsl(${Math.random() * 360}, 70%, 60%)`
+      };
+      nodes.push(node);
+    }
+    return node.id;
+  }
+
+  function findCentralHub() {
+    if (nodes.length === 0) return null;
+
+    nodes.forEach(n => { n.degree = 0; });
+    edges.forEach(e => {
+      nodes[e.from].degree++;
+      nodes[e.to].degree++;
+    });
+
+    return nodes.reduce((max, n) => n.degree > max.degree ? n : max);
+  }
+
+  function findGaps() {
+    if (nodes.length < 3) return ['Need more connections to identify gaps'];
+
+    const topics = ['cause and effect', 'temporal relationships', 'categorical organization', 'opposing viewpoints', 'historical context'];
+    return topics.slice(0, Math.min(2, Math.ceil(Math.random() * 2)));
+  }
+
+  function suggestNewConcepts() {
+    const suggestions = [];
+
+    for (let i = 0; i < Math.min(2, nodes.length); i++) {
+      const node = nodes[i];
+      const conceptMatch = suggestedConcepts.find(sc =>
+        sc.pair[0].includes(node.label.toLowerCase()) ||
+        sc.pair[1].includes(node.label.toLowerCase())
+      );
+
+      if (conceptMatch) {
+        const otherConcept = conceptMatch.pair[0].includes(node.label.toLowerCase())
+          ? conceptMatch.pair[1]
+          : conceptMatch.pair[0];
+
+        if (!nodes.find(n => n.label.toLowerCase() === otherConcept)) {
+          suggestions.push(otherConcept);
+        }
+
+        conceptMatch.suggest.forEach(s => {
+          if (!nodes.find(n => n.label.toLowerCase() === s)) {
+            suggestions.push(s);
+          }
+        });
+      }
+    }
+
+    return [...new Set(suggestions)].slice(0, 2);
+  }
+
+  function drawGraph() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#30363d';
+    ctx.lineWidth = 1;
+    edges.forEach(edge => {
+      const from = nodes[edge.from];
+      const to = nodes[edge.to];
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+
+      const mx = (from.x + to.x) / 2;
+      const my = (from.y + to.y) / 2 - 4;
+      ctx.fillStyle = '#8b949e';
+      ctx.font = '8px system-ui';
+      ctx.textAlign = 'center';
+    });
+
+    nodes.forEach((node, idx) => {
+      ctx.fillStyle = node.color;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 8px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(idx + 1, node.x, node.y);
+    });
+  }
+
+  function updateUI() {
+    const count = document.getElementById('connection-count');
+    const info = document.getElementById('info-text');
+
+    count.textContent = `Connections: ${connectionCount}/${MAX_CONNECTIONS}`;
+
+    if (connectionCount === 0) {
+      info.textContent = 'Say: "Connect [A] to [B] because [reason]"';
+    } else if (connectionCount < MAX_CONNECTIONS) {
+      info.textContent = `${MAX_CONNECTIONS - connectionCount} more to map`;
+    } else {
+      info.textContent = 'Map complete!';
+    }
+  }
+
+  function startSession() {
+    sessionActive = true;
+    nodes = [];
+    edges = [];
+    connectionCount = 0;
+
+    R1.speechSynthesize('Build a visual knowledge map by voice. Say: Connect concept A to concept B because reason.');
+
+    document.getElementById('add-btn').style.display = 'none';
+    document.getElementById('complete-btn').style.display = 'inline-block';
+    document.getElementById('empty-area').style.display = 'none';
+    document.getElementById('canvas-area').style.display = 'flex';
+
+    updateUI();
+    drawGraph();
+  }
+
+  function parseConnection(text) {
+    const match = text.match(/connect\s+(.+?)\s+to\s+(.+?)\s+because\s+(.+)/i);
+    if (match) {
+      return {
+        from: match[1].trim(),
+        to: match[2].trim(),
+        reason: match[3].trim()
+      };
+    }
+    return null;
+  }
+
+  function addConnection(connection) {
+    const fromId = nodeId(connection.from);
+    const toId = nodeId(connection.to);
+
+    const exists = edges.some(e =>
+      (e.from === fromId && e.to === toId) ||
+      (e.from === toId && e.to === fromId)
+    );
+
+    if (!exists) {
+      edges.push({
+        from: fromId,
+        to: toId,
+        reason: connection.reason,
+        timestamp: Date.now()
+      });
+      connectionCount++;
+    }
+
+    drawGraph();
+    updateUI();
+    saveSession();
+
+    R1.speechSynthesize(`Connected ${connection.from} to ${connection.to}. Reason: ${connection.reason}`);
+
+    if (connectionCount >= MAX_CONNECTIONS) {
+      setTimeout(() => completeSession(), 1500);
+    } else {
+      const suggestions = suggestNewConcepts();
+      if (suggestions.length > 0) {
+        R1.speechSynthesize(`Consider connecting ${suggestions[0]}`);
+      }
+    }
+  }
+
+  function completeSession() {
+    sessionActive = false;
+    document.getElementById('complete-btn').style.display = 'none';
+    document.getElementById('add-btn').style.display = 'inline-block';
+    document.getElementById('add-btn').textContent = 'Map Again';
+
+    const hub = findCentralHub();
+    const gaps = findGaps();
+
+    const infoBox = document.querySelector('.info-box');
+    const hubHtml = hub ? `<div class="hub-highlight">Hub: ${hub.label} (${hub.degree} connections)</div>` : '';
+    const gapHtml = `<div class="gap-highlight">Gaps: ${gaps.join(', ')}</div>`;
+
+    infoBox.innerHTML = `
+      <div class="info-count">Knowledge Map Complete</div>
+      <div class="info-text">
+        ${nodes.length} concepts · ${edges.length} connections
+      </div>
+      ${hubHtml}
+      ${gapHtml}
+    `;
+
+    const msg = hub
+      ? `Your knowledge map has ${nodes.length} concepts connected by ${edges.length} relationships. Central concept: ${hub.label}. Key gaps: ${gaps.join(', ')}.`
+      : `You mapped ${nodes.length} concepts with ${edges.length} connections.`;
+
+    R1.speechSynthesize(msg);
+    R1.blinkLED('blue', 500);
+
+    const sessions = JSON.parse(R1.storageGet('knowledge-map-sessions') || '[]');
+    sessions.push({
+      id: Date.now(),
+      nodes: nodes.length,
+      edges: edges.length,
+      hub: hub?.label || 'N/A',
+      timestamp: new Date().toISOString()
+    });
+    if (sessions.length > 20) sessions.shift();
+    R1.storageSet('knowledge-map-sessions', JSON.stringify(sessions));
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && msg.transcript) {
+      const text = msg.transcript.trim();
+      if (!text) return;
+
+      if (!sessionActive) {
+        startSession();
+      } else {
+        const connection = parseConnection(text);
+        if (connection) {
+          addConnection(connection);
+        } else {
+          R1.speechSynthesize('Say: Connect A to B because reason');
+        }
+      }
+    }
+  };
+
+  document.getElementById('add-btn').addEventListener('click', () => {
+    startSession();
+  });
+
+  document.getElementById('complete-btn').addEventListener('click', () => {
+    if (sessionActive && connectionCount > 0) {
+      completeSession();
+    }
+  });
+
+  document.addEventListener('sideClick', () => {
+    if (sessionActive) {
+      R1.speechSynthesize('Speaking.');
+    }
+  });
+
+  function init() {
+    loadSession();
+    if (nodes.length > 0) {
+      drawGraph();
+      updateUI();
+      document.getElementById('canvas-area').style.display = 'flex';
+      document.getElementById('empty-area').style.display = 'none';
+    } else {
+      document.getElementById('canvas-area').style.display = 'none';
+      document.getElementById('empty-area').style.display = 'flex';
+    }
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

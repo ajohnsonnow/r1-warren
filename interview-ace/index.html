@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Interview Ace</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
+		h1 { font-size: 14px; font-weight: 600; color: #7c3aed; margin-bottom: 6px; }
+		#question { font-size: 11px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 4px 0; color: #e0e0e0; min-height: 30px; }
+		#feedback { font-size: 10px; color: #4ade80; padding: 4px; margin: 4px 0; }
+		#type { font-size: 10px; color: #888; }
+		.btn { background: #2a2a4e; color: #7c3aed; border: 1px solid #7c3aed; border-radius: 3px; padding: 3px 6px; font-size: 9px; margin: 2px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>🎤 Interview Ace</h1>
+		<div id="type">Question Type</div>
+		<div id="question">Ready for a question</div>
+		<div id="feedback"></div>
+		<button class="btn" id="askBtn">Ask Question</button>
+		<button class="btn" id="recordBtn">Record Answer</button>
+		<button class="btn" id="hintBtn">Hint</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "interview-ace",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			const questionBanks = {
+				Behavioral: [
+					'Tell me about a time you handled a difficult project deadline.',
+					'Describe a situation where you had to work with someone you disagreed with.',
+					'Give an example of when you took initiative at work.'
+				],
+				Technical: [
+					'Explain your technical expertise.',
+					'Walk me through a project you built.',
+					'How do you approach learning new technologies?'
+				],
+				Situational: [
+					'What would you do if you discovered a mistake in your work?',
+					'How would you handle conflicting priorities?',
+					'If you disagree with your boss, what do you do?'
+				],
+				Motivation: [
+					'Why are you interested in this role?',
+					'What are your career goals?',
+					'What motivates you in a job?'
+				]
+			};
+
+			let currentType = 'Behavioral';
+			let currentQuestion = '';
+			let isRecording = false;
+
+			function selectQuestion() {
+				const bank = questionBanks[currentType];
+				currentQuestion = bank[Math.floor(Math.random() * bank.length)];
+				document.getElementById('question').textContent = currentQuestion;
+				document.getElementById('type').textContent = currentType;
+				document.getElementById('feedback').textContent = '';
+				R1.speechSynthesize(currentQuestion);
+				R1.blinkLED('purple', 400);
+			}
+
+			function recordAnswer() {
+				if (!currentQuestion) {
+					R1.speechSynthesize('Ask a question first');
+					return;
+				}
+
+				isRecording = true;
+				document.getElementById('feedback').textContent = 'Recording... (hold down to record, release to stop)';
+
+				R1.speechRecognize((text) => {
+					if (text.length < 20) {
+						R1.speechSynthesize('Answer was too short. Aim for 60 to 90 seconds.');
+						return;
+					}
+
+					const wordCount = text.split(' ').length;
+					const starCount = (text.match(/\b(specifically|because|example|situation|achieved)\b/gi) || []).length;
+					const fillers = (text.match(/\b(um|uh|like|you know|basically)\b/gi) || []).length;
+
+					let score = 60;
+					if (wordCount > 40) score += 20;
+					if (starCount > 2) score += 10;
+					if (fillers < 3) score += 10;
+
+					score = Math.min(100, score);
+
+					const feedbackMsg = fillers > 5 ?
+						'Good content, but work on reducing filler words.' :
+						score > 80 ? 'Excellent answer! Strong STAR method.' :
+						'Good start. Add more specific examples next time.';
+
+					document.getElementById('feedback').textContent = `Score: ${score}/100. ${feedbackMsg}`;
+					R1.speechSynthesize(feedbackMsg);
+					R1.blinkLED('green', 400);
+				});
+			}
+
+			function showHint() {
+				if (!currentQuestion) {
+					R1.speechSynthesize('Ask a question first');
+					return;
+				}
+				const hints = {
+					Behavioral: 'Use the STAR method: Situation, Task, Action, Result.',
+					Technical: 'Explain your thinking process. Show your expertise clearly.',
+					Situational: 'Show how you handle pressure and solve problems.',
+					Motivation: 'Connect your goals to the company. Be specific and genuine.'
+				};
+				R1.speechSynthesize(hints[currentType]);
+			}
+
+			function cycleQuestionType() {
+				const types = Object.keys(questionBanks);
+				const idx = types.indexOf(currentType);
+				currentType = types[(idx + 1) % types.length];
+				document.getElementById('type').textContent = currentType;
+			}
+
+			function init() {
+				document.getElementById('askBtn').addEventListener('click', selectQuestion);
+				document.getElementById('recordBtn').addEventListener('click', recordAnswer);
+				document.getElementById('hintBtn').addEventListener('click', showHint);
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('scrollDown')) {
+						cycleQuestionType();
+					} else if (msg.includes('doubleSideClick')) {
+						showHint();
+					}
+				};
+
+				R1.speechSynthesize('Choose a question type and get ready to interview');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

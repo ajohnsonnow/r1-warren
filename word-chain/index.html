@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Word Chain</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0c1018; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#head { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #6ea8fe; margin-top: 10px; }
+#timer { font-size: 34px; font-weight: 800; color: #e2928a; font-variant-numeric: tabular-nums; line-height: 1; margin-top: 4px; }
+#last { font-size: 22px; font-weight: 700; color: #8fd6c0; margin-top: 6px; text-align: center; padding: 0 14px; word-break: break-word; }
+#chain { font-size: 11px; color: #9fb0c0; text-align: center; padding: 8px 16px; line-height: 1.5; min-height: 60px; }
+#score { font-size: 11px; color: #6a7484; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="head">Word Chain</div>
+<div id="timer">3</div>
+<div id="last">Press PTT to start</div>
+<div id="chain"></div>
+<div id="score">turns 0</div>
+<div id="hint">PTT = speak next word</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'word-chain', appName: 'Word Chain', appIcon: '🔗' };
+(function(){"use strict";
+  const $timer = document.getElementById('timer');
+  const $last = document.getElementById('last');
+  const $chain = document.getElementById('chain');
+  const $score = document.getElementById('score');
+  let history = [], current = '', turns = 0, listening = false, busy = false;
+  let cd = 0, cdT = null, alive = false;
+
+  function render(){
+    $last.textContent = current || '—';
+    $chain.textContent = history.slice(-5).join(' → ');
+    $score.textContent = 'turns ' + turns;
+  }
+  function startClock(){
+    if (cdT) clearInterval(cdT);
+    cd = 3;
+    $timer.textContent = cd;
+    cdT = setInterval(function(){
+      cd--;
+      $timer.textContent = cd;
+      if (cd <= 0) {
+        clearInterval(cdT);
+        cdT=null;
+        fail('too slow');
+      }
+    }, 1000);
+  }
+  function stopClock(){ if (cdT){ clearInterval(cdT); cdT=null; } }
+  function fail(reason){
+    alive = false; stopClock();
+    setLED('red');
+    speak('Game over. ' + reason + '. You played ' + turns + ' turns.');
+    $last.textContent = '✗ ' + reason;
+    setTimeout(function(){ setLED('off'); }, 1500);
+  }
+
+  async function start(){
+    history = []; turns = 0; alive = true;
+    try {
+      const out = await R1.sendToLLM('Start a word chain game. Give ONE simple 4-letter English starting word. Reply ONLY the word, lowercase.', { speak:false });
+      current = String(out).trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g,'').slice(0,12) || 'cats';
+    } catch(e){ current = 'cats'; }
+    history.push(current); turns++; render();
+    speak('Word chain starts with ' + current + '. Your word must start with ' + current.slice(-1) + '.');
+    startClock();
+  }
+
+  async function userMove(word){
+    if (!alive || !word) return;
+    if (busy) return;
+    busy = true;
+    stopClock();
+    try {
+      const out = await R1.sendToLLM('Word chain game. Current last word: "' + current + '". Used words: ' + history.join(', ') + '. The user said: "' + word + '". Validate: starts with "' + current.slice(-1) + '", is a real single English word, not already used. Reply ONLY JSON {"ok":bool,"reason":"short"}. Then provide the next word. Reply also includes "next":"word".', { speak:false });
+      const m = String(out).match(/\{[\s\S]*\}/);
+      const j = m ? JSON.parse(m[0]) : null;
+      if (!j || !j.ok) { fail(j && j.reason ? j.reason : 'invalid word'); busy = false; return; }
+      history.push(word); turns++;
+      const nxt = (j.next || '').toLowerCase().replace(/[^a-z]/g,'').slice(0,12);
+      if (!nxt) { fail('no chain'); busy=false; return; }
+      current = nxt; history.push(nxt); turns++;
+      render(); setLED('green'); setTimeout(function(){ setLED('off'); }, 500);
+      speak('Good. Next word must start with ' + nxt.slice(-1));
+      startClock();
+    } catch(e){ fail('connection'); }
+    busy = false;
+  }
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t = (data.transcript || '').trim().toLowerCase().split(/\s+/)[0] || '';
+      if (t) userMove(t.replace(/[^a-z]/g,'')); else speak('I did not catch that.');
+    }
+  };
+  document.addEventListener('sideClick', function(){
+    if (listening) return;
+    if (!alive) { start(); return; }
+    listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){}
+  });
+})();
+</script>
+</body>
+</html>

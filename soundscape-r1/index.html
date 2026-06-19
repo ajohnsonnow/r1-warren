@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Soundscape R1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#06080c; color:#d0d8e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #10202a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#03050a; border-bottom:1px solid #10202a; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#4a6a80; flex-shrink:0; }
+#strips { flex:1; display:flex; padding:5px; gap:3px; }
+.strip { flex:1; display:flex; flex-direction:column; align-items:center; background:#0a0e14; border:1px solid #18242e; border-radius:4px; overflow:hidden; }
+.strip-track { flex:1; width:100%; position:relative; cursor:pointer; touch-action:none; }
+.fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(0deg, rgba(70,130,180,0.5), rgba(70,130,180,0.15)); transition:height 0.05s; }
+.strip-label { font-size:9px; color:#6a8aaa; padding:4px 0; text-transform:uppercase; letter-spacing:0.05em; }
+.strip-val { font-size:9px; color:#8aaab0; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#4a6070; background:#03050a; border-top:1px solid #10202a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Soundscape</span><span id="badge">touch strips</span></div>
+<div id="strips">
+  <div class="strip" data-k="rain"><div class="strip-track" id="t-rain"><div class="fill" id="f-rain" style="height:0%;"></div></div><div class="strip-val" id="v-rain">0%</div><div class="strip-label">Rain</div></div>
+  <div class="strip" data-k="wind"><div class="strip-track" id="t-wind"><div class="fill" id="f-wind" style="height:0%;"></div></div><div class="strip-val" id="v-wind">0%</div><div class="strip-label">Wind</div></div>
+  <div class="strip" data-k="fire"><div class="strip-track" id="t-fire"><div class="fill" id="t2-fire" style="height:0%;"></div></div><div class="strip-val" id="v-fire">0%</div><div class="strip-label">Fire</div></div>
+  <div class="strip" data-k="ocean"><div class="strip-track" id="t-ocean"><div class="fill" id="f-ocean" style="height:0%;"></div></div><div class="strip-val" id="v-ocean">0%</div><div class="strip-label">Ocean</div></div>
+</div>
+<div class="hint">drag each strip to set volume &middot; PTT=mute all</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Soundscape R1', appIcon:'🌊', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let ac = null, sources = {};
+  const vols = { rain:0, wind:0, fire:0, ocean:0 };
+
+  function ensure() {
+    if (ac) return ac;
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      sources.rain = makeNoise('bandpass', 1200, 0.6);
+      sources.wind = makeNoise('lowpass', 600, 0.4);
+      sources.fire = makeNoise('highpass', 1000, 0.5);
+      sources.ocean = makeOcean();
+    } catch(e){}
+    return ac;
+  }
+  function makeNoise(filterType, freq, q) {
+    const c = ac;
+    const bufSize = 2 * c.sampleRate;
+    const buf = c.createBuffer(1, bufSize, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = c.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.start();
+    return { gain: g };
+  }
+  function makeOcean() {
+    const c = ac;
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 0.25;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.12;
+    const lfoG = c.createGain(); lfoG.gain.value = 0.5;
+    lfo.connect(lfoG); lfoG.connect(o.frequency);
+    const bufSize = 2 * c.sampleRate;
+    const buf = c.createBuffer(1, bufSize, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) d[i] = Math.random() * 2 - 1;
+    const ns = c.createBufferSource(); ns.buffer = buf; ns.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 400;
+    const ng = c.createGain(); ng.gain.value = 0.5;
+    ns.connect(nf); nf.connect(ng);
+    const g = c.createGain(); g.gain.value = 0;
+    ng.connect(g); g.connect(c.destination);
+    o.start(); lfo.start(); ns.start();
+    return { gain: g };
+  }
+  function setVol(k, pct) {
+    vols[k] = Math.max(0, Math.min(100, pct));
+    if (sources[k]) {
+      try { sources[k].gain.gain.setTargetAtTime(vols[k] / 100 * 0.4, ac.currentTime, 0.05); } catch(e){}
+    }
+    const fillId = (k === 'fire') ? 't2-fire' : ('f-' + k);
+    const fillEl = $(fillId); if (fillEl) fillEl.style.height = vols[k] + '%';
+    $('v-' + k).textContent = Math.round(vols[k]) + '%';
+  }
+
+  function bindStrip(k) {
+    const track = $('t-' + k);
+    const handle = (e) => {
+      e.preventDefault();
+      ensure();
+      const r = track.getBoundingClientRect();
+      const y = (e.clientY != null ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0));
+      const pct = 100 - ((y - r.top) / r.height) * 100;
+      setVol(k, pct);
+    };
+    track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); handle(e); });
+    track.addEventListener('pointermove', (e) => { if (e.buttons || e.pressure) handle(e); });
+  }
+  ['rain','wind','fire','ocean'].forEach(bindStrip);
+
+  window.addEventListener('sideClick', () => {
+    ensure();
+    const any = Object.keys(vols).some((k) => vols[k] > 0);
+    if (any) { ['rain','wind','fire','ocean'].forEach((k) => setVol(k, 0)); R1.speak('Muted.'); R1.setLED('off'); }
+    else { setVol('rain', 50); setVol('ocean', 40); R1.speak('A soundscape begins.'); R1.setLED('blue'); }
+  });
+
+  function init(){ setTimeout(() => R1.speak('Soundscape. Touch the strips to mix rain, wind, fire, and ocean.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

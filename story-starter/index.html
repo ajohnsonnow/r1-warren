@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Starter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #prompt-area {
+      padding: 20px; text-align: center; min-height: 100px;
+    }
+    #prompt-text {
+      font-size: 15px; line-height: 1.5; margin-bottom: 10px;
+    }
+    #score-display {
+      font-size: 13px; color: #4d9fff; margin-top: 10px;
+    }
+    #status {
+      font-size: 12px; color: #999;
+    }
+    #controls {
+      display: flex; gap: 10px; justify-content: center; margin-top: 10px;
+    }
+    button {
+      min-width: 50px; min-height: 44px; padding: 8px 12px;
+      background: #ff6b9d; color: white; border: none; border-radius: 6px;
+      font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #ff4d7f; }
+  </style>
+</head>
+<body>
+  <div id="prompt-area">
+    <div id="prompt-text">Click the button to generate a story starter!</div>
+    <div id="status">Ready</div>
+    <div id="score-display">Daily Score: 0</div>
+  </div>
+  <div id="controls">
+    <button id="prompt-btn">Get Prompt</button>
+    <button id="continue-btn">Continue</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'story-starter',
+    appName: 'Story Starter',
+    version: '1.0.0',
+    category: 'Creative',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let isListening = false;
+    let currentPrompt = '';
+    let dailyScore = 0;
+    const promptText = document.getElementById('prompt-text');
+    const statusEl = document.getElementById('status');
+    const scoreDisplay = document.getElementById('score-display');
+    const promptBtn = document.getElementById('prompt-btn');
+    const continueBtn = document.getElementById('continue-btn');
+
+    function loadDailyScore() {
+      const today = new Date().toISOString().split('T')[0];
+      const stored = R1.storageGet('story-starter-score-' + today);
+      if (stored) {
+        dailyScore = parseInt(stored) || 0;
+        scoreDisplay.textContent = 'Daily Score: ' + dailyScore;
+      }
+    }
+
+    function saveDailyScore() {
+      const today = new Date().toISOString().split('T')[0];
+      R1.storageSet('story-starter-score-' + today, String(dailyScore));
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && isListening) {
+        isListening = false;
+        const continuation = data.transcript || '';
+        rateStory(continuation);
+      }
+    };
+
+    async function generatePrompt() {
+      statusEl.textContent = 'Generating...';
+      try {
+        const response = await window.creation.sendMessage({
+          message: 'Generate one creative story starter sentence that is intriguing and open-ended. Make it 1-2 sentences. Just give the prompt, no explanation.',
+          wantsR1Response: false
+        });
+        currentPrompt = response || 'The old door creaked open...';
+        promptText.textContent = currentPrompt;
+        statusEl.textContent = 'Ready to write';
+        speak(currentPrompt);
+      } catch (e) {
+        statusEl.textContent = 'Error generating prompt';
+      }
+    }
+
+    async function rateStory(continuation) {
+      statusEl.textContent = 'Evaluating...';
+      try {
+        const response = await window.creation.sendMessage({
+          message: `Rate this story continuation on creativity (1-10) and coherence (1-10). Prompt: "${currentPrompt}". Continuation: "${continuation}". Give a brief feedback (1 sentence). Format: CREATIVITY: [number], COHERENCE: [number], FEEDBACK: [text]`,
+          wantsR1Response: false
+        });
+        const creativityMatch = response.match(/CREATIVITY:\s*(\d+)/);
+        const coherenceMatch = response.match(/COHERENCE:\s*(\d+)/);
+        const feedbackMatch = response.match(/FEEDBACK:\s*(.+?)$/);
+
+        const creativity = creativityMatch ? parseInt(creativityMatch[1]) : 5;
+        const coherence = coherenceMatch ? parseInt(coherenceMatch[1]) : 5;
+        const feedback = feedbackMatch ? feedbackMatch[1].trim() : 'Good effort!';
+
+        const score = Math.round((creativity + coherence) / 2);
+        dailyScore += score;
+        saveDailyScore();
+        scoreDisplay.textContent = 'Daily Score: ' + dailyScore;
+
+        statusEl.textContent = 'Score: ' + score;
+        speak(feedback);
+      } catch (e) {
+        statusEl.textContent = 'Error rating';
+      }
+    }
+
+    function startContinuation() {
+      if (!currentPrompt) {
+        generatePrompt();
+        return;
+      }
+      if (!isListening) {
+        isListening = true;
+        statusEl.textContent = 'Listening...';
+        speak('Continue the story');
+        CreationVoiceHandler.postMessage('start');
+      }
+    }
+
+    function init() {
+      loadDailyScore();
+      promptBtn.addEventListener('click', generatePrompt);
+      continueBtn.addEventListener('click', startContinuation);
+      document.addEventListener('sideClick', generatePrompt);
+      document.addEventListener('longPressStart', startContinuation);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>
