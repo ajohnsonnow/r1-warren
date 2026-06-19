@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>N-Back Training</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0a1a; color: #e0e0ff;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#level { font-size: 18px; font-weight: 700; color: #6090ff; }
+#status { font-size: 12px; color: #999; letter-spacing: 0.08em; text-transform: uppercase; }
+#progress { font-size: 24px; font-weight: 700; color: #ffd700; margin: 8px 0; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #666; width: 240px; text-align: center; }
+#score { font-size: 14px; color: #90ff90; }
+</style>
+</head>
+<body>
+<div id="level">N-Back: 1</div>
+<div id="status">Ready</div>
+<div id="progress">0/20</div>
+<div id="score"></div>
+<div id="hint">Side click = tone · Scroll up = color · Double click = start</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'n-back', appName: 'N-Back Training', appIcon: '🧠' };
+(function(){"use strict";
+  const $level = document.getElementById('level');
+  const $status = document.getElementById('status');
+  const $progress = document.getElementById('progress');
+  const $score = document.getElementById('score');
+
+  let n = 1;
+  let trials = [];
+  let currentTrial = 0;
+  let toneMatches = 0;
+  let colorMatches = 0;
+  let accuracy = 0;
+  let isRunning = false;
+  let aCtx = null;
+  const tones = [440, 494, 523, 587, 659, 740, 831, 880]; // C5 to C6
+  let lastTone = -1;
+  let lastColor = -1;
+  const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#ffa07a'];
+
+  function fmt(ms){ return (ms/1000).toFixed(2) + 's'; }
+
+  function playTone(freq) {
+    try {
+      if (!aCtx) aCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = aCtx.currentTime;
+      const osc = aCtx.createOscillator();
+      const gain = aCtx.createGain();
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+      osc.connect(gain);
+      gain.connect(aCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } catch(e){}
+  }
+
+  function generateTrial() {
+    const trial = { toneIdx: Math.floor(Math.random() * 8), colorIdx: Math.floor(Math.random() * 4) };
+    trials.push(trial);
+  }
+
+  function presentTrial(idx) {
+    if (idx >= trials.length) {
+      endSession();
+      return;
+    }
+    currentTrial = idx;
+    const trial = trials[idx];
+    $progress.textContent = `${idx + 1}/20`;
+
+    setTimeout(() => {
+      playTone(tones[trial.toneIdx]);
+      document.body.style.background = colors[trial.colorIdx];
+      setTimeout(() => { document.body.style.background = '#0a0a1a'; }, 300);
+    }, 500);
+  }
+
+  function checkToneMatch() {
+    if (currentTrial < n) { $status.textContent = 'Too early'; return; }
+    const match = trials[currentTrial].toneIdx === trials[currentTrial - n].toneIdx;
+    if (match) { toneMatches++; setLED('green'); }
+    else { setLED('red'); }
+    setTimeout(() => setLED('off'), 300);
+    advanceTrial();
+  }
+
+  function checkColorMatch() {
+    if (currentTrial < n) { $status.textContent = 'Too early'; return; }
+    const match = trials[currentTrial].colorIdx === trials[currentTrial - n].colorIdx;
+    if (match) { colorMatches++; setLED('cyan'); }
+    else { setLED('red'); }
+    setTimeout(() => setLED('off'), 300);
+    advanceTrial();
+  }
+
+  function advanceTrial() {
+    presentTrial(currentTrial + 1);
+  }
+
+  function endSession() {
+    isRunning = false;
+    const totalMatches = toneMatches + colorMatches;
+    accuracy = Math.round((totalMatches / 40) * 100);
+    $status.textContent = accuracy > 80 ? 'Excellent! Advance?' : accuracy > 60 ? 'Good' : 'Keep trying';
+    $score.textContent = `Accuracy: ${accuracy}%`;
+
+    const tracker = new window.R1Gamification.ScoreTracker('n-back');
+    tracker.addScore(accuracy, { n, totalMatches });
+    speak(`${accuracy} percent accuracy. ${accuracy > 80 ? 'You can advance to N minus ' + (n + 1) : 'Try again'}`);
+  }
+
+  function startSession() {
+    if (isRunning) return;
+    isRunning = true;
+    trials = [];
+    toneMatches = 0;
+    colorMatches = 0;
+    currentTrial = 0;
+    for (let i = 0; i < 20; i++) generateTrial();
+    $status.textContent = `Playing N=${n}`;
+    presentTrial(0);
+  }
+
+  $level.textContent = `N-Back: ${n}`;
+  document.addEventListener('sideClick', checkToneMatch);
+  document.addEventListener('scrollUp', checkColorMatch);
+  document.addEventListener('doubleSideClick', startSession);
+  document.addEventListener('scrollDown', function() {
+    if (!isRunning && n < 4) { n++; $level.textContent = `N-Back: ${n}`; speak(`Level ${n}`); }
+  });
+})();
+</script>
+</body>
+</html>

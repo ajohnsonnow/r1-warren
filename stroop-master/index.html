@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stroop Master</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #1a0a1a; color: #f0d0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#stimulus { font-size: 48px; font-weight: 700; min-height: 60px; display: flex; align-items: center; }
+#status { font-size: 13px; color: #b0a0b0; letter-spacing: 0.08em; text-transform: uppercase; }
+#progress { font-size: 16px; color: #ff99ff; font-weight: 700; }
+#stats { font-size: 12px; color: #a080a0; text-align: center; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #664466; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="status">Ready</div>
+<div id="stimulus">RED</div>
+<div id="progress">0/10</div>
+<div id="stats"></div>
+<div id="hint">Scroll up = red · Down = green · Left = blue · Double click = start</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'stroop-master', appName: 'Stroop Master', appIcon: '🎨' };
+(function(){"use strict";
+  const $stimulus = document.getElementById('stimulus');
+  const $status = document.getElementById('status');
+  const $progress = document.getElementById('progress');
+  const $stats = document.getElementById('stats');
+
+  const colors = { RED: '#ff4444', GREEN: '#44ff44', BLUE: '#4444ff' };
+  const words = ['RED', 'GREEN', 'BLUE'];
+  let trials = [];
+  let currentTrial = 0;
+  let responses = [];
+  let isRunning = false;
+
+  function shuffle(arr) { return arr.sort(() => Math.random() - 0.5); }
+
+  function generateTrials() {
+    trials = [];
+    for (let i = 0; i < 10; i++) {
+      const word = words[Math.floor(Math.random() * 3)];
+      const colorKey = words[Math.floor(Math.random() * 3)];
+      const color = colors[colorKey];
+      trials.push({ word, colorKey, color, startTime: 0 });
+    }
+  }
+
+  function presentTrial(idx) {
+    if (idx >= trials.length) {
+      endSession();
+      return;
+    }
+    currentTrial = idx;
+    const trial = trials[idx];
+    trial.startTime = performance.now();
+    $stimulus.textContent = trial.word;
+    $stimulus.style.color = trial.color;
+    $progress.textContent = `${idx + 1}/10`;
+    $status.textContent = 'Select ink color';
+  }
+
+  function checkResponse(selectedColor) {
+    if (!isRunning || currentTrial >= trials.length) return;
+    const trial = trials[currentTrial];
+    const responseTime = performance.now() - trial.startTime;
+    const isCorrect = selectedColor === trial.colorKey;
+    responses.push({ isCorrect, responseTime });
+
+    if (isCorrect) {
+      setLED('green');
+      $status.textContent = Math.round(responseTime) + 'ms - correct';
+    } else {
+      setLED('red');
+      $status.textContent = Math.round(responseTime) + 'ms - wrong';
+    }
+
+    setTimeout(() => {
+      setLED('off');
+      presentTrial(currentTrial + 1);
+    }, 400);
+  }
+
+  function endSession() {
+    isRunning = false;
+    const correct = responses.filter(r => r.isCorrect).length;
+    const avgTime = responses.reduce((a, b) => a + b.responseTime, 0) / responses.length;
+    const accuracy = Math.round((correct / responses.length) * 100);
+
+    $status.textContent = `Accuracy: ${accuracy}%`;
+    $stats.textContent = `Avg time: ${Math.round(avgTime)}ms`;
+
+    const tracker = new window.R1Gamification.ScoreTracker('stroop-master');
+    tracker.addScore(accuracy, { avgTime, correct });
+    speak(`${accuracy} percent accurate. Average response time: ${Math.round(avgTime)} milliseconds`);
+  }
+
+  function startSession() {
+    if (isRunning) return;
+    isRunning = true;
+    generateTrials();
+    responses = [];
+    $status.textContent = 'Starting Stroop test';
+    speak('Stroop test begin. Select the color of the ink, not the word');
+    setTimeout(() => presentTrial(0), 1000);
+  }
+
+  document.addEventListener('scrollUp', () => checkResponse('RED'));
+  document.addEventListener('scrollDown', () => checkResponse('GREEN'));
+  document.addEventListener('scrollLeft', () => checkResponse('BLUE'));
+  document.addEventListener('doubleSideClick', startSession);
+})();
+</script>
+</body>
+</html>

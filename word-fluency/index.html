@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Word Fluency</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0a1a; color: #d0d0ff;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; }
+#title { font-size: 16px; font-weight: 700; color: #9090ff; }
+#category { font-size: 18px; font-weight: 700; color: #ff99ff; min-height: 30px; }
+#timer { font-size: 32px; font-weight: 700; color: #ffff99; }
+#count { font-size: 16px; color: #99ff99; }
+#status { font-size: 12px; color: #8888cc; letter-spacing: 0.08em; text-transform: uppercase; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #444488; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="title">Word Fluency</div>
+<div id="category">Animals</div>
+<div id="timer">60</div>
+<div id="count">Words: 0</div>
+<div id="status">Ready</div>
+<div id="hint">Side click = start · Speak words continuously · Double click = end</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'word-fluency', appName: 'Word Fluency', appIcon: '💬' };
+(function(){"use strict";
+  const $category = document.getElementById('category');
+  const $timer = document.getElementById('timer');
+  const $count = document.getElementById('count');
+  const $status = document.getElementById('status');
+
+  const categories = ['Animals', 'Fruits', 'Tools', 'Countries', 'Jobs', 'Kitchen Items'];
+  let currentCategory = 0;
+  let sessionActive = false;
+  let remainingTime = 60;
+  let timerInterval = null;
+  let words = new Set();
+  let isListening = false;
+
+  function updateCategory() {
+    $category.textContent = categories[currentCategory];
+  }
+
+  function startSession() {
+    if (sessionActive) return;
+    sessionActive = true;
+    words = new Set();
+    remainingTime = 60;
+    isListening = true;
+    $count.textContent = 'Words: 0';
+    $status.textContent = 'Speaking...';
+    speak(`Name as many ${categories[currentCategory].toLowerCase()} as you can in 60 seconds. Start now`);
+
+    timerInterval = setInterval(() => {
+      remainingTime--;
+      $timer.textContent = remainingTime;
+      if (remainingTime <= 0) {
+        endSession();
+      }
+    }, 1000);
+  }
+
+  function endSession() {
+    clearInterval(timerInterval);
+    sessionActive = false;
+    isListening = false;
+    const uniqueCount = words.size;
+    const level = uniqueCount >= 20 ? 'Excellent' : uniqueCount >= 15 ? 'Good' : uniqueCount >= 10 ? 'Average' : 'Below average';
+    $status.textContent = `${level}: ${uniqueCount} words`;
+    speak(`Test complete. You named ${uniqueCount} unique words. ${level} fluency`);
+
+    const tracker = new window.R1Gamification.ScoreTracker('word-fluency');
+    tracker.addScore(uniqueCount, { category: categories[currentCategory], level });
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && sessionActive && isListening) {
+      const transcript = msg.transcript.toLowerCase();
+      const items = transcript.split(/[,\s]+/).filter(w => w.length > 2);
+      items.forEach(item => words.add(item));
+      $count.textContent = `Words: ${words.size}`;
+    }
+  };
+
+  updateCategory();
+  document.addEventListener('sideClick', startSession);
+  document.addEventListener('doubleSideClick', endSession);
+  document.addEventListener('scrollDown', function() {
+    if (!sessionActive) {
+      currentCategory = (currentCategory + 1) % categories.length;
+      updateCategory();
+      $status.textContent = `Category: ${categories[currentCategory]}`;
+    }
+  });
+})();
+</script>
+</body>
+</html>
