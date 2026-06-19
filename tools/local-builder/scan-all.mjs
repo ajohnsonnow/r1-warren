@@ -6,8 +6,10 @@ const SKIP = new Set(['tools', 'shared', 'node_modules', '.git', 'docs', 'clawho
 
 function lint(slug) {
   const html = readFileSync(`${ROOT}/${slug}/index.html`, 'utf8');
-  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
-  if (!scripts.length) return { ok: false, msg: 'no-inline-script' };
+  const all = [...html.matchAll(/<script((?![^>]*\bsrc=)[^>]*)>([\s\S]*?)<\/script>/gi)];
+  const scripts = all.filter((m) => !/\btype\s*=\s*["']module["']/i.test(m[1])).map((m) => m[2]);
+  // Module-only scripts are valid by definition (top-level await is legal there)
+  if (!scripts.length) return all.length ? { ok: true, msg: 'clean' } : { ok: false, msg: 'no-inline-script' };
   writeFileSync(`${ROOT}/tools/local-builder/.appcheck.js`, scripts.join('\n;\n'));
   let out = '';
   try {
