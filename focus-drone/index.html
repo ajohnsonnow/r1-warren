@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Focus Drone</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0d12; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#wave { font-size: 22px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #8fd6c0; margin-top: 18px; }
+#beat { font-size: 13px; color: #9fb0c0; margin-top: 6px; }
+#base { font-size: 11px; color: #6a7484; margin-top: 2px; }
+#circle { margin-top: 16px; }
+#elapsed { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 14px; color: #d6e4f0; }
+#status { font-size: 11px; color: #6a7484; margin-top: 4px; }
+#hint { position: absolute; bottom: 8px; font-size: 10px; color: #5a6474; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="wave">ALPHA</div>
+<div id="beat">8 Hz beat · relaxed focus</div>
+<div id="base">200 Hz base</div>
+<canvas id="circle" width="120" height="120"></canvas>
+<div id="elapsed">00:00</div>
+<div id="status">tap to start</div>
+<div id="hint">scroll = preset · PTT = start/stop</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'focus-drone', appName: 'Focus Drone', appIcon: '🎧' };
+(function(){"use strict";
+  const $wave = document.getElementById('wave');
+  const $beat = document.getElementById('beat');
+  const $base = document.getElementById('base');
+  const $elapsed = document.getElementById('elapsed');
+  const $status = document.getElementById('status');
+  const cv = document.getElementById('circle');
+  const ctx = cv.getContext('2d');
+  const PRESETS = [
+    { n: 'DELTA', beat: 3, desc: 'deep sleep' },
+    { n: 'THETA', beat: 6, desc: 'creativity' },
+    { n: 'ALPHA', beat: 10, desc: 'relaxed focus' },
+    { n: 'BETA',  beat: 20, desc: 'active thinking' }
+  ];
+  const BASE = 200;
+  let pidx = 2, running = false, actx = null, a = null, b = null, g = null;
+  let startTs = 0, acc = 0, t = null, phase = 0;
+
+  function fmt(ms){ const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+  function render(){
+    const p = PRESETS[pidx];
+    $wave.textContent = p.n;
+    $beat.textContent = p.beat + ' Hz beat · ' + p.desc;
+    $base.textContent = BASE + ' Hz base';
+    $status.textContent = running ? 'playing' : 'tap to start';
+  }
+  function draw(){
+    ctx.clearRect(0,0,120,120);
+    phase += 0.06;
+    for (let i=0;i<3;i++){
+      const r = 30 + i*14 + (running ? Math.sin(phase + i)*5 : 0);
+      ctx.beginPath(); ctx.arc(60,60,r,0,Math.PI*2);
+      ctx.strokeStyle = `rgba(143,214,192,${0.5 - i*0.13})`; ctx.lineWidth = 3; ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  function start(){
+    if (running) return;
+    running = true; startTs = Date.now();
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      a = actx.createOscillator(); b = actx.createOscillator(); g = actx.createGain();
+      a.type = 'sine'; b.type = 'sine';
+      a.frequency.value = BASE; b.frequency.value = BASE + PRESETS[pidx].beat;
+      g.gain.value = 0.12;
+      a.connect(g); b.connect(g); g.connect(actx.destination);
+      a.start(); b.start();
+    } catch(e){}
+    setLED('teal');
+    t = setInterval(function(){ $elapsed.textContent = fmt(acc + (Date.now()-startTs)); }, 500);
+    render();
+  }
+  function stop(){
+    if (!running) return;
+    running = false; acc += Date.now() - startTs;
+    try { a.stop(); b.stop(); actx.close(); } catch(e){}
+    a = null; b = null; actx = null;
+    if (t){ clearInterval(t); t = null; }
+    setLED('off');
+    render();
+  }
+
+  document.addEventListener('sideClick', function(){ running ? stop() : start(); });
+  document.addEventListener('longPressStart', function(){ stop(); acc = 0; $elapsed.textContent = '00:00'; speak('Timer reset.'); });
+  document.addEventListener('scrollUp',   function(){ if(running) stop();
+pidx = (pidx + PRESETS.length - 1) % PRESETS.length;
+render(); });
+  document.addEventListener('scrollDown', function(){ if(running) stop();
+pidx = (pidx + 1) % PRESETS.length;
+render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Color Match</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #colorDisplay { width: 240px; height: 200px; transition: background-color 0.3s; }
+    #colorInfo { text-align: center; padding: 10px; }
+    #colorName { font-size: 16px; font-weight: bold; margin: 5px 0; }
+    #colorCode { font-size: 12px; color: #aaa; }
+    .controls { font-size: 11px; color: #666; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div id="colorDisplay"></div>
+  <div id="colorInfo">
+    <div>Press side button to capture</div>
+    <div id="colorName">-</div>
+    <div id="colorCode">-</div>
+    <div class="controls">Double-click to save</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'color-match',
+    appName: 'Color Match',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let capturing = false;
+    let favorites = [];
+    const colorDisplay = document.getElementById('colorDisplay');
+    const colorName = document.getElementById('colorName');
+    const colorCode = document.getElementById('colorCode');
+
+    function loadFavorites() {
+      R1.storageGet('color-favorites').then(data => {
+        favorites = data ? JSON.parse(data) : [];
+      }).catch(() => {
+        favorites = [];
+      });
+    }
+
+    function captureColor() {
+      if (capturing) return;
+      capturing = true;
+      colorName.textContent = 'Analyzing...';
+
+      window.creation.captureImage().then(blob => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          window.creation.sendMessage({
+            type: 'llm',
+            image: reader.result,
+            prompt: 'Identify the dominant color in this image. Give the closest standard paint color name and its approximate hex code in format: "ColorName #RRGGBB"'
+          });
+        };
+        reader.readAsDataURL(blob);
+      }).catch(() => {
+        colorName.textContent = 'Camera error';
+        capturing = false;
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        const text = data.text || data.response || '';
+        const match = text.match(/#([0-9A-Fa-f]{6})/);
+        if (match) {
+          const hex = '#' + match[1].toUpperCase();
+          const nameMatch = text.match(/^([^#]+)(?:\s|#)/);
+          const name = nameMatch ? nameMatch[1].trim() : 'Color';
+
+          colorDisplay.style.backgroundColor = hex;
+          colorName.textContent = name;
+          colorCode.textContent = hex;
+          speak(name + ', ' + hex);
+        } else {
+          colorName.textContent = 'Could not match color';
+          speak('Could not match color');
+        }
+        capturing = false;
+      }
+    };
+
+    document.addEventListener('sideClick', captureColor);
+    document.addEventListener('doubleSideClick', function() {
+      const hex = colorCode.textContent;
+      if (hex !== '-' && hex.startsWith('#')) {
+        favorites.push({ name: colorName.textContent, hex: hex });
+        R1.storageSet('color-favorites', JSON.stringify(favorites));
+        speak('Saved to favorites');
+      }
+    });
+
+    function init() {
+      loadFavorites();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

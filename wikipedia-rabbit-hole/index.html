@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Wikipedia Rabbit Hole</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a0e14; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#hop { font-size: 10px; color: #6a7484; margin-top: 8px; letter-spacing: 0.1em; }
+#title { font-size: 16px; font-weight: 800; color: #8fd6c0; text-align: center; padding: 4px 14px; line-height: 1.2; }
+#extract { font-size: 11.5px; line-height: 1.45; color: #cfd6e4; padding: 6px 16px; min-height: 70px; max-height: 110px; overflow: hidden; }
+.topics { width: 220px; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.topic { font-size: 12px; padding: 8px 10px; background: #141c28; border-radius: 6px; color: #cfd6e4; text-align: center; min-height: 36px; display: flex; align-items: center; justify-content: center; }
+.topic.sel { background: #1d2c4a; color: #fff; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="hop">hop 1</div>
+<div id="title">Loading...</div>
+<div id="extract"></div>
+<div class="topics">
+  <div class="topic sel" id="t0">—</div>
+  <div class="topic" id="t1">—</div>
+  <div class="topic" id="t2">—</div>
+</div>
+<div id="hint">scroll = pick · PTT = dive · hold = back</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'wikipedia-rabbit-hole', appName: 'Wikipedia Rabbit Hole', appIcon: '🐇' };
+(function(){"use strict";
+  const $hop = document.getElementById('hop');
+  const $title = document.getElementById('title');
+  const $extract = document.getElementById('extract');
+  const $topics = [document.getElementById('t0'), document.getElementById('t1'), document.getElementById('t2')];
+  let path = [], sel = 0, busy = false;
+
+  function render(){
+    $hop.textContent = 'hop ' + (path.length);
+    const cur = path[path.length-1];
+    if (!cur) return;
+    $title.textContent = cur.title;
+    $extract.textContent = cur.extract;
+    cur.topics.forEach(function(t,i){ $topics[i].textContent = (i+1) + '. ' + t; });
+    $topics.forEach(function(el,i){ el.classList.toggle('sel', i === sel); });
+  }
+
+  async function visit(title, topics){
+    if (busy) return; busy = true;
+    $title.textContent = 'Fetching...';
+    try {
+      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g,'_')));
+      let ex = '';
+      if (r.ok) {
+        const j = await r.json();
+        ex = j.extract || '';
+        title = j.title || title;
+      }
+      let tops = topics;
+      if (!tops) {
+        try {
+          const out = await R1.sendToLLM('From this Wikipedia summary, extract 3 distinct proper-noun topics to explore deeper. Reply ONLY JSON array of 3 short strings. Summary: ' + ex.slice(0,500), { speak:false });
+          const m = String(out).match(/\[[\s\S]*\]/);
+          tops = m ? JSON.parse(m[0]) : [];
+        } catch(e){ tops = []; }
+      }
+      if (!tops || tops.length < 3) tops = tops.concat(['History','Science','Culture']).slice(0,3);
+      path.push({ title: title, extract: ex || 'No summary available.', topics: tops });
+      if (path.length > 20) path.shift();
+      sel = 0; render(); speak(title + '. ' + (ex || '').slice(0,160));
+    } catch(e){ $title.textContent = 'Could not load.'; }
+    busy = false;
+  }
+
+  document.addEventListener('scrollUp',   function(){ sel = (sel + 2) % 3; render(); });
+  document.addEventListener('scrollDown', function(){ sel = (sel + 1) % 3; render(); });
+  document.addEventListener('sideClick', function(){
+    const cur = path[path.length-1];
+    if (!cur) return;
+    visit(cur.topics[sel]);
+  });
+  document.addEventListener('longPressStart', function(){
+    if (path.length > 1) {
+      path.pop();
+      sel = 0;
+      render();
+      speak('Back to ' + path[path.length-1].title);
+    }
+  });
+
+  (async function(){
+    try {
+      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/random/summary');
+      if (r.ok) {
+        const j = await r.json();
+        visit(j.title);
+        return;
+      }
+    } catch(e){}
+    visit('Rabbit');
+  })();
+})();
+</script>
+</body>
+</html>

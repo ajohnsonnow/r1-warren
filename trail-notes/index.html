@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Trail Notes</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .note-list { flex: 1; width: 100%; padding: 8px; overflow-y: auto; }
+    .note-item { background: #1a1a2e; border: 1px solid #16a085; border-radius: 4px; padding: 6px; margin: 4px 0; font-size: 11px; }
+    .note-text { font-size: 12px; color: #bdc3c7; margin: 2px 0; }
+    .note-bearing { font-size: 10px; color: #95a5a6; }
+    .note-time { font-size: 10px; color: #95a5a6; }
+    .controls { display: flex; gap: 4px; width: 95%; padding: 4px 0; }
+    button { background: #16a085; border: none; color: #fff; padding: 6px; border-radius: 4px; font-size: 11px; flex: 1; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <h1>Trail Notes</h1>
+  <div class="note-list" id="noteList">
+    <div style="text-align: center; color: #95a5a6; padding: 20px;">No notes yet. Click Record to start.</div>
+  </div>
+  <div class="controls">
+    <button id="recordBtn">Record</button>
+    <button id="playBtn">Play All</button>
+    <button id="deleteBtn">Delete</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'trail-notes', appName: 'Trail Notes', version: '1.0.0', category: 'Outdoors', author: 'Anth' };
+  (function(){"use strict";
+    let notes = [];
+    let currentHeading = 0;
+    let currentIdx = 0;
+    let waitingForSTT = false;
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const note = {
+          text: data.transcript || 'Silent note',
+          bearing: Math.round(currentHeading),
+          time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+        };
+        notes.push(note);
+        if (notes.length > 20) notes.shift();
+        R1.storageSet('trail-notes', notes);
+        render();
+        speak('Note recorded');
+      }
+    };
+
+    window.addEventListener('deviceorientation', function(e) {
+      currentHeading = e.alpha ?? 0;
+    });
+
+    function render() {
+      const noteList = document.getElementById('noteList');
+      if (notes.length === 0) {
+        noteList.innerHTML = '<div style="text-align: center; color: #95a5a6; padding: 20px;">No notes yet</div>';
+        return;
+      }
+      let html = '';
+      notes.forEach((n, i) => {
+        html += `
+          <div class="note-item">
+            <div class="note-text">${n.text}</div>
+            <div class="note-bearing">Bearing: ${n.bearing}°</div>
+            <div class="note-time">${n.time}</div>
+          </div>
+        `;
+      });
+      noteList.innerHTML = html;
+    }
+
+    function init() {
+      R1.storageGet('trail-notes').then(stored => {
+        if (stored) notes = stored;
+        render();
+      });
+
+      document.getElementById('recordBtn').addEventListener('pointerdown', () => {
+        if (!waitingForSTT) {
+          waitingForSTT = true;
+          CreationVoiceHandler.postMessage('start');
+          speak('Recording note...');
+        }
+      });
+
+      document.getElementById('playBtn').addEventListener('pointerdown', () => {
+        if (notes.length > 0) {
+          let output = 'Trail notes: ';
+          notes.forEach(n => {
+            output += n.text + '. Bearing ' + n.bearing + ' degrees. ';
+          });
+          speak(output);
+        }
+      });
+
+      document.getElementById('deleteBtn').addEventListener('pointerdown', () => {
+        if (notes.length > 0) {
+          notes.pop();
+          R1.storageSet('trail-notes', notes);
+          render();
+          speak('Note deleted');
+        }
+      });
+
+      document.addEventListener('scrollUp', () => {
+        currentIdx = (currentIdx - 1 + notes.length) % notes.length;
+      });
+
+      document.addEventListener('scrollDown', () => {
+        currentIdx = (currentIdx + 1) % notes.length;
+      });
+
+      document.addEventListener('sideClick', () => {
+        if (!waitingForSTT) {
+          waitingForSTT = true;
+          CreationVoiceHandler.postMessage('start');
+          speak('Recording');
+        }
+      });
+
+      document.addEventListener('longPressStart', () => {
+        if (notes.length > 0) {
+          notes.pop();
+          R1.storageSet('trail-notes', notes);
+          render();
+          speak('Deleted');
+        }
+      });
+
+      document.addEventListener('doubleSideClick', () => {
+        if (notes.length > 0) {
+          let output = '';
+          notes.forEach(n => {
+            output += n.text + '. ';
+          });
+          speak(output);
+        }
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

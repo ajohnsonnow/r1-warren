@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Socratic AI</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  justify-content: space-between;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.message-box {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #e0e6ed;
+  word-wrap: break-word;
+  margin-bottom: 2px;
+}
+
+.message-ai {
+  background: #0d3a66;
+  border-color: #1f6feb;
+  color: #79c0ff;
+}
+
+.message-user {
+  background: #2d333b;
+  border-color: #444c56;
+  color: #c9d1d9;
+  text-align: right;
+}
+
+.exchange-counter {
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+  padding: 3px 0;
+  margin: 2px 0;
+}
+
+.belief-box {
+  background: #0d3a66;
+  border: 1px solid #1f6feb;
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #79c0ff;
+  margin-bottom: 4px;
+}
+
+.belief-label {
+  font-size: 9px;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 2px;
+}
+
+.foundation-box {
+  background: #161b22;
+  border: 2px solid #1f6feb;
+  border-radius: 4px;
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #79c0ff;
+  margin: 4px 0;
+}
+
+.foundation-label {
+  font-size: 10px;
+  color: #58a6ff;
+  font-weight: 600;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.foundation-text {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 20px 10px;
+}
+
+.empty-state p {
+  font-size: 12px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.btn {
+  background: #238636;
+  color: #fff;
+  border: 1px solid #238636;
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 60px;
+}
+
+.btn:hover { background: #2ea043; }
+
+.hint {
+  font-size: 9px;
+  color: #6e7681;
+  text-align: center;
+  padding: 3px;
+  background: #0d1117;
+  margin-top: 2px;
+}
+
+#empty-state {
+  text-align: center;
+  color: #8b949e;
+  padding: 20px 10px;
+}
+
+#empty-state p {
+  font-size: 12px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-main" class="screen active">
+  <div class="header">
+    <h1>Socratic AI</h1>
+    <p>Question Everything</p>
+  </div>
+
+  <div class="content">
+    <div id="empty-state">
+      <p>State a belief</p>
+      <p>AI asks why</p>
+      <p>10 questions deep</p>
+    </div>
+    <div id="dialogue-container" style="display: none;"></div>
+    <div id="foundation-container" style="display: none;"></div>
+  </div>
+
+  <div class="exchange-counter" id="exchange-info">
+    Ready to start
+  </div>
+
+  <div style="display: flex; gap: 6px; flex-shrink: 0; margin-top: 4px;">
+    <button class="btn" id="start-btn">Start</button>
+    <button class="btn" id="respond-btn" style="display: none;">Respond</button>
+  </div>
+
+  <div class="hint">
+    [PTT] Speak belief | [PTT] Answer question
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "socratic-ai",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  const MAX_EXCHANGES = 10;
+  let dialogues = [];
+  let exchangeCount = 0;
+  let isSessionActive = false;
+  let lastUserResponse = null;
+
+  const followUpQuestions = [
+    "Why do you think that?",
+    "What makes you believe that's true?",
+    "Can you give an example?",
+    "What would challenge that belief?",
+    "How did you come to that conclusion?",
+    "What evidence supports that?",
+    "What if the opposite were true?",
+    "How does that connect to your other beliefs?",
+    "Could there be another explanation?",
+    "What assumptions underlie that?"
+  ];
+
+  const deeperFollowUps = [
+    "But why does that matter?",
+    "What's the deeper reason?",
+    "How is that fundamental?",
+    "What's the root cause?",
+    "What would happen if you were wrong?",
+    "Where does that assumption come from?",
+    "How certain are you really?",
+    "What would change your mind?",
+    "Is that always true?",
+    "What are you not considering?"
+  ];
+
+  function saveSessions() {
+    const sessions = JSON.parse(R1.storageGet('socratic-sessions') || '[]');
+    sessions.push({
+      id: Date.now(),
+      belief: dialogues[0]?.text || 'unknown',
+      exchanges: exchangeCount,
+      dialogues: dialogues,
+      timestamp: new Date().toISOString()
+    });
+    if (sessions.length > 50) sessions.shift();
+    R1.storageSet('socratic-sessions', JSON.stringify(sessions));
+  }
+
+  function displayDialogue() {
+    const container = document.getElementById('dialogue-container');
+    const emptyState = document.getElementById('empty-state');
+
+    if (dialogues.length === 0) {
+      container.style.display = 'none';
+      emptyState.style.display = 'block';
+      return;
+    }
+
+    emptyState.style.display = 'none';
+    container.style.display = 'block';
+
+    let html = '';
+    dialogues.forEach((d, idx) => {
+      if (idx === 0) {
+        html += `
+          <div class="belief-box">
+            <div class="belief-label">Your Belief</div>
+            <div>${d.text}</div>
+          </div>
+        `;
+      } else {
+        const isAI = d.role === 'ai';
+        const className = isAI ? 'message-ai' : 'message-user';
+        const label = isAI ? '❓ AI' : '👤 You';
+        html += `
+          <div style="margin-bottom: 3px;">
+            <div style="font-size: 9px; color: #8b949e; margin-bottom: 1px; text-align: ${isAI ? 'left' : 'right'};">${label}</div>
+            <div class="message-box ${className}">${d.text}</div>
+          </div>
+        `;
+      }
+    });
+
+    container.innerHTML = html;
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function updateExchangeCount() {
+    const info = document.getElementById('exchange-info');
+    if (!isSessionActive) {
+      info.textContent = 'Ready to start';
+    } else {
+      info.textContent = `Exchange ${exchangeCount}/${MAX_EXCHANGES}`;
+    }
+  }
+
+  function startSession() {
+    isSessionActive = true;
+    dialogues = [];
+    exchangeCount = 0;
+
+    R1.speechSynthesize('State your belief clearly. I will ask why you believe it.');
+
+    document.getElementById('start-btn').style.display = 'none';
+    document.getElementById('respond-btn').style.display = 'inline-block';
+    updateExchangeCount();
+  }
+
+  function recordBelief(text) {
+    if (!text || !text.trim()) return;
+
+    dialogues.push({
+      role: 'user',
+      text: text.trim(),
+      timestamp: Date.now()
+    });
+
+    displayDialogue();
+    setTimeout(() => askQuestion(), 800);
+  }
+
+  function askQuestion() {
+    if (exchangeCount >= MAX_EXCHANGES) {
+      completeSession();
+      return;
+    }
+
+    const questionSet = exchangeCount < 3 ? followUpQuestions : deeperFollowUps;
+    const question = questionSet[exchangeCount % questionSet.length];
+
+    dialogues.push({
+      role: 'ai',
+      text: question,
+      timestamp: Date.now()
+    });
+
+    displayDialogue();
+    R1.speechSynthesize(question + ' Please answer.');
+    updateExchangeCount();
+  }
+
+  function recordAnswer(text) {
+    if (!text || !text.trim()) return;
+
+    dialogues.push({
+      role: 'user',
+      text: text.trim(),
+      timestamp: Date.now()
+    });
+
+    displayDialogue();
+    exchangeCount++;
+    updateExchangeCount();
+
+    if (exchangeCount >= MAX_EXCHANGES) {
+      setTimeout(() => completeSession(), 800);
+    } else {
+      setTimeout(() => askQuestion(), 1000);
+    }
+  }
+
+  function completeSession() {
+    isSessionActive = false;
+    document.getElementById('respond-btn').style.display = 'none';
+    document.getElementById('start-btn').style.display = 'inline-block';
+    document.getElementById('start-btn').textContent = 'Start Again';
+
+    saveSessions();
+
+    const belief = dialogues[0]?.text || 'Unknown';
+    const answers = dialogues.filter(d => d.role === 'user').slice(1);
+
+    const foundationBox = document.getElementById('foundation-container');
+    const dialogueContainer = document.getElementById('dialogue-container');
+
+    dialogueContainer.style.display = 'none';
+    foundationBox.style.display = 'block';
+
+    let foundation = '';
+    if (exchangeCount < 3) {
+      foundation = 'Your belief is based on initial thoughts. Deeper exploration would reveal more.';
+    } else if (exchangeCount < 7) {
+      foundation = 'You have some reasoning, but key assumptions remain unexamined.';
+    } else {
+      foundation = 'You\'ve demonstrated thoughtful reflection. The foundation is stronger, but still evolving.';
+    }
+
+    const html = `
+      <div class="foundation-box">
+        <div class="foundation-label">Belief Foundation</div>
+        <div class="belief-label" style="margin: 0; color: #79c0ff; text-transform: none; letter-spacing: 0; font-weight: normal;">
+          "${belief}"
+        </div>
+        <div class="foundation-text" style="margin-top: 6px;">
+          ${foundation}
+        </div>
+        <div class="foundation-text" style="margin-top: 6px; color: #8b949e;">
+          Depth: ${exchangeCount}/10 questions
+        </div>
+      </div>
+    `;
+
+    foundationBox.innerHTML = html;
+
+    const msg = `After ${exchangeCount} questions, ${foundation}`;
+    R1.speechSynthesize(msg);
+    R1.blinkLED('blue', 500);
+
+    updateExchangeCount();
+  }
+
+  window.onPluginMessage = function(msg) {
+    if (msg.type === 'speech' && msg.transcript) {
+      const text = msg.transcript.trim();
+      if (!text) return;
+
+      if (!dialogues.length) {
+        recordBelief(text);
+      } else if (isSessionActive) {
+        recordAnswer(text);
+      }
+    }
+  };
+
+  document.getElementById('start-btn').addEventListener('click', () => {
+    const foundationContainer = document.getElementById('foundation-container');
+    const dialogueContainer = document.getElementById('dialogue-container');
+
+    foundationContainer.style.display = 'none';
+    dialogueContainer.style.display = 'none';
+
+    startSession();
+  });
+
+  document.getElementById('respond-btn').addEventListener('click', () => {
+    R1.speechSynthesize('Please speak your response.');
+  });
+
+  document.addEventListener('sideClick', () => {
+    if (isSessionActive) {
+      R1.speechSynthesize('Recording your response.');
+    }
+  });
+
+  function init() {
+    updateExchangeCount();
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

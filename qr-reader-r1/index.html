@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>QR Reader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #result { text-align: center; word-wrap: break-word; max-width: 220px; line-height: 1.4; }
+    .disclaimer { font-size: 11px; color: #888; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <div id="result">Press side button to scan QR code...</div>
+  <div class="disclaimer">May not be 100% accurate</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'qr-reader-r1',
+    appName: 'QR Reader',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let capturing = false;
+    const resultEl = document.getElementById('result');
+
+    function captureAndDecode() {
+      if (capturing) return;
+      capturing = true;
+      resultEl.textContent = 'Scanning...';
+
+      window.creation.captureImage().then(blob => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const imageData = reader.result;
+          window.creation.sendMessage({
+            type: 'llm',
+            image: imageData,
+            prompt: 'Describe the contents of this QR code. What URL or text does it encode? Read it directly. Provide only the decoded content.'
+          });
+        };
+        reader.readAsDataURL(blob);
+      }).catch(() => {
+        resultEl.textContent = 'Camera error. Try again.';
+        capturing = false;
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        const content = data.text || data.response || '';
+        resultEl.textContent = content;
+        speak(content);
+        capturing = false;
+      }
+    };
+
+    document.addEventListener('sideClick', captureAndDecode);
+
+    function init() {}
+    init();
+  })();
+  </script>
+</body>
+</html>

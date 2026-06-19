@@ -22,17 +22,27 @@ const eslint = new ESLint({
   errorOnUnmatchedPattern: false,
 });
 
+// Separate instance for <script type="module"> blocks — top-level await is valid there.
+const eslintModule = new ESLint({
+  cwd: ROOT,
+  overrideConfigFile: join(HERE, 'eslint.module.config.mjs'),
+  errorOnUnmatchedPattern: false,
+});
+
 // Extract inline <script> blocks (no src=) with the HTML line where their content starts.
+// Also captures whether the script is a module (type="module") to use the right linter.
 function inlineBlocks(html) {
-  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  const re = /<script((?![^>]*\bsrc=)[^>]*)>([\s\S]*?)<\/script>/gi;
   const blocks = [];
   let m;
   while ((m = re.exec(html)) !== null) {
-    const code = m[1];
+    const attrs = m[1];
+    const code = m[2];
     if (!code.trim()) continue;
+    const isModule = /\btype\s*=\s*["']module["']/i.test(attrs);
     const contentStart = m.index + m[0].indexOf('>') + 1;
     const linesBefore = (html.slice(0, contentStart).match(/\n/g) || []).length;
-    blocks.push({ code, lineOffset: linesBefore }); // htmlLine = lineOffset + msg.line
+    blocks.push({ code, lineOffset: linesBefore, isModule });
   }
   return blocks;
 }
@@ -47,7 +57,8 @@ for (const app of apps) {
   const html = readFileSync(join(ROOT, app, 'index.html'), 'utf8');
   let fileFindings = 0;
   for (const b of inlineBlocks(html)) {
-    const res = await eslint.lintText(b.code, { filePath: join(ROOT, app, '_inline.js') });
+    const linter = b.isModule ? eslintModule : eslint;
+    const res = await linter.lintText(b.code, { filePath: join(ROOT, app, '_inline.js') });
     for (const r of res) {
       for (const msg of r.messages) {
         total++; fileFindings++;

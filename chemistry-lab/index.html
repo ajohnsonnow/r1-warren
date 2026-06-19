@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Chemistry Lab</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a120c; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#step { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #8fd6a0; margin-top: 10px; }
+#one { font-size: 18px; font-weight: 700; color: #cfe0d4; margin-top: 4px; }
+#plus { font-size: 16px; color: #6a7484; }
+#two { font-size: 18px; font-weight: 700; color: #cfe0d4; min-height: 24px; }
+#eq { font-size: 13px; font-weight: 700; color: #e8d090; text-align: center; padding: 4px 14px; min-height: 18px; }
+#out { font-size: 11.5px; line-height: 1.4; color: #cfd6e4; padding: 4px 14px; text-align: center; min-height: 60px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a5450; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="step">Pick substance A</div>
+<div id="one">water</div>
+<div id="plus">+</div>
+<div id="two">—</div>
+<div id="eq"></div>
+<div id="out">Scroll to choose. PTT confirms each substance.</div>
+<div id="hint">scroll = choose · PTT = confirm / react</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'chemistry-lab', appName: 'Chemistry Lab', appIcon: '⚗️' };
+(function(){"use strict";
+  const $step = document.getElementById('step');
+  const $one = document.getElementById('one');
+  const $two = document.getElementById('two');
+  const $eq = document.getElementById('eq');
+  const $out = document.getElementById('out');
+  const SUB = ['water','oxygen','sodium','chlorine','carbon','iron','copper','sulfur','hydrogen','nitrogen',
+    'calcium','magnesium','potassium','gold','silver','zinc','aluminum','helium','methane','carbon dioxide',
+    'ammonia','hydrochloric acid','sulfuric acid','sodium chloride','baking soda','vinegar','sugar','ethanol',
+    'rust','salt water'];
+  let stage = 'a', idxA = 0, idxB = 1, busy = false;
+
+  function render(){
+    if (stage === 'a') { $step.textContent = 'Pick substance A'; $one.textContent = SUB[idxA]; $two.textContent='—'; $eq.textContent=''; $out.textContent='Scroll to choose A. PTT confirms.'; }
+    else if (stage === 'b') { $step.textContent = 'Pick substance B'; $one.textContent = SUB[idxA]; $two.textContent = SUB[idxB]; $out.textContent='Scroll to choose B. PTT reacts them.'; }
+    else { $step.textContent = 'Reaction'; }
+  }
+
+  async function react(){
+    if (busy) return;
+    busy = true;
+    stage = 'r';
+    $step.textContent = 'Reacting...';
+    $eq.textContent='';
+    $out.textContent='Mixing...';
+    setLED('amber');
+    const a = SUB[idxA], b = SUB[idxB];
+    try {
+      const out = await R1.sendToLLM('You are a chemistry tutor. Describe the reaction when ' + a + ' and ' + b + ' are combined, if any. Reply ONLY JSON: {"equation":"short word equation","products":"what forms","effects":"observable: color/gas/heat, brief","safety":"short safety note","application":"real-world use"}. If they do not react, say so.', { speak:false });
+      const m = String(out).match(/\{[\s\S]*\}/);
+      const j = m ? JSON.parse(m[0]) : null;
+      if (!j) throw 0;
+      $eq.textContent = j.equation || (a + ' + ' + b);
+      $out.textContent = (j.products ? 'Forms: ' + j.products + '. ' : '') + (j.effects ? j.effects + '. ' : '') + (j.safety ? '⚠ ' + j.safety : '');
+      speak(((j.products||j.equation) + '. ' + (j.effects||'')).slice(0,180));
+      setLED('green'); setTimeout(function(){ setLED('off'); }, 1500);
+    } catch(e){ $out.textContent = 'Reaction unknown. Try again.'; setLED('red'); setTimeout(function(){ setLED('off'); }, 1200); }
+    busy = false;
+  }
+
+  document.addEventListener('scrollUp', function(){
+    if (stage === 'a') { idxA = (idxA + SUB.length - 1) % SUB.length; }
+    else if (stage === 'b') { idxB = (idxB + SUB.length - 1) % SUB.length; }
+    else return;
+    render();
+  });
+  document.addEventListener('scrollDown', function(){
+    if (stage === 'a') { idxA = (idxA + 1) % SUB.length; }
+    else if (stage === 'b') { idxB = (idxB + 1) % SUB.length; }
+    else return;
+    render();
+  });
+  document.addEventListener('sideClick', function(){
+    if (busy) return;
+    if (stage === 'a') { stage = 'b'; render(); speak('A is ' + SUB[idxA] + '. Now pick B.'); }
+    else if (stage === 'b') { react(); }
+    else { stage = 'a'; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

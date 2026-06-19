@@ -4,138 +4,355 @@
 <meta charset="UTF-8">
 <title>R1 Emulator</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #14161a; color: #e6ebf1; display: flex; height: 100vh; overflow: hidden; }
-  #stage { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 9px; border-right: 1px solid #2a2f37; overflow-y: auto; }
-  #panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 13px/1.4 system-ui, sans-serif;
+  background: #0c0f14;
+  color: #e6ebf1;
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
 
-  /* R1 device — real front photo with the live screen overlaid; whole device rotates */
-  #deviceWrap { width: 470px; height: 470px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
-  #device { position: relative; width: 440px; transition: transform .35s ease; -webkit-user-select: none; user-select: none; }
-  #device .skin { display: block; width: 100%; height: auto; -webkit-user-drag: none; }
-  #frameWrap { position: absolute; left: 20.6%; top: 21.2%; width: 43.1%; height: 56.9%; overflow: hidden; background: #000; border-radius: 7px; }
-  #screen { position: absolute; left: 50%; top: 50%; width: 240px; height: 282px; border: 0; transform: translate(-50%, -50%) scale(0.79); }
-  #ripple { position: absolute; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #8fd0ff; margin: -13px 0 0 -13px; pointer-events: none; opacity: 0; transition: opacity .35s, transform .35s; z-index: 3; }
-  #ptt { position: absolute; left: 65%; top: 36%; width: 14%; height: 17%; border-radius: 10px; cursor: pointer; }
-  #led { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: 7px; height: 7px; border-radius: 50%; background: #333; box-shadow: 0 0 6px transparent; z-index: 2; }
+/* ── Left column ──────────────────────────────────────────── */
+#stage {
+  flex: 0 0 500px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 14px;
+  gap: 10px;
+  border-right: 1px solid #1e2530;
+  overflow-y: auto;
+  background: #090c10;
+}
 
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; width: 320px; }
-  button { background: #2a313c; color: #e6ebf1; border: 1px solid #44505f; border-radius: 6px; padding: 6px 9px; cursor: pointer; font-size: 12px; }
-  button:hover { background: #343d4a; }
-  button:active { background: #41506180; }
-  select, input[type=text] { background: #1b1f25; color: #e6ebf1; border: 1px solid #44505f; border-radius: 6px; padding: 6px; font-size: 12px; }
-  label { font-size: 11px; color: #aeb7c2; }
-  .hintline { font-size: 11px; color: #8b95a1; max-width: 320px; text-align: center; }
+/* App selector */
+.app-row { display: flex; gap: 5px; align-items: center; width: 100%; }
+.app-row select { flex: 1; }
 
-  /* on-screen controller */
-  #pad { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 4px; }
-  #pad button { padding: 0; font-size: 14px; }
-  #pad .sp { visibility: hidden; }
-  .ctrlblock { display: flex; gap: 14px; align-items: center; }
-  .ab { display: flex; flex-direction: column; gap: 6px; }
-  .ab button { width: 52px; height: 34px; border-radius: 18px; }
+/* ── Device ─────────────────────────────────────────────────
+ * The photo (docs/rabbit_r1_front.jpg) is 2728×1618 px.
+ * Displayed at 460px wide → height = 460 × 1618/2728 = 273px.
+ *
+ * Overlay calibration (percentages of displayed image 460×273px):
+ *   Device body:  left≈11%  to  right≈89%  (gray background on sides)
+ *   Screen:       left=20.5% top=5%  width=45%  height=88%
+ *   Camera click: left=68%   top=4%  width=13%  height=21%
+ *   Scroll/PTT:   left=68%   top=28% width=20%  height=40%
+ *   LED:          left=43%   top=6.5%
+ * ─────────────────────────────────────────────────────────── */
+#deviceWrap {
+  position: relative;
+  width: 460px;
+  flex-shrink: 0;
+}
 
-  /* panel */
-  .pad-sec { padding: 10px 14px; border-bottom: 1px solid #2a2f37; }
-  .pad-sec h3 { margin: 0 0 7px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #9aa3ad; }
-  #log { flex: 1; overflow-y: auto; padding: 8px 12px; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-  .le { padding: 2px 6px; border-radius: 4px; margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
-  .le.error { background: #3a1414; color: #ffb3b3; }
-  .le.console { color: #aab4bf; }
-  .le.console.warn { color: #f0c869; }
-  .le.console.error { background: #3a1414; color: #ffb3b3; }
-  .le.event { color: #8fd0ff; }
-  .le.llm { color: #cbb0ff; }
-  .le.tts { color: #8fe6bd; }
-  .le.audit { color: #ffd479; }
-  .le.sys { color: #7e8893; }
-  .grow { flex: 1; min-width: 90px; }
-  #pending { color: #cbb0ff; font-size: 11px; min-height: 14px; }
-  input[type=range] { width: 90px; }
+.skin {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Screen iframe overlay — sits over the black screen area in the photo.
+   At 460px wide the displayed image is 273px tall.
+   Screen: left=94px top=14px width=207px height=240px → scale(0.86) fills it. */
+#frameWrap {
+  position: absolute;
+  left: 20.5%;
+  top: 5%;
+  width: 45%;
+  height: 88%;
+  overflow: hidden;
+  background: #000;
+  border-radius: 5px;
+}
+
+/* 240×282 content scaled to fill the ~207×240px frame.
+   scale(0.85): 240×0.85=204px wide, 282×0.85=240px tall — fills height, minimal side bars. */
+#screen {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240px;
+  height: 282px;
+  border: 0;
+  transform: translate(-50%, -50%) scale(0.85);
+  transform-origin: center center;
+  background: #000;
+}
+
+/* Touch ripple */
+#ripple {
+  position: absolute;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(143,208,255,0.8);
+  margin: -13px 0 0 -13px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .35s, transform .35s;
+  z-index: 6;
+}
+
+/* LED indicator — sits near top-center of screen area */
+#led {
+  position: absolute;
+  left: 43%;
+  top: 6.5%;
+  transform: translate(-50%, -50%);
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #222;
+  box-shadow: 0 0 6px transparent;
+  z-index: 5;
+  pointer-events: none;
+  transition: background .25s, box-shadow .25s;
+}
+
+/* Camera module (upper-right red square) — click to rotate */
+#camera {
+  position: absolute;
+  left: 68%;
+  top: 4%;
+  width: 13%;
+  height: 21%;
+  cursor: pointer;
+  z-index: 4;
+  border-radius: 8px;
+  transition: background .15s;
+}
+#camera:hover { background: rgba(255,255,255,0.06); }
+#camera:active { background: rgba(255,255,255,0.12); }
+
+/* Scroll wheel / PTT (right-side cylindrical barrel).
+   tap=sideClick · hold=longPress · wheel/drag=scrollUp/Down */
+#ptt {
+  position: absolute;
+  left: 68%;
+  top: 28%;
+  width: 20%;
+  height: 40%;
+  cursor: pointer;
+  z-index: 4;
+  border-radius: 8px;
+  transition: background .15s;
+}
+#ptt:hover { background: rgba(255,255,255,0.05); }
+#ptt:active { background: rgba(255,255,255,0.10); }
+
+/* ── Controls below device ─────────────────────────────────── */
+.ctrl-section { width: 100%; }
+.section-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #556070;
+  margin-bottom: 5px;
+}
+.ctrl-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.tilt-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #8b95a1;
+}
+
+button, select, input[type=text] {
+  background: #1e2530;
+  color: #e6ebf1;
+  border: 1px solid #3a4455;
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-family: inherit;
+}
+button:hover { background: #28333f; }
+button:active { background: #334455; }
+select { padding: 5px 8px; }
+input[type=text] { outline: none; }
+input[type=text]:focus { border-color: #5a78a0; }
+input[type=range] { width: 72px; cursor: pointer; }
+label { font-size: 11px; color: #8b95a1; }
+
+/* Touch pad */
+#pad {
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  grid-template-rows: repeat(3, 32px);
+  gap: 3px;
+}
+#pad button { padding: 0; font-size: 13px; }
+#pad .sp { visibility: hidden; }
+
+#hwbadge { font-size: 9.5px; color: #556070; text-align: center; line-height: 1.4; }
+
+/* ── Right panel ───────────────────────────────────────────── */
+#panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pad-sec { padding: 10px 14px; border-bottom: 1px solid #1e2530; flex-shrink: 0; }
+.pad-sec h3 { margin: 0 0 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #7a8898; }
+.row-inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 5px; }
+.row-inline input[type=text] { flex: 1; min-width: 80px; font-size: 12px; }
+.row-inline label { white-space: nowrap; }
+#pending { color: #cbb0ff; font-size: 11px; min-height: 14px; margin-top: 3px; }
+.log-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 14px; border-bottom: 1px solid #1e2530; flex-shrink: 0;
+}
+.log-header h3 { margin: 0; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #7a8898; }
+#log { flex: 1; overflow-y: auto; padding: 8px 12px; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+.le { padding: 2px 6px; border-radius: 4px; margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
+.le.error { background: #3a1414; color: #ffb3b3; }
+.le.console { color: #aab4bf; }
+.le.console.warn { color: #f0c869; }
+.le.console.error { background: #3a1414; color: #ffb3b3; }
+.le.event { color: #8fd0ff; }
+.le.llm { color: #cbb0ff; }
+.le.tts { color: #8fe6bd; }
+.le.audit { color: #ffd479; }
+.le.sys { color: #7e8893; }
 </style>
 </head>
 <body>
 
+<!-- ── Left: device + controls ─────────────────────────────── -->
 <div id="stage">
-  <div id="deviceWrap">
-    <div id="device">
-      <img class="skin" src="/docs/rabbit_r1_front.jpg" alt="Rabbit R1">
-      <div id="frameWrap"><div id="led"></div><iframe id="screen" title="R1 screen"></iframe><div id="ripple"></div></div>
-      <div id="ptt" title="PTT — tap = sideClick, hold = longPress"></div>
-    </div>
-  </div>
 
-  <div class="row">
-    <select id="app" class="grow" title="app"><option>loading apps…</option></select>
+  <!-- App picker -->
+  <div class="app-row">
+    <select id="app" title="Select app to test"><option>loading apps…</option></select>
     <button id="reload" title="Reload app">⟳</button>
-  </div>
-  <div class="row">
-    <button data-fire="scrollUp">▲ scroll</button>
-    <button data-fire="scrollDown">▼ scroll</button>
-    <button id="pttBtn">● PTT</button>
-    <button id="pttDouble">●● double</button>
-    <button id="pttLong">⏺ long-press</button>
-  </div>
-  <div class="row">
-    <button id="rotL" title="rotate device counter-clockwise">⟲ rotate L</button>
-    <button id="rotR" title="rotate device clockwise">⟳ rotate R</button>
-    <button id="shake">shake</button>
-    <button data-fire="backHome">backHome</button>
-    <button id="wipe" title="Clear this app's stored state">clear storage</button>
+    <button id="auditBtn" title="Run instrumentation audit">📊</button>
   </div>
 
-  <div class="ctrlblock">
-    <div id="pad" title="on-screen touch controller (swipe + arrow-key for testing)">
-      <div class="sp"></div><button data-dir="up">▲</button><div class="sp"></div>
-      <button data-dir="left">◀</button><button data-dir="tap">•</button><button data-dir="right">▶</button>
-      <div class="sp"></div><button data-dir="down">▼</button><div class="sp"></div>
+  <!-- Real R1 device photo with interactive overlays -->
+  <div id="deviceWrap">
+    <!-- Actual device photo -->
+    <img class="skin" src="/docs/rabbit_r1_front.jpg" alt="Rabbit R1">
+
+    <!-- App screen — overlaid on the black screen area in the photo -->
+    <div id="frameWrap">
+      <iframe id="screen" title="R1 app"></iframe>
+      <div id="ripple"></div>
     </div>
-    <div class="ab">
-      <button id="btnA" title="primary action (PTT tap)">A</button>
-      <button id="btnB" title="secondary (long-press)">B</button>
+
+    <!-- LED indicator dot -->
+    <div id="led" title="LED"></div>
+
+    <!-- Camera module click area — click to rotate 180° -->
+    <div id="camera" title="Camera — click to rotate"></div>
+
+    <!-- Scroll wheel / PTT click area
+         tap   = sideClick
+         hold  = longPress → longPressEnd
+         dbl   = doubleSideClick
+         wheel = scrollUp / scrollDown -->
+    <div id="ptt" title="Scroll wheel — tap=PTT · hold=long · wheel=scroll · dbl=double"></div>
+  </div>
+
+  <!-- PTT & Scroll controls -->
+  <div class="ctrl-section">
+    <div class="section-label">PTT &amp; Scroll</div>
+    <div class="ctrl-row">
+      <button id="pttBtn">● PTT</button>
+      <button id="pttDouble">●● Double</button>
+      <button id="pttLong">⏺ Long</button>
+      <button data-fire="scrollUp">▲ Scroll</button>
+      <button data-fire="scrollDown">▼ Scroll</button>
     </div>
   </div>
 
-  <div class="row">
-    <label>tilt X</label><input id="tiltX" type="range" min="-9.8" max="9.8" step="0.2" value="0">
-    <label>Y</label><input id="tiltY" type="range" min="-9.8" max="9.8" step="0.2" value="9.8">
-    <label title="compass heading">⊙</label><input id="compass" type="range" min="0" max="359" step="1" value="0" title="compass heading">
-    <button id="tiltReset">reset</button>
-    <button id="auditBtn" title="run instrumentation report">audit</button>
+  <!-- Touch pad -->
+  <div class="ctrl-section">
+    <div class="section-label">On-Screen Touch</div>
+    <div class="ctrl-row" style="gap:8px;align-items:center">
+      <div id="pad">
+        <div class="sp"></div>
+        <button data-dir="up">▲</button>
+        <div class="sp"></div>
+        <button data-dir="left">◀</button>
+        <button data-dir="tap">•</button>
+        <button data-dir="right">▶</button>
+        <div class="sp"></div>
+        <button data-dir="down">▼</button>
+        <div class="sp"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <button id="btnA" title="A — sideClick" style="width:52px;height:32px;border-radius:16px">A</button>
+        <button id="btnB" title="B — long press" style="width:52px;height:32px;border-radius:16px">B</button>
+      </div>
+    </div>
   </div>
-  <div class="hintline">drag on the screen = swipe · arrow keys / H / B auto-forward (no need to click first)</div>
-  <div id="hwbadge" class="hintline" style="color:#6f7a86"></div>
+
+  <!-- Device controls -->
+  <div class="ctrl-section">
+    <div class="section-label">Device</div>
+    <div class="ctrl-row">
+      <button id="rotL">⟲ Rotate L</button>
+      <button id="rotR">⟳ Rotate R</button>
+      <button id="shake">Shake</button>
+      <button data-fire="backHome">Back Home</button>
+      <button id="wipe" title="Clear this app's R1.storage state">Clear Storage</button>
+    </div>
+    <div class="tilt-row">
+      <label>Tilt X</label>
+      <input id="tiltX" type="range" min="-9.8" max="9.8" step="0.2" value="0">
+      <label>Y</label>
+      <input id="tiltY" type="range" min="-9.8" max="9.8" step="0.2" value="9.8">
+      <label title="Compass">⊙</label>
+      <input id="compass" type="range" min="0" max="359" step="1" value="0">
+      <button id="tiltReset">Reset</button>
+    </div>
+  </div>
+
+  <div id="hwbadge"></div>
 </div>
 
+<!-- ── Right: log + wizard-of-oz ──────────────────────────── -->
 <div id="panel">
   <div class="pad-sec">
-    <h3>LLM &amp; voice (Wizard-of-Oz)</h3>
-    <div class="row" style="justify-content:flex-start; width:auto">
-      <label>mode</label>
-      <select id="mode" title="LLM mode"><option value="auto">auto-echo</option><option value="manual">manual reply</option></select>
-      <input id="reply" type="text" class="grow" placeholder="manual LLM reply / canned response">
-      <button id="send">send reply</button>
+    <h3>LLM &amp; Voice (Wizard-of-Oz)</h3>
+    <div class="row-inline">
+      <label>Mode</label>
+      <select id="mode">
+        <option value="auto">auto-echo</option>
+        <option value="manual">manual reply</option>
+      </select>
+      <input id="reply" type="text" placeholder="Manual LLM reply / canned response">
+      <button id="send">Send Reply</button>
     </div>
     <div id="pending"></div>
-    <div class="row" style="justify-content:flex-start; width:auto; margin-top:6px">
+    <div class="row-inline" style="margin-top:4px">
       <label>STT transcript</label>
-      <input id="stt" type="text" class="grow" placeholder="what the user 'said'">
-      <button id="fireStt">fire sttEnded</button>
-      <button id="cam">set camera img</button>
+      <input id="stt" type="text" placeholder="What the user 'said'">
+      <button id="fireStt">Fire STT</button>
+      <button id="cam">Set Camera Img</button>
       <input id="camFile" type="file" accept="image/*" hidden>
     </div>
   </div>
-  <div class="pad-sec" style="display:flex; justify-content:space-between; align-items:center">
-    <h3 style="margin:0">Console &amp; events</h3>
-    <button id="clear">clear</button>
+  <div class="log-header">
+    <h3>Console &amp; Events</h3>
+    <button id="clear">Clear</button>
   </div>
   <div id="log"></div>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
-const screen = $("#screen");
 const logEl = $("#log");
+const screen = $("#screen");
 
 function cw() { try { return screen.contentWindow; } catch (_) { return null; } }
 function emu() { const w = cw(); return w && w.__r1emu; }
@@ -148,72 +365,131 @@ function log(cls, text) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-/* ---- app picker ---- */
-let currentSlug = "";
-let orientation = 0;
+/* ── App picker ─────────────────────────────────────────── */
+let currentSlug = "", orientation = 0;
+
 fetch("/__r1emu/apps").then(r => r.json()).then(apps => {
   const sel = $("#app");
   sel.innerHTML = "";
-  apps.forEach(a => { const o = document.createElement("option"); o.value = a; o.textContent = a; sel.appendChild(o); });
+  apps.forEach(a => {
+    const o = document.createElement("option");
+    o.value = a; o.textContent = a;
+    sel.appendChild(o);
+  });
   const start = location.hash.slice(1);
   if (start && apps.includes(start)) sel.value = start;
   load(sel.value);
 });
+
 function load(slug) {
   currentSlug = slug;
   location.hash = slug;
   logEl.innerHTML = "";
   orientation = 0;
-  $("#device").style.transform = "rotate(0deg)";
+  $("#deviceWrap").style.transform = "rotate(0deg)";
   log("sys", "loading /" + slug + "/index.html …");
   screen.src = "/" + slug + "/index.html";
 }
+
 $("#app").addEventListener("change", e => load(e.target.value));
 $("#reload").addEventListener("click", () => load(currentSlug));
 
-/* ---- hardware buttons ---- */
+/* ── Camera rotation ─────────────────────────────────────── */
+let cameraAngle = 0;
+$("#camera").addEventListener("click", () => {
+  cameraAngle = (cameraAngle + 180) % 360;
+  log("sys", "camera rotated " + cameraAngle + "°");
+});
+
+/* ── Hardware button events ─────────────────────────────── */
 document.querySelectorAll("[data-fire]").forEach(b => b.addEventListener("click", () => {
   const e = emu(); if (!e) return;
   e.fire(b.dataset.fire);
   log("event", "→ " + b.dataset.fire);
 }));
-$("#shake").addEventListener("click", () => { const e = emu(); if (e) { e.shake(); log("event", "→ shake"); } });
-$("#pttBtn").addEventListener("click", () => { const e = emu(); if (e) { e.fire("sideClick"); log("event", "→ sideClick"); } });
-$("#pttDouble").addEventListener("click", () => { const e = emu(); if (e) { e.doublePTT(); log("event", "→ double sideClick"); } });
+
+$("#shake").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.shake(); log("event", "→ shake");
+});
+$("#pttBtn").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.fire("sideClick"); log("event", "→ sideClick");
+});
+$("#pttDouble").addEventListener("click", () => {
+  const e = emu(); if (!e) return;
+  e.doublePTT(); log("event", "→ doubleSideClick");
+});
 $("#pttLong").addEventListener("click", () => {
   const e = emu(); if (!e) return;
   e.fire("longPressStart"); log("event", "→ longPressStart");
   setTimeout(() => { e.fire("longPressEnd"); log("event", "→ longPressEnd"); }, 400);
 });
 
-/* PTT rail: tap = sideClick, hold >550ms = longPress */
-let pttTimer = null, pttLong = false;
-function pttDown() { pttLong = false; pttTimer = setTimeout(() => { pttLong = true; const e = emu(); if (e) { e.fire("longPressStart"); log("event", "→ longPressStart"); } }, 550); }
-function pttUp() {
-  clearTimeout(pttTimer); const e = emu(); if (!e) return;
-  if (pttLong) { e.fire("longPressEnd"); log("event", "→ longPressEnd"); }
-  else { e.fire("sideClick"); log("event", "→ sideClick"); }
-}
-$("#ptt").addEventListener("mousedown", pttDown);
-window.addEventListener("mouseup", () => { if (pttTimer) pttUp(); pttTimer = null; });
+/* ── Scroll wheel on #ptt: fires scroll events ───────────── */
+$("#ptt").addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const e = emu(); if (!e) return;
+  const dir = ev.deltaY < 0 ? "scrollUp" : "scrollDown";
+  e.fire(dir);
+  log("event", "→ " + dir + " (scroll wheel)");
+}, { passive: false });
 
-/* ---- whole-device rotate (full 360°, L/R) ---- */
+/* ── PTT physical interaction: tap / hold / double ────────── */
+let pttTimer = null, pttLong = false, pttClickCount = 0, pttClickTimer = null;
+
+function pttDown() {
+  pttLong = false;
+  pttTimer = setTimeout(() => {
+    pttLong = true;
+    const e = emu(); if (e) { e.fire("longPressStart"); log("event", "→ longPressStart"); }
+  }, 550);
+}
+function pttUp() {
+  clearTimeout(pttTimer); pttTimer = null;
+  const e = emu(); if (!e) return;
+  if (pttLong) { e.fire("longPressEnd"); log("event", "→ longPressEnd"); }
+  else {
+    pttClickCount++;
+    clearTimeout(pttClickTimer);
+    pttClickTimer = setTimeout(() => {
+      if (pttClickCount >= 2) {
+        e.doublePTT(); log("event", "→ doubleSideClick");
+      } else {
+        e.fire("sideClick"); log("event", "→ sideClick");
+      }
+      pttClickCount = 0;
+    }, 260);
+  }
+}
+
+$("#ptt").addEventListener("mousedown", pttDown);
+window.addEventListener("mouseup", () => { if (pttTimer !== null) pttUp(); });
+
+/* Device wheel = scroll (anywhere on device outside ptt) */
+$("#deviceWrap").addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const e = emu(); if (!e) return;
+  e.fire(ev.deltaY < 0 ? "scrollUp" : "scrollDown");
+}, { passive: false });
+
+/* ── Rotate device ──────────────────────────────────────── */
 function applyRotation() {
-  $("#device").style.transform = "rotate(" + (orientation * 90) + "deg)";
+  $("#deviceWrap").style.transform = "rotate(" + (orientation * 90) + "deg)";
   const e = emu(); if (e) e.setOrientation(orientation);
   log("event", "→ rotate " + (orientation * 90) + "°");
 }
 $("#rotL").addEventListener("click", () => { orientation = (orientation + 3) % 4; applyRotation(); });
 $("#rotR").addEventListener("click", () => { orientation = (orientation + 1) % 4; applyRotation(); });
 
-/* ---- on-screen controller: swipe + arrow-key forward ---- */
+/* ── On-screen touch pad ───────────────────────────────── */
 const SWIPES = {
   up:    [120, 185, 120, 90],
-  down:  [120, 95, 120, 195],
-  left:  [165, 141, 70, 141],
-  right: [75, 141, 170, 141],
+  down:  [120, 95,  120, 195],
+  left:  [165, 141, 70,  141],
+  right: [75,  141, 170, 141],
 };
-const ARROWS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+const ARROWS = { up:"ArrowUp", down:"ArrowDown", left:"ArrowLeft", right:"ArrowRight" };
 function forwardKey(type, key) {
   const w = cw(); if (!w) return;
   try { w.document.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true })); } catch (_) {}
@@ -221,46 +497,75 @@ function forwardKey(type, key) {
 document.querySelectorAll("#pad [data-dir]").forEach(b => b.addEventListener("click", () => {
   const e = emu(); if (!e) return;
   const dir = b.dataset.dir;
-  if (dir === "tap") { e.touch("tap", 120, 141); log("event", "→ tap (120,141)"); return; }
+  if (dir === "tap") { e.touch("tap", 120, 141); log("event", "→ tap (center)"); return; }
   e.swipe(...SWIPES[dir]);
   forwardKey("keydown", ARROWS[dir]);
   setTimeout(() => forwardKey("keyup", ARROWS[dir]), 60);
   log("event", "→ swipe " + dir);
 }));
-$("#btnA").addEventListener("click", () => { const e = emu(); if (e) { e.fire("sideClick"); log("event", "→ A (sideClick)"); } });
+$("#btnA").addEventListener("click", () => {
+  const e = emu(); if (e) { e.fire("sideClick"); log("event", "→ A (sideClick)"); }
+});
 $("#btnB").addEventListener("click", () => {
   const e = emu(); if (!e) return;
-  e.fire("longPressStart"); setTimeout(() => e.fire("longPressEnd"), 400); log("event", "→ B (long-press)");
+  e.fire("longPressStart");
+  setTimeout(() => e.fire("longPressEnd"), 400);
+  log("event", "→ B (long-press)");
 });
 
-/* ---- tilt sliders ---- */
+/* ── Screen drag/tap ────────────────────────────────────── */
+const rip = $("#ripple");
+let screenDrag = null;
+const SCREEN_SCALE = 0.90;
+
+$("#frameWrap").addEventListener("mousedown", (ev) => {
+  const r = $("#frameWrap").getBoundingClientRect();
+  const x = ev.clientX - r.left, y = ev.clientY - r.top;
+  rip.style.left = x + "px"; rip.style.top = y + "px";
+  rip.style.opacity = "0.8"; rip.style.transform = "scale(1)";
+  setTimeout(() => { rip.style.opacity = "0"; rip.style.transform = "scale(2)"; }, 30);
+  screenDrag = { sx: x / SCREEN_SCALE, sy: y / SCREEN_SCALE };
+  const e = emu(); if (e) e.touch("start", screenDrag.sx, screenDrag.sy);
+});
+window.addEventListener("mouseup", (ev) => {
+  if (!screenDrag) return;
+  const e = emu();
+  if (e) {
+    const r = $("#frameWrap").getBoundingClientRect();
+    const ex = (ev.clientX - r.left) / SCREEN_SCALE;
+    const ey = (ev.clientY - r.top) / SCREEN_SCALE;
+    const dx = ex - screenDrag.sx, dy = ey - screenDrag.sy;
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) {
+      e.touch("tap", screenDrag.sx, screenDrag.sy);
+      log("event", "→ tap @" + Math.round(screenDrag.sx) + "," + Math.round(screenDrag.sy));
+    } else {
+      e.swipe(screenDrag.sx, screenDrag.sy, ex, ey);
+      log("event", "→ swipe (" + Math.round(screenDrag.sx) + "," + Math.round(screenDrag.sy) + ")→(" + Math.round(ex) + "," + Math.round(ey) + ")");
+    }
+    e.touch("end", ex, ey);
+  }
+  screenDrag = null;
+});
+
+/* ── Keyboard forward to iframe ────────────────────────── */
+["keydown", "keyup"].forEach(type => window.addEventListener(type, (ev) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(ev.key) || /^[a-zA-Z]$/.test(ev.key)) {
+    const w = cw(); if (!w) return;
+    try { w.document.dispatchEvent(new KeyboardEvent(type, { key: ev.key, code: ev.code, bubbles: true })); } catch (_) {}
+    if (ev.key.startsWith("Arrow") || ev.key === " ") ev.preventDefault();
+  }
+}));
+
+/* ── Tilt + compass ────────────────────────────────────── */
 function applyTilt() { const e = emu(); if (e) e.tilt(Number($("#tiltX").value), Number($("#tiltY").value), 0); }
 $("#tiltX").addEventListener("input", applyTilt);
 $("#tiltY").addEventListener("input", applyTilt);
 $("#tiltReset").addEventListener("click", () => { $("#tiltX").value = 0; $("#tiltY").value = 9.8; applyTilt(); });
 $("#compass").addEventListener("input", () => { const e = emu(); if (e) e.orient(Number($("#compass").value), 0, 0); });
 
-/* ---- touch ripple on drag/click over the screen ---- */
-const rip = $("#ripple");
-$("#frameWrap").addEventListener("mousedown", (ev) => {
-  const r = $("#frameWrap").getBoundingClientRect();
-  rip.style.left = (ev.clientX - r.left) + "px";
-  rip.style.top = (ev.clientY - r.top) + "px";
-  rip.style.opacity = "0.9"; rip.style.transform = "scale(1)";
-  setTimeout(() => { rip.style.opacity = "0"; rip.style.transform = "scale(1.8)"; }, 30);
-});
-
-/* ---- auto-forward keyboard to the iframe (no need to click the screen first) ---- */
-["keydown", "keyup"].forEach(type => window.addEventListener(type, (e) => {
-  const tag = document.activeElement && document.activeElement.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key) || /^[a-zA-Z]$/.test(e.key)) {
-    const w = cw(); if (!w) return;
-    try { w.document.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, bubbles: true })); } catch (_) {}
-    if (e.key.startsWith("Arrow") || e.key === " ") e.preventDefault();
-  }
-}));
-
+/* ── Clear storage ─────────────────────────────────────── */
 $("#wipe").addEventListener("click", () => {
   const w = cw(); if (!w) return;
   const base = "::/" + currentSlug + "/index.html::";
@@ -269,29 +574,23 @@ $("#wipe").addEventListener("click", () => {
   load(currentSlug);
 });
 
-/* ---- scroll wheel: wheel over the device fires detents ---- */
-$("#device").addEventListener("wheel", (ev) => {
-  ev.preventDefault();
-  const e = emu(); if (!e) return;
-  e.fire(ev.deltaY < 0 ? "scrollUp" : "scrollDown");
-}, { passive: false });
-
-/* ---- audit button: dump instrumentation ---- */
+/* ── Audit ─────────────────────────────────────────────── */
 $("#auditBtn").addEventListener("click", () => {
-  const e = emu(); if (!e) { log("sys", "no bridge"); return; }
+  const e = emu(); if (!e) { log("sys", "no bridge — app not loaded"); return; }
   const r = e.report();
   const subs = Object.keys(r.listeners).filter(k => /side|scroll|long|rotate|pointer|touch|key|devicemotion/.test(k));
   log("audit", "listeners: " + (subs.join(", ") || "(none)") + " · onPluginMessage:" + r.hasPluginMessage + " · screens:" + r.screens.length + " · llmCalls:" + r.llmCalls);
   log("audit", "contrast fails: " + r.contrast.length + (r.contrast.length ? " → " + r.contrast.slice(0,6).map(c => `"${c.text}" ${c.ratio}:1`).join(" | ") : ""));
 });
 
-/* ---- LLM / STT / camera ---- */
+/* ── LLM / STT / Camera wizard ────────────────────────── */
+function applyMode() { const e = emu(); if (e) e.setMode($("#mode").value); }
 $("#mode").addEventListener("change", e => { const x = emu(); if (x) x.setMode(e.target.value); log("sys", "LLM mode = " + e.target.value); });
 $("#send").addEventListener("click", () => {
   const e = emu(); if (!e) return;
   const txt = $("#reply").value;
   if (e.config.llmMode === "manual") { e.replyLLM(txt); log("llm", "manual reply → " + txt); }
-  else { e.responder = () => txt; log("sys", "auto responder set to fixed text"); }
+  else { e.responder = () => txt; log("sys", "auto responder → fixed text"); }
   $("#pending").textContent = "";
 });
 $("#stt").addEventListener("input", e => { const x = emu(); if (x) x.setTranscript(e.target.value); });
@@ -303,38 +602,49 @@ $("#camFile").addEventListener("change", (ev) => {
 });
 $("#clear").addEventListener("click", () => { logEl.innerHTML = ""; });
 
-/* ---- messages from the iframe bridge ---- */
+/* ── Bridge messages ───────────────────────────────────── */
 window.addEventListener("message", (ev) => {
   const m = ev.data; if (!m || !m.__r1emu) return;
   const p = m.payload || {};
   switch (m.type) {
-    case "ready": { log("sys", "bridge ready — " + p.path); applyMode(); const e = emu(); if (e) { e.setOrientation(orientation); if (e.hw) $("#hwbadge").textContent = "modeling " + e.hw.soc.split(",")[0] + " · " + e.hw.ram + " · 240×282 portrait-only · headless audit CPU-throttled ×4"; } break; }
-    case "error": log("error", "✖ " + p.message + (p.source ? "\n   " + p.source + ":" + p.line : "") + (p.stack ? "\n" + p.stack : "")); break;
+    case "ready": {
+      log("sys", "bridge ready — " + p.path);
+      applyMode();
+      const e = emu();
+      if (e) {
+        e.setOrientation(orientation);
+        if (e.hw) $("#hwbadge").textContent = "modeling " + e.hw.soc.split(",")[0] + " · " + e.hw.ram + " · 240×282 portrait";
+      }
+      break;
+    }
+    case "error":   log("error",           "✖ " + p.message + (p.source ? "\n   " + p.source + ":" + p.line : "") + (p.stack ? "\n" + p.stack : "")); break;
     case "console": log("console " + p.level, p.level + ": " + p.args.join(" ")); break;
-    case "llm": log("llm", "creation.sendMessage " + JSON.stringify(p.payload).slice(0, 200)); break;
+    case "llm":     log("llm",  "creation.sendMessage " + JSON.stringify(p.payload).slice(0, 200)); break;
     case "llm-pending": $("#pending").textContent = "⏳ app awaiting LLM reply — type one above & 'send reply'"; break;
-    case "plugin": log("llm", "PluginMessageHandler " + JSON.stringify(p.payload).slice(0, 200)); break;
-    case "tts": log("tts", "🔊 " + p.text); break;
-    case "stt": log("event", "voice: " + p.cmd); break;
-    case "accel": log("sys", "accelerometer " + (p.active ? "started" : "stopped")); break;
-    case "camera": log("event", "captureImage()"); break;
-    case "exit": log("sys", "closeWebView — Creation exited"); break;
-    case "fidelity": log("error", "⚠ FIDELITY: " + p.warn); break;
-    case "orient": log("event", "deviceorientation α=" + p.alpha); break;
-    case "touch": log("event", "touch " + (p.type ? p.type + (p.x != null ? " @" + p.x + "," + p.y : "") : p.raw)); break;
+    case "plugin":  log("llm",  "PluginMessageHandler " + JSON.stringify(p.payload).slice(0, 200)); break;
+    case "tts":     log("tts",  "🔊 " + p.text); break;
+    case "stt":     log("event","voice: " + p.cmd); break;
+    case "accel":   log("sys",  "accelerometer " + (p.active ? "started" : "stopped")); break;
+    case "camera":  log("event","captureImage()"); break;
+    case "exit":    log("sys",  "closeWebView — Creation exited"); break;
+    case "fidelity":log("error","⚠ FIDELITY: " + p.warn); break;
+    case "orient":  log("event","deviceorientation α=" + p.alpha); break;
+    case "touch":   log("event","touch " + (p.type ? p.type + (p.x != null ? " @" + p.x + "," + p.y : "") : p.raw)); break;
   }
 });
-function applyMode() { const e = emu(); if (e) e.setMode($("#mode").value); }
 
-/* ---- LED indicator: reflect the app's html/body border color ---- */
+/* ── LED: read app's html/body border-color ────────────── */
 setInterval(() => {
   const w = cw(); if (!w || !w.document || !w.document.body) return;
   let c = "transparent";
-  try { c = getComputedStyle(w.document.documentElement).borderTopColor; if (c === "rgba(0, 0, 0, 0)" || !c) c = getComputedStyle(w.document.body).borderTopColor; } catch (_) {}
+  try {
+    c = getComputedStyle(w.document.documentElement).borderTopColor;
+    if (c === "rgba(0, 0, 0, 0)" || !c) c = getComputedStyle(w.document.body).borderTopColor;
+  } catch (_) {}
   const led = $("#led");
   const on = c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent";
-  led.style.background = on ? c : "#333";
-  led.style.boxShadow = on ? "0 0 8px " + c : "0 0 6px transparent";
+  led.style.background = on ? c : "#222";
+  led.style.boxShadow = on ? "0 0 8px " + c + ", 0 0 18px " + c + "55" : "0 0 4px transparent";
 }, 250);
 </script>
 </body>

@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Energy Audit</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #0a0a0a;
+      color: #f0f0f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12px;
+      border: 5px solid #1D9E75;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+    }
+    .screen.active { display: flex; }
+
+    /* ─── HEADER ─────────────────────────────────────────────────────────── */
+    .hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 3px;
+      background: #080305;
+      border-bottom: 1px solid #1e1015;
+      flex-shrink: 0;
+      height: 26px;
+    }
+    .hdr-title {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #88727a;
+    }
+    .hdr-badge {
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: #1a0d12;
+      color: #1D9E75;
+      font-weight: 600;
+    }
+
+    /* ─── RATING SCREEN ───────────────────────────────────────────────────── */
+    #screen-rating {
+      background: #0a0a0a;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 20px;
+      padding: 20px;
+    }
+
+    #rating-prompt {
+      font-size: 13px;
+      text-align: center;
+      color: #e0e0e0;
+      line-height: 1.3;
+    }
+
+    #energy-scale {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+    }
+
+    .energy-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #999;
+      padding: 0 4px;
+    }
+
+    .energy-slider {
+      width: 100%;
+      height: 20px;
+      background: #1a1a1a;
+      border-radius: 4px;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .energy-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #E24B4A, #EF9F27, #639922);
+      width: 50%;
+      border-radius: 4px;
+      transition: width 0.2s ease;
+    }
+
+    .energy-display {
+      font-size: 16px;
+      font-weight: bold;
+      color: #1D9E75;
+      text-align: center;
+    }
+
+    .rating-note {
+      font-size: 9px;
+      color: #666;
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    /* ─── CONTEXT INPUT ──────────────────────────────────────────────────── */
+    #context-input {
+      font-size: 11px;
+      color: #ccc;
+      text-align: center;
+      margin-top: 10px;
+      padding: 6px;
+      background: #111;
+      border: 1px solid #333;
+      border-radius: 3px;
+      width: 90%;
+      max-height: 30px;
+      overflow-y: auto;
+      word-wrap: break-word;
+    }
+
+    /* ─── STATUS SCREEN ──────────────────────────────────────────────────── */
+    #screen-status {
+      background: #0a0a0a;
+      align-items: center;
+      justify-content: flex-start;
+      flex-direction: column;
+      padding: 10px;
+      gap: 8px;
+    }
+
+    #status-content {
+      width: 100%;
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .status-item {
+      background: #111;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      padding: 8px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      color: #ccc;
+    }
+
+    .status-label {
+      font-weight: 600;
+      color: #1D9E75;
+      margin-bottom: 2px;
+    }
+
+    .status-value {
+      color: #e0e0e0;
+      font-size: 10px;
+    }
+
+    /* ─── ANALYSIS SCREEN ────────────────────────────────────────────────– */
+    #screen-analysis {
+      background: #0a0a0a;
+      align-items: center;
+      justify-content: flex-start;
+      flex-direction: column;
+      padding: 10px;
+      overflow-y: auto;
+    }
+
+    #analysis-content {
+      width: 100%;
+      font-size: 11px;
+      line-height: 1.4;
+      color: #e0e0e0;
+    }
+
+    .analysis-section {
+      background: #111;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      padding: 8px;
+      margin-bottom: 6px;
+    }
+
+    .analysis-title {
+      font-weight: 700;
+      color: #1D9E75;
+      margin-bottom: 4px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .analysis-text {
+      font-size: 10px;
+      color: #ccc;
+      line-height: 1.35;
+    }
+
+    /* ─── CHART SCREEN ───────────────────────────────────────────────────── */
+    #screen-chart {
+      background: #0a0a0a;
+      padding: 8px;
+    }
+
+    #chart-canvas {
+      width: 100%;
+      height: 256px;
+      background: #0f0f0f;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      display: block;
+    }
+
+    /* ─── HINT / FOOTER ──────────────────────────────────────────────────── */
+    .hint {
+      font-size: 9px;
+      color: #7f7479;
+      text-align: center;
+      padding: 3px 6px;
+      border-top: 1px solid #120810;
+      flex-shrink: 0;
+      background: #080305;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+<!-- RATING SCREEN: Input daily energy rating (1-10) + context -->
+<div id="screen-rating" class="screen active">
+  <div class="hdr">
+    <div class="hdr-title">Energy Audit</div>
+    <div class="hdr-badge" id="rating-count">0</div>
+  </div>
+
+  <div id="rating-prompt">How's your energy right now?</div>
+
+  <div id="energy-scale">
+    <div class="energy-label">
+      <span>Low</span>
+      <span id="energy-display">5</span>
+      <span>High</span>
+    </div>
+    <div class="energy-slider" id="energy-slider">
+      <div class="energy-fill" id="energy-fill"></div>
+    </div>
+  </div>
+
+  <div id="context-input" aria-label="Context for energy rating">No context yet</div>
+
+  <div class="rating-note">Press and hold PTT to record context via STT</div>
+
+  <div class="hint">PTT = submit rating · Scroll = adjust energy level</div>
+</div>
+
+<!-- STATUS SCREEN: Daily entries and stats -->
+<div id="screen-status" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Your Energy Log</div>
+    <div class="hdr-badge" id="status-count">0</div>
+  </div>
+
+  <div id="status-content">
+    <div class="status-item" style="color: #999;">No entries yet. Record your energy levels to begin.</div>
+  </div>
+
+  <div class="hint">Scroll = browse · PTT = return</div>
+</div>
+
+<!-- ANALYSIS SCREEN: LLM insights after 7+ entries -->
+<div id="screen-analysis" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Your Patterns</div>
+    <div class="hdr-badge" id="analysis-count">0</div>
+  </div>
+
+  <div id="analysis-content">
+    <div style="text-align: center; padding: 20px; color: #999;">
+      Need more data. Record at least 7 energy entries to see insights.
+    </div>
+  </div>
+
+  <div class="hint">Scroll = browse · PTT = return</div>
+</div>
+
+<!-- CHART SCREEN: Canvas visualization of energy curve -->
+<div id="screen-chart" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Energy Curve</div>
+    <div class="hdr-badge">📈</div>
+  </div>
+
+  <canvas id="chart-canvas"></canvas>
+
+  <div class="hint">PTT = return</div>
+</div>
+
+<!-- SHARED SCRIPTS -->
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+"use strict";
+
+window.R1StatsConfig = {
+  appName: 'Energy Audit',
+  appIcon: '⚡',
+  version: '1.0.0',
+  xpPerSession: 5,
+  statKeys: [
+    { key: 'totalRatings', label: 'Total Ratings', icon: '📊' },
+    { key: 'avgEnergy', label: 'Avg Energy', icon: '💚', decimals: 1 },
+    { key: 'peakHour', label: 'Peak Hour', icon: '🔥' },
+  ],
+  levelTitles: [
+    [1, 'Aware'],
+    [5, 'Observer'],
+    [10, 'Analyst'],
+    [20, 'Optimizer'],
+  ],
+  achievements: [
+    { id: 'first_rating', name: 'First Reading', icon: '✨', rarity: 'common',
+      condition: (s) => s.totalRatings >= 1 },
+    { id: 'week_complete', name: 'Week Tracked', icon: '📅', rarity: 'uncommon',
+      condition: (s) => s.totalRatings >= 7 },
+    { id: 'pattern_found', name: 'Pattern Found', icon: '🔍', rarity: 'rare',
+      condition: (s) => s.totalRatings >= 14 },
+    { id: 'consistent', name: 'Consistent', icon: '🎯', rarity: 'epic',
+      condition: (s) => s.totalRatings >= 28 },
+  ],
+};
+
+(function() {
+"use strict";
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // STATE & STORAGE
+  // ─────────────────────────────────────────────────────────────────────────
+
+  let currentEnergy = 5;
+  let currentContext = '';
+  let recordedContext = 'No context yet';
+  let entries = [];
+  let stats = null;
+  let currentScreen = 'rating';
+  let sttActive = false;
+  let analysisData = null;
+
+  const STORAGE_KEY = 'energy-audit:entries';
+  const STATS_KEY = 'energy-audit:stats';
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // DOM SELECTORS
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const screenRating = document.getElementById('screen-rating');
+  const screenStatus = document.getElementById('screen-status');
+  const screenAnalysis = document.getElementById('screen-analysis');
+  const screenChart = document.getElementById('screen-chart');
+
+  const ratingPrompt = document.getElementById('rating-prompt');
+  const energySlider = document.getElementById('energy-slider');
+  const energyFill = document.getElementById('energy-fill');
+  const energyDisplay = document.getElementById('energy-display');
+  const contextInput = document.getElementById('context-input');
+  const ratingCount = document.getElementById('rating-count');
+  const statusCount = document.getElementById('status-count');
+  const analysisCount = document.getElementById('analysis-count');
+  const statusContent = document.getElementById('status-content');
+  const analysisContent = document.getElementById('analysis-content');
+  const chartCanvas = document.getElementById('chart-canvas');
+  const chartCtx = chartCanvas.getContext('2d');
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // UTILITIES
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function updateEnergyDisplay(value) {
+    currentEnergy = Math.max(1, Math.min(10, value));
+    energyDisplay.textContent = currentEnergy;
+    const pct = (currentEnergy - 1) / 9 * 100;
+    energyFill.style.width = pct + '%';
+  }
+
+  function getHourLabel(hour) {
+    if (hour === 0) return '12am';
+    if (hour === 12) return '12pm';
+    if (hour < 12) return hour + 'am';
+    return (hour - 12) + 'pm';
+  }
+
+  function formatTime(date) {
+    const h = date.getHours();
+    const m = date.getMinutes();
+    return getHourLabel(h) + ':' + String(m).padStart(2, '0');
+  }
+
+  function getHourBucket(date) {
+    return date.getHours();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // STORAGE
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async function loadEntries() {
+    try {
+      const raw = await R1.storageGet(STORAGE_KEY);
+      entries = raw ? JSON.parse(raw) : [];
+    } catch (_) {
+      entries = [];
+    }
+    return entries;
+  }
+
+  async function saveEntries() {
+    try {
+      await R1.storageSet(STORAGE_KEY, JSON.stringify(entries));
+    } catch (_) {}
+  }
+
+  async function addEntry(energy, context, timestamp) {
+    entries.push({
+      energy,
+      context: context || 'No context',
+      timestamp: timestamp || Date.now(),
+      hour: new Date(timestamp).getHours(),
+    });
+    await saveEntries();
+
+    // Update stats
+    await updateStats();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // STATS ENGINE
+  // ─────────────────────────────────────────────────────────────────────────
+
+  let statsEngine = null;
+
+  async function initStats() {
+    statsEngine = new R1Stats(R1StatsConfig);
+    await statsEngine.load();
+    return statsEngine;
+  }
+
+  async function updateStats() {
+    if (!statsEngine) return;
+
+    const totalRatings = entries.length;
+    const avgEnergy = entries.length > 0
+      ? entries.reduce((sum, e) => sum + e.energy, 0) / entries.length
+      : 0;
+
+    // Find peak hour
+    let peakHour = 0;
+    if (entries.length > 0) {
+      const hourTotals = {};
+      entries.forEach(e => {
+        hourTotals[e.hour] = (hourTotals[e.hour] || 0) + e.energy;
+      });
+      peakHour = Object.keys(hourTotals).reduce((a, b) =>
+        hourTotals[a] > hourTotals[b] ? a : b, 0);
+    }
+
+    await statsEngine.setStat('totalRatings', totalRatings);
+    await statsEngine.setStat('avgEnergy', avgEnergy);
+    await statsEngine.setStat('peakHour', peakHour);
+
+    // Check for new achievements
+    const newAchs = await statsEngine.checkAchievements();
+    for (const ach of newAchs) {
+      statsEngine.showUnlockToast(ach);
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // SCREEN: RATING
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function showRatingScreen() {
+    currentScreen = 'rating';
+    screenRating.classList.add('active');
+    screenStatus.classList.remove('active');
+    screenAnalysis.classList.remove('active');
+    screenChart.classList.remove('active');
+
+    ratingCount.textContent = entries.length;
+    updateEnergyDisplay(currentEnergy);
+  }
+
+  function setupRatingInput() {
+    // Slider click: set energy to click position
+    energySlider.addEventListener('click', (e) => {
+      const rect = energySlider.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const pct = Math.max(0, Math.min(1, x / rect.width));
+      const newEnergy = Math.round(pct * 9) + 1;
+      updateEnergyDisplay(newEnergy);
+    });
+  }
+
+  async function submitRating() {
+    const timestamp = Date.now();
+    const finalContext = recordedContext !== 'No context yet' ? recordedContext : '';
+
+    await addEntry(currentEnergy, finalContext, timestamp);
+
+    // Check if we have 7+ entries for analysis
+    if (entries.length >= 7) {
+      await generateAnalysis();
+    }
+
+    // Reset for next entry
+    currentEnergy = 5;
+    recordedContext = 'No context yet';
+    contextInput.textContent = recordedContext;
+
+    // Show status screen
+    showStatusScreen();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // SCREEN: STATUS (Daily Log)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function showStatusScreen() {
+    currentScreen = 'status';
+    screenRating.classList.remove('active');
+    screenStatus.classList.add('active');
+    screenAnalysis.classList.remove('active');
+    screenChart.classList.remove('active');
+
+    statusCount.textContent = entries.length;
+
+    // Render recent entries (last 10)
+    const recent = entries.slice(-10).reverse();
+    let html = '';
+
+    if (recent.length === 0) {
+      html = '<div class="status-item" style="color: #999;">No entries yet. Record your energy levels to begin.</div>';
+    } else {
+      html = recent.map(e => {
+        const date = new Date(e.timestamp);
+        const timeStr = formatTime(date);
+        const energyBar = '█'.repeat(e.energy) + '░'.repeat(10 - e.energy);
+        return `<div class="status-item">
+          <div class="status-label">${timeStr}</div>
+          <div class="status-value">${energyBar} ${e.energy}/10</div>
+          <div class="status-value" style="font-size: 9px; color: #888; margin-top: 2px;">${e.context}</div>
+        </div>`;
+      }).join('');
+    }
+
+    statusContent.innerHTML = html;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // LLM ANALYSIS: After 7+ entries
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async function generateAnalysis() {
+    if (entries.length < 7) return;
+
+    // Calculate hourly patterns
+    const hourlyData = {};
+    entries.forEach(e => {
+      if (!hourlyData[e.hour]) hourlyData[e.hour] = { sum: 0, count: 0 };
+      hourlyData[e.hour].sum += e.energy;
+      hourlyData[e.hour].count += 1;
+    });
+
+    const hourlyAvg = {};
+    Object.keys(hourlyData).forEach(hour => {
+      hourlyAvg[hour] = hourlyData[hour].sum / hourlyData[hour].count;
+    });
+
+    // Find peak/trough windows
+    const sortedHours = Object.entries(hourlyAvg)
+      .sort((a, b) => b[1] - a[1]);
+
+    const peakHours = sortedHours.slice(0, 2).map(([h]) => parseInt(h));
+    const troughHours = sortedHours.slice(-2).map(([h]) => parseInt(h));
+
+    // Build context for LLM
+    const avgEnergy = entries.reduce((sum, e) => sum + e.energy, 0) / entries.length;
+    const contexts = entries.map(e => e.context).filter(c => c && c !== 'No context');
+
+    const prompt = `Based on this person's energy tracking data:
+- Average energy level: ${avgEnergy.toFixed(1)}/10
+- Peak energy hours: ${peakHours.map(h => getHourLabel(h)).join(', ')}
+- Low energy hours: ${troughHours.map(h => getHourLabel(h)).join(', ')}
+- Common energy drains mentioned: ${contexts.slice(0, 3).join(', ') || 'none noted'}
+- Total entries logged: ${entries.length}
+
+Provide 2-3 actionable insights about their chronotype and optimal work/rest schedule. Keep it warm and supportive. Format as bullet points.`;
+
+    try {
+      const response = await R1.sendToLLM(prompt, {
+        speak: false,
+        systemPrompt: 'You are a wellness coach analyzing energy patterns. Be concise, warm, and encouraging.'
+      });
+
+      analysisData = {
+        peakHours: peakHours.map(h => getHourLabel(h)),
+        troughHours: troughHours.map(h => getHourLabel(h)),
+        avgEnergy: avgEnergy.toFixed(1),
+        insights: response,
+      };
+
+      // Speak the TTS summary
+      const ttsMsg = `Your peak energy is ${analysisData.peakHours.join(' and ')}. Avoid scheduling demanding work after ${troughHours[0] || 2}pm. ${response.substring(0, 150)}`;
+      await R1.speak(ttsMsg);
+
+    } catch (_) {
+      analysisData = {
+        peakHours: peakHours.map(h => getHourLabel(h)),
+        troughHours: troughHours.map(h => getHourLabel(h)),
+        avgEnergy: avgEnergy.toFixed(1),
+        insights: 'Keep tracking to reveal your energy patterns.',
+      };
+    }
+  }
+
+  function showAnalysisScreen() {
+    currentScreen = 'analysis';
+    screenRating.classList.remove('active');
+    screenStatus.classList.remove('active');
+    screenAnalysis.classList.add('active');
+    screenChart.classList.remove('active');
+
+    analysisCount.textContent = entries.length;
+
+    if (!analysisData || entries.length < 7) {
+      analysisContent.innerHTML = '<div style="text-align: center; padding: 20px; color: #999;">Need more data. Record at least 7 energy entries to see insights.</div>';
+      return;
+    }
+
+    const html = `
+      <div class="analysis-section">
+        <div class="analysis-title">Your Chronotype</div>
+        <div class="analysis-text">Peak hours: ${analysisData.peakHours.join(', ')}</div>
+        <div class="analysis-text">Low hours: ${analysisData.troughHours.join(', ')}</div>
+      </div>
+      <div class="analysis-section">
+        <div class="analysis-title">Energy Stats</div>
+        <div class="analysis-text">Average: ${analysisData.avgEnergy}/10</div>
+        <div class="analysis-text">Days tracked: ${entries.length}</div>
+      </div>
+      <div class="analysis-section">
+        <div class="analysis-title">Insights</div>
+        <div class="analysis-text">${analysisData.insights.replace(/\n/g, '<br>')}</div>
+      </div>
+    `;
+
+    analysisContent.innerHTML = html;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // SCREEN: CHART (Canvas visualization)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function drawEnergyChart() {
+    const w = chartCanvas.width;
+    const h = chartCanvas.height;
+
+    // Clear
+    chartCtx.fillStyle = '#0f0f0f';
+    chartCtx.fillRect(0, 0, w, h);
+
+    if (entries.length === 0) {
+      chartCtx.fillStyle = '#666';
+      chartCtx.font = '12px sans-serif';
+      chartCtx.textAlign = 'center';
+      chartCtx.fillText('No data yet', w / 2, h / 2);
+      return;
+    }
+
+    // Calculate hourly averages (0-23)
+    const hourlyData = Array(24).fill(null).map(() => ({ sum: 0, count: 0 }));
+    entries.forEach(e => {
+      hourlyData[e.hour].sum += e.energy;
+      hourlyData[e.hour].count += 1;
+    });
+
+    const hourlyAvg = hourlyData.map(h => h.count > 0 ? h.sum / h.count : null);
+
+    // Plot with teal line
+    const padding = 8;
+    const graphW = w - padding * 2;
+    const graphH = h - padding * 2;
+
+    // Draw grid
+    chartCtx.strokeStyle = '#1a1a1a';
+    chartCtx.lineWidth = 1;
+    for (let i = 0; i <= 5; i++) {
+      const y = padding + (graphH / 5) * i;
+      chartCtx.beginPath();
+      chartCtx.moveTo(padding, y);
+      chartCtx.lineTo(w - padding, y);
+      chartCtx.stroke();
+    }
+
+    // Draw line
+    chartCtx.strokeStyle = '#1D9E75';
+    chartCtx.lineWidth = 2;
+    chartCtx.beginPath();
+
+    let firstPoint = true;
+    for (let hour = 0; hour < 24; hour++) {
+      const val = hourlyAvg[hour];
+      if (val === null) continue;
+
+      const x = padding + (graphW / 23) * hour;
+      const y = h - padding - (graphH / 10) * val;
+
+      if (firstPoint) {
+        chartCtx.moveTo(x, y);
+        firstPoint = false;
+      } else {
+        chartCtx.lineTo(x, y);
+      }
+    }
+    chartCtx.stroke();
+
+    // Draw hour labels at bottom (every 6 hours)
+    chartCtx.fillStyle = '#666';
+    chartCtx.font = '9px sans-serif';
+    chartCtx.textAlign = 'center';
+    for (let hour = 0; hour < 24; hour += 6) {
+      const x = padding + (graphW / 23) * hour;
+      chartCtx.fillText(getHourLabel(hour), x, h - 1);
+    }
+  }
+
+  function showChartScreen() {
+    currentScreen = 'chart';
+    screenRating.classList.remove('active');
+    screenStatus.classList.remove('active');
+    screenAnalysis.classList.remove('active');
+    screenChart.classList.add('active');
+
+    drawEnergyChart();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // SPEECH-TO-TEXT: Context recording
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async function recordContext() {
+    if (sttActive) return;
+    sttActive = true;
+    contextInput.textContent = 'Recording...';
+    R1.setLED('amber', { pulseMs: 100 });
+
+    try {
+      const prompt = 'What\'s affecting your energy right now? Be brief.';
+      const response = await R1.sendToLLM(prompt, { speak: true });
+      recordedContext = response.trim().substring(0, 100) || 'No context recorded';
+      contextInput.textContent = recordedContext;
+      R1.setLED('green', { pulseMs: 200 });
+    } catch (_) {
+      recordedContext = 'Recording failed';
+      contextInput.textContent = recordedContext;
+      R1.setLED('red', { pulseMs: 200 });
+    }
+
+    sttActive = false;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // EVENT HANDLERS
+  // ─────────────────────────────────────────────────────────────────────────
+
+  function onSideClick() {
+    if (currentScreen === 'rating') {
+      submitRating();
+    } else if (currentScreen === 'status') {
+      showRatingScreen();
+    } else if (currentScreen === 'analysis') {
+      showRatingScreen();
+    } else if (currentScreen === 'chart') {
+      showRatingScreen();
+    }
+  }
+
+  function onLongPress() {
+    if (currentScreen === 'rating') {
+      recordContext();
+    } else {
+      showRatingScreen();
+    }
+  }
+
+  // Two-tap: cycle through screens (rating → status → analysis → chart → rating)
+  function onDoubleTap() {
+    if (currentScreen === 'rating') showStatusScreen();
+    else if (currentScreen === 'status') showAnalysisScreen();
+    else if (currentScreen === 'analysis') showChartScreen();
+    else if (currentScreen === 'chart') showRatingScreen();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // PLUGIN MESSAGE HANDLER
+  // ─────────────────────────────────────────────────────────────────────────
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'scrollUp') {
+      if (currentScreen !== 'rating') return;
+      updateEnergyDisplay(currentEnergy + 1);
+    } else if (data.type === 'scrollDown') {
+      if (currentScreen !== 'rating') return;
+      updateEnergyDisplay(currentEnergy - 1);
+    }
+  };
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // INITIALIZATION
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async function init() {
+    // Load entries and stats
+    await loadEntries();
+    await initStats();
+
+    // Generate analysis if we have 7+ entries and haven't yet
+    if (entries.length >= 7 && !analysisData) {
+      await generateAnalysis();
+    }
+
+    // Setup input handlers
+    setupRatingInput();
+
+    // Register PTT handlers
+    R1.onPTT({
+      onPress: onSideClick,
+      onLong: onLongPress,
+    });
+
+    // Register double-tap
+    R1.onDoublePTT(onDoubleTap);
+
+    // Show initial screen
+    showRatingScreen();
+  }
+
+  init();
+
+})();
+</script>
+
+</body>
+</html>

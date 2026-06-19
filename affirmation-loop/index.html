@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Affirmation Loop</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #1a2238, #06080e); color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 34px; margin-top: 16px; }
+#text { font-size: 15px; line-height: 1.45; color: #e8e0f0; text-align: center; padding: 14px 20px; min-height: 80px; font-style: italic; }
+#timer { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: #c8a0e6; margin-top: 4px; }
+#status { font-size: 11px; color: #7a6a8a; margin-top: 4px; letter-spacing: 0.08em; text-transform: uppercase; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #5a4a6a; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🌿</div>
+<div id="text">Press play to begin a flow of gentle affirmations.</div>
+<div id="timer">00:00</div>
+<div id="status">paused</div>
+<div id="hint">PTT = play/pause · scroll = skip</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'affirmation-loop', appName: 'Affirmation Loop', appIcon: '🌿' };
+(function(){"use strict";
+  const AFF = [
+    'You are enough, exactly as you are.','You bring value to the people around you.','You are growing every day.',
+    'You deserve kindness, especially from yourself.','You are capable of hard things.','You radiate calm and confidence.',
+    'You are worthy of love and respect.','You trust yourself to make good choices.','You are stronger than your worries.',
+    'You give yourself permission to rest.','You are proud of how far you have come.','You choose progress over perfection.',
+    'You are safe in this moment.','You let go of what you cannot control.','You speak to yourself with compassion.',
+    'You are focused and clear.','You handle whatever today brings.','You are surrounded by quiet support.',
+    'You honor your feelings without judgment.','You are patient with your process.','You breathe in peace, breathe out doubt.',
+    'You are bold and capable.','You belong here.','You forgive yourself for past mistakes.','You are creative and resourceful.',
+    'You make decisions with ease.','You are deeply and completely accepted.','You welcome joy into your day.',
+    'You are resilient and adaptable.','You trust the timing of your life.','You are gentle with your mistakes.',
+    'You bring light into rooms.','You are grounded and steady.','You allow yourself to receive.',
+    'You are healthier every day.','You face challenges with grace.','You are open to good things.',
+    'You believe in your own potential.','You are calm, centered, and clear.','You are a good person doing your best.',
+    'You let your guard down and relax.','You are energized and alive.','You honor your boundaries with love.',
+    'You are present in the now.','You celebrate small wins.','You are kind to your body.',
+    'You see the good in yourself.','You are exactly where you need to be.','You are whole.','You are loved.','You persist with quiet strength.'
+  ];
+  const $text = document.getElementById('text');
+  const $timer = document.getElementById('timer');
+  const $status = document.getElementById('status');
+  let i = 0, playing = false, loopT = null, startTs = 0, acc = 0, amb = null, aCtx = null, blinkStop = null;
+
+  function fmt(ms){ const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+  function show(){ $text.textContent = AFF[i % AFF.length]; }
+
+  function ambStart(){
+    try {
+      aCtx = new (window.AudioContext || window.webkitAudioContext)();
+      amb = aCtx.createOscillator(); const g = aCtx.createGain();
+      amb.type = 'sine'; amb.frequency.value = 110; g.gain.value = 0.05;
+      amb.connect(g); g.connect(aCtx.destination); amb.start();
+    } catch(e){}
+  }
+  function ambStop(){ try { amb.stop(); aCtx.close(); } catch(e){} amb = null; aCtx = null; }
+
+  function nextAff(){
+    i++; show();
+    speak(AFF[i % AFF.length]);
+  }
+
+  function play(){
+    if (playing) return;
+    playing = true; startTs = Date.now(); $status.textContent = 'playing';
+    show(); speak(AFF[i % AFF.length]);
+    ambStart();
+    loopT = setInterval(nextAff, 11000);
+    blinkStop = blinkLED('amber', { intervalMs: 900, count: 99 });
+  }
+  function pause(){
+    if (!playing) return;
+    playing = false; acc += Date.now() - startTs;
+    if (loopT){ clearInterval(loopT); loopT = null; }
+    ambStop(); if (blinkStop){ blinkStop(); blinkStop = null; }
+    setLED('off'); $status.textContent = 'paused';
+  }
+
+  setInterval(function(){ if (playing) $timer.textContent = fmt(acc + (Date.now()-startTs)); }, 500);
+
+  document.addEventListener('sideClick', function(){ playing ? pause() : play(); });
+  document.addEventListener('scrollUp',   function(){ if(!playing) return;
+    i = (i + AFF.length - 2) % AFF.length;
+    nextAff();
+  });
+  document.addEventListener('scrollDown', function(){ if(!playing) return;
+    nextAff();
+  });
+
+  show();
+})();
+</script>
+</body>
+</html>

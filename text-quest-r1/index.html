@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Text Quest R1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0a; color:#e8e8e8;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 7px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a6a3a; flex-shrink:0; }
+#room-name { color:#c8a84a; font-weight:700; }
+.stat { display:flex; gap:8px; align-items:center; }
+.stat-pill { font-size:9px; padding:1px 5px; border-radius:6px; background:#151515; color:#9a9a9a; }
+.body { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+#text-area { flex:1; overflow-y:auto; padding:7px 8px; scrollbar-width:none; font-size:13px; line-height:1.45; color:#d8d8d8; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .npc { color:#8fb0e0; font-style:italic; }
+#text-area .you { color:#c8a84a; }
+#text-area .sys { color:#888; font-size:11px; }
+#choices { flex-shrink:0; border-top:1px solid #222; background:#0c0c0c; padding:4px; display:flex; flex-direction:column; gap:3px; max-height:96px; overflow:hidden; }
+.choice { min-height:28px; padding:5px 7px; border-radius:4px; border:1px solid #2a2a2a; background:#141414; font-size:11px; color:#b0b0b0; display:flex; align-items:center; gap:6px; transition:background 0.12s, border-color 0.12s; }
+.choice.cur { background:#2a2010; border-color:#7a5a20; color:#e8d090; }
+.choice .num { font-size:9px; color:#7a5a20; font-weight:700; min-width:10px; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#666; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; letter-spacing:0.03em; }
+#listen { display:none; position:absolute; top:30px; right:8px; width:12px; height:12px; border-radius:50%; background:#c8a84a; animation:p 0.8s infinite; }
+#listen.on { display:block; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+</style>
+</head>
+<body>
+<div class="hdr">
+  <span id="room-name">Dungeon Gate</span>
+  <span class="stat">
+    <span class="stat-pill" id="hp-pill">HP 20</span>
+    <span class="stat-pill" id="inv-pill">Inv 0</span>
+  </span>
+</div>
+<div class="body">
+  <div id="text-area"></div>
+  <div id="choices"></div>
+</div>
+<div id="listen"></div>
+<div class="hint" id="hint">scroll=browse &middot; PTT=do &middot; hold=speak</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Text Quest R1', appIcon:'⚔', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const SYS = "You are the narrator of a classic fantasy text adventure (Zork-style). Keep responses vivid but SHORT: 1-3 sentences of scene description, then on a new line list 3 short player actions prefixed 'A:' 'B:' 'C:'. Track the player's room, inventory, and HP internally from their messages. If the player takes damage, say so. If they die, end with 'GAME OVER'. Never break character.";
+
+  let state = { room:'Dungeon Gate', inventory:[], hp:20, log:[], choices:[], cur:0, busy:false };
+
+  async function load() {
+    try {
+      const s = await R1.storageGet('tq1-state');
+      if (s) state = Object.assign(state, s);
+    } catch(e){}
+  }
+  async function save() {
+    try { await R1.storageSet('tq1-state', { room:state.room, inventory:state.inventory, hp:state.hp, log:state.log.slice(-20) }); } catch(e){}
+  }
+
+  function render() {
+    $('room-name').textContent = state.room || 'Unknown';
+    $('hp-pill').textContent = 'HP ' + state.hp;
+    $('inv-pill').textContent = 'Inv ' + state.inventory.length;
+    const ta = $('text-area');
+    ta.innerHTML = state.log.slice(-30).map((l) => {
+      if (l.k === 'npc') return '<div class="npc">' + esc(l.t) + '</div>';
+      if (l.k === 'you') return '<div class="you">&gt; ' + esc(l.t) + '</div>';
+      return '<div class="sys">' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+    const c = $('choices');
+    c.innerHTML = '';
+    state.choices.forEach((ch, i) => {
+      const d = document.createElement('div');
+      d.className = 'choice' + (i === state.cur ? ' cur' : '');
+      d.innerHTML = '<span class="num">' + 'ABC'[i] + '</span><span>' + esc(ch) + '</span>';
+      c.appendChild(d);
+    });
+  }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  function parseChoices(text) {
+    const out = [];
+    const m = text.match(/A:\s*([^\n]+)/i); if (m) out.push(m[1].trim());
+    const m2 = text.match(/B:\s*([^\n]+)/i); if (m2) out.push(m2[1].trim());
+    const m3 = text.match(/C:\s*([^\n]+)/i); if (m3) out.push(m3[1].trim());
+    const scene = text.replace(/^[^]*?\n?(A:|B:|C:)/, '').replace(/(A:|B:|C:)[^\n]*/g,'').trim() || text.replace(/(A:|B:|C:)[^\n]*/g,'').trim();
+    return { scene: scene || text, choices: out };
+  }
+
+  async function narrate(text) {
+    if (state.busy) return;
+    state.busy = true;
+    state.log.push({ k:'you', t:text });
+    render();
+    R1.setLED('blue');
+    let resp = '';
+    try {
+      const payload = { message: buildPrompt(text), wantsR1Response:false, systemPrompt: SYS };
+      const r = await window.creation.sendMessage(payload);
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp = ''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The dungeon is silent. You hear only your own breath.';
+    const pc = parseChoices(resp);
+    state.log.push({ k:'npc', t: pc.scene });
+    state.choices = pc.choices.length ? pc.choices.slice(0,3) : ['look around','move forward','wait'];
+    state.cur = 0;
+    if (/GAME OVER/i.test(resp)) {
+      state.log.push({k:'sys', t:'== GAME OVER == hold PTT to restart'});
+      state.hp = 0;
+    }
+    state.busy = false;
+    render();
+    save();
+    await R1.speak(pc.scene);
+  }
+
+  function buildPrompt(action) {
+    const inv = state.inventory.length ? state.inventory.join(', ') : 'empty hands';
+    return `STATE: room="${state.room}" HP=${state.hp} inventory=[${inv}]\nPLAYER ACTION: ${action}\nNarrate the outcome (1-3 sentences) then offer exactly 3 short actions (A:/B:/C:). Update the implied room/HP/inventory in your narration if they change.`;
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ fallbackSTT(); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  function fallbackSTT() {
+    setTimeout(() => {
+      $('listen').classList.remove('on');
+      handleTranscript('');
+    }, 1200);
+  }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      $('listen').classList.remove('on');
+      handleTranscript(data.transcript || '');
+    }
+  };
+  function handleTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) {
+      $('hint').textContent = 'did not catch - hold to speak again';
+      setTimeout(() => $('hint').textContent = 'scroll=browse \u00b7 PTT=do \u00b7 hold=speak', 2000);
+      return;
+    }
+    narrate(txt);
+  }
+
+  async function newGame() {
+    state = { room:'Dungeon Gate', inventory:[], hp:20, log:[{k:'sys',t:'A new quest begins...'}], choices:[], cur:0, busy:false };
+    render(); save();
+    await narrate('I wake at the gate of a forgotten dungeon. What do I see?');
+  }
+
+  window.addEventListener('sideClick', () => {
+    if (state.hp <= 0) {
+      newGame();
+      return;
+    }
+    if (state.busy) return;
+    if (state.choices.length) narrate(state.choices[state.cur] || 'look around');
+  });
+  window.addEventListener('longPressStart', () => {
+    if (state.busy) return;
+    if (state.hp <= 0) {
+      newGame();
+      return;
+    }
+    startSTT();
+  });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+  window.addEventListener('scrollUp', () => {
+    if(state.choices.length){
+      state.cur = (state.cur - 1 + state.choices.length) % state.choices.length;
+      render();
+    }
+  });
+  window.addEventListener('scrollDown', () => {
+    if(state.choices.length){
+      state.cur = (state.cur + 1) % state.choices.length;
+      render();
+    }
+  });
+
+  function init() {
+    render();
+    if (!state.log.length) newGame();
+    else {
+      render();
+      R1.speak('Welcome back, adventurer.');
+    }
+  }
+  load().then(init);
+})();
+</script>
+</body>
+</html>

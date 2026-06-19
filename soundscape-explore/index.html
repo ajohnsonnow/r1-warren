@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Soundscape Explore</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #hud {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 12px;
+            z-index: 10;
+        }
+        #score {
+            font-weight: bold;
+            color: #0f0;
+            margin-bottom: 4px;
+        }
+        #status {
+            font-size: 11px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+        <div id="score">Score: 0</div>
+        <div id="status">Listening...</div>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "soundscape-explore",
+            category: "games",
+            events: ["scene_identified", "scene_complete", "perfect_score"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const scoreEl = document.getElementById('score');
+            const statusEl = document.getElementById('status');
+
+            canvas.width = 240;
+            canvas.height = 282;
+
+            const SOUNDSCAPES = [
+                {
+                    name: 'Forest Storm',
+                    description: 'Heavy rain, distant thunder, wind through trees',
+                    colors: ['#2d5016', '#1a3a0f', '#3d6b1f'],
+                    sounds: ['rain', 'thunder', 'wind']
+                },
+                {
+                    name: 'City Street',
+                    description: 'Traffic, crowd murmur, car horn, footsteps',
+                    colors: ['#333333', '#4a4a4a', '#666666'],
+                    sounds: ['traffic', 'voices', 'horn']
+                },
+                {
+                    name: 'Ocean Waves',
+                    description: 'Crashing waves, seagulls, wind, surf',
+                    colors: ['#0047ab', '#1e90ff', '#87ceeb'],
+                    sounds: ['waves', 'gulls', 'wind']
+                },
+                {
+                    name: 'Coffee Shop',
+                    description: 'Chatter, espresso machine, background music, cups clinking',
+                    colors: ['#8b4513', '#a0522d', '#cd853f'],
+                    sounds: ['voices', 'machine', 'cups']
+                },
+                {
+                    name: 'Mountain Peak',
+                    description: 'Strong wind, distant echoes, silence, breathing',
+                    colors: ['#808080', '#696969', '#a9a9a9'],
+                    sounds: ['wind', 'echo', 'silence']
+                },
+                {
+                    name: 'Market Bazaar',
+                    description: 'Vendor calls, bargaining, bells, exotic music',
+                    colors: ['#8b0000', '#ff6b6b', '#ffd700'],
+                    sounds: ['calls', 'bells', 'music']
+                },
+                {
+                    name: 'Hospital',
+                    description: 'Beeping monitors, gentle footsteps, hushed voices, pages',
+                    colors: ['#ffffff', '#f0f8ff', '#dcdcdc'],
+                    sounds: ['beeps', 'pages', 'whispers']
+                },
+                {
+                    name: 'Train Station',
+                    description: 'Train whistle, announcements, squealing brakes, chatter',
+                    colors: ['#2f4f4f', '#556b2f', '#8b7355'],
+                    sounds: ['whistle', 'rails', 'brakes']
+                },
+                {
+                    name: 'Garden',
+                    description: 'Birds chirping, gentle breeze, water fountain, insects',
+                    colors: ['#228b22', '#32cd32', '#90ee90'],
+                    sounds: ['birds', 'breeze', 'water']
+                },
+                {
+                    name: 'Office',
+                    description: 'Keyboard typing, printer, phone ringing, air conditioning',
+                    colors: ['#f5f5f5', '#e8e8e8', '#c0c0c0'],
+                    sounds: ['typing', 'phones', 'hvac']
+                }
+            ];
+
+            let gameState = {
+                round: 0,
+                score: 0,
+                currentScene: null,
+                guessed: false,
+                roundsComplete: 0
+            };
+
+            function playAmbient() {
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+                    // Play multiple tones to simulate ambient sound
+                    const tones = [200, 220, 240, 260];
+                    tones.forEach((freq, i) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+
+                        osc.frequency.value = freq;
+                        osc.type = 'sine';
+                        gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 2);
+
+                        osc.start(audioCtx.currentTime + i * 0.1);
+                        osc.stop(audioCtx.currentTime + 2);
+                    });
+                } catch(e) {}
+            }
+
+            function newRound() {
+                gameState.currentScene = SOUNDSCAPES[Math.floor(Math.random() * SOUNDSCAPES.length)];
+                gameState.guessed = false;
+                gameState.round++;
+
+                statusEl.textContent = 'Listening to soundscape...';
+                playAmbient();
+
+                setTimeout(() => {
+                    statusEl.textContent = 'Where are you?';
+                }, 1500);
+            }
+
+            function checkGuess(guess) {
+                if (gameState.guessed) return;
+                gameState.guessed = true;
+
+                const similarity = guess.toLowerCase().includes(gameState.currentScene.name.toLowerCase().split(' ')[0]);
+
+                if (similarity) {
+                    gameState.score += 100;
+                    gameState.roundsComplete++;
+                    R1.blinkLED('green');
+                    statusEl.textContent = `Correct! ${gameState.currentScene.name}`;
+                    if (window.R1TipJar) window.R1TipJar.recordWin();
+                } else {
+                    R1.blinkLED('red');
+                    statusEl.textContent = `It was: ${gameState.currentScene.name}`;
+                }
+
+                scoreEl.textContent = `Score: ${gameState.score}`;
+
+                if (gameState.round < 10) {
+                    setTimeout(newRound, 2000);
+                } else {
+                    statusEl.textContent = 'Game Over!';
+                }
+            }
+
+            function draw() {
+                if (!gameState.currentScene) {
+                    ctx.fillStyle = '#0a0a0a';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+
+                const colors = gameState.currentScene.colors;
+                for (let i = 0; i < canvas.height; i++) {
+                    ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+                    ctx.fillRect(0, i, canvas.width, 1);
+                }
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Soundscape', canvas.width / 2, canvas.height / 2 - 20);
+                ctx.font = '12px Arial';
+                ctx.fillText(`Round ${gameState.round}/10`, canvas.width / 2, canvas.height / 2 + 20);
+            }
+
+            function init() {
+                newRound();
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick' && !gameState.guessed) {
+                        statusEl.textContent = 'Listening to your answer...';
+                        R1.startSTT((results) => {
+                            if (results && results.length > 0) {
+                                checkGuess(results[0]);
+                            }
+                        });
+                    }
+                };
+
+                function animate() {
+                    draw();
+                    requestAnimationFrame(animate);
+                }
+                animate();
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

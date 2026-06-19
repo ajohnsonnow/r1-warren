@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Band Name Generator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #2a1a1a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #4a2a2a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 13px; line-height: 1.6; }
+        .genre-title { color: #ff6b6b; font-weight: bold; margin: 8px 0; font-size: 14px; }
+        .band-name { color: #4ecdc4; margin: 4px 0; }
+        .band-name.current { color: #ffd700; background: #333; padding: 4px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #1a0a0a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">🎸 BAND NAME GEN</div>
+        <div id="display"></div>
+        <div id="status">⬆️ ⬇️ = genre | Click = generate</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            genres: ['Metal', 'Indie', 'Jazz', 'Country', 'Electronic', 'Classical', 'Punk', 'Soul'],
+            selectedGenre: 0,
+            bandNames: [],
+            currentBandIndex: 0,
+            savedNames: [],
+            phase: 'ready'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = `<div class="genre-title">${state.genres[state.selectedGenre]}</div>`;
+
+            if (state.bandNames.length === 0) {
+                html += '<div style="color:#aaa; text-align:center; padding:50px 8px;">Click side to generate band names</div>';
+            } else {
+                state.bandNames.forEach((name, i) => {
+                    const className = i === state.currentBandIndex ? 'band-name current' : 'band-name';
+                    const marker = i === state.currentBandIndex ? '→ ' : '   ';
+                    const saved = state.savedNames.includes(name) ? '★ ' : '  ';
+                    html += `<div class="${className}">${saved}${marker}${name}</div>`;
+                });
+            }
+            html += `<div style="color:#666; margin-top:6px; font-size:10px;">Saved: ${state.savedNames.length}</div>`;
+            display.innerHTML = html;
+        }
+
+        function cycleGenre(dir) {
+            state.selectedGenre = (state.selectedGenre + dir + state.genres.length) % state.genres.length;
+            state.bandNames = [];
+            state.currentBandIndex = 0;
+            updateDisplay();
+            updateStatus(state.genres[state.selectedGenre]);
+        }
+
+        function generateBands() {
+            state.phase = 'generating';
+            updateStatus('Generating...');
+            const genre = state.genres[state.selectedGenre];
+
+            try {
+                const prompt = `Generate 5 creative band names for a ${genre} band. One name per line, just the name.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishGeneration([]), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            finishGeneration(msg.llmResponse.split('\n').filter(n => n.trim()).slice(0, 5));
+                        }
+                    };
+                } else {
+                    const samples = {
+                        Metal: ['Iron Veil', 'Crimson Hammer', 'Void Beast', 'Thunderhead', 'Blackened Sky'],
+                        Indie: ['Velvet Echo', 'Neon Dreams', 'Paper Tigers', 'Cosmic Dust', 'Fading Light'],
+                        Jazz: ['Blue Notes', 'Swing Theory', 'Jazz Pulse', 'Smooth Vibe', 'Syncopation'],
+                        Country: ['Dusty Roads', 'Honky Tonk', 'Prairie Wind', 'Whiskey Heart', 'Sunset Valley'],
+                        Electronic: ['Pixel Dust', 'Cyber Pulse', 'Neon Code', 'Digital Sky', 'Synth Wave'],
+                        Classical: ['Maestro', 'Symphony', 'Harmony Five', 'Crescendo', 'Opus Solo'],
+                        Punk: ['Raw Chaos', 'Rebel Yell', 'Circuit Breaker', 'Concrete Jungle', 'Reckless'],
+                        Soul: ['Soul Deep', 'Heart & Groove', 'Silky Smooth', 'Rhythm Divine', 'Soulmates']
+                    };
+                    finishGeneration(samples[genre] || ['Unknown Band']);
+                }
+            } catch (e) {
+                finishGeneration([]);
+            }
+        }
+
+        function finishGeneration(names) {
+            state.bandNames = names.map(n => n.trim()).filter(n => n);
+            state.currentBandIndex = 0;
+            state.phase = 'ready';
+            updateDisplay();
+            updateStatus('⬆️⬇️ = browse | Long press = save');
+            if (state.bandNames.length > 0) {
+                speakBand();
+            }
+        }
+
+        function nextBand() {
+            if (state.bandNames.length > 0) {
+                state.currentBandIndex = (state.currentBandIndex + 1) % state.bandNames.length;
+                updateDisplay();
+                speakBand();
+            }
+        }
+
+        function prevBand() {
+            if (state.bandNames.length > 0) {
+                state.currentBandIndex = (state.currentBandIndex - 1 + state.bandNames.length) % state.bandNames.length;
+                updateDisplay();
+                speakBand();
+            }
+        }
+
+        function speakBand() {
+            if (state.bandNames.length > 0) {
+                const name = state.bandNames[state.currentBandIndex];
+                const utterance = new SpeechSynthesisUtterance(name);
+                utterance.rate = 1;
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        function saveBand() {
+            if (state.bandNames.length > 0) {
+                const name = state.bandNames[state.currentBandIndex];
+                const idx = state.savedNames.indexOf(name);
+                if (idx >= 0) {
+                    state.savedNames.splice(idx, 1);
+                } else {
+                    state.savedNames.push(name);
+                }
+                updateDisplay();
+            }
+        }
+
+        function generateBio() {
+            if (state.bandNames.length > 0 && state.savedNames.length > 0) {
+                const name = state.savedNames[0];
+                const genre = state.genres[state.selectedGenre];
+                const prompt = `Write a short band bio (2-3 sentences) for a ${genre} band called "${name}". Make it compelling.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            const utterance = new SpeechSynthesisUtterance(msg.llmResponse);
+                            utterance.rate = 0.95;
+                            speechSynthesis.speak(utterance);
+                        }
+                    };
+                }
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick.scrollUp = () => cycleGenre(-1);
+            R1.sideClick.scrollDown = () => cycleGenre(1);
+            R1.sideClick = generateBands;
+            R1.sideClick.longPressStart = saveBand;
+            R1.sideClick.doubleSideClick = generateBio;
+            updateDisplay();
+            updateStatus(state.genres[state.selectedGenre]);
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

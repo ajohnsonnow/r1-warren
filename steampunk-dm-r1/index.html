@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+  <title>Steampunk DM</title>
+  <script src="../tools/shared/r1-sdk-helpers.js"></script>
+  <script src="../tools/shared/r1-stats-engine.js"></script>
+  <script src="../tools/shared/r1-backend-client.js"></script>
+  <script src="../tools/shared/r1-tipjar.js"></script>
+  <script src="../tools/shared/r1-gamification.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 240px; height: 282px; overflow: hidden; background: #14100a; color: #e8c8a0; font-family: serif; }
+
+    #scene-img { display: block; width: 240px; height: 200px; object-fit: cover; background: #000; }
+
+    #scene-label {
+      position: absolute; top: 170px; left: 0; right: 0;
+      text-align: center; font-size: 11px; font-weight: bold;
+      color: #ffd0a0; text-shadow: 0 1px 3px #000;
+      padding: 2px 4px;
+    }
+
+    #status-bar {
+      position: absolute; top: 200px; left: 0; right: 0; height: 32px;
+      background: rgba(20,16,10,0.88);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 11px;
+      border-bottom: 1px solid #b87333;
+    }
+    #hp-text { color: #e0a060; }
+    #gold-text { color: #ffc040; }
+    #loc-text { color: #b87333; }
+
+    #choices {
+      position: absolute; top: 232px; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; background: #1c1610;
+    }
+    .choice-btn {
+      display: block; width: 100%; min-height: 44px; padding: 10px 8px;
+      background: #241c12; border: none; border-bottom: 1px solid #362a1c;
+      color: #e8c8a0; font-size: 11px; text-align: left; cursor: pointer; font-family: serif;
+    }
+    .choice-btn.active { background: #3a2a14; color: #ffc040; }
+    .choice-btn:active { background: #4a361c; }
+
+    #sheet-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(14,10,6,0.96); padding: 12px; overflow-y: auto;
+      font-size: 11px; line-height: 1.6; z-index: 10; font-family: serif;
+    }
+    #sheet-overlay h2 { font-size: 13px; margin-bottom: 8px; color: #b87333; }
+    #sheet-close {
+      display: block; width: 100%; min-height: 44px; margin-top: 12px;
+      background: #b87333; border: none; color: #14100a; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+
+    #loading {
+      display: none; position: absolute; inset: 0;
+      background: rgba(0,0,0,0.6); align-items: center; justify-content: center;
+      font-size: 12px; color: #b87333; z-index: 5;
+    }
+    #loading.show { display: flex; }
+  </style>
+</head>
+<body>
+
+  <img id="scene-img" src="" alt="scene" width="240" height="200">
+  <div id="scene-label">Steampunk DM</div>
+
+  <div id="status-bar">
+    <span id="hp-text">HP:20/20</span>
+    <span id="loc-text">Neo-London</span>
+    <span id="gold-text">G:0</span>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="sheet-overlay">
+    <h2>Tinker's Ledger</h2>
+    <div id="sheet-content"></div>
+    <button id="sheet-close">Close</button>
+  </div>
+
+  <div id="loading">Engaging gears...</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const R1StatsConfig = {
+    appId: 'steampunk-dm-r1',
+    appName: 'Steampunk DM',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+
+  const THEME = 'Victorian steampunk - airships, clockwork automata, mad inventors, class struggle, British Empire with steam-powered technology';
+  const IMAGE_STYLE = 'steampunk Victorian brass gears airship dramatic clouds industrial';
+  const AMBIENT_FREQ_A = 45;
+  const AMBIENT_FREQ_B = 90;
+  const STARTING_LOCATION = 'Cogsworth Airship Terminal, Neo-London, 1887';
+
+  const DEFAULT_STATE = {
+    hp: 20, maxHp: 20, gold: 0, level: 1, xp: 0,
+    location: STARTING_LOCATION,
+    inventory: [], questFlags: {}, log: [],
+    characterClass: 'tinker'
+  };
+
+  let state = loadState();
+  let prevFlagKeys = Object.keys(state.questFlags);
+  let ledInventTimer = null;
+  let lastNarration = '';
+  let selectedChoice = 0;
+  let choices = [];
+  let imageCache = {};
+  let sheetOpen = false;
+
+  function loadState() {
+    const raw = R1.storageGet('state_' + R1StatsConfig.appId);
+    if (!raw) return Object.assign({}, DEFAULT_STATE);
+    try { return JSON.parse(raw); } catch (e) { return Object.assign({}, DEFAULT_STATE); }
+  }
+
+  function saveState() {
+    R1.storageSet('state_' + R1StatsConfig.appId, JSON.stringify(state));
+  }
+
+  let ambientCtx = null;
+
+  function startAmbient() {
+    if (ambientCtx) return;
+    try {
+      ambientCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const gain = ambientCtx.createGain();
+      gain.connect(ambientCtx.destination);
+      gain.gain.value = 0.035;
+      const oA = ambientCtx.createOscillator();
+      oA.type = 'sine'; oA.frequency.value = AMBIENT_FREQ_A; oA.connect(gain); oA.start();
+      const oB = ambientCtx.createOscillator();
+      oB.type = 'triangle'; oB.frequency.value = AMBIENT_FREQ_B; oB.connect(gain); oB.start();
+    } catch (e) {}
+  }
+
+  function playSFX(type) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const sfxMap = {
+        sword:      { type: 'sawtooth', startFreq: 800,  endFreq: 100,  dur: 0.3, g: 0.3  },
+        footstep:   { type: 'sine',     startFreq: 80,   endFreq: 80,   dur: 0.1, g: 0.15 },
+        magic:      { type: 'sine',     startFreq: 2000, endFreq: 4000, dur: 0.5, g: 0.2  },
+        door_creak: { type: 'sawtooth', startFreq: 200,  endFreq: 60,   dur: 1.0, g: 0.2  },
+        victory:    { type: 'sine',     startFreq: 523,  endFreq: 784,  dur: 0.6, g: 0.25 },
+        hurt:       { type: 'sawtooth', startFreq: 300,  endFreq: 80,   dur: 0.2, g: 0.3  },
+        gold:       { type: 'sine',     startFreq: 1046, endFreq: 1046, dur: 0.15, g: 0.2 },
+        steam:      { type: 'sawtooth', startFreq: 500,  endFreq: 120,  dur: 0.5, g: 0.18 },
+        gear_click: { type: 'sine',     startFreq: 1200, endFreq: 1200, dur: 0.05, g: 0.22 }
+      };
+      const s = sfxMap[type] || sfxMap.footstep;
+      osc.type = s.type;
+      osc.frequency.setValueAtTime(s.startFreq, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(s.endFreq, 1), ctx.currentTime + s.dur);
+      gain.gain.setValueAtTime(s.g, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + s.dur);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + s.dur);
+    } catch (e) {}
+  }
+
+  function healthLED() {
+    const pct = state.hp / state.maxHp;
+    if (state.hp <= 0)     { R1.setLED('off'); }
+    else if (pct >= 0.75)  { R1.setLED('green'); }
+    else if (pct >= 0.40)  { R1.setLED('yellow'); }
+    else if (pct >= 0.15)  { R1.blinkLED('red', { interval: 1000 }); }
+    else                   { R1.blinkLED('red', { interval: 300 }); }
+  }
+
+  function updateLED(invented) {
+    if (invented) {
+      R1.blinkLED('white', { interval: 250 });
+      if (ledInventTimer) clearTimeout(ledInventTimer);
+      ledInventTimer = setTimeout(function() { healthLED(); ledInventTimer = null; }, 3000);
+      return;
+    }
+    if (!ledInventTimer) healthLED();
+  }
+
+  function buildImageUrl(prompt, seed) {
+    const encoded = encodeURIComponent(prompt + ', ' + IMAGE_STYLE);
+    return 'https://image.pollinations.ai/prompt/' + encoded + '?width=240&height=200&nologo=true&seed=' + seed;
+  }
+
+  function setSceneImage(prompt) {
+    if (!prompt) return;
+    let url = imageCache[prompt];
+    if (!url) {
+      url = buildImageUrl(prompt, Math.floor(Math.random() * 9999));
+      imageCache[prompt] = url;
+    }
+    document.getElementById('scene-img').src = url;
+  }
+
+  function preloadImages(prompts) {
+    (prompts || []).forEach(function(p, i) {
+      if (p && !imageCache[p]) {
+        const img = new Image();
+        const url = buildImageUrl(p, Date.now() + i);
+        img.src = url;
+        imageCache[p] = url;
+      }
+    });
+  }
+
+  function updateStatus() {
+    document.getElementById('hp-text').textContent = 'HP:' + state.hp + '/' + state.maxHp;
+    document.getElementById('gold-text').textContent = 'G:' + state.gold;
+    document.getElementById('loc-text').textContent = String(state.location).slice(0, 14);
+  }
+
+  function renderChoices(list) {
+    choices = (list && list.length) ? list.slice(0, 4) : ['Continue'];
+    selectedChoice = 0;
+    const container = document.getElementById('choices');
+    container.innerHTML = '';
+    choices.forEach(function(text, i) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = text;
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('pointerdown', function() { selectChoice(i); });
+      container.appendChild(btn);
+    });
+  }
+
+  function highlightChoice(idx) {
+    selectedChoice = Math.max(0, Math.min(choices.length - 1, idx));
+    const btns = document.querySelectorAll('.choice-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === selectedChoice);
+    }
+  }
+
+  function selectChoice(idx) {
+    if (idx < 0 || idx >= choices.length) return;
+    playSFX('gear_click');
+    sendToLLM(choices[idx]);
+  }
+
+  function showLoading(on) {
+    document.getElementById('loading').classList.toggle('show', on);
+  }
+
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    const overlay = document.getElementById('sheet-overlay');
+    overlay.style.display = sheetOpen ? 'block' : 'none';
+    if (sheetOpen) {
+      document.getElementById('sheet-content').innerHTML =
+        '<b>Role:</b> ' + state.characterClass + '<br>' +
+        '<b>Level:</b> ' + state.level + ' &nbsp; <b>XP:</b> ' + state.xp + '<br>' +
+        '<b>HP:</b> ' + state.hp + '/' + state.maxHp + '<br>' +
+        '<b>Sovereigns:</b> ' + state.gold + '<br>' +
+        '<b>Location:</b> ' + state.location + '<br>' +
+        '<b>Gadgets:</b> ' + (state.inventory.length ? state.inventory.join(', ') : 'empty');
+    }
+  }
+
+  function buildSystemPrompt(playerAction) {
+    return 'You are a narrator of a ' + THEME + ' adventure.\n' +
+      'The tinker: HP=' + state.hp + '/' + state.maxHp +
+      ', Sovereigns=' + state.gold + ', Level=' + state.level + ', Location=' + state.location + '.\n' +
+      'Recent events: ' + state.log.slice(-3).join(' | ') + '\n' +
+      'Player action: ' + playerAction + '\n\n' +
+      'Respond ONLY as valid JSON:\n' +
+      '{"narration":"string","sfx":"string|null","imagePrompt":"string","nextImagePrompts":["string","string"],"choices":["string","string","string"],"hp":number,"gold":number,"questFlag":"string|null"}\n\n' +
+      'questFlag: when the tinker successfully crafts an invention or gadget, return a key like "invented_<gadget>". Otherwise null.\n' +
+      'sfx: one of sword/footstep/magic/door_creak/victory/hurt/gold/steam/gear_click or null.\n' +
+      'imagePrompt: vivid steampunk scene (style: ' + IMAGE_STYLE + ').\n' +
+      'nextImagePrompts: 2 prompts for likely next scenes.\n' +
+      'choices: 2-3 options max 30 chars each.\n' +
+      'Narration under 120 words, Victorian inventor voice. Maintain continuity. Inventory may include gadget names.';
+  }
+
+  function parseResponse(raw) {
+    try {
+      const json = JSON.parse(raw);
+      return {
+        narration: typeof json.narration === 'string' ? json.narration : raw,
+        sfx: json.sfx == null ? null : json.sfx,
+        imagePrompt: typeof json.imagePrompt === 'string' ? json.imagePrompt : '',
+        nextImagePrompts: Array.isArray(json.nextImagePrompts) ? json.nextImagePrompts : [],
+        choices: (Array.isArray(json.choices) && json.choices.length) ? json.choices : ['Continue'],
+        hp: typeof json.hp === 'number' ? json.hp : state.hp,
+        gold: typeof json.gold === 'number' ? json.gold : state.gold,
+        questFlag: typeof json.questFlag === 'string' ? json.questFlag : null
+      };
+    } catch (e) {
+      return { narration: raw, sfx: null, imagePrompt: '', nextImagePrompts: [], choices: ['Continue'], hp: state.hp, gold: state.gold, questFlag: null };
+    }
+  }
+
+  function sendToLLM(playerAction) {
+    showLoading(true);
+    renderChoices([]);
+    const prompt = buildSystemPrompt(playerAction);
+    try {
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    } catch (e) {
+      showLoading(false);
+      lastNarration = 'The boiler hisses, the line goes dead. Try again, inventor.';
+      speak(lastNarration);
+      renderChoices(['Tinker', 'Board', 'Observe']);
+    }
+  }
+
+  function handleLLMResponse(raw) {
+    showLoading(false);
+    const r = parseResponse(raw);
+
+    state.hp = Math.max(0, Math.min(r.hp, state.maxHp));
+    state.gold = Math.max(0, r.gold);
+    let invented = false;
+    if (r.questFlag && /^invent/i.test(r.questFlag) && !state.questFlags[r.questFlag]) {
+      state.questFlags[r.questFlag] = true;
+      invented = true;
+      const gadget = r.questFlag.replace(/^invented_?/i, '').replace(/_/g, ' ');
+      if (gadget && state.inventory.indexOf(gadget) < 0) state.inventory.push(gadget);
+    }
+    prevFlagKeys = Object.keys(state.questFlags);
+    state.log.push(r.narration.slice(0, 80));
+    if (state.log.length > 5) state.log.shift();
+    saveState();
+
+    updateStatus();
+    updateLED(invented);
+    if (invented) playSFX('gear_click');
+    lastNarration = r.narration;
+    document.getElementById('scene-label').textContent = state.location;
+
+    if (r.imagePrompt) setSceneImage(r.imagePrompt);
+    if (r.sfx) playSFX(r.sfx);
+    speak(r.narration);
+
+    preloadImages(r.nextImagePrompts);
+    renderChoices(r.choices);
+  }
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const text = (data.text || '').trim();
+      if (text) sendToLLM(text);
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      if (typeof data.text === 'string') handleLLMResponse(data.text);
+      else if (typeof data.content === 'string') handleLLMResponse(data.content);
+    }
+  };
+
+  window.addEventListener('message', function(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d === 'string') return;
+    if (d.type === 'llmResponse' || d.type === 'message') {
+      const txt = typeof d.text === 'string' ? d.text : (typeof d.content === 'string' ? d.content : '');
+      if (txt) handleLLMResponse(txt);
+    }
+  });
+
+  document.addEventListener('longPressStart', function() {
+    try { CreationVoiceHandler.postMessage('start'); } catch (e) {}
+  });
+  document.addEventListener('longPressEnd', function() {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  });
+  document.addEventListener('sideClick', function() {
+    if (lastNarration) speak(lastNarration);
+  });
+  document.addEventListener('doubleSideClick', function() {
+    toggleSheet();
+  });
+  document.addEventListener('scrollUp', function() {
+    highlightChoice(selectedChoice - 1);
+  });
+  document.addEventListener('scrollDown', function() {
+    highlightChoice(selectedChoice + 1);
+  });
+
+  document.getElementById('sheet-close').addEventListener('pointerdown', toggleSheet);
+
+  window.addEventListener('devicemotion', function(e) {
+    const x = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x) ?? 0;
+    const y = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y) ?? 0;
+    const z = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.z) ?? 0;
+    if ((Math.abs(x) + Math.abs(y) + Math.abs(z)) > 28 && !sheetOpen) {
+      playSFX('steam');
+    }
+  });
+
+  function init() {
+    updateStatus();
+    updateLED();
+    startAmbient();
+    setSceneImage('victorian airship terminal brass gears steam neo-london 1887 dramatic clouds');
+    speak('Steampunk DM, fully wound. Long press to declare an action. Side click repeats. Double click for the ledger.');
+    sendToLLM('Begin the chronicle. The tinker arrives at ' + state.location + '. Set the brass-and-steam scene.');
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

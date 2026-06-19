@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Clock Art</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #05060a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#face { margin-top: 8px; }
+#label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8aa0b0; margin-top: 6px; }
+#hint { position: absolute; bottom: 8px; font-size: 10px; color: #5a6474; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="face" width="240" height="230"></canvas>
+<div id="label">Binary</div>
+<div id="hint">scroll = style · PTT = speak time</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'clock-art', appName: 'Clock Art', appIcon: '🕰️' };
+(function(){"use strict";
+  const cv = document.getElementById('face');
+  const ctx = cv.getContext('2d');
+  const $label = document.getElementById('label');
+  const STYLES = ['Binary','Fibonacci','Color Wheel','Dot Matrix','Pendulum'];
+  let s = 0;
+
+  function pad(n){ return String(n).padStart(2,'0'); }
+
+  function draw(){
+    const now = new Date();
+    const h = now.getHours(), m = now.getMinutes(), sec = now.getSeconds() + now.getMilliseconds()/1000;
+    ctx.clearRect(0,0,240,230);
+    const cx = 120, cy = 115;
+    if (s === 0) {
+      $label.textContent = 'Binary';
+      const str = pad(h)+pad(m)+pad(sec|0);
+      for (let col=0; col<6; col++){
+        const val = parseInt(str[col], 10);
+        for (let row=0; row<4; row++){
+          const bit = (val >> (3-row)) & 1;
+          const x = 40 + col*28, y = 50 + row*32;
+          ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2);
+          ctx.fillStyle = bit ? '#6ea8fe' : '#161c28'; ctx.fill();
+        }
+      }
+    } else if (s === 1) {
+      $label.textContent = 'Fibonacci';
+      const sq = [5,8,13,21,34];
+      const on = [ (h/12), (h%12)/12, (m/60), ((m%15)*4)/60, (sec/60) ];
+      let x=40, y=30;
+      for (let i=0;i<5;i++){
+        const sz = sq[i]*2.6;
+        ctx.fillStyle = on[i] > (i/5) ? ['#378ADD','#6ea8fe','#639922','#ef9f27','#e24b4a'][i] : '#141a24';
+        ctx.fillRect(x,y,sz,sz); ctx.strokeStyle='#2a3040'; ctx.strokeRect(x,y,sz,sz);
+        x += sz + 4;
+        if (x > 180) { x = 40; y += sz + 4; }
+      }
+    } else if (s === 2) {
+      $label.textContent = 'Color Wheel';
+      const hue = (h*30 + m*0.5) % 360;
+      for (let a=0;a<360;a+=4){
+        ctx.beginPath(); ctx.moveTo(cx,cy);
+        ctx.arc(cx,cy,90,(a-90)*Math.PI/180,(a+4-90)*Math.PI/180); ctx.closePath();
+        ctx.fillStyle = `hsl(${(hue+a)%360}, 70%, 55%)`; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(cx,cy,42,0,Math.PI*2); ctx.fillStyle='#05060a'; ctx.fill();
+      ctx.fillStyle='#f0f0f0'; ctx.font='bold 22px system-ui'; ctx.textAlign='center';
+      ctx.fillText(pad(h)+':'+pad(m), cx, cy+8);
+    } else if (s === 3) {
+      $label.textContent = 'Dot Matrix';
+      const tm = pad(h)+':'+pad(m);
+      const FONT = { '0':[0,1,1,1,1,1,1], '1':[0,0,1,1,0,0,0] };
+      ctx.font='bold 20px monospace'; ctx.textAlign='center';
+      for (let i=0;i<5;i++){
+        const ch = tm[i] || ' ';
+        for (let row=0;row<7;row++){
+          for (let col=0;col<5;col++){
+            ctx.beginPath(); ctx.arc(30+i*40+col*7, 50+row*20, 2.5, 0, Math.PI*2);
+            ctx.fillStyle = '#6ea8fe'; ctx.fill();
+          }
+        }
+        ctx.fillStyle='#cfe0ec'; ctx.font='bold 26px monospace';
+      }
+      ctx.font='bold 60px monospace'; ctx.fillStyle='#6ea8fe'; ctx.fillText(tm, cx, cy+20);
+      ctx.font='14px monospace'; ctx.fillStyle='#8aa0b0'; ctx.fillText(pad(sec|0), cx, cy+50);
+    } else {
+      $label.textContent = 'Pendulum';
+      ctx.beginPath(); ctx.arc(cx, 25, 5, 0, Math.PI*2); ctx.fillStyle='#9fb0c0'; ctx.fill();
+      const ang = Math.sin(Date.now()/600) * 0.7;
+      const px = cx + Math.sin(ang)*70, py = 145 + Math.cos(ang)*0;
+      ctx.strokeStyle='#6ea8fe'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,25); ctx.lineTo(px,145); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px,145,18,0,Math.PI*2); ctx.fillStyle='#378ADD'; ctx.fill();
+      ctx.font='bold 28px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#f0f0f0';
+      ctx.fillText(pad(h)+':'+pad(m), cx, 200);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  document.addEventListener('scrollDown', function(){ s = (s+1) % STYLES.length; });
+  document.addEventListener('scrollUp',   function(){ s = (s + STYLES.length - 1) % STYLES.length; });
+  document.addEventListener('sideClick', function(){
+    const n = new Date();
+    let h = n.getHours(), m = n.getMinutes();
+    const ap = h >= 12 ? 'PM' : 'AM'; const hh = h%12 || 12;
+    speak('The time is ' + hh + ' ' + (m<10?'oh ':'') + m + ' ' + ap);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Recipe Random</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #140f0a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#name { font-size: 15px; font-weight: 800; color: #e8a060; text-align: center; padding: 8px 14px 0; line-height: 1.2; }
+#cat { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #9fb0a0; }
+#stepn { font-size: 11px; color: #6ea8fe; margin-top: 6px; }
+#step { font-size: 12px; line-height: 1.45; color: #e8dcd4; padding: 4px 16px; text-align: center; min-height: 90px; }
+#hint { position: absolute; bottom: 4px; font-size: 9.5px; color: #5a4830; width: 240px; text-align: center; line-height: 1.3; }
+</style>
+</head>
+<body>
+<div id="name">Loading meal...</div>
+<div id="cat"></div>
+<div id="stepn">step 0 of 0</div>
+<div id="step">Press PTT for a new meal.</div>
+<div id="hint">scroll = next/prev · PTT = repeat · 2-tap = restart · hold = new meal</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'recipe-random', appName: 'Recipe Random', appIcon: '🍳' };
+(function(){"use strict";
+  const $name = document.getElementById('name');
+  const $cat = document.getElementById('cat');
+  const $stepn = document.getElementById('stepn');
+  const $step = document.getElementById('step');
+  let meal = null, steps = [], si = 0;
+
+  async function load(){
+    $name.textContent = 'Fetching...'; $step.textContent = '';
+    try {
+      const r = await fetch('https://www.themealdb.com/api/json/v1/1/random.php');
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      meal = j.meals && j.meals[0];
+      if (!meal) throw 0;
+      steps = String(meal.strInstructions || '').split(/\r?\n|\.(?=\s)/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length > 4; });
+      if (!steps.length) steps = [String(meal.strInstructions || 'No instructions.')];
+      $name.textContent = meal.strMeal;
+      $cat.textContent = (meal.strCategory || '') + (meal.strArea ? ' · ' + meal.strArea : '');
+      si = 0; showStep();
+      const ing = [];
+      for (let i=1;i<=20;i++){ const ingName = meal['strIngredient'+i]; const ingMeas = meal['strMeasure'+i]; if (ingName && ingName.trim()) ing.push(ingMeas + ' ' + ingName); }
+      speak('Making ' + meal.strMeal + '. You will need: ' + ing.slice(0,10).join(', ') + '.');
+    } catch(e){ $name.textContent = 'Could not load a meal.'; }
+  }
+  function showStep(){
+    if (!steps.length) return;
+    $stepn.textContent = 'step ' + (si+1) + ' of ' + steps.length;
+    $step.textContent = steps[si];
+  }
+
+  document.addEventListener('scrollDown', function(){ if(steps.length){ si = (si+1)%steps.length; showStep(); speak(steps[si]); } });
+  document.addEventListener('scrollUp',   function(){ if(steps.length){ si = (si+steps.length-1)%steps.length; showStep(); speak(steps[si]); } });
+  document.addEventListener('sideClick',  function(){ if(steps.length) speak(steps[si]); });
+  document.addEventListener('doubleSideClick', function(){ si = 0; showStep(); speak('Restart from step one.'); });
+  document.addEventListener('longPressStart', load);
+
+  load();
+})();
+</script>
+</body>
+</html>

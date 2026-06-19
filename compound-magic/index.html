@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Compound Magic</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
+		h1 { font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #4ade80; }
+		#result { font-size: 14px; line-height: 1.5; color: #e0e0e0; margin: 8px 0; }
+		#chart { width: 100%; height: 100px; background: #0f0f1e; border-radius: 4px; margin: 8px 0; }
+		.label { font-size: 12px; color: #888; margin-top: 6px; }
+		button { background: #2a2a4e; color: #4ade80; border: 1px solid #4ade80; border-radius: 3px; padding: 4px 8px; font-size: 12px; margin-top: 8px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>💰 Compound Magic</h1>
+		<div id="result">Tap to speak your investment</div>
+		<canvas id="chart"></canvas>
+		<div class="label">Monthly: $0 | Rate: 7% | Years: 0 | Total: $0</div>
+		<button id="shareBtn">Show Rule of 72</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "compound-magic",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let monthlyAmount = 0, rate = 7, years = 0;
+
+			function parseVoiceInput(text) {
+				const monthlyMatch = text.match(/\$?([\d,]+).*month/i);
+				const rateMatch = text.match(/([\d.]+)%/);
+				const yearsMatch = text.match(/(\d+).*year/i);
+
+				if (monthlyMatch) monthlyAmount = parseInt(monthlyMatch[1].replace(/,/g, '')) || 0;
+				if (rateMatch) rate = parseFloat(rateMatch[1]) || 7;
+				if (yearsMatch) years = parseInt(yearsMatch[1]) || 0;
+			}
+
+			function calculateCompound() {
+				if (!monthlyAmount || !years) return { invested: 0, total: 0, interest: 0 };
+				const monthlyRate = rate / 100 / 12;
+				const months = years * 12;
+				const fv = monthlyAmount * (((1 + monthlyRate) ** months - 1) / monthlyRate);
+				const invested = monthlyAmount * months;
+				return { invested, total: Math.round(fv), interest: Math.round(fv - invested) };
+			}
+
+			function calculateRule72() {
+				if (!rate) return 0;
+				return Math.round(72 / rate);
+			}
+
+			function drawChart() {
+				const canvas = document.getElementById('chart');
+				if (!canvas) return;
+				const ctx = canvas.getContext('2d');
+				canvas.width = 200;
+				canvas.height = 80;
+
+				if (!monthlyAmount || !years) {
+					ctx.fillStyle = '#333';
+					ctx.fillRect(0, 0, canvas.width, canvas.height);
+					return;
+				}
+
+				const calc = calculateCompound();
+				const maxValue = Math.max(calc.invested, calc.total) * 1.1;
+				const investedHeight = (calc.invested / maxValue) * 60;
+				const totalHeight = (calc.total / maxValue) * 60;
+
+				ctx.fillStyle = '#1a1a2e';
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+				ctx.fillStyle = '#888';
+				ctx.fillRect(30, 70 - investedHeight, 30, investedHeight);
+				ctx.fillStyle = '#4ade80';
+				ctx.fillRect(90, 70 - totalHeight, 30, totalHeight);
+			}
+
+			function updateDisplay() {
+				const calc = calculateCompound();
+				const result = document.getElementById('result');
+				if (result) {
+					result.innerHTML = `
+						Invested: $${calc.invested.toLocaleString()}<br>
+						Total: $${calc.total.toLocaleString()}<br>
+						Interest: $${calc.interest.toLocaleString()}
+					`;
+				}
+				drawChart();
+				R1.blinkLED('green', 300);
+			}
+
+			function showRule72() {
+				const years72 = calculateRule72();
+				const voiceText = `At ${rate}% annual return, your money doubles every ${years72} years.`;
+				R1.speechSynthesize(voiceText);
+				alert(`Rule of 72: Money doubles in ~${years72} years at ${rate}%`);
+			}
+
+			function init() {
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => {
+							parseVoiceInput(text);
+							updateDisplay();
+						});
+					} else if (msg.includes('doubleSideClick')) {
+						showRule72();
+					}
+				};
+
+				document.getElementById('shareBtn').addEventListener('click', showRule72);
+				updateDisplay();
+				R1.speechSynthesize('Say something like: invest 200 dollars per month at 7 percent for 30 years');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

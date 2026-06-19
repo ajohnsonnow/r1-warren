@@ -125,8 +125,19 @@ html, body {
   text-align: center;
 }
 canvas {
+  display: block;
+}
+#game-canvas {
   width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+}
+#game-hint {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  pointer-events: none;
 }
 #game-info {
   position: absolute;
@@ -169,7 +180,7 @@ canvas {
   <h1>⚔️ Burrow Knight</h1>
   <p>Descend through four realms: burrows, caverns, crystals, and magma. Collect seven abilities. Defeat three guardians.</p>
   <button id="start-btn" type="button">Start Game</button>
-  <div class="hint">scroll = turn · sideClick = attack · longPress = ability · M = map</div>
+  <div class="hint">scroll↑=move · scroll↓=turn · click = attack · longPress = ability · M = map</div>
 </div>
 
 <div id="screen-game" class="screen">
@@ -181,7 +192,7 @@ canvas {
   <div id="game-info"></div>
   <button id="map-btn" type="button">🗺</button>
   <canvas id="minimap" width="60" height="70"></canvas>
-  <div class="hint" id="game-hint">scroll = turn · click = attack · longPress = ability · M = map</div>
+  <div class="hint" id="game-hint">scroll↑=move · scroll↓=turn · click = attack · longPress = ability · M = map</div>
 </div>
 
 <div id="screen-map" class="screen">
@@ -241,6 +252,7 @@ const S = {
   gameOver: false,
   won: false,
   dashCooldown: 0,
+  damageTimer: 0,
   chargeActive: false,
   swimMode: false,
   wallClimbMode: false,
@@ -553,6 +565,7 @@ function checkCollisionCircle(x1, y1, r1, x2, y2, r2) {
 }
 
 function attack() {
+  speak('⚔');
   playSound(400, 0.1, 'sine');
   const range = 20;
   const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
@@ -720,10 +733,11 @@ function updateEnemies() {
       enemy.x += (dx / dist) * spd;
       enemy.y += (dy / dist) * spd;
     }
-    if (checkCollisionCircle(S.heroX, S.heroY, 10, enemy.x, enemy.y, enemy.isBoss ? 12 : 7)) {
+    if (S.damageTimer <= 0 && checkCollisionCircle(S.heroX, S.heroY, 10, enemy.x, enemy.y, enemy.isBoss ? 12 : 7)) {
       S.hp = Math.max(0, S.hp - 1);
       S.heroX = 120;
       S.heroY = 135;
+      S.damageTimer = 90;
       shake(6);
       playSound(200, 0.1, 'sine');
       speak('Damage!');
@@ -755,7 +769,12 @@ async function init() {
   $('#start-btn').addEventListener('click', () => {
     $('#screen-title').classList.remove('active');
     $('#screen-game').classList.add('active');
+    const r = canvas.getBoundingClientRect();
+    canvas.width = r.width > 0 ? Math.floor(r.width) : GRID_W * TILE_SIZE;
+    canvas.height = r.height > 0 ? Math.floor(r.height) : GRID_H * TILE_SIZE;
     playAmbient(100);
+    gameStartTime = Date.now();
+    gameLoop();
   });
 
   $('#map-btn').addEventListener('click', () => {
@@ -778,6 +797,7 @@ async function init() {
     S.bossesDefeated = [];
     S.won = false;
     S.gameOver = false;
+    S.damageTimer = 0;
     S.particles = [];
     $('#screen-victory').classList.remove('active');
     $('#screen-game').classList.add('active');
@@ -790,7 +810,9 @@ async function init() {
 
   window.addEventListener('sideClick', attack);
   window.addEventListener('scrollUp', () => {
-    S.heroDir = (S.heroDir - 1 + 4) % 4;
+    const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
+    const [dx, dy] = dirs[S.heroDir];
+    tryMove(dx * 2, dy * 2);
   });
   window.addEventListener('scrollDown', () => {
     S.heroDir = (S.heroDir + 1) % 4;
@@ -807,6 +829,7 @@ async function init() {
         S.maxHp = 4;
         S.currentRoom = 'start';
         S.gameOver = false;
+        S.damageTimer = 0;
         S.particles = [];
         moveToRoom('start');
         gameLoop();
@@ -829,6 +852,7 @@ async function init() {
     }
 
     if (S.dashCooldown > 0) S.dashCooldown -= 1;
+    if (S.damageTimer > 0) S.damageTimer -= 1;
 
     screenShake();
     updateEnemies();
@@ -854,18 +878,9 @@ async function init() {
   });
 
   let gameStartTime = Date.now();
-  gameLoop();
 }
 
-const speak = (text) => {
-  try {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.5;
-    speechSynthesis.speak(utterance);
-  } catch (err) {
-    console.log('Speech unavailable', err);
-  }
-};
+const speak = (text) => { globalThis.creation?.speak(text); };
 
 init();
 })();

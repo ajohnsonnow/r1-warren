@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Math Drill</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a1014; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#diff { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #8fd6c0; margin-top: 10px; }
+#problem { font-size: 32px; font-weight: 800; color: #e8d090; margin-top: 12px; font-family: monospace; }
+#prompt { font-size: 12px; color: #9fb0c0; margin-top: 8px; min-height: 18px; text-align: center; padding: 0 14px; }
+#feedback { font-size: 13px; font-weight: 600; color: #cfe8d8; margin-top: 4px; min-height: 18px; }
+#stats { font-size: 12px; color: #8fd6c0; margin-top: 6px; }
+#timer { font-size: 14px; font-weight: 700; color: #f0a070; margin-top: 6px; font-family: monospace; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="diff">Easy</div>
+<div id="problem">—</div>
+<div id="prompt">PTT to start a 30-problem drill.</div>
+<div id="feedback"></div>
+<div id="stats">score 0 / 0</div>
+<div id="timer">2:00</div>
+<div id="hint">scroll = difficulty · hold = reset</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'math-drill', appName: 'Math Drill', appIcon: '➗' };
+(function(){"use strict";
+  const $diff=document.getElementById('diff'), $problem=document.getElementById('problem'),
+    $prompt=document.getElementById('prompt'), $feedback=document.getElementById('feedback'),
+    $stats=document.getElementById('stats'), $timer=document.getElementById('timer');
+  const DIFFS=['Easy','Medium','Hard']; let diff=0;
+  let current=null, answer=null, score=0, done=0, total=30, timeLeft=120, listening=false, running=false, ticker=null;
+  function makeProblem(){
+    if (diff===0){ const a=Math.floor(Math.random()*20)+1, b=Math.floor(Math.random()*20)+1; const op=Math.random()<0.5?'+':'-';
+      answer = op==='+'? a+b : a-b; current = a+' '+op+' '+b; }
+    else if (diff===1){ const a=Math.floor(Math.random()*12)+2; const b=Math.floor(Math.random()*12)+2; const op=Math.random()<0.5?'×':'÷';
+      if (op==='×'){ answer=a*b; current=a+' × '+b; } else { answer=a; current=(a*b)+' ÷ '+b; } }
+    else { const num=Math.random();
+      if (num<0.5){ const a=Math.floor(Math.random()*90)+10, b=Math.floor(Math.random()*90)+10; answer=a+b; current=a+' + '+b; }
+      else { const denom=Math.floor(Math.random()*6)+2; const n1=Math.floor(Math.random()*denom)+1; const n2=Math.floor(Math.random()*denom)+1;
+        answer = (n1+n2)+'/'+denom; current = n1+'/'+denom+' + '+n2+'/'+denom; } }
+    $problem.textContent=current+' = ?'; $feedback.textContent=''; $prompt.textContent='Speak the answer.';
+  }
+  function tick(){
+    if (!running) return;
+    timeLeft--; const m=Math.floor(timeLeft/60), s=timeLeft%60;
+    $timer.textContent=m+':'+String(s).padStart(2,'0');
+    if (timeLeft<=0) endDrill();
+  }
+  function startDrill(){
+    if (running) return;
+    running=true; score=0; done=0; timeLeft=120; $timer.textContent='2:00';
+    $stats.textContent='score 0 / 0'; setLED('green'); setTimeout(function(){setLED('off');},600);
+    ticker=setInterval(tick,1000); makeProblem();
+  }
+  function endDrill(){
+    running=false; clearInterval(ticker); current=null;
+    $problem.textContent='Done!'; $prompt.textContent='PTT for a new drill.';
+    $feedback.textContent='You got '+score+' of '+done+'.';
+    speak('Time! You scored '+score+' out of '+done+'.');
+  }
+  async function check(text){
+    if (!current||!running) return;
+    try { const out = await R1.sendToLLM('Math answer check. Problem: "'+current+'". Correct answer: '+answer+'. User said: "'+text+'". Fuzzy match OK (e.g. "three halves" = 3/2). Reply ONLY JSON: {"correct":bool}', { speak:false });
+      const m=String(out).match(/\{[\s\S]*\}/); const j=m?JSON.parse(m[0]):null;
+      done++; const ok=j&&j.correct;
+      if (ok){ score++; setLED('green'); $feedback.textContent='✓ Correct!'; }
+      else { setLED('red'); $feedback.textContent='✗ Answer: '+answer; }
+      $stats.textContent='score '+score+' / '+done;
+      setTimeout(function(){setLED('off');},700);
+      if (done>=total){ endDrill(); } else { makeProblem(); }
+    } catch(e){ $feedback.textContent='Could not check.'; }
+  }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type==='sttEnded' && listening){ listening=false; const t=(data.transcript||'').trim(); if (t) check(t); }
+  };
+  document.addEventListener('sideClick', function(){
+    if (listening) return;
+    if (!running){ startDrill(); return; }
+    listening=true; try{ CreationVoiceHandler.postMessage('start'); }catch(e){}
+  });
+  document.addEventListener('scrollUp', function(){ if(!running){ diff=(diff+DIFFS.length-1)%DIFFS.length; $diff.textContent=DIFFS[diff]; } });
+  document.addEventListener('scrollDown', function(){ if(!running){ diff=(diff+1)%DIFFS.length; $diff.textContent=DIFFS[diff]; } });
+  document.addEventListener('longPressStart', function(){ if(!running){ score=0; done=0; $stats.textContent='score 0 / 0'; $problem.textContent='—'; $feedback.textContent=''; } });
+})();
+</script>
+</body>
+</html>

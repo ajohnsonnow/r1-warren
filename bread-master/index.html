@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bread Master</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        #screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .recipe-select {
+            font-size: 13px;
+            color: #888;
+            text-align: center;
+            margin: 6px 0;
+        }
+        .recipe-name {
+            font-size: 16px;
+            font-weight: 600;
+            color: #fbbf24;
+            margin: 8px 0;
+        }
+        .step-display {
+            font-size: 14px;
+            font-weight: 500;
+            margin: 8px 0;
+        }
+        .timer {
+            font-size: 28px;
+            font-weight: bold;
+            text-align: center;
+            margin: 8px 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .instruction {
+            font-size: 12px;
+            line-height: 1.4;
+            margin: 8px 0;
+            padding: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+        }
+        .progress {
+            font-size: 11px;
+            color: #888;
+            text-align: center;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div id="screen">
+        <h1>Bread Master</h1>
+        <div class="recipe-select" id="recipe-hint">Scroll to select recipe</div>
+        <div class="recipe-name" id="recipe-name">Sourdough</div>
+        <div class="step-display" id="step-display">Step 1: Mix</div>
+        <div class="timer" id="timer">15:00</div>
+        <div class="instruction" id="instruction">Start your bread journey</div>
+        <div class="progress" id="progress">Tap to begin</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+
+    <script>
+        const R1StatsConfig = {
+            appName: "bread-master",
+            version: "1.0.0",
+            category: "Home",
+            features: ["voice", "tts", "accelerometer"]
+        };
+    </script>
+
+    <script>
+        (function(){"use strict";
+
+        const recipes = {
+            sourdough: {
+                name: "Sourdough",
+                steps: [
+                    { name: "Mix", time: 10, instruction: "Combine 500g flour, 350ml water, 10g salt, 100g active sourdough starter. Mix until no dry flour remains." },
+                    { name: "Autolyse", time: 30, instruction: "Let dough rest. This hydrates flour and develops gluten naturally." },
+                    { name: "First Fold", time: 5, instruction: "Stretch and fold the dough from edges toward center. Rotate bowl 90°, repeat 4 times." },
+                    { name: "Rest 30 min", time: 30, instruction: "Let dough rest at room temp (70-75°F)." },
+                    { name: "Second Fold", time: 5, instruction: "Repeat stretch and fold sequence." },
+                    { name: "Final Bulk Ferment", time: 240, instruction: "Leave dough 4 hours. It should rise 50%, smell sour, have visible bubbles." },
+                    { name: "Shape", time: 15, instruction: "Turn dough onto flour. Pre-shape into ball. Rest 25 min, then final shape into tight round." },
+                    { name: "Cold Proof", time: 1440, instruction: "Place in banneton, cover, refrigerate 12-18 hours. Cold fermentation develops flavor." },
+                    { name: "Bake Prep", time: 10, instruction: "Preheat Dutch oven to 500°F for 30 min. Score top with knife before baking." },
+                    { name: "Bake", time: 45, instruction: "Bake 20 min covered, 25 min uncovered. Internal temp should reach 205-210°F. Cool 1 hour." }
+                ]
+            },
+            focaccia: {
+                name: "Focaccia",
+                steps: [
+                    { name: "Mix Dough", time: 10, instruction: "500g bread flour, 350ml water, 7g salt, 5g instant yeast, 5g sugar. Mix until combined." },
+                    { name: "First Rise", time: 60, instruction: "Bulk ferment 1 hour at room temp. Dough should rise 50%." },
+                    { name: "Oil & Stretch", time: 10, instruction: "Transfer to oiled sheet pan. Stretch to edges. Drizzle with olive oil." },
+                    { name: "Second Rise", time: 30, instruction: "Let rise on sheet 30 min. Preheat oven to 425°F." },
+                    { name: "Dimple & Top", time: 5, instruction: "Use fingertips to create characteristic dimples. Top with coarse salt, rosemary, garlic." },
+                    { name: "Final Rise", time: 15, instruction: "Let rise another 15 min. Dimples should fill with oil." },
+                    { name: "Bake", time: 25, instruction: "Bake at 425°F for 25 min until golden brown and internal temp 205°F." },
+                    { name: "Cool", time: 15, instruction: "Cool on wire rack 15 min. Brush with more olive oil and fleur de sel." }
+                ]
+            },
+            brioche: {
+                name: "Brioche",
+                steps: [
+                    { name: "Mix", time: 15, instruction: "500g flour, 250ml milk, 8g salt, 25g sugar, 7g yeast, 150g butter (room temp). Mix until smooth." },
+                    { name: "Knead", time: 20, instruction: "Knead 15-20 min by hand or mixer. Dough should be silky and elastic." },
+                    { name: "First Rise", time: 90, instruction: "Cover, let rise 90 min at 75°F. Should triple in volume." },
+                    { name: "Shape", time: 15, instruction: "Divide into 6 pieces. Shape into smooth balls. Place in buttered muffin tins." },
+                    { name: "Second Rise", time: 60, instruction: "Cover, rise 60 min. Brioche should dome above tin rims." },
+                    { name: "Egg Wash", time: 3, instruction: "Brush each brioche with beaten egg. Let sit 2 min, brush again for shine." },
+                    { name: "Bake", time: 20, instruction: "Bake at 375°F for 20 min until deep golden. Internal temp 190°F." },
+                    { name: "Cool", time: 10, instruction: "Cool in tins 5 min, then on rack 5+ min. Brioche will be delicate when warm." }
+                ]
+            },
+            baguette: {
+                name: "Baguette",
+                steps: [
+                    { name: "Mix Dough", time: 5, instruction: "500g bread flour, 350ml water, 10g salt, 3g instant yeast. Quick mix." },
+                    { name: "Bulk Ferment", time: 180, instruction: "Let rise 3 hours at 75°F. Light touch — minimal mixing, just time." },
+                    { name: "Pre-shape", time: 10, instruction: "Turn dough onto work surface. Gently shape into loose rectangle. Rest 20 min." },
+                    { name: "Final Shape", time: 10, instruction: "Shape into tight log, seal seam. Use canvas couche (linen) to support during rise." },
+                    { name: "Final Proof", time: 60, instruction: "Proof 60-90 min. Poke test: indent should spring back slowly, not fully." },
+                    { name: "Score", time: 3, instruction: "Use lame (razor blade) to cut 3-4 diagonal scores at 30° angle. Deep, confident cuts." },
+                    { name: "Steam & Bake", time: 30, instruction: "Bake at 450°F with steam (pan of hot water in oven). 25-30 min until deep golden." },
+                    { name: "Cool", time: 30, instruction: "Cool completely on rack (at least 30 min) before slicing. Crumb still sets as it cools." }
+                ]
+            }
+        };
+
+        const state = {
+            selected: "sourdough",
+            currentStep: 0,
+            timing: {
+                start: null,
+                elapsed: 0,
+                interval: null,
+                targetSeconds: 0
+            },
+            running: false,
+            sessionStart: null
+        };
+
+        function init() {
+            setupEventListeners();
+            loadState();
+            renderScreen();
+        }
+
+        function renderScreen() {
+            const recipe = recipes[state.selected];
+            const step = recipe.steps[state.currentStep];
+
+            document.getElementById("recipe-name").textContent = recipe.name;
+            document.getElementById("recipe-hint").textContent = "Scroll to change recipe";
+            document.getElementById("step-display").textContent = "Step " + (state.currentStep + 1) + ": " + step.name;
+            document.getElementById("instruction").textContent = step.instruction;
+            document.getElementById("progress").textContent = "(" + (state.currentStep + 1) + " of " + recipe.steps.length + ")";
+
+            if (!state.running) {
+                state.timing.targetSeconds = step.time * 60;
+                state.timing.elapsed = 0;
+                updateTimer();
+                document.getElementById("progress").textContent = "Tap to start this step | (" + (state.currentStep + 1) + " of " + recipe.steps.length + ")";
+            }
+        }
+
+        function setupEventListeners() {
+            if (window.R1) {
+                window.R1.onSideClick = function() {
+                    toggleTimer();
+                };
+                window.R1.onScrollUp = function() {
+                    previousRecipe();
+                };
+                window.R1.onScrollDown = function() {
+                    nextRecipe();
+                };
+                window.R1.onDoubleSideClick = function() {
+                    if (state.currentStep > 0) {
+                        previousStep();
+                    } else {
+                        nextRecipe();
+                    }
+                };
+            }
+        }
+
+        function nextRecipe() {
+            const keys = Object.keys(recipes);
+            const idx = keys.indexOf(state.selected);
+            state.selected = keys[(idx + 1) % keys.length];
+            state.currentStep = 0;
+            state.running = false;
+            saveState();
+            renderScreen();
+        }
+
+        function previousRecipe() {
+            const keys = Object.keys(recipes);
+            const idx = keys.indexOf(state.selected);
+            state.selected = keys[(idx - 1 + keys.length) % keys.length];
+            state.currentStep = 0;
+            state.running = false;
+            saveState();
+            renderScreen();
+        }
+
+        function toggleTimer() {
+            if (!state.running) {
+                startTimer();
+            } else {
+                stopTimer();
+            }
+        }
+
+        function startTimer() {
+            const recipe = recipes[state.selected];
+            const step = recipe.steps[state.currentStep];
+            state.running = true;
+            state.timing.start = Date.now();
+            state.timing.elapsed = 0;
+            speak("Starting: " + step.name + ". " + step.instruction);
+
+            state.timing.interval = setInterval(() => {
+                state.timing.elapsed = Math.floor((Date.now() - state.timing.start) / 1000);
+                updateTimer();
+
+                if (state.timing.elapsed >= state.timing.targetSeconds) {
+                    stopTimer();
+                    const recipe = recipes[state.selected];
+                    speak(recipe.steps[state.currentStep].name + " complete!");
+                    setTimeout(() => {
+                        if (state.currentStep < recipe.steps.length - 1) {
+                            nextStep();
+                        }
+                    }, 2000);
+                }
+            }, 100);
+        }
+
+        function stopTimer() {
+            state.running = false;
+            if (state.timing.interval) {
+                clearInterval(state.timing.interval);
+            }
+            renderScreen();
+        }
+
+        function updateTimer() {
+            const mins = Math.floor(state.timing.elapsed / 60);
+            const secs = state.timing.elapsed % 60;
+            const remaining = Math.max(0, state.timing.targetSeconds - state.timing.elapsed);
+            const remMins = Math.floor(remaining / 60);
+            const remSecs = remaining % 60;
+
+            document.getElementById("timer").textContent =
+                (remMins < 10 ? "0" : "") + remMins + ":" + (remSecs < 10 ? "0" : "") + remSecs;
+        }
+
+        function nextStep() {
+            const recipe = recipes[state.selected];
+            if (state.currentStep < recipe.steps.length - 1) {
+                state.currentStep++;
+                state.running = false;
+                saveState();
+                renderScreen();
+            }
+        }
+
+        function previousStep() {
+            if (state.currentStep > 0) {
+                state.currentStep--;
+                state.running = false;
+                saveState();
+                renderScreen();
+            }
+        }
+
+        function speak(text) {
+            if (window.R1 && window.R1.speakText) {
+                window.R1.speakText(text);
+            }
+        }
+
+        function loadState() {
+            if (window.R1 && window.R1.storageGet) {
+                const saved = window.R1.storageGet("bread-master-state");
+                if (saved) {
+                    try {
+                        const data = JSON.parse(saved);
+                        state.selected = data.selected || "sourdough";
+                        state.currentStep = data.currentStep || 0;
+                    } catch (e) {}
+                }
+            }
+        }
+
+        function saveState() {
+            if (window.R1 && window.R1.storageSet) {
+                window.R1.storageSet("bread-master-state", JSON.stringify({
+                    selected: state.selected,
+                    currentStep: state.currentStep
+                }));
+            }
+        }
+
+        window.onPluginMessage = function(msg) {
+            if (msg.type === "resumed") {
+                loadState();
+                renderScreen();
+            }
+        };
+
+        init();
+
+        })();
+    </script>
+</body>
+</html>

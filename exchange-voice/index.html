@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Exchange Voice</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; }
+		h1 { font-size: 15px; font-weight: 600; color: #06b6d4; margin-bottom: 6px; }
+		#result { font-size: 13px; background: #2a2a4e; padding: 8px; border-radius: 4px; margin: 6px 0; color: #4ade80; }
+		#rates { font-size: 10px; color: #888; max-height: 80px; overflow-y: auto; margin: 4px 0; }
+		.rate-item { padding: 2px 0; }
+		button { background: #2a2a4e; color: #06b6d4; border: 1px solid #06b6d4; border-radius: 3px; padding: 3px 6px; font-size: 10px; margin: 2px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>💱 Exchange Voice</h1>
+		<div id="result">Say amount and currencies</div>
+		<div id="rates"></div>
+		<div style="display: flex; gap: 4px;">
+			<button id="convertBtn">Convert</button>
+			<button id="ratesBtn">Show Rates</button>
+		</div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "exchange-voice",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			let rates = {};
+
+			function fetchRates() {
+				fetch('https://api.exchangerate-api.com/v4/latest/USD')
+					.then(r => r.json())
+					.then(data => {
+						rates = data.rates || {};
+						displayRates();
+					})
+					.catch(e => {
+						R1.speechSynthesize('Could not fetch rates');
+					});
+			}
+
+			function parseConversion(text) {
+				const amountMatch = text.match(/([\d.]+)/);
+				const currencyMatch = text.match(/([a-z]{3})/gi);
+
+				if (!amountMatch || !currencyMatch || currencyMatch.length < 2) {
+					R1.speechSynthesize('Say: convert 150 euros to dollars');
+					return;
+				}
+
+				const amount = parseFloat(amountMatch[1]);
+				const from = currencyMatch[0].toUpperCase();
+				const to = currencyMatch[1].toUpperCase();
+
+				if (from === 'USD') {
+					const result = (amount * (rates[to] || 1)).toFixed(2);
+					R1.speechSynthesize(`${amount} dollars equals ${result} ${to}`);
+					document.getElementById('result').textContent = `${amount} USD = ${result} ${to}`;
+				} else if (to === 'USD') {
+					const result = (amount / (rates[from] || 1)).toFixed(2);
+					R1.speechSynthesize(`${amount} ${from} equals ${result} dollars`);
+					document.getElementById('result').textContent = `${amount} ${from} = ${result} USD`;
+				} else {
+					const usd = amount / (rates[from] || 1);
+					const result = (usd * (rates[to] || 1)).toFixed(2);
+					R1.speechSynthesize(`${amount} ${from} equals ${result} ${to}`);
+					document.getElementById('result').textContent = `${amount} ${from} = ${result} ${to}`;
+				}
+				R1.blinkLED('cyan', 400);
+			}
+
+			function displayRates() {
+				const ratesDiv = document.getElementById('rates');
+				const top = ['EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD', 'CNY', 'INR', 'MXN'];
+				const html = top.filter(c => rates[c]).map(c =>
+					`<div class="rate-item">1 USD = ${rates[c].toFixed(2)} ${c}</div>`
+				).join('');
+				ratesDiv.innerHTML = html;
+			}
+
+			function init() {
+				fetchRates();
+
+				document.getElementById('convertBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parseConversion(text);
+					});
+				});
+
+				document.getElementById('ratesBtn').addEventListener('click', displayRates);
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => parseConversion(text));
+					} else if (msg.includes('doubleSideClick')) {
+						displayRates();
+					}
+				};
+
+				R1.speechSynthesize('Say: Convert 150 euros to dollars');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

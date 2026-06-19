@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Sensory Deprivation Lite</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #gameArea {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        #ledIndicator {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: #000;
+            border: 3px solid #333;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            transition: all 0.1s ease;
+        }
+        #status {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            text-align: center;
+            color: #666;
+        }
+        #score {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 14px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameArea">
+        <div id="score">Round 1/10</div>
+        <div id="ledIndicator"></div>
+        <div id="status">Close your eyes. Listen...</div>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "sensory-deprivation-lite",
+            category: "games",
+            events: ["pattern_matched", "round_complete", "game_won"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const ledEl = document.getElementById('ledIndicator');
+            const statusEl = document.getElementById('status');
+            const scoreEl = document.getElementById('score');
+
+            let gameState = {
+                round: 1,
+                score: 0,
+                pattern: [],
+                playerPattern: [],
+                gameActive: false
+            };
+
+            function playTone(freq, duration = 100) {
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration / 1000);
+
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + duration / 1000);
+                } catch(e) {}
+            }
+
+            const COLORS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
+            const FREQS = [200, 300, 400, 500];
+
+            function playPattern() {
+                gameState.playerPattern = [];
+                statusEl.textContent = 'Listening...';
+
+                let delay = 500;
+                for (const idx of gameState.pattern) {
+                    setTimeout(() => {
+                        playTone(FREQS[idx], 150);
+                        ledEl.style.background = COLORS[idx];
+                        ledEl.style.boxShadow = `0 0 20px ${COLORS[idx]}`;
+                    }, delay);
+                    delay += 400;
+                }
+
+                setTimeout(() => {
+                    ledEl.style.background = '#000';
+                    ledEl.style.boxShadow = '0 0 0 #000';
+                    statusEl.textContent = 'Your turn - tap pattern';
+                    gameState.gameActive = true;
+                }, delay + 500);
+            }
+
+            function recordTap(idx) {
+                if (!gameState.gameActive) return;
+
+                gameState.playerPattern.push(idx);
+                playTone(FREQS[idx], 100);
+                ledEl.style.background = COLORS[idx];
+                ledEl.style.boxShadow = `0 0 20px ${COLORS[idx]}`;
+
+                setTimeout(() => {
+                    ledEl.style.background = '#000';
+                    ledEl.style.boxShadow = '0 0 0 #000';
+                }, 150);
+
+                // Check if correct
+                if (gameState.playerPattern[gameState.playerPattern.length - 1] !== gameState.pattern[gameState.playerPattern.length - 1]) {
+                    gameState.gameActive = false;
+                    statusEl.textContent = `Wrong! Score: ${gameState.score}`;
+                    R1.blinkLED('red');
+
+                    if (gameState.round >= 10) {
+                        statusEl.textContent = `Final Score: ${gameState.score}`;
+                        if (window.R1TipJar) window.R1TipJar.recordWin();
+                    }
+                    return;
+                }
+
+                if (gameState.playerPattern.length === gameState.pattern.length) {
+                    gameState.score += gameState.round * 10;
+                    gameState.round++;
+
+                    if (gameState.round > 10) {
+                        gameState.gameActive = false;
+                        statusEl.textContent = `Victory! Score: ${gameState.score}`;
+                        R1.blinkLED('green');
+                        if (window.R1TipJar) window.R1TipJar.recordWin();
+                        return;
+                    }
+
+                    gameState.pattern.push(Math.floor(Math.random() * 4));
+                    scoreEl.textContent = `Round ${gameState.round}/10`;
+                    gameState.gameActive = false;
+
+                    setTimeout(playPattern, 800);
+                }
+            }
+
+            function init() {
+                // Start with a single element
+                gameState.pattern = [Math.floor(Math.random() * 4)];
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'pointerdown') {
+                        const touch = msg.touches?.[0];
+                        if (touch) {
+                            const rect = document.getElementById('gameArea').getBoundingClientRect();
+                            const x = touch.clientX - rect.left;
+                            const y = touch.clientY - rect.top;
+
+                            // Simple quadrant detection
+                            if (x < rect.width / 2 && y < rect.height / 2) recordTap(0);
+                            else if (x >= rect.width / 2 && y < rect.height / 2) recordTap(1);
+                            else if (x < rect.width / 2 && y >= rect.height / 2) recordTap(2);
+                            else recordTap(3);
+                        }
+                    } else if (msg.type === 'sideClick') {
+                        // Quick tap also records
+                        if (gameState.gameActive) {
+                            recordTap(0);
+                        }
+                    }
+                };
+
+                setTimeout(playPattern, 1000);
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

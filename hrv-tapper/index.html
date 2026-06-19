@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HRV Tapper</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0608; color:#e8d8e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #2a1020;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#060306; border-bottom:1px solid #2a1020; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#8a4060; flex-shrink:0; }
+.hdr b { color:#e060a0; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; padding:8px; gap:6px; }
+#bpm-big { font-size:54px; font-weight:900; color:#e060a0; line-height:1; font-variant-numeric:tabular-nums; }
+#hrv-line { font-size:14px; color:#c080a0; }
+#hrv-line b { color:#e060a0; }
+#prog { width:200px; height:8px; background:#15101a; border-radius:4px; overflow:hidden; margin-top:4px; }
+#prog-fill { height:100%; width:0%; background:#e060a0; transition:width 0.2s; }
+#taps-line { font-size:11px; color:#8a4060; }
+canvas { width:200px; height:50px; margin-top:4px; }
+#hist-label { font-size:9px; color:#6a4050; text-transform:uppercase; letter-spacing:0.08em; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#6a3050; background:#060306; border-top:1px solid #2a1020; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>HRV Tapper</span><b id="badge">tap heart</b></div>
+<div class="body">
+  <div id="bpm-big">--</div>
+  <div id="hrv-line">HRV <b>--</b> ms</div>
+  <div id="prog"><div id="prog-fill"></div></div>
+  <div id="taps-line">0 / 30 taps</div>
+  <div id="hist-label">last 7 readings</div>
+  <canvas id="hist" width="200" height="50"></canvas>
+</div>
+<div class="hint">PTT = tap on each heartbeat</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'HRV Tapper', appIcon:'❤', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let taps = [], sessionStart = 0, history = [];
+  const cv = $('hist'); const ctx = cv.getContext('2d');
+
+  async function loadHist() { try { history = (await R1.storageGet('hrv-history')) || []; } catch(e){} drawHist(); }
+  async function saveHist() { try { await R1.storageSet('hrv-history', history.slice(-20)); } catch(e){} }
+
+  function render() {
+    $('taps-line').textContent = taps.length + ' / 30 taps';
+    $('prog-fill').style.width = (taps.length / 30 * 100) + '%';
+    if (taps.length >= 2) {
+      const intervals = [];
+      for (let i = 1; i < taps.length; i++) intervals.push(taps[i] - taps[i-1]);
+      const avg = intervals.reduce((a,b) => a+b, 0) / intervals.length;
+      const bpm = Math.round(60000 / avg);
+      const mean = intervals.reduce((a,b) => a+b, 0) / intervals.length;
+      const variance = intervals.reduce((a,b) => a + (b-mean)*(b-mean), 0) / intervals.length;
+      const hrv = Math.round(Math.sqrt(variance));
+      $('bpm-big').textContent = bpm;
+      $('hrv-line').innerHTML = 'HRV <b>' + hrv + '</b> ms';
+    }
+  }
+  function drawHist() {
+    ctx.clearRect(0, 0, 200, 50);
+    const data = history.slice(-7);
+    if (!data.length) return;
+    const max = Math.max.apply(null, data.map((d) => d.hrv).concat([1]));
+    data.forEach((d, i) => {
+      const h = (d.hrv / max) * 44;
+      ctx.fillStyle = '#602040';
+      ctx.fillRect(i * 28 + 4, 50 - h, 24, h);
+    });
+  }
+  function tap() {
+    const now = Date.now();
+    if (!sessionStart) sessionStart = now;
+    if (taps.length && now - taps[taps.length-1] > 3000) taps = [];
+    taps.push(now);
+    R1.setLED('red'); setTimeout(() => R1.setLED('off'), 80);
+    render();
+    if (taps.length >= 30 || (now - sessionStart > 30000 && taps.length >= 4)) finish();
+  }
+  async function finish() {
+    const intervals = [];
+    for (let i = 1; i < taps.length; i++) intervals.push(taps[i] - taps[i-1]);
+    const avg = intervals.reduce((a,b) => a+b, 0) / intervals.length;
+    const bpm = Math.round(60000 / avg);
+    const mean = intervals.reduce((a,b) => a+b, 0) / intervals.length;
+    const variance = intervals.reduce((a,b) => a + (b-mean)*(b-mean), 0) / intervals.length;
+    const hrv = Math.round(Math.sqrt(variance));
+    history.push({ bpm, hrv, ts: Date.now() });
+    await saveHist(); drawHist();
+    R1.speak('BPM ' + bpm + '. HRV ' + hrv + ' milliseconds.');
+    taps = []; sessionStart = 0; render();
+  }
+
+  window.addEventListener('sideClick', tap);
+
+  function init(){ render(); loadHist(); setTimeout(() => R1.speak('H R V Tapper. Tap on each heartbeat.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

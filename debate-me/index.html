@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Debate Me</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #debate-area {
+      padding: 20px; text-align: center;
+    }
+    #round-display {
+      font-size: 12px; color: #999; margin-bottom: 8px;
+    }
+    #topic-display {
+      font-size: 15px; font-weight: bold; margin-bottom: 10px; line-height: 1.3;
+    }
+    #stance-display {
+      font-size: 13px; color: #4d9fff; margin-bottom: 10px;
+    }
+    #status {
+      font-size: 12px; color: #aaa; margin-top: 10px;
+    }
+    #button-container {
+      display: flex; gap: 8px; justify-content: center; margin-top: 10px;
+    }
+    button {
+      min-width: 50px; min-height: 44px; padding: 8px 10px;
+      background: #ff7f50; color: white; border: none; border-radius: 6px;
+      font-size: 11px; cursor: pointer;
+    }
+    button:active { background: #ff6233; }
+  </style>
+</head>
+<body>
+  <div id="debate-area">
+    <div id="round-display">Round 1/3</div>
+    <div id="topic-display">Loading topic...</div>
+    <div id="stance-display">Ready to debate</div>
+    <div id="status">Pick a side</div>
+    <div id="button-container">
+      <button id="for-btn">For</button>
+      <button id="against-btn">Against</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'debate-me',
+    appName: 'Debate Me',
+    version: '1.0.0',
+    category: 'Social',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const topics = [
+      "Pineapple on pizza",
+      "Remote work is better",
+      "Cats are better than dogs",
+      "Breakfast is the most important meal",
+      "AI will replace jobs",
+      "Space exploration is worth the cost",
+      "Social media is harmful",
+      "Climate change is human caused",
+      "Video games are good for you",
+      "Nuclear energy is the future",
+      "School uniforms should be mandatory",
+      "Artificial intelligence is dangerous",
+      "Streaming is better than owning",
+      "Handwriting is dead",
+      "Early birds are more productive",
+      "Chocolate is better than vanilla",
+      "Exercise is more important than diet",
+      "Reading is better than watching",
+      "City life is better than rural",
+      "Money can buy happiness"
+    ];
+
+    let currentRound = 1;
+    let currentTopic = '';
+    let playerStance = '';
+    let isListening = false;
+    const roundDisplay = document.getElementById('round-display');
+    const topicDisplay = document.getElementById('topic-display');
+    const stanceDisplay = document.getElementById('stance-display');
+    const statusEl = document.getElementById('status');
+    const forBtn = document.getElementById('for-btn');
+    const againstBtn = document.getElementById('against-btn');
+
+    function pickTopic() {
+      currentTopic = topics[Math.floor(Math.random() * topics.length)];
+      topicDisplay.textContent = currentTopic;
+      stanceDisplay.textContent = 'Choose your side';
+      roundDisplay.textContent = 'Round ' + currentRound + '/3';
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && isListening) {
+        isListening = false;
+        const rebuttal = data.transcript || '';
+        judgeDebate(rebuttal);
+      }
+    };
+
+    async function startDebate(stance) {
+      playerStance = stance;
+      stanceDisplay.textContent = 'You: ' + stance;
+      statusEl.textContent = 'Arguing...';
+      try {
+        const prompt = `Topic: "${currentTopic}". I am arguing IN FAVOR. Give me a 1-2 sentence argument supporting this position.`;
+        const response = await window.creation.sendMessage({
+          message: prompt,
+          wantsR1Response: false
+        });
+        const aiArgument = response || 'That is a valid point!';
+        statusEl.textContent = 'Ready for rebuttal';
+        speak(aiArgument);
+        setTimeout(() => {
+          speak('Your turn to respond');
+        }, 1500);
+      } catch (e) {
+        statusEl.textContent = 'Error';
+      }
+    }
+
+    async function judgeDebate(rebuttal) {
+      statusEl.textContent = 'Judging...';
+      try {
+        const prompt = `Topic: "${currentTopic}". Your stance: ${playerStance}. AI argument: "Valid point". Your rebuttal: "${rebuttal}". Who made the stronger argument? Give a brief verdict (1 sentence).`;
+        const response = await window.creation.sendMessage({
+          message: prompt,
+          wantsR1Response: false
+        });
+        const verdict = response || 'Both sides have merit!';
+        statusEl.textContent = 'Verdict given';
+        speak(verdict);
+        setTimeout(() => {
+          currentRound++;
+          if (currentRound <= 3) {
+            pickTopic();
+          } else {
+            statusEl.textContent = 'Debate complete!';
+            speak('Great debate!');
+          }
+        }, 2000);
+      } catch (e) {
+        statusEl.textContent = 'Error judging';
+      }
+    }
+
+    function startRebuttal() {
+      if (!isListening && playerStance) {
+        isListening = true;
+        statusEl.textContent = 'Listening...';
+        CreationVoiceHandler.postMessage('start');
+      }
+    }
+
+    function init() {
+      pickTopic();
+      forBtn.addEventListener('click', () => startDebate('For'));
+      againstBtn.addEventListener('click', () => startDebate('Against'));
+      document.addEventListener('sideClick', () => {
+        if (playerStance) startRebuttal();
+      });
+      document.addEventListener('longPressStart', startRebuttal);
+      document.addEventListener('scrollUp', () => {
+        if (playerStance) startRebuttal();
+      });
+      document.addEventListener('scrollDown', pickTopic);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

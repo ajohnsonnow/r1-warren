@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dad Joke API</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #100c14; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 30px; margin-top: 14px; }
+#word { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #c0a0e0; margin-top: 2px; }
+#joke { font-size: 13px; line-height: 1.5; color: #e8d8f0; padding: 12px 18px; text-align: center; min-height: 90px; }
+#hint { position: absolute; bottom: 5px; font-size: 10px; color: #5a4a60; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">👨</div>
+<div id="word">random</div>
+<div id="joke">Press PTT for a dad joke.</div>
+<div id="hint">PTT = new · scroll = search by word</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'dad-joke-api', appName: 'Dad Joke API', appIcon: '👨' };
+(function(){"use strict";
+  const $word = document.getElementById('word');
+  const $joke = document.getElementById('joke');
+  const WORDS = ['dog','car','food','kid','wife','bar','farm','computer','school','fish','tree','money','sleep','run','book','job','phone','house','garden','music'];
+  let wi = -1, busy = false;
+
+  function rimshot(){
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = 180;
+      g.gain.value = 0.25;
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      setTimeout(function(){ o.stop(); }, 140);
+      const n = ctx.createBufferSource();
+      const len = ctx.sampleRate*0.15;
+      const buf = ctx.createBuffer(1,len,ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i=0;i<len;i++) d[i] = (Math.random()*2-1)*(1-i/len);
+      n.buffer = buf;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.3;
+      n.connect(ng);
+      ng.connect(ctx.destination);
+      n.start();
+      setTimeout(function(){ ctx.close(); }, 400);
+    } catch(e){}
+  }
+  async function fetchJoke(){
+    if (busy) return;
+    busy = true;
+    $joke.textContent = '...';
+    try {
+      const opts = { headers: { Accept: 'application/json' } };
+      let j;
+      if (wi < 0) {
+        const r = await fetch('https://icanhazdadjoke.com/', opts);
+        j = await r.json();
+      } else {
+        const r = await fetch('https://icanhazdadjoke.com/search?term=' + encodeURIComponent(WORDS[wi]), opts);
+        const res = await r.json();
+        const hits = res.results || [];
+        if (!hits.length) {
+          $joke.textContent = 'No jokes about ' + WORDS[wi] + '.';
+          busy = false;
+          return;
+        }
+        j = hits[Math.floor(Math.random()*hits.length)];
+      }
+      $joke.textContent = j.joke;
+      speak(j.joke);
+      setTimeout(rimshot, j.joke.length*45 + 1200);
+    } catch(e){ $joke.textContent = 'Could not load a joke.'; }
+    busy = false;
+  }
+
+  document.addEventListener('sideClick', fetchJoke);
+  document.addEventListener('scrollUp',   function(){ wi = wi<=0 ? WORDS.length-1 : wi-1; $word.textContent = WORDS[wi]; });
+  document.addEventListener('scrollDown', function(){ wi = (wi+1) % WORDS.length; $word.textContent = WORDS[wi]; });
+})();
+</script>
+</body>
+</html>

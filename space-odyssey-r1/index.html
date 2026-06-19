@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Space Odyssey R1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#050810; color:#d8e0f0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2a40;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#020408; border-bottom:1px solid #1a2a40; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#5a7a9a; flex-shrink:0; }
+#gauges { flex-shrink:0; padding:5px 8px; display:flex; flex-direction:column; gap:4px; background:#040810; border-bottom:1px solid #1a2a40; }
+.gauge-row { display:flex; align-items:center; gap:6px; font-size:9px; color:#7a8aaa; }
+.gauge-row .lab { width:38px; text-transform:uppercase; letter-spacing:0.04em; }
+.gauge-row .bar { flex:1; height:7px; background:#0e1620; border-radius:3px; overflow:hidden; }
+.gauge-row .fill { height:100%; transition:width 0.4s, background 0.4s; }
+.gauge-row .val { width:30px; text-align:right; color:#9ab0d0; font-weight:700; }
+#text-area { flex:1; overflow-y:auto; padding:6px 9px; scrollbar-width:none; font-size:12px; line-height:1.5; color:#c8d4e8; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .you { color:#8fc0e0; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#4a5a7a; background:#020408; border-top:1px solid #1a2a40; flex-shrink:0; }
+#listen { display:none; position:absolute; top:6px; right:8px; width:8px; height:8px; border-radius:50%; background:#3a8aaa; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Space Odyssey</span><span id="day">Day 1</span></div>
+<div id="gauges">
+  <div class="gauge-row"><span class="lab">O2</span><div class="bar"><div class="fill" id="bar-o2" style="width:80%;background:#3a8aaa;"></div></div><span class="val" id="val-o2">80</span></div>
+  <div class="gauge-row"><span class="lab">Food</span><div class="bar"><div class="fill" id="bar-food" style="width:70%;background:#aa8a3a;"></div></div><span class="val" id="val-food">70</span></div>
+  <div class="gauge-row"><span class="lab">Morale</span><div class="bar"><div class="fill" id="bar-mor" style="width:60%;background:#6a8a3a;"></div></div><span class="val" id="val-mor">60</span></div>
+</div>
+<div id="text-area"></div>
+<div id="listen"></div>
+<div class="hint">PTT=speak action &middot; scroll=read log</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Space Odyssey R1', appIcon:'🚀', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let spaceFact = 'Space is nearly a perfect vacuum.';
+  let st = { o2:80, food:70, morale:60, day:1, log:[], busy:false };
+
+  async function loadFact() {
+    try {
+      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/Outer_space');
+      const j = await r.json();
+      if (j && j.extract) spaceFact = j.extract.split('.').slice(0,2).join('.').trim();
+    } catch(e){}
+  }
+  async function load() {
+    try {
+      const s = await R1.storageGet('space-odyssey');
+      if (s) st = Object.assign(st, s);
+    } catch(e){}
+  }
+  async function save() {
+    try { await R1.storageSet('space-odyssey', { o2:st.o2, food:st.food, morale:st.morale, day:st.day, log:st.log.slice(-16) }); } catch(e){}
+  }
+
+  const SYS = "You narrate a tense sci-fi survival story. The player is a crew member stranded after their ship failed. Respond in 2-3 sentences. Reflect consequences on oxygen, food, and morale based on the player's actions. Use this real space fact somewhere in the story when relevant: " + spaceFact;
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function render() {
+    $('day').textContent = 'Day ' + st.day;
+    setBar('o2', st.o2, '#3a8aaa');
+    setBar('food', st.food, '#aa8a3a');
+    setBar('mor', st.morale, '#6a8a3a');
+    const ta = $('text-area');
+    ta.innerHTML = st.log.slice(-30).map((l) => {
+      if (l.k === 'you') return '<div class="you">&gt; ' + esc(l.t) + '</div>';
+      return '<div>' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+  }
+  function setBar(key, val, color) {
+    const v = Math.max(0, Math.min(100, val));
+    $('bar-' + key).style.width = v + '%';
+    $('bar-' + key).style.background = v < 25 ? '#c84a4a' : color;
+    $('val-' + key).textContent = Math.round(v);
+  }
+
+  async function decide(action) {
+    if (st.busy) return;
+    st.busy = true;
+    st.log.push({ k:'you', t:action });
+    render();
+    R1.setLED('blue');
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'STATUS: O2=' + st.o2 + ' Food=' + st.food + ' Morale=' + st.morale + ' Day=' + st.day + '.\nCREW ACTION: ' + action + '\nNarrate the outcome (2-3 sentences). End with a line "DELTA: o2=X food=Y morale=Z" with integer changes (can be negative, zero, or positive).', wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The ship groans. Nothing changes.';
+    const dm = resp.match(/DELTA:\s*o2=(-?\d+)\s*food=(-?\d+)\s*morale=(-?\d+)/i);
+    if (dm) {
+      st.o2 = Math.max(0, Math.min(100, st.o2 + parseInt(dm[1], 10)));
+      st.food = Math.max(0, Math.min(100, st.food + parseInt(dm[2], 10)));
+      st.morale = Math.max(0, Math.min(100, st.morale + parseInt(dm[3], 10)));
+      st.day++;
+      resp = resp.replace(/DELTA:[^\n]*/i, '').trim();
+    }
+    st.log.push({ k:'narr', t: resp.slice(0, 320) });
+    if (st.o2 <= 0 || st.food <= 0 || st.morale <= 0) {
+      st.log.push({ k:'narr', t:'== MISSION FAILED == Hold PTT to restart.' });
+      R1.blinkLED('red', { count:6, intervalMs:200 });
+    }
+    st.busy = false;
+    render();
+    save();
+    await R1.speak(resp.slice(0, 260));
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript(''), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('What is your action, crew member?'); return; }
+    if (st.o2 <= 0 || st.food <= 0 || st.morale <= 0) {
+      st = { o2:80, food:70, morale:60, day:1, log:[{k:'narr',t:'A new mission begins.'}], busy:false };
+      render(); save(); return;
+    }
+    decide(txt);
+  }
+
+  window.addEventListener('sideClick', () => {
+    if (st.o2 <= 0 || st.food <= 0 || st.morale <= 0) {
+      st = { o2:80, food:70, morale:60, day:1, log:[{k:'narr',t:'A new mission begins.'}], busy:false };
+      render();
+      save();
+      return;
+    }
+    if (!st.busy) startSTT();
+  });
+  window.addEventListener('longPressStart', () => {
+    if(!st.busy) startSTT();
+  });
+  window.addEventListener('longPressEnd', () => {
+    stopSTT();
+  });
+  window.addEventListener('scrollUp', () => { $('text-area').scrollTop -= 60; });
+  window.addEventListener('scrollDown', () => { $('text-area').scrollTop += 60; });
+
+  async function init(){
+    await loadFact();
+    await load();
+    if (!st.log.length) {
+      st.log.push({ k:'narr', t:'Mayday. Your transport ship dropped out of FTL in deep space, systems failing. You are alone. Rescue is days away. Survive, crew member.' });
+      save();
+    }
+    render();
+    setTimeout(() => R1.speak('Space Odyssey. You are stranded. Press the button and decide your action.'), 400);
+  }
+  init();
+})();
+</script>
+</body>
+</html>

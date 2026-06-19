@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Hand Steadiness</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    .stat { font-size: 14px; margin: 8px 0; }
+    .label { color: #888; font-size: 12px; }
+    .value { font-weight: bold; margin-top: 4px; }
+    .green { color: #0f0; }
+    .amber { color: #ff8800; }
+    .red { color: #ff3333; }
+    .history { font-size: 11px; margin-top: 15px; max-height: 80px; overflow-y: auto; background: #111; padding: 8px; border-radius: 4px; }
+    .hist-item { margin: 3px 0; padding: 2px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold; margin-bottom: 15px;">Hand Steadiness</div>
+  <div class="stat"><span class="label">Steadiness:</span> <span class="value" id="steadiness" style="color: #999;">-</span></div>
+  <div class="stat"><span class="label">Scale:</span> <span style="font-size: 12px;">0 (Shaky) - 10 (Steady)</span></div>
+  <div id="indicator" style="margin: 15px 0; font-size: 28px; font-weight: bold;">-</div>
+  <div id="history" class="history" style="display:none;"></div>
+  <div id="timer" style="font-size: 12px; color: #888; margin-top: 10px;">Press side button to start</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'hand-steadiness',
+  category: 'Health',
+  metrics: ['steadiness_score', 'rms_value', 'test_duration'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    testing: false,
+    startTime: null,
+    testDuration: 10000,
+    readings: [],
+    currentScore: -1
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick' && !state.testing) {
+        startTest();
+      }
+    };
+
+    window.addEventListener('devicemotion', function(e) {
+      if (state.testing) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        const z = e.accelerationIncludingGravity?.z ?? 0;
+        state.readings.push({ x, y, z, t: Date.now() });
+      }
+    });
+
+    R1.storageGet('steadiness-history', function(history) {
+      if (history && typeof history === 'string') {
+        try {
+          const data = JSON.parse(history);
+          if (data.length > 0) {
+            state.currentScore = data[data.length - 1].score;
+          }
+        } catch (e) {}
+      }
+      render();
+    });
+  }
+
+  function startTest() {
+    state.testing = true;
+    state.startTime = Date.now();
+    state.readings = [];
+    R1.tts('Hold the device steady for 10 seconds.');
+    R1.blinkLED('#ffff00', 100);
+    render();
+
+    setTimeout(endTest, state.testDuration);
+  }
+
+  function endTest() {
+    state.testing = false;
+    const score = calculateScore();
+    state.currentScore = score;
+
+    R1.storageGet('steadiness-history', function(history) {
+      let data = [];
+      if (history && typeof history === 'string') {
+        try {
+          data = JSON.parse(history);
+        } catch (e) {}
+      }
+      data.push({
+        score: score,
+        date: new Date().toISOString(),
+        rms: calculateRMS()
+      });
+      R1.storageSet('steadiness-history', JSON.stringify(data.slice(-30)));
+    });
+
+    const category = score < 3 ? 'shaky' : score < 6 ? 'moderate' : 'steady';
+    R1.tts('Steadiness score: ' + score + ' out of 10. Your hands are ' + category + '.');
+
+    if (score < 3) {
+      R1.blinkLED('#ff3333', 300);
+    } else if (score < 6) {
+      R1.blinkLED('#ff8800', 300);
+    } else {
+      R1.blinkLED('#00ff00', 300);
+    }
+
+    render();
+  }
+
+  function calculateRMS() {
+    if (state.readings.length === 0) return 0;
+    const sumSquares = state.readings.reduce((sum, r) => {
+      return sum + (r.x * r.x + r.y * r.y + r.z * r.z);
+    }, 0);
+    return Math.sqrt(sumSquares / state.readings.length);
+  }
+
+  function calculateScore() {
+    const rms = calculateRMS();
+    const score = Math.max(0, Math.min(10, Math.round(10 - rms)));
+    return score;
+  }
+
+  function getCategory(score) {
+    if (score < 0) return 'Not tested';
+    if (score < 3) return 'Shaky';
+    if (score < 6) return 'Moderate';
+    return 'Steady';
+  }
+
+  function getColor(score) {
+    if (score < 0) return '#999';
+    if (score < 3) return '#ff3333';
+    if (score < 6) return '#ff8800';
+    return '#00ff00';
+  }
+
+  function render() {
+    const steadiness = document.getElementById('steadiness');
+    const indicator = document.getElementById('indicator');
+    const timer = document.getElementById('timer');
+
+    if (state.testing) {
+      const elapsed = Date.now() - state.startTime;
+      const remaining = Math.ceil((state.testDuration - elapsed) / 1000);
+      timer.textContent = 'Hold steady... ' + remaining + 's';
+      indicator.textContent = 'HOLD';
+      indicator.style.color = '#ffff00';
+    } else {
+      timer.textContent = state.currentScore >= 0 ? 'Press to test again' : 'Press side button to start';
+      const cat = getCategory(state.currentScore);
+      const color = getColor(state.currentScore);
+      indicator.textContent = cat;
+      indicator.style.color = color;
+      steadiness.textContent = state.currentScore >= 0 ? state.currentScore + '/10' : '-';
+      steadiness.style.color = color;
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

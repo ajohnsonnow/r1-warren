@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tip Calculator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .row { text-align: center; margin: 8px 0; }
+    .label { font-size: 12px; color: #aaa; }
+    .value { font-size: 18px; font-weight: bold; }
+    #breakdown { margin-top: 20px; line-height: 1.6; font-size: 13px; }
+    .small { font-size: 11px; color: #666; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div>Tip Calculator</div>
+  <div id="breakdown">Press side button to speak your bill</div>
+  <div class="small">Example: "forty-five dollar bill, twenty percent tip, split three ways"</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'tip-calculator-voice',
+    appName: 'Tip Calculator Voice',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let waiting = false;
+    let preferredTipPct = 20;
+    const breakdownEl = document.getElementById('breakdown');
+
+    function loadPrefs() {
+      R1.storageGet('tip-pref').then(data => {
+        if (data) preferredTipPct = parseInt(data);
+      }).catch(() => {});
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waiting) {
+        waiting = false;
+        const transcript = data.transcript || '';
+        if (!transcript) {
+          speak('No input heard');
+          return;
+        }
+
+        window.creation.sendMessage({
+          message: 'Parse this tip calculation request: "' + transcript + '". Extract: (1) bill amount in dollars, (2) tip percentage, (3) number of people to split between. Return as JSON: {"bill": X, "tipPct": Y, "people": Z}',
+          wantsR1Response: false
+        });
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      if (!waiting) {
+        waiting = true;
+        breakdownEl.textContent = 'Listening...';
+        speak('Tell me the bill amount, tip percentage, and how many people');
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    function init() {
+      loadPrefs();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

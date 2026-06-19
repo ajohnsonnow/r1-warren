@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Speed Reader</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { --r1-led: transparent; border: 5px solid var(--r1-led); }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0a1628 0%, #0f1a2e 100%);
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  justify-content: space-between;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd700;
+  margin-bottom: 3px;
+}
+
+.header p {
+  font-size: 11px;
+  color: #9a8a5a;
+  margin-bottom: 4px;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.info-box {
+  background: #1a2635;
+  border-left: 3px solid #ffd700;
+  padding: 8px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #d4e6f1;
+}
+
+.word-display {
+  background: #0f2a1f;
+  border: 3px solid #ffd700;
+  border-radius: 8px;
+  padding: 20px;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.word {
+  font-size: 32px;
+  font-weight: 700;
+  color: #ffd700;
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+}
+
+.word-pos {
+  font-size: 10px;
+  color: #7b9ea4;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.controls {
+  background: #1a2635;
+  padding: 8px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 12px;
+  color: #d4e6f1;
+  margin-top: 4px;
+}
+
+.stat-line {
+  font-size: 11px;
+  color: #7b9ea4;
+  padding: 2px 0;
+}
+
+.score-box {
+  background: #0f1f34;
+  border: 1px solid #ffd700;
+  padding: 8px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 13px;
+  min-width: 100px;
+}
+
+.score-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd700;
+  margin: 2px 0;
+}
+
+.button-hint {
+  font-size: 10px;
+  color: #5a6f7b;
+  text-align: center;
+  padding: 4px;
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background: #0d1824;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffd700, #ff6b9d);
+  transition: width 0.2s ease;
+}
+
+.question-box {
+  background: #1a2635;
+  padding: 10px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  border-left: 3px solid #7b9ea4;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.answer-option {
+  background: #0f1f34;
+  border: 1px solid #7b9ea4;
+  padding: 6px 8px;
+  margin: 3px 0;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: center;
+  color: #d4e6f1;
+}
+
+.answer-option:hover {
+  border-color: #ffd700;
+  color: #ffd700;
+}
+
+.results-box {
+  background: #1a2635;
+  padding: 8px;
+  border-radius: 4px;
+  margin: 3px 0;
+  border-left: 3px solid #a8e6cf;
+  font-size: 12px;
+}
+
+.results-box.correct {
+  border-left-color: #a8e6cf;
+}
+
+.results-box.incorrect {
+  border-left-color: #ff6b9d;
+}
+</style>
+</head>
+<body>
+
+<!-- Menu Screen -->
+<div id="menuScreen" class="screen active">
+  <div class="header">
+    <h1>⚡ Speed Reader</h1>
+    <p>RSVP Reading Trainer</p>
+  </div>
+  <div class="content">
+    <div class="info-box">
+      Train your reading speed. Display words one at a time (RSVP technique). Target: +50 WPM per week.
+    </div>
+    <div style="display: flex; gap: 8px; width: 100%; margin-top: 4px;">
+      <div class="score-box" style="flex: 1;">
+        <div style="font-size: 9px; color: #7b9ea4;">Current WPM</div>
+        <div class="score-value" id="currentWPM">200</div>
+      </div>
+      <div class="score-box" style="flex: 1;">
+        <div style="font-size: 9px; color: #7b9ea4;">Best Score</div>
+        <div class="score-value" id="bestScore">0</div>
+      </div>
+    </div>
+  </div>
+  <div class="button-hint">Press button to start reading</div>
+</div>
+
+<!-- Reading Session Screen -->
+<div id="readingScreen" class="screen">
+  <div class="header">
+    <h1>📖 Reading</h1>
+    <p id="readingWPM">200 WPM</p>
+  </div>
+  <div class="content">
+    <div class="word-display">
+      <div class="word" id="currentWord">ready</div>
+      <div class="word-pos" id="wordPos">Word 0 / 0</div>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="stat-line">↑ Faster  |  ↓ Slower</div>
+    <div style="margin-top: 3px;">
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width: 0%;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Comprehension Questions Screen -->
+<div id="questionScreen" class="screen">
+  <div class="header">
+    <h1>❓ Comprehension</h1>
+    <p id="questionNum">Question 1 / 3</p>
+  </div>
+  <div class="content">
+    <div id="questionBox" class="question-box">
+      Loading question...
+    </div>
+    <div id="answersContainer" style="width: 100%; overflow-y: auto; flex: 1;">
+    </div>
+  </div>
+  <div class="button-hint">Say answer number (1, 2, 3, or 4)</div>
+</div>
+
+<!-- Results Screen -->
+<div id="resultsScreen" class="screen">
+  <div class="header">
+    <h1>📊 Session Results</h1>
+    <p>Performance Summary</p>
+  </div>
+  <div class="content">
+    <div class="score-box">
+      <div style="font-size: 11px; color: #7b9ea4; margin-bottom: 2px;">Reading Speed</div>
+      <div class="score-value" id="finalWPM">200</div>
+    </div>
+    <div class="score-box">
+      <div style="font-size: 11px; color: #7b9ea4; margin-bottom: 2px;">Comprehension</div>
+      <div class="score-value" id="comprehensionScore">0%</div>
+    </div>
+    <div class="info-box" style="margin-top: 6px; font-size: 11px;">
+      <div style="color: #a8e6cf; font-weight: 600; margin-bottom: 3px;">Session Stats:</div>
+      <div id="resultStats"></div>
+    </div>
+  </div>
+  <div class="button-hint">Press button to try again</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+"use strict";
+
+const R1StatsConfig = {
+  appName: "Speed Reader",
+  appIcon: "⚡",
+  version: "1.0.0",
+  xpPerSession: 20,
+  statKeys: [
+    { key: "totalSessions", label: "Sessions", icon: "📖" },
+    { key: "bestWPM", label: "Best WPM", icon: "⚡", unit: "wpm" },
+    { key: "avgComprehension", label: "Avg Comprehension", icon: "🧠", unit: "%", decimals: 0 },
+    { key: "totalWords", label: "Words Read", icon: "📝" },
+  ],
+  levelTitles: [
+    [1, "Learner"],
+    [5, "Speed Reader"],
+    [15, "Rapid Reader"],
+    [35, "Master Reader"],
+    [75, "Speedrunner Legend"],
+  ],
+  achievements: [
+    {
+      id: "first_session",
+      name: "Speed Seeker",
+      icon: "🚀",
+      rarity: "common",
+      condition: (s) => s.totalSessions >= 1,
+    },
+    {
+      id: "wpm_300",
+      name: "Tripler",
+      icon: "⚡",
+      rarity: "uncommon",
+      condition: (s) => s.bestWPM >= 300,
+    },
+    {
+      id: "wpm_500",
+      name: "Blazing Reader",
+      icon: "🔥",
+      rarity: "rare",
+      condition: (s) => s.bestWPM >= 500,
+    },
+    {
+      id: "perfect_comprehension",
+      name: "Comprehension Master",
+      icon: "🧠",
+      rarity: "epic",
+      condition: (s) => s.avgComprehension >= 90,
+    },
+  ],
+};
+
+(function () {
+  "use strict";
+
+  let stats = new R1Stats(R1StatsConfig);
+  let currentScreen = "menuScreen";
+  let currentWPM = 200;
+  let passage = "";
+  let words = [];
+  let currentWordIndex = 0;
+  let sessionStartWPM = 200;
+  let questions = [];
+  let questionAnswers = [];
+
+  function showScreen(name) {
+    document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+    const el = document.getElementById(name);
+    if (el) el.classList.add("active");
+    currentScreen = name;
+  }
+
+  async function sendLLM(prompt, speak = true) {
+    try {
+      const response = await window.creation?.sendMessage({
+        message: prompt,
+        wantsR1Response: speak,
+      });
+      return response?.content || response?.text || String(response || "");
+    } catch (e) {
+      console.error("LLM error:", e);
+      return "";
+    }
+  }
+
+  async function generatePassage() {
+    const prompt = `Generate a short, engaging, educational passage (200-250 words) on an interesting topic. The passage should be:
+- Engaging and informative
+- Varied sentence length
+- No special characters or markup
+- Ready to read one word at a time
+
+Write the passage now:`;
+
+    const text = await sendLLM(prompt, false);
+    return text.trim();
+  }
+
+  async function generateQuestions(passageText) {
+    const prompt = `You read this passage:
+"${passageText}"
+
+Generate exactly 3 multiple-choice comprehension questions about the passage. Each question must have 4 options, one correct.
+
+Format EXACTLY as JSON (valid JSON, no markdown):
+{
+  "questions": [
+    {
+      "question": "What is...?",
+      "options": ["A", "B", "C", "D"],
+      "correct": 0
+    },
+    ...
+  ]
+}`;
+
+    const response = await sendLLM(prompt, false);
+    try {
+      const json = JSON.parse(response);
+      return json.questions || [];
+    } catch (e) {
+      console.error("Question parse error:", e);
+      return [];
+    }
+  }
+
+  async function startReading() {
+    showScreen("readingScreen");
+
+    await R1.speak("Choose your reading speed. Press up arrow to go faster, down arrow to go slower. Starting at 200 words per minute.");
+
+    sessionStartWPM = currentWPM;
+    passage = await generatePassage();
+    words = passage.split(/\s+/).filter((w) => w.length > 0);
+
+    await R1.speak(`Reading passage: ${words.slice(0, 10).join(" ")}...`);
+
+    const millisecondsPerWord = (60 * 1000) / currentWPM;
+    currentWordIndex = 0;
+    let running = true;
+
+    const scrollHandler = (e) => {
+      if (e.type === "scrollUp") {
+        currentWPM = Math.min(currentWPM + 20, 800);
+        document.getElementById("readingWPM").textContent = currentWPM + " WPM";
+      } else if (e.type === "scrollDown") {
+        currentWPM = Math.max(currentWPM - 20, 100);
+        document.getElementById("readingWPM").textContent = currentWPM + " WPM";
+      }
+    };
+
+    window.addEventListener("scrollUp", scrollHandler);
+    window.addEventListener("scrollDown", scrollHandler);
+
+    const pttHandler = () => {
+      running = false;
+      window.removeEventListener("scrollUp", scrollHandler);
+      window.removeEventListener("scrollDown", scrollHandler);
+      window.removeEventListener("sideClick", pttHandler);
+    };
+
+    window.addEventListener("sideClick", pttHandler);
+
+    while (running && currentWordIndex < words.length) {
+      const word = words[currentWordIndex];
+      document.getElementById("currentWord").textContent = word;
+      document.getElementById("wordPos").textContent = `Word ${currentWordIndex + 1} / ${words.length}`;
+
+      const progress = Math.round((currentWordIndex / words.length) * 100);
+      document.getElementById("progressFill").style.width = progress + "%";
+
+      const adjustedMs = (60 * 1000) / currentWPM;
+      await new Promise((r) => setTimeout(r, adjustedMs));
+      currentWordIndex++;
+    }
+
+    window.removeEventListener("sideClick", pttHandler);
+
+    await startComprehension();
+  }
+
+  async function startComprehension() {
+    showScreen("questionScreen");
+
+    questions = await generateQuestions(passage);
+    if (!questions.length) {
+      questions = [
+        {
+          question: "What was the main topic of the passage?",
+          options: ["Science", "History", "Technology", "Nature"],
+          correct: 0,
+        },
+        {
+          question: "Did you understand the passage?",
+          options: ["Yes", "Somewhat", "Not Really", "Need to Reread"],
+          correct: 0,
+        },
+        {
+          question: "How would you rate the passage difficulty?",
+          options: ["Easy", "Medium", "Hard", "Very Hard"],
+          correct: 1,
+        },
+      ];
+    }
+
+    questionAnswers = [];
+
+    for (let i = 0; i < Math.min(questions.length, 3); i++) {
+      const q = questions[i];
+      document.getElementById("questionNum").textContent = `Question ${i + 1} / 3`;
+      document.getElementById("questionBox").textContent = q.question;
+
+      const container = document.getElementById("answersContainer");
+      container.innerHTML = q.options
+        .map(
+          (opt, idx) => `
+        <div class="answer-option" data-idx="${idx}">
+          ${idx + 1}. ${opt}
+        </div>
+      `
+        )
+        .join("");
+
+      await R1.speak(q.question + ". Your options: " + q.options.join(", "));
+
+      const answer = await new Promise((resolve) => {
+        let attempts = 0;
+        const timeout = () => {
+          attempts++;
+          if (attempts > 30) {
+            resolve(0);
+            return;
+          }
+          setTimeout(timeout, 100);
+        };
+        timeout();
+
+        window.onPluginMessage = (msg) => {
+          if (msg.transcribedText) {
+            const text = msg.transcribedText.toLowerCase();
+            if (text.includes("1") || text.includes("one")) resolve(0);
+            else if (text.includes("2") || text.includes("two")) resolve(1);
+            else if (text.includes("3") || text.includes("three")) resolve(2);
+            else if (text.includes("4") || text.includes("four")) resolve(3);
+            else resolve(0);
+          }
+        };
+      });
+
+      questionAnswers.push(answer);
+      const correct = answer === q.correct;
+      await R1.speak(correct ? "Correct!" : "Incorrect. The correct answer was: " + q.options[q.correct]);
+      await new Promise((r) => setTimeout(r, 600));
+    }
+
+    showResults();
+  }
+
+  async function showResults() {
+    let correct = 0;
+    for (let i = 0; i < questions.length && i < questionAnswers.length; i++) {
+      if (questionAnswers[i] === questions[i].correct) correct++;
+    }
+
+    const comprehension = Math.round((correct / Math.min(questions.length, 3)) * 100);
+    const improvement = currentWPM - sessionStartWPM;
+
+    document.getElementById("finalWPM").textContent = currentWPM;
+    document.getElementById("comprehensionScore").textContent = comprehension + "%";
+
+    document.getElementById("resultStats").innerHTML = `
+      <div style="margin: 2px 0;">Starting WPM: ${sessionStartWPM}</div>
+      <div style="margin: 2px 0;">Ending WPM: ${currentWPM}</div>
+      <div style="margin: 2px 0; color: ${improvement >= 0 ? "#a8e6cf" : "#ff6b9d"};">
+        Change: ${improvement >= 0 ? "+" : ""}${improvement} WPM
+      </div>
+      <div style="margin: 2px 0;">Words Read: ${words.length}</div>
+      <div style="margin: 2px 0;">Comprehension: ${correct}/${Math.min(questions.length, 3)} correct</div>
+    `;
+
+    showScreen("resultsScreen");
+
+    await R1.speak(`Session complete. You read at ${currentWPM} words per minute with ${comprehension} percent comprehension.`);
+
+    // Update stats
+    await stats.recordSession();
+    await stats.increment("totalSessions", 1);
+    await stats.update("bestWPM", currentWPM, Math.max);
+    await stats.increment("avgComprehension", comprehension);
+    await stats.increment("totalWords", words.length);
+    await stats.save();
+
+    R1.setLED("green", { pulseMs: 800 });
+
+    window.onPluginMessage = (msg) => {
+      if (msg.type === "sideClick") {
+        showScreen("menuScreen");
+      }
+    };
+  }
+
+  async function init() {
+    await stats.load();
+
+    // Load stats display
+    const bestWPM = stats.getStat("bestWPM") || 0;
+    document.getElementById("bestScore").textContent = bestWPM;
+
+    window.addEventListener("sideClick", async () => {
+      if (currentScreen === "menuScreen") {
+        currentWPM = 200;
+        await startReading();
+      }
+    });
+
+    R1.setLED("amber", { pulseMs: 800 });
+    await R1.speak("Speed Reader. Train your reading speed with the RSVP technique. Press button to begin.");
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

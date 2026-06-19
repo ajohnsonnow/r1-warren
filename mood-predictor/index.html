@@ -454,6 +454,8 @@ html, body {
 <script src="../../shared/r1-stats-integration.js"></script>
 
 <script>
+"use strict";
+
 window.R1StatsConfig = { appName: 'Mood Predictor', appIcon: '🌙' };
 
 (function() {
@@ -535,89 +537,79 @@ function updateInputDisplay() {
 
 // ─── SCROLL HANDLERS (input mode) ──────────────────────────────────────────
 
-window.addEventListener('scrollUp', () => {
-  if (S.screen !== 'input') return;
+// ─── INPUT CHANGE HANDLER ──────────────────────────────────────────────────
 
-  if (S.inputStep === 0) {
-    S.sleep = Math.max(0, S.sleep - 1);
-    updateInputDisplay();
-    R1.speak(`${S.sleep} hours`);
-  } else if (S.inputStep === 3) {
-    S.stress = Math.max(1, S.stress - 1);
-    updateInputDisplay();
-    R1.speak(`Stress: ${S.stress}`);
-  }
-});
-
-window.addEventListener('scrollDown', () => {
-  if (S.screen !== 'input') return;
-
-  if (S.inputStep === 0) {
-    S.sleep = Math.min(12, S.sleep + 1);
-    updateInputDisplay();
-    R1.speak(`${S.sleep} hours`);
-  } else if (S.inputStep === 3) {
-    S.stress = Math.min(10, S.stress + 1);
-    updateInputDisplay();
-    R1.speak(`Stress: ${S.stress}`);
-  }
-});
-
-// ─── SIDE-CLICK (PTT) ──────────────────────────────────────────────────────
-
-window.addEventListener('sideClick', () => {
-  if (S.screen === 'home') {
-    startInputFlow();
-  } else if (S.screen === 'input') {
-    if (S.inputStep === 1) {
-      S.exercise = !S.exercise;
-      updateInputDisplay();
-      R1.speak(S.exercise ? 'Yes, exercised' : 'No exercise');
-    } else if (S.inputStep === 2) {
-      const opts = ['solo', 'some', 'lots'];
-      const idx = opts.indexOf(S.social);
-      S.social = opts[(idx + 1) % opts.length];
-      updateInputDisplay();
-      R1.speak(`Social: ${S.social}`);
-    } else if (S.inputStep === 4) {
-      S.outdoor = !S.outdoor;
-      updateInputDisplay();
-      R1.speak(S.outdoor ? 'Yes, outdoors' : 'No outdoor time');
-    } else {
-      nextInputStep();
+window.onPluginMessage = async function(data) {
+  if (!data) return;
+  if (data.type === 'scrollUp') {
+    if (S.screen === 'home') {
+      showScreen('history');
+    } else if (S.screen === 'input') {
+      if (S.inputStep === 0) {
+        S.sleep = Math.max(0, S.sleep - 1);
+        updateInputDisplay();
+        R1.speak(`${S.sleep} hours`);
+      } else if (S.inputStep === 3) {
+        S.stress = Math.max(1, S.stress - 1);
+        updateInputDisplay();
+        R1.speak(`Stress: ${S.stress}`);
+      }
+    } else if (S.screen === 'prediction') {
+      showScreen('home');
     }
-  } else if (S.screen === 'prediction') {
-    speakPredictionSummary();
-  } else if (S.screen === 'history') {
-    showScreen('home');
+  } else if (data.type === 'scrollDown') {
+    if (S.screen === 'home') {
+      showScreen('history');
+    } else if (S.screen === 'input') {
+      if (S.inputStep === 0) {
+        S.sleep = Math.min(12, S.sleep + 1);
+        updateInputDisplay();
+        R1.speak(`${S.sleep} hours`);
+      } else if (S.inputStep === 3) {
+        S.stress = Math.min(10, S.stress + 1);
+        updateInputDisplay();
+        R1.speak(`Stress: ${S.stress}`);
+      }
+    } else if (S.screen === 'prediction') {
+      showScreen('home');
+    }
+  } else if (data.type === 'sideClick') {
+    if (S.screen === 'home') {
+      startInputFlow();
+    } else if (S.screen === 'input') {
+      if (S.inputStep === 1) {
+        S.exercise = !S.exercise;
+        updateInputDisplay();
+        R1.speak(S.exercise ? 'Yes, exercised' : 'No exercise');
+      } else if (S.inputStep === 2) {
+        const opts = ['solo', 'some', 'lots'];
+        const idx = opts.indexOf(S.social);
+        S.social = opts[(idx + 1) % opts.length];
+        updateInputDisplay();
+        R1.speak(`Social: ${S.social}`);
+      } else if (S.inputStep === 4) {
+        S.outdoor = !S.outdoor;
+        updateInputDisplay();
+        R1.speak(S.outdoor ? 'Yes, outdoors' : 'No outdoor time');
+      } else {
+        nextInputStep();
+      }
+    } else if (S.screen === 'prediction') {
+      speakPredictionSummary();
+    } else if (S.screen === 'history') {
+      showScreen('home');
+    }
+  } else if (data.type === 'longPressStart') {
+    if (S.screen === 'input') {
+      showScreen('home');
+    } else if (S.screen === 'prediction') {
+      showScreen('home');
+    } else if (S.screen === 'history') {
+      showScreen('home');
+    }
   }
-});
+};
 
-// ─── LONG PRESS ────────────────────────────────────────────────────────────
-
-window.addEventListener('longPressStart', () => {
-  if (S.screen === 'input') {
-    showScreen('home');
-  } else if (S.screen === 'prediction') {
-    showScreen('home');
-  } else if (S.screen === 'history') {
-    showScreen('home');
-  }
-});
-
-// ─── SCROLL HISTORY/PREDICTION ────────────────────────────────────────────
-
-window.addEventListener('scrollUp', () => {
-  if (S.screen === 'prediction') {
-    showScreen('home');
-  }
-});
-
-window.addEventListener('scrollDown', () => {
-  if (S.screen === 'prediction') {
-    showScreen('home');
-  }
-});
 
 // ─── START INPUT FLOW ─────────────────────────────────────────────────────
 
@@ -871,39 +863,6 @@ function updateHistoryDisplay() {
     content.appendChild(div);
   });
 }
-
-// ─── SCROLL HISTORY NAV ───────────────────────────────────────────────────
-
-window.addEventListener('scrollUp', () => {
-  if (S.screen === 'history') {
-    // Scroll up in history
-  }
-});
-
-window.addEventListener('scrollDown', () => {
-  if (S.screen === 'history') {
-    // Scroll down in history
-  }
-});
-
-// ─── HOME SCREEN SCROLL ───────────────────────────────────────────────────
-
-let originalScrollUp = true;
-let originalScrollDown = true;
-
-const scrollUpHandler = window.addEventListener('scrollUp', () => {
-  if (S.screen === 'home' && originalScrollUp) {
-    showScreen('history');
-    originalScrollUp = false;
-  }
-});
-
-const scrollDownHandler = window.addEventListener('scrollDown', () => {
-  if (S.screen === 'home' && originalScrollDown) {
-    showScreen('history');
-    originalScrollDown = false;
-  }
-});
 
 // ─── STORAGE ──────────────────────────────────────────────────────────────
 

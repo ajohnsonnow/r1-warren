@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Legend of Warren</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0c0a06; color:#e8dcb0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #3a2a10;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#060504; border-bottom:1px solid #3a2a10; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#8a6a30; flex-shrink:0; }
+.map { flex-shrink:0; padding:5px; display:flex; flex-direction:column; align-items:center; background:#060504; border-bottom:1px solid #2a1f10; }
+.map-grid { display:grid; grid-template-columns:repeat(3, 22px); grid-template-rows:repeat(3, 22px); gap:2px; font-family:monospace; }
+.map-cell { width:22px; height:22px; display:flex; align-items:center; justify-content:center; font-size:11px; background:#15110a; color:#4a3a1a; border:1px solid #2a2010; }
+.map-cell.tunnel { color:#7a5a2a; }
+.map-cell.pos { background:#3a2a10; color:#ffe080; font-weight:700; box-shadow:0 0 6px #c8a040; }
+#text-area { flex:1; overflow-y:auto; padding:7px 9px; scrollbar-width:none; font-size:12.5px; line-height:1.5; color:#e0d090; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .you { color:#c8a040; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a4a20; background:#060504; border-top:1px solid #3a2a10; flex-shrink:0; }
+#dirs { flex-shrink:0; display:flex; gap:3px; padding:3px 5px; background:#060504; border-top:1px solid #2a1f10; }
+.dir { flex:1; min-height:34px; border-radius:4px; background:#15110a; border:1px solid #2a2010; color:#9a7a30; font-size:9px; display:flex; align-items:center; justify-content:center; text-transform:uppercase; letter-spacing:0.04em; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Legend of Warren</span><span id="depth">Depth 1</span></div>
+<div class="map">
+  <div class="map-grid" id="grid"></div>
+</div>
+<div id="text-area"></div>
+<div id="dirs">
+  <div class="dir" id="dir-N">North</div>
+  <div class="dir" id="dir-S">South</div>
+  <div class="dir" id="dir-E">East</div>
+  <div class="dir" id="dir-W">West</div>
+</div>
+<div class="hint">scroll=pick direction &middot; PTT=go</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Legend of Warren', appIcon:'🐰', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const DIRS = ['N','S','E','W'];
+  const SYS = "You narrate the Legend of Warren, an adventure where the player is Hop, a brave rabbit warrior in the Warren Kingdom (an underground network of tunnels). Respond in 2-3 sentences of warm, heroic lore. Reference carrots, foxes, owls, rival warrens, ancient rabbit legends. When the player moves, describe the new tunnel chamber and any encounter. Keep it adventurous and PG.";
+
+  let st = { px:1, py:1, depth:1, log:[], cur:0, busy:false };
+
+  function renderMap() {
+    const g = $('grid'); g.innerHTML = '';
+    for (let y = 0; y < 3; y++) {
+      for (let x = 0; x < 3; x++) {
+        const c = document.createElement('div');
+        let cls = 'map-cell tunnel';
+        if (x === st.px && y === st.py) cls = 'map-cell pos';
+        c.className = cls;
+        c.textContent = (x === st.px && y === st.py) ? '@' : '#';
+        g.appendChild(c);
+      }
+    }
+  }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function render() {
+    renderMap();
+    $('depth').textContent = 'Depth ' + st.depth;
+    DIRS.forEach((d) => { $('dir-' + d).style.background = (d === DIRS[st.cur]) ? '#3a2a10' : '#15110a'; $('dir-' + d).style.color = (d === DIRS[st.cur]) ? '#ffe080' : '#9a7a30'; });
+    const ta = $('text-area');
+    ta.innerHTML = st.log.slice(-20).map((l) => {
+      if (l.k === 'you') return '<div class="you">&gt; go ' + esc(l.t) + '</div>';
+      return '<div>' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+  }
+
+  async function go(dir) {
+    if (st.busy) return;
+    st.busy = true;
+    st.log.push({ k:'you', t:dir });
+    if (dir === 'N') st.py = Math.max(0, st.py - 1);
+    if (dir === 'S') st.py = Math.min(2, st.py + 1);
+    if (dir === 'E') st.px = Math.min(2, st.px + 1);
+    if (dir === 'W') st.px = Math.max(0, st.px - 1);
+    if (st.py === 2) st.depth++;
+    render();
+    R1.setLED('amber');
+    let resp = '';
+    try {
+      const ctx = st.log.filter((l) => l.k !== 'you').slice(-3).map((l) => l.t).join(' ');
+      const r = await window.creation.sendMessage({ message: (ctx ? 'Recent: ' + ctx + '\n' : '') + 'Hop moves ' + dirname(dir) + '. Describe the new chamber of the warren (2-3 sentences). Include an encounter, clue, or lore.', wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The tunnel bends. Dirt smells of old rain. Something rustles ahead.';
+    st.log.push({ k:'narr', t: resp.slice(0, 320) });
+    st.busy = false; render();
+    await R1.speak(resp.slice(0, 260));
+  }
+  function dirname(d){ return { N:'north', S:'south', E:'east', W:'west' }[d]; }
+
+  window.addEventListener('scrollUp', () => { st.cur = (st.cur - 1 + DIRS.length) % DIRS.length; render(); });
+  window.addEventListener('scrollDown', () => { st.cur = (st.cur + 1) % DIRS.length; render(); });
+  window.addEventListener('sideClick', () => { if(!st.busy) go(DIRS[st.cur]); });
+
+  async function init(){
+    st.log.push({ k:'narr', t:'You are Hop, warrior of the Warren Kingdom. The elder sends you into the deep tunnels to recover the Lost Carrot of Antiquity. Foxes prowl. Choose your path.' });
+    render();
+    setTimeout(() => R1.speak('Legend of Warren. Scroll to pick a direction. Press to move.'), 400);
+  }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mystery Manor</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0c0a14; color:#e0d8ea;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#080610; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#806a9a; flex-shrink:0; }
+.hdr b { color:#b088c0; }
+.body { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+#text-area { flex:1; overflow-y:auto; padding:7px 8px; scrollbar-width:none; font-size:12.5px; line-height:1.5; color:#d0c4e0; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .narr { color:#d0c4e0; }
+#text-area .you { color:#c8a84a; }
+#text-area .clue { color:#8fc0e0; font-size:11px; padding:3px 5px; margin:3px 0; border-left:2px solid #4a7aa0; background:#0e1a26; }
+#text-area .danger { color:#e07070; font-weight:700; }
+#panel { flex-shrink:0; border-top:1px solid #221a30; background:#0a0814; padding:4px 6px; font-size:10px; color:#7a6a8a; display:flex; gap:6px; justify-content:space-between; }
+.pill { padding:2px 6px; border-radius:6px; background:#15101e; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#60506a; background:#080610; border-top:1px solid #1a1424; flex-shrink:0; }
+#listen { display:none; position:absolute; top:28px; right:8px; width:10px; height:10px; border-radius:50%; background:#c84040; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Mystery Manor</span><b id="case-status">CASE OPEN</b></div>
+<div class="body">
+  <div id="text-area"></div>
+  <div id="panel">
+    <span class="pill" id="clue-count">Clues: 0</span>
+    <span class="pill" id="suspect-count">Cleared: 0</span>
+  </div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=speak action &middot; hold=speak &middot; scroll=browse log</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Mystery Manor', appIcon:'🔍', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const SYS = "You are a haunted murder-mystery narrator. The player is a detective in Blackwood Manor investigating a murder. Respond in 2-4 sentences of atmospheric prose. If the player finds a clue, begin a line with 'CLUE: <short clue>'. If they clear a suspect, begin a line with 'CLEARED: <suspect name>'. If danger/threat appears in the scene, begin a line with 'DANGER: <what>'. If the case is solved, begin a line with 'SOLVED: <killer and how>'. Stay in character.";
+
+  let state = { clues:[], cleared:[], solved:false, log:[], busy:false };
+
+  async function load() {
+    try { const s = await R1.storageGet('mystery-manor'); if (s) state = Object.assign(state, s); } catch(e){}
+  }
+  async function save() {
+    try { await R1.storageSet('mystery-manor', { clues:state.clues, cleared:state.cleared, solved:state.solved, log:state.log.slice(-24) }); } catch(e){}
+  }
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function render() {
+    $('clue-count').textContent = 'Clues: ' + state.clues.length;
+    $('suspect-count').textContent = 'Cleared: ' + state.cleared.length;
+    $('case-status').textContent = state.solved ? 'CASE SOLVED' : 'CASE OPEN';
+    const ta = $('text-area');
+    ta.innerHTML = state.log.slice(-40).map((l) => {
+      if (l.k === 'clue') return '<div class="clue">CLUE: ' + esc(l.t) + '</div>';
+      if (l.k === 'danger') return '<div class="danger">! ' + esc(l.t) + '</div>';
+      if (l.k === 'you') return '<div class="you">&gt; ' + esc(l.t) + '</div>';
+      return '<div class="narr">' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+  }
+
+  async function investigate(action) {
+    if (state.busy) return;
+    state.busy = true;
+    state.log.push({ k:'you', t:action });
+    render();
+    R1.setLED('blue');
+    let resp = '';
+    try {
+      const ctx = 'Clues so far: ' + (state.clues.join('; ') || 'none') + '. Suspects cleared: ' + (state.cleared.join(', ') || 'none') + '. Solved: ' + (state.solved ? 'yes' : 'no') + '.';
+      const r = await window.creation.sendMessage({ message: ctx + '\nDETECTIVE ACTION: ' + action + '\nRespond in character, 2-4 sentences. Use CLUE:/CLEARED:/DANGER:/SOLVED: lines as appropriate.', wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The manor is silent. Shadows shift but reveal nothing.';
+    const lines = resp.split('\n').map((s)=>s.trim()).filter(Boolean);
+    let narr = [], dangerHit = false;
+    for (const ln of lines) {
+      const cm = ln.match(/^CLUE:\s*(.+)/i); if (cm) { state.clues.push(cm[1].trim().slice(0,80)); state.log.push({k:'clue', t:cm[1].trim()}); continue; }
+      const clm = ln.match(/^CLEARED:\s*(.+)/i); if (clm) { state.cleared.push(clm[1].trim().slice(0,40)); continue; }
+      const dm = ln.match(/^DANGER:\s*(.+)/i); if (dm) { state.log.push({k:'danger', t:dm[1].trim()}); dangerHit = true; continue; }
+      const sm = ln.match(/^SOLVED:\s*(.+)/i); if (sm) { state.solved = true; state.log.push({k:'narr', t:'SOLVED: ' + sm[1].trim()}); continue; }
+      narr.push(ln);
+    }
+    if (narr.length) state.log.push({ k:'narr', t: narr.join(' ').slice(0,300) });
+    if (dangerHit) R1.blinkLED('red', { count:3, intervalMs:200 });
+    state.busy = false; render(); save();
+    await R1.speak(narr.join(' ') || resp.slice(0, 200));
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript(''), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('What do you investigate?'); return; }
+    investigate(txt);
+  }
+
+  window.addEventListener('sideClick', () => { if(!state.busy) startSTT(); });
+  window.addEventListener('longPressStart', () => { if(!state.busy) startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+  window.addEventListener('scrollUp', () => { const ta=$('text-area'); ta.scrollTop -= 60; });
+  window.addEventListener('scrollDown', () => { const ta=$('text-area'); ta.scrollTop += 60; });
+
+  function init() {
+    if (!state.log.length) {
+      state.log.push({k:'narr', t:'You step into Blackwood Manor. Lord Blackwood lies dead in the study. Three suspects remain in the house. Find the truth, detective.'});
+      save();
+    }
+    render();
+    R1.speak('Welcome to Mystery Manor. Press the button to investigate.');
+  }
+  load().then(init);
+})();
+</script>
+</body>
+</html>

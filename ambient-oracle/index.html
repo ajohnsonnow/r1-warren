@@ -11,25 +11,15 @@ html, body {
   width: 100%;
   height: 100vh;
   overflow: hidden;
-  background: #0d0608;
+  background: #0a0a1a;
   color: #e8ddd4;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 16px;
   line-height: 1.4;
-  border: 5px solid #639922;
+  border: 5px solid #378ADD;
   user-select: none;
   -webkit-user-select: none;
 }
-
-.screen {
-  position: absolute;
-  inset: 0;
-  display: none;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-}
-.screen.active { display: flex; }
 
 .hdr {
   display: flex;
@@ -41,6 +31,7 @@ html, body {
   flex-shrink: 0;
   height: 26px;
 }
+
 .hdr-title {
   font-size: 9px;
   font-weight: 700;
@@ -48,6 +39,7 @@ html, body {
   text-transform: uppercase;
   color: #88727a;
 }
+
 .hdr-badge {
   font-size: 9px;
   padding: 1px 6px;
@@ -57,8 +49,15 @@ html, body {
   font-weight: 600;
 }
 
+#canvas {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 44px);
+  background: linear-gradient(to bottom, #0a0a1a 0%, #1a0a2a 50%, #2a1a3a 100%);
+}
+
 .hint {
-  font-size: 9px;
+  font-size: 8px;
   color: #7f7479;
   text-align: center;
   padding: 3px 8px;
@@ -66,281 +65,359 @@ html, body {
   flex-shrink: 0;
   letter-spacing: 0.03em;
   background: #080305;
-}
-
-#screen-home {
-  background: #0d0608;
-  align-items: center;
-  justify-content: center;
-}
-
-#home-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-  text-align: center;
-  padding: 30px 20px;
-}
-
-#home-icon {
-  font-size: 50px;
-  animation: float 2.4s ease-in-out infinite;
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0) rotate(-3deg); }
-  50% { transform: translateY(-8px) rotate(3deg); }
-}
-
-#home-title {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: #c8705a;
-  text-transform: uppercase;
-}
-
-#home-subtitle {
-  font-size: 10px;
-  color: #3a2028;
-  letter-spacing: 0.06em;
-  line-height: 1.5;
-  max-width: 240px;
-}
-
-#mode-name {
-  font-size: 11px;
-  color: #8d717b;
-  letter-spacing: 0.08em;
-  margin-top: 10px;
-}
-
-#card-display {
-  font-size: 12px;
-  color: #b8a89d;
-  font-weight: 600;
-  line-height: 1.6;
-  text-align: center;
-  padding: 20px 15px;
-  min-height: 80px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#history-text {
-  font-size: 8px;
-  color: #3a2028;
-  text-align: center;
-  padding: 5px 10px;
-  line-height: 1.3;
-}
-
-canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  height: 18px;
 }
 </style>
 </head>
 <body>
 
-<!-- HOME SCREEN -->
-<div id="screen-home" class="screen active">
-  <div class="hdr">
-    <div class="hdr-title">Ambient Oracle</div>
-    <div class="hdr-badge">v1</div>
-  </div>
-
-  <div id="home-content">
-    <div id="home-icon">🔮</div>
-    <div id="home-title">Ambient Oracle</div>
-    <div id="mode-name">Affirmation</div>
-    <div id="card-display">Ready for your message</div>
-    <div id="history-text"></div>
-  </div>
-
-  <div class="hint" id="home-hint">Scroll = mode · PTT = draw · Hold = history</div>
+<div class="hdr">
+  <div class="hdr-title">Ambient Oracle</div>
+  <div class="hdr-badge">v1</div>
 </div>
 
-<canvas></canvas>
+<canvas id="canvas" width="240" height="256"></canvas>
+
+<div class="hint">Press PTT to describe scene · Still = birdsong</div>
 
 <script src="../../shared/r1-sdk-helpers.js"></script>
-<script src="../../shared/r1-tipjar.js"></script>
-<script src="../../shared/r1-tipjar-integration.js"></script>
 <script src="../../shared/r1-stats-engine.js"></script>
-<script src="../../shared/r1-stats-integration.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
 
 <script>
-"use strict";
-
 window.R1StatsConfig = { appName: 'Ambient Oracle', appIcon: '🔮' };
 
+(function() {
+"use strict";
+
 const S = {
-  screen: 'home',
-  lastDate: null,
-  currentMode: 0,
-  cardOfDay: null,
-  history: [],
-  modes: [
-    {
-      name: 'Affirmation',
-      messages: [
-        "You have the strength to overcome any obstacle.",
-        "Your creativity knows no bounds.",
-        "Today is a new beginning.",
-        "You attract abundance and prosperity.",
-        "Your wisdom guides your every step.",
-        "You are capable of great things.",
-        "Your potential is limitless.",
-        "Each day brings new opportunities."
-      ]
-    },
-    {
-      name: 'Oracle',
-      messages: [
-        "Trust the journey.",
-        "Embrace change.",
-        "Seek wisdom within.",
-        "The answer lies within you.",
-        "Listen to your intuition.",
-        "Growth comes from challenges.",
-        "You are exactly where you need to be.",
-        "Everything happens for a reason."
-      ]
-    },
-    {
-      name: 'Daily Draw',
-      messages: [
-        "Focus on what you can control.",
-        "Be kind to yourself today.",
-        "Celebrate small wins.",
-        "Rest is productive.",
-        "Your voice matters.",
-        "You deserve good things.",
-        "Take one step at a time.",
-        "Today is an opportunity to shine."
-      ]
-    },
-    {
-      name: 'Focus',
-      messages: [
-        "Stay present.",
-        "One task at a time.",
-        "You've got this.",
-        "Progress over perfection.",
-        "Focus creates clarity.",
-        "Distractions pass.",
-        "Your effort matters.",
-        "Consistency builds momentum."
-      ]
-    }
-  ]
+  accelBuffer: [],
+  accelBufferSize: 10,
+  walkingPace: 0,
+  tiltDegrees: 0,
+  windDirection: 0,
+  stillnessTime: 0,
+  stillnessThreshold: 10000,
+  isStill: false,
+  lastTime: Date.now(),
+  sceneDescriptions: []
+};
+
+const AudioState = {
+  ctx: null,
+  rainGain: null,
+  rainNodes: [],
+  windGain: null,
+  windOsc: null,
+  windFilter: null,
+  birdGain: null,
+  birdOscs: [],
+  masterGain: null
 };
 
 const $ = (id) => document.getElementById(id);
 
-function showScreen(name) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  $(`screen-${name}`).classList.add('active');
-  S.screen = name;
+function initAudio() {
+  if (AudioState.ctx) return;
+
+  AudioState.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  AudioState.masterGain = AudioState.ctx.createGain();
+  AudioState.masterGain.gain.value = 0.3;
+  AudioState.masterGain.connect(AudioState.ctx.destination);
+
+  initRain();
+  initWind();
+  initBirdsong();
 }
 
-function led(color) {
-  try { window.led(color); } catch (_) {}
+function initRain() {
+  AudioState.rainGain = AudioState.ctx.createGain();
+  AudioState.rainGain.gain.value = 0;
+  AudioState.rainGain.connect(AudioState.masterGain);
+
+  for (let i = 0; i < 3; i++) {
+    const osc = AudioState.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = 150 + Math.random() * 100;
+    const gain = AudioState.ctx.createGain();
+    gain.gain.value = 0.1;
+    osc.connect(gain);
+    gain.connect(AudioState.rainGain);
+    osc.start();
+    AudioState.rainNodes.push({ osc, gain });
+  }
+}
+
+function initWind() {
+  AudioState.windGain = AudioState.ctx.createGain();
+  AudioState.windGain.gain.value = 0;
+
+  AudioState.windOsc = AudioState.ctx.createOscillator();
+  AudioState.windOsc.type = 'triangle';
+  AudioState.windOsc.frequency.value = 800;
+
+  AudioState.windFilter = AudioState.ctx.createBiquadFilter();
+  AudioState.windFilter.type = 'bandpass';
+  AudioState.windFilter.frequency.value = 800;
+  AudioState.windFilter.Q.value = 0.5;
+
+  AudioState.windOsc.connect(AudioState.windFilter);
+  AudioState.windFilter.connect(AudioState.windGain);
+  AudioState.windGain.connect(AudioState.masterGain);
+
+  AudioState.windOsc.start();
+}
+
+function initBirdsong() {
+  AudioState.birdGain = AudioState.ctx.createGain();
+  AudioState.birdGain.gain.value = 0;
+  AudioState.birdGain.connect(AudioState.masterGain);
+
+  const freqs = [800, 1200, 1800];
+  freqs.forEach(freq => {
+    const osc = AudioState.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const gain = AudioState.ctx.createGain();
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(AudioState.birdGain);
+    osc.start();
+    AudioState.birdOscs.push(osc);
+  });
+}
+
+function updateAudioLayers() {
+  if (!AudioState.ctx) return;
+
+  const walkGain = Math.min(S.walkingPace, 1);
+  AudioState.rainGain.gain.linearRampToValueAtTime(walkGain * 0.6, AudioState.ctx.currentTime + 0.1);
+
+  const windGain = Math.min(S.walkingPace * 0.4, 0.5);
+  AudioState.windGain.gain.linearRampToValueAtTime(windGain, AudioState.ctx.currentTime + 0.1);
+
+  const birdGain = S.isStill ? Math.min(S.stillnessTime / S.stillnessThreshold, 1) * 0.4 : 0;
+  AudioState.birdGain.gain.linearRampToValueAtTime(birdGain, AudioState.ctx.currentTime + 0.1);
+
+  const panValue = Math.sin((S.windDirection * Math.PI / 180)) * 0.5;
+  if (AudioState.windFilter) {
+    AudioState.windFilter.frequency.linearRampToValueAtTime(800 + S.windDirection * 2, AudioState.ctx.currentTime + 0.1);
+  }
+}
+
+function updateAccelerometer(data) {
+  const x = data.x ?? 0;
+  const y = data.y ?? 0;
+  const z = data.z ?? 0;
+
+  S.accelBuffer.push({ x, y, z });
+  if (S.accelBuffer.length > S.accelBufferSize) {
+    S.accelBuffer.shift();
+  }
+
+  if (S.accelBuffer.length >= S.accelBufferSize) {
+    const zValues = S.accelBuffer.map(d => d.z);
+    const mean = zValues.reduce((a, b) => a + b) / zValues.length;
+    const variance = zValues.reduce((a, b) => a + Math.pow(b - mean, 2)) / zValues.length;
+    const stdDev = Math.sqrt(variance);
+
+    S.walkingPace = Math.min(stdDev / 5, 1);
+
+    const xMean = S.accelBuffer.reduce((a, d) => a + d.x, 0) / S.accelBuffer.length;
+    const yMean = S.accelBuffer.reduce((a, d) => a + d.y, 0) / S.accelBuffer.length;
+    const zMean = S.accelBuffer.reduce((a, d) => a + d.z, 0) / S.accelBuffer.length;
+    const tiltAngle = Math.atan2(yMean, xMean) * 180 / Math.PI;
+    S.windDirection = (tiltAngle + 180) % 360;
+
+    const tiltMagnitude = Math.sqrt(xMean * xMean + yMean * yMean);
+    S.tiltDegrees = Math.atan2(tiltMagnitude, Math.abs(zMean)) * 180 / Math.PI;
+
+    if (stdDev < 1.5) {
+      S.stillnessTime += Date.now() - S.lastTime;
+      if (S.stillnessTime > S.stillnessThreshold && !S.isStill) {
+        S.isStill = true;
+        pulseStillLED();
+      }
+    } else {
+      S.stillnessTime = 0;
+      S.isStill = false;
+    }
+  }
+
+  S.lastTime = Date.now();
+}
+
+function pulseStillLED() {
+  setLED('teal', { pulseMs: 300 });
+  setTimeout(() => setLED('teal', { pulseMs: 300 }), 350);
+}
+
+function pulseMoveLED() {
+  setLED('blue');
+  setTimeout(() => setLED('off'), 100);
+}
+
+function getSceneDescription() {
+  let rainDesc = '';
+  if (S.walkingPace < 0.2) {
+    rainDesc = 'mist drifts';
+  } else if (S.walkingPace < 0.5) {
+    rainDesc = 'light rain falls';
+  } else if (S.walkingPace < 0.8) {
+    rainDesc = 'steady rain descends';
+  } else {
+    rainDesc = 'heavy rain pours';
+  }
+
+  const windDirName = S.windDirection < 90 ? 'north' :
+                      S.windDirection < 180 ? 'east' :
+                      S.windDirection < 270 ? 'south' : 'west';
+
+  const windStrength = S.walkingPace < 0.3 ? 'gentle' :
+                       S.walkingPace < 0.7 ? 'steady' : 'gusting';
+
+  const birdDesc = S.isStill ? 'evening birds sing' : 'silence holds';
+
+  return `You are in ${rainDesc}. ${windStrength} wind from the ${windDirName}. ${birdDesc}.`;
 }
 
 function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
-}
-
-async function saveCardOfDay() {
   try {
-    const today = new Date().toISOString().split('T')[0];
-    await R1.storageSet('oracle_card_day', today);
-    await R1.storageSet('oracle_card_msg', S.cardOfDay);
-    await R1.storageSet('oracle_history', JSON.stringify(S.history));
-  } catch (_) {}
-}
-
-async function loadCardOfDay() {
-  try {
-    const today = new Date().toISOString().split('T')[0];
-    const savedDay = await R1.storageGet('oracle_card_day');
-    const savedMsg = await R1.storageGet('oracle_card_msg');
-    const savedHist = await R1.storageGet('oracle_history');
-    if (savedDay === today && savedMsg) {
-      S.cardOfDay = savedMsg;
-    }
-    if (savedHist) {
-      S.history = JSON.parse(savedHist);
+    if (window.creation?.speak) {
+      window.creation.speak(text);
+    } else {
+      window.CreationAudioHandler?.postMessage?.({ type: 'speak', text });
     }
   } catch (_) {}
 }
 
-function drawNewCard() {
-  const mode = S.modes[S.currentMode];
-  const msg = mode.messages[Math.floor(Math.random() * mode.messages.length)];
-  const today = new Date().toISOString().split('T')[0];
-  S.cardOfDay = msg;
-  saveCardOfDay();
-  S.history.unshift({ date: today, msg: msg, mode: mode.name });
-  if (S.history.length > 7) S.history.pop();
-  saveCardOfDay();
-  renderDisplay();
-  return msg;
+function setLED(color, options = {}) {
+  try {
+    window.led(color);
+    if (options.pulseMs) {
+      setTimeout(() => setLED('off'), options.pulseMs);
+    }
+  } catch (_) {}
 }
 
-function renderDisplay() {
-  $('mode-name').textContent = S.modes[S.currentMode].name;
-  $('card-display').textContent = S.cardOfDay || 'Ready for your message';
-  let histText = '';
-  if (S.history.length > 0) {
-    histText = S.history.slice(0, 3).map(h => {
-      const d = new Date(h.date);
-      const short = (d.getMonth() + 1) + '/' + d.getDate();
-      return short;
-    }).join(' · ');
+function drawScene(ctx) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+  const centerX = ctx.canvas.width / 2;
+  const centerY = ctx.canvas.height / 2;
+
+  drawStillnessIndicator(ctx, centerX, 15);
+  drawRainCloud(ctx, centerX - 40, 45);
+  drawWindIndicator(ctx, centerX + 40, 60);
+  drawBirdIcon(ctx, centerX, centerY + 60);
+}
+
+function drawRainCloud(ctx, x, y) {
+  const cloudSize = 20 + S.walkingPace * 10;
+  ctx.fillStyle = `rgba(150, 150, 180, ${0.3 + S.walkingPace * 0.4})`;
+  ctx.beginPath();
+  ctx.arc(x, y, cloudSize, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (S.walkingPace > 0.2) {
+    ctx.fillStyle = `rgba(100, 150, 200, ${0.3 + S.walkingPace * 0.3})`;
+    for (let i = 0; i < Math.floor(S.walkingPace * 5); i++) {
+      const rainX = x - 15 + Math.random() * 30;
+      const rainY = y + 15;
+      ctx.fillRect(rainX, rainY + (i * 8), 1, 4);
+    }
   }
-  $('history-text').textContent = histText;
 }
 
-window.addEventListener('sideClick', async () => {
-  const msg = drawNewCard();
-  speak(msg);
-  led('blue');
-  setTimeout(() => led('teal'), 800);
-});
+function drawWindIndicator(ctx, x, y) {
+  ctx.strokeStyle = `rgba(200, 150, 100, ${0.4 + S.walkingPace * 0.3})`;
+  ctx.lineWidth = 2;
 
-window.addEventListener('scrollUp', () => {
-  S.currentMode = (S.currentMode - 1 + S.modes.length) % S.modes.length;
-  renderDisplay();
-  led('teal');
-  speak(S.modes[S.currentMode].name);
-});
+  const angle = (S.windDirection * Math.PI / 180);
+  const len = 15 + S.walkingPace * 10;
 
-window.addEventListener('scrollDown', () => {
-  S.currentMode = (S.currentMode + 1) % S.modes.length;
-  renderDisplay();
-  led('teal');
-  speak(S.modes[S.currentMode].name);
-});
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+  ctx.stroke();
 
-window.addEventListener('longPressEnd', () => {
-  if (S.history.length === 0) {
-    speak('No history yet.');
+  ctx.fillStyle = `rgba(200, 150, 100, ${0.5 + S.walkingPace * 0.2})`;
+  ctx.beginPath();
+  ctx.arc(x, y, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawBirdIcon(ctx, x, y) {
+  const birdOpacity = S.isStill ? Math.min(S.stillnessTime / S.stillnessThreshold, 1) : 0.1;
+  ctx.fillStyle = `rgba(200, 180, 100, ${birdOpacity})`;
+
+  ctx.beginPath();
+  ctx.arc(x - 3, y, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(x + 3, y, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = `rgba(220, 200, 120, ${birdOpacity})`;
+  ctx.fillRect(x - 1, y - 3, 2, 6);
+}
+
+function drawStillnessIndicator(ctx, x, y) {
+  if (!S.isStill) {
+    ctx.fillStyle = 'rgba(100, 180, 255, 0.3)';
+    ctx.fillRect(x - 20, y, 40, 3);
   } else {
-    const cnt = S.history.length;
-    speak(`${cnt} card${cnt > 1 ? 's' : ''} this week.`);
+    const fillAmount = Math.min(S.stillnessTime / S.stillnessThreshold, 1);
+    ctx.fillStyle = 'rgba(255, 200, 100, 0.2)';
+    ctx.fillRect(x - 20, y, 40, 3);
+    ctx.fillStyle = 'rgba(255, 200, 100, 0.8)';
+    ctx.fillRect(x - 20, y, 40 * fillAmount, 3);
   }
+}
+
+function animate() {
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+
+  updateAudioLayers();
+  drawScene(ctx);
+
+  if (S.walkingPace > 0.3) {
+    pulseMoveLED();
+  } else if (S.isStill) {
+    setLED('amber');
+  } else {
+    setLED('off');
+  }
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('sideClick', () => {
+  const description = getSceneDescription();
+  speak(description);
+  setLED('blue');
+  setTimeout(() => setLED('off'), 200);
 });
 
-led('teal');
-speak('Ambient Oracle ready. Scroll for modes, press PTT to draw.');
-loadCardOfDay();
+window.addEventListener('longPressStart', () => {
+  speak('Entering stillness mode.');
+  S.stillnessTime = 0;
+});
+
+R1.startAccel(updateAccelerometer, { frequencyHz: 20 });
+
+speak('Step into the oracle ambient soundscape');
+initAudio();
+setLED('teal');
+animate();
+
+window.onPluginMessage = function(data) {};
+
+})();
 </script>
 
 </body>

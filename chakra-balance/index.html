@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Chakra Balance</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #0a0a0a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #chakraName {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 8px 0;
+    }
+    #chakraNumber {
+      font-size: 11px;
+      color: #999;
+      margin-bottom: 4px;
+    }
+    #meaning {
+      font-size: 12px;
+      color: #ccc;
+      margin: 4px 0;
+    }
+    #prompt {
+      font-size: 11px;
+      color: #888;
+      margin-top: 6px;
+    }
+    #result {
+      font-size: 10px;
+      color: #666;
+      margin-top: 4px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="chakraNumber">Chakra 1 of 7</div>
+    <div id="chakraName" style="color: #ff0000;">Muladhara</div>
+    <div id="meaning">Root • Foundation • Stability</div>
+    <div id="prompt">Rate 1-5 how open (scroll), press to confirm</div>
+    <div id="result">3/5</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "chakra-balance",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["balance_checks"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const CHAKRAS = [
+    { name: "Muladhara", number: 1, color: "#ff0000", meaning: "Root • Foundation • Stability", mantra: "LAM", freq: 256, element: "Earth" },
+    { name: "Svadhisthana", number: 2, color: "#ff9900", meaning: "Sacral • Creativity • Desire", mantra: "VAM", freq: 288, element: "Water" },
+    { name: "Manipura", number: 3, color: "#ffff00", meaning: "Solar Plexus • Will • Power", mantra: "RAM", freq: 320, element: "Fire" },
+    { name: "Anahata", number: 4, color: "#00ff00", meaning: "Heart • Love • Compassion", mantra: "YAM", freq: 341, element: "Air" },
+    { name: "Vishuddha", number: 5, color: "#0099ff", meaning: "Throat • Expression • Truth", mantra: "HAM", freq: 384, element: "Ether" },
+    { name: "Ajna", number: 6, color: "#6633ff", meaning: "Third Eye • Intuition • Vision", mantra: "OM", freq: 426, element: "Light" },
+    { name: "Sahasrara", number: 7, color: "#ffffff", meaning: "Crown • Unity • Transcendence", mantra: "OM", freq: 480, element: "Thought" }
+  ];
+
+  let currentChakraIndex = 0;
+  let ratings = [3, 3, 3, 3, 3, 3, 3];
+  let sessionActive = true;
+
+  function displayChakra() {
+    const chakra = CHAKRAS[currentChakraIndex];
+    document.getElementById('chakraNumber').textContent = `Chakra ${chakra.number} of 7`;
+    document.getElementById('chakraName').textContent = chakra.name;
+    document.getElementById('chakraName').style.color = chakra.color;
+    document.getElementById('meaning').textContent = chakra.meaning;
+    document.getElementById('result').textContent = `${ratings[currentChakraIndex]}/5`;
+    document.getElementById('prompt').textContent = 'Scroll to rate, press to next';
+
+    playChakraTone();
+    R1.blinkLED?.({ color: chakra.color, duration: 1000, frequency: 0.5 });
+  }
+
+  function playChakraTone() {
+    const chakra = CHAKRAS[currentChakraIndex];
+    try {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.frequency.value = chakra.freq;
+      osc.type = 'sine';
+
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 2);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(audioCtx.currentTime);
+      osc.stop(audioCtx.currentTime + 2);
+    } catch (e) {
+      console.log('Audio not available');
+    }
+  }
+
+  function handleScrollUp() {
+    if (ratings[currentChakraIndex] < 5) {
+      ratings[currentChakraIndex]++;
+      document.getElementById('result').textContent = `${ratings[currentChakraIndex]}/5`;
+    }
+  }
+
+  function handleScrollDown() {
+    if (ratings[currentChakraIndex] > 1) {
+      ratings[currentChakraIndex]--;
+      document.getElementById('result').textContent = `${ratings[currentChakraIndex]}/5`;
+    }
+  }
+
+  function handleSideClick() {
+    if (currentChakraIndex < 6) {
+      currentChakraIndex++;
+      displayChakra();
+    } else {
+      generateBalance();
+    }
+  }
+
+  function generateBalance() {
+    sessionActive = false;
+
+    const totalScore = ratings.reduce((a, b) => a + b) / 7;
+    const blockedChakras = ratings
+      .map((r, i) => ({ chakra: CHAKRAS[i].name, rating: r }))
+      .filter(c => c.rating <= 2)
+      .sort((a, b) => a.rating - b.rating);
+
+    document.getElementById('chakraNumber').textContent = 'Balance Summary';
+    document.getElementById('chakraName').textContent = totalScore > 3.5 ? 'Well Balanced' : 'Needs Work';
+    document.getElementById('chakraName').style.color = totalScore > 3.5 ? '#00ff00' : '#ff6600';
+    document.getElementById('meaning').textContent = blockedChakras.length === 0 ? 'All chakras are open!' : `Blocked: ${blockedChakras.map(c => c.chakra).join(', ')}`;
+
+    if (blockedChakras.length > 0) {
+      const prompt = `The chakra system analysis shows these blockages: ${blockedChakras.map(c => `${c.chakra} (${c.rating}/5)`).join(', ')}. Suggest one healing practice for the most blocked chakra in 2-3 sentences.`;
+      if (R1.backend?.generateText) {
+        R1.backend.generateText(prompt, (text) => {
+          R1.tts?.speak?.(text);
+        });
+      }
+    }
+
+    R1.stats?.increment('balance_checks');
+    R1.tts?.speak?.(`Balance check complete. Overall score: ${totalScore.toFixed(1)} out of 5.`);
+  }
+
+  function handleDoubleClick() {
+    currentChakraIndex = 0;
+    ratings = [3, 3, 3, 3, 3, 3, 3];
+    sessionActive = true;
+    displayChakra();
+    R1.tts?.speak?.("Chakra assessment reset. Starting over.");
+  }
+
+  function init() {
+    R1.stats?.init?.(R1StatsConfig);
+    displayChakra();
+
+    R1.input?.on?.('scrollUp', handleScrollUp);
+    R1.input?.on?.('scrollDown', handleScrollDown);
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('doubleSideClick', handleDoubleClick);
+
+    R1.tts?.speak?.("Welcome to Chakra Balance. Rate each of the 7 chakras from 1 to 5. Scroll to rate, press to continue.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

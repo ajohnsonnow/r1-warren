@@ -196,10 +196,10 @@ html, body {
 
 #riddle-hint {
   font-size: 10px;
-  color: #4a7a8a;
+  color: rgba(255,255,255,0.85);
   line-height: 1.4;
   padding-top: 8px;
-  border-top: 1px solid #4d77b6;
+  border-top: 1px solid rgba(255,255,255,0.2);
   margin-top: 8px;
 }
 
@@ -405,6 +405,12 @@ window.R1StatsConfig = {
   appIcon: '🧩'
 };
 
+const FALLBACK_RIDDLE = {
+  riddle: "I have cities but no houses, mountains but no trees, and water but no fish. What am I?",
+  answer: "A map",
+  hints: ["You can fold me", "I help you navigate", "Cartographers make me"]
+};
+
 const S = {
   screen: 'home',
   currentRiddle: null,
@@ -495,42 +501,32 @@ async function generateRiddle() {
   showScreen('loading');
   led('blue');
 
+  let riddle = null;
   try {
     const prompt = 'Pose ONE clever riddle. Reply as JSON: { "riddle":"...", "answer":"...", "hints":["hint1","hint2","hint3"] }';
-
     const response = await window.creation.sendMessage({
       message: prompt,
       wantsR1Response: false
     });
-
     const text = response?.content ?? response?.text ?? String(response ?? '');
-
-    if (!text || text.length === 0) {
-      showError();
-      return;
+    if (text && text.length > 0) {
+      try { riddle = parseLLMJson(text); } catch (_) {}
     }
+  } catch (_) {}
 
-    const riddle = parseLLMJson(text);
-
-    if (!riddle.riddle || !riddle.answer || !Array.isArray(riddle.hints)) {
-      showError();
-      return;
-    }
-
-    S.currentRiddle = riddle;
-    S.hintLevel = 0;
-    S.total += 1;
-
-    await saveStats({ solved: S.solved, total: S.total });
-    updateHome();
-    showRiddleScreen();
-    led('green');
-
-    speak(riddle.riddle);
-
-  } catch (err) {
-    showError();
+  if (!riddle || !riddle.riddle || !riddle.answer || !Array.isArray(riddle.hints)) {
+    riddle = FALLBACK_RIDDLE;
   }
+
+  S.currentRiddle = riddle;
+  S.hintLevel = 0;
+  S.total += 1;
+
+  await saveStats({ solved: S.solved, total: S.total });
+  updateHome();
+  showRiddleScreen();
+  led('green');
+  speak(riddle.riddle);
 }
 
 function showRiddleScreen() {
@@ -645,6 +641,11 @@ window.addEventListener('longPressStart', () => {
       break;
     case 'riddle':
       showScreen('home');
+      break;
+    case 'guessing':
+      stopGuessing();
+      showScreen('riddle');
+      led('green');
       break;
     case 'result':
       showScreen('home');

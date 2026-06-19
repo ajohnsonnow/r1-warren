@@ -138,6 +138,8 @@ html, body {
 .square.dark { background: #080305; }
 
 .square.active { border: 2px solid #639922; }
+.square.cursor { border: 2px solid #ffdd00; }
+.square.dest-cursor { border: 2px dashed #4488ff; }
 </style>
 </head>
 <body>
@@ -191,6 +193,11 @@ const S = {
   screen: 'home',
   board: [],
   selected: null,
+  selPhase: 'piece',
+  cursor: 0,
+  destCursor: 0,
+  pieceList: [],
+  destList: [],
   turn: 'red',
   record: { wins: 0, losses: 0 },
 };
@@ -204,7 +211,7 @@ function showScreen(name) {
 }
 
 function led(color) {
-  try { window.led(color); } catch (_) {}
+  try { R1.setLED(color); } catch (_) {}
 }
 
 function speak(text) {
@@ -226,99 +233,138 @@ function initBoard() {
     board.push(row);
   }
   S.board = board;
-  renderBoard();
+  startPlayerTurn();
 }
 
 function renderBoard() {
   const boardEl = $('board');
   boardEl.innerHTML = '';
+  const cursorPiece = (S.selPhase === 'piece' && S.pieceList.length > 0) ? S.pieceList[S.cursor] : null;
+  const cursorDest = (S.selPhase === 'dest' && S.destList.length > 0) ? S.destList[S.destCursor] : null;
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 8; j++) {
       const square = document.createElement('div');
       square.classList.add('square', (i + j) % 2 === 1 ? 'light' : 'dark');
-      if (S.selected && S.selected[0] === i && S.selected[1] === j) {
-        square.classList.add('active');
-      }
+      if (S.selected && S.selected[0] === i && S.selected[1] === j) square.classList.add('active');
+      if (cursorPiece && cursorPiece[0] === i && cursorPiece[1] === j) square.classList.add('cursor');
+      if (cursorDest && cursorDest[0] === i && cursorDest[1] === j) square.classList.add('dest-cursor');
       const piece = S.board[i][j];
       if (piece) {
-        square.textContent = piece === 'red' ? '●' : '○';
+        const isKing = piece.endsWith('k');
+        square.textContent = piece.startsWith('red') ? (isKing ? '♔' : '●') : (isKing ? '♚' : '○');
       }
-      square.addEventListener('click', () => selectPiece(i, j));
+      square.addEventListener('click', () => handleSquareClick(i, j));
       boardEl.appendChild(square);
+    }
+  }
+  const hintEl = $('game-hint');
+  if (hintEl) {
+    if (S.turn === 'red') {
+      hintEl.textContent = S.selPhase === 'piece'
+        ? 'scroll↑↓=cycle piece · PTT=select'
+        : 'scroll↑↓=cycle dest · PTT=confirm';
+    } else {
+      hintEl.textContent = 'AI is thinking...';
     }
   }
 }
 
-function selectPiece(row, col) {
+function handleSquareClick(row, col) {
+  if (S.turn !== 'red') return;
   const piece = S.board[row][col];
-  if (piece && piece === S.turn) {
+  if (piece && piece.startsWith('red')) {
     S.selected = [row, col];
+    const pieceMoves = getAllPossibleMoves('red').filter(m => m[0] === row && m[1] === col);
+    S.destList = pieceMoves.map(m => [m[2], m[3]]);
+    S.destCursor = 0;
+    S.selPhase = 'dest';
     renderBoard();
-  } else if (S.selected) {
+  } else if (S.selected && S.selPhase === 'dest') {
     movePiece(row, col);
   }
 }
 
+function startPlayerTurn() {
+  const allMoves = getAllPossibleMoves('red');
+  const seen = new Map();
+  S.pieceList = allMoves
+    .filter(m => { const k = `${m[0]},${m[1]}`; if (seen.has(k)) return false; seen.set(k, true); return true; })
+    .map(m => [m[0], m[1]]);
+  S.cursor = 0;
+  S.selPhase = 'piece';
+  S.selected = null;
+  S.destList = [];
+  renderBoard();
+}
+
 async function movePiece(toRow, toCol) {
+  if (!S.selected) return;
   const [fromRow, fromCol] = S.selected;
   const piece = S.board[fromRow][fromCol];
+  if (!piece) return;
+  const rowDiff = Math.abs(toRow - fromRow);
+  const colDiff = Math.abs(toCol - fromCol);
   let validMove = false;
 
-  // Simple move
-  if (Math.abs(toRow - fromRow) === 1 && Math.abs(toCol - fromCol) === 1) {
-    if ((piece === 'red' && toRow < fromRow) || (piece === 'black' && toRow > fromRow)) {
-      validMove = true;
-    }
+  if (rowDiff === 1 && colDiff === 1 && S.board[toRow][toCol] === null) {
+    const isKing = piece.endsWith('k');
+    const myColor = piece.replace('k', '');
+    if (myColor === 'red' && toRow < fromRow) validMove = true;
+    if (myColor === 'black' && toRow > fromRow) validMove = true;
+    if (isKing) validMove = true;
   }
 
-  // Jump move
-  const jumpRow = (fromRow + toRow) / 2;
-  const jumpCol = (fromCol + toCol) / 2;
-  if (Math.abs(toRow - fromRow) === 2 && Math.abs(toCol - fromCol) === 2) {
+  if (rowDiff === 2 && colDiff === 2 && S.board[toRow][toCol] === null) {
+    const jumpRow = (fromRow + toRow) / 2;
+    const jumpCol = (fromCol + toCol) / 2;
     const jumpedPiece = S.board[jumpRow][jumpCol];
-    if (jumpedPiece && jumpedPiece !== piece) {
+    const myColor = piece.replace('k', '');
+    if (jumpedPiece && !jumpedPiece.startsWith(myColor)) {
       validMove = true;
-      S.board[jumpRow][jumpCol] = null; // Capture the opponent's piece
+      S.board[jumpRow][jumpCol] = null;
     }
   }
 
   if (validMove) {
     S.board[toRow][toCol] = piece;
     S.board[fromRow][fromCol] = null;
-
-    // Promote to king if necessary
     if ((piece === 'red' && toRow === 0) || (piece === 'black' && toRow === 7)) {
-      S.board[toRow][toCol] += 'k';
+      S.board[toRow][toCol] = piece.replace('k', '') + 'k';
     }
-
     S.selected = null;
     renderBoard();
-    await R1.storageSet('checkers_last', { board: S.board, turn: S.turn });
-    checkWinCondition();
+    try { await R1.storageSet('checkers_last', { board: S.board, turn: S.turn }); } catch (_) {}
+    if (checkWinCondition()) return;
     if (S.turn === 'red') {
-      aiMove();
+      S.turn = 'black';
+      setTimeout(doAiTurn, 500);
+    } else {
+      S.turn = 'red';
+      startPlayerTurn();
     }
   } else {
-    speak('Invalid move. Try again.');
+    speak('Invalid move.');
   }
 }
 
-function aiMove() {
+function doAiTurn() {
   const moves = getAllPossibleMoves('black');
-  if (moves.length > 0) {
-    const randomIndex = Math.floor(Math.random() * moves.length);
-    const [fromRow, fromCol, toRow, toCol] = moves[randomIndex];
-    movePiece(toRow, toCol);
+  if (moves.length === 0) {
+    speak('Red wins! No moves for AI.');
+    updateRecord('win');
+    return;
   }
+  const [fromRow, fromCol, toRow, toCol] = moves[Math.floor(Math.random() * moves.length)];
+  S.selected = [fromRow, fromCol];
+  movePiece(toRow, toCol);
 }
 
 function getAllPossibleMoves(color) {
   const moves = [];
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 8; j++) {
-      if (S.board[i][j] === color || S.board[i][j] === `${color}k`) {
-        checkMove(i, j, moves);
-      }
+      const p = S.board[i][j];
+      if (p && p.startsWith(color)) checkMove(i, j, moves);
     }
   }
   return moves;
@@ -326,24 +372,24 @@ function getAllPossibleMoves(color) {
 
 function checkMove(row, col, moves) {
   const piece = S.board[row][col];
-  const directions = [
-    [1, 1], [1, -1], [-1, 1], [-1, -1],
-    ...(piece === 'black' || piece === 'blackk' ? [] : [[-2, 0]]),
-    ...(piece === 'red' || piece === 'redk' ? [] : [[2, 0]])
-  ];
-
-  for (const [dRow, dCol] of directions) {
+  const isKing = piece && piece.endsWith('k');
+  const myColor = piece ? piece.replace('k', '') : '';
+  const dirs = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const [dRow, dCol] of dirs) {
+    if (!isKing) {
+      if (myColor === 'red' && dRow > 0) continue;
+      if (myColor === 'black' && dRow < 0) continue;
+    }
     const newRow = row + dRow;
     const newCol = col + dCol;
-
-    if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && S.board[newRow][newCol] === null) {
+    if (newRow < 0 || newRow >= 8 || newCol < 0 || newCol >= 8) continue;
+    if (S.board[newRow][newCol] === null) {
       moves.push([row, col, newRow, newCol]);
-    } else if (dRow % 2 === 0 && newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
-      const jumpRow = row + dRow / 2;
-      const jumpCol = col + dCol / 2;
-      const jumpedPiece = S.board[jumpRow][jumpCol];
-      if (jumpedPiece && jumpedPiece !== piece) {
-        moves.push([row, col, newRow, newCol]);
+    } else if (!S.board[newRow][newCol].startsWith(myColor)) {
+      const jumpRow = row + dRow * 2;
+      const jumpCol = col + dCol * 2;
+      if (jumpRow >= 0 && jumpRow < 8 && jumpCol >= 0 && jumpCol < 8 && S.board[jumpRow][jumpCol] === null) {
+        moves.push([row, col, jumpRow, jumpCol]);
       }
     }
   }
@@ -352,87 +398,100 @@ function checkMove(row, col, moves) {
 function checkWinCondition() {
   let redCount = 0;
   let blackCount = 0;
-
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 8; j++) {
       const piece = S.board[i][j];
-      if (piece && piece.includes('red')) redCount++;
-      else if (piece && piece.includes('black')) blackCount++;
+      if (piece && piece.startsWith('red')) redCount++;
+      else if (piece && piece.startsWith('black')) blackCount++;
     }
   }
-
   if (redCount === 0) {
     speak('Black wins!');
+    led('red');
     updateRecord('loss');
-  } else if (blackCount === 0) {
-    speak('Red wins!');
-    updateRecord('win');
+    return true;
   }
+  if (blackCount === 0) {
+    speak('Red wins!');
+    led('green');
+    updateRecord('win');
+    return true;
+  }
+  return false;
 }
 
 async function updateRecord(result) {
-  S.record[result]++;
-  await R1.storageSet('checkers_record', S.record);
+  if (result === 'win') S.record.wins++;
+  else S.record.losses++;
+  try { await R1.storageSet('checkers_record', S.record); } catch (_) {}
   renderRecord();
 }
 
 function renderRecord() {
   const recordEl = $('game-badge');
-  recordEl.textContent = `Wins: ${S.record.wins} · Losses: ${S.record.losses}`;
+  if (recordEl) recordEl.textContent = `W:${S.record.wins} L:${S.record.losses}`;
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('game');
+    led('blue');
     speak('Starting game. Red goes first.');
     initBoard();
     renderRecord();
+    return;
+  }
+  if (S.screen === 'game' && S.turn === 'red') {
+    if (S.selPhase === 'piece' && S.pieceList.length > 0) {
+      const [pr, pc] = S.pieceList[S.cursor];
+      S.selected = [pr, pc];
+      const pieceMoves = getAllPossibleMoves('red').filter(m => m[0] === pr && m[1] === pc);
+      S.destList = pieceMoves.map(m => [m[2], m[3]]);
+      S.destCursor = 0;
+      S.selPhase = 'dest';
+      renderBoard();
+      speak('Piece selected.');
+    } else if (S.selPhase === 'dest' && S.destList.length > 0) {
+      const [toRow, toCol] = S.destList[S.destCursor];
+      movePiece(toRow, toCol);
+    }
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game' && S.turn === 'red') {
-    const moves = getAllPossibleMoves('red');
-    if (moves.length > 0) {
-      const randomIndex = Math.floor(Math.random() * moves.length);
-      const [fromRow, fromCol] = moves[randomIndex];
-      selectPiece(fromRow, fromCol);
-    }
+  if (S.screen !== 'game' || S.turn !== 'red') return;
+  if (S.selPhase === 'piece' && S.pieceList.length > 0) {
+    S.cursor = (S.cursor + 1) % S.pieceList.length;
+    renderBoard();
+    speak('Piece at row ' + (S.pieceList[S.cursor][0] + 1) + ' col ' + (S.pieceList[S.cursor][1] + 1));
+  } else if (S.selPhase === 'dest' && S.destList.length > 0) {
+    S.destCursor = (S.destCursor + 1) % S.destList.length;
+    renderBoard();
+    speak('Move to row ' + (S.destList[S.destCursor][0] + 1) + ' col ' + (S.destList[S.destCursor][1] + 1));
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game' && S.turn === 'red') {
-    const moves = getAllPossibleMoves('red');
-    if (moves.length > 0) {
-      const randomIndex = Math.floor(Math.random() * moves.length);
-      const [fromRow, fromCol] = moves[randomIndex];
-      selectPiece(fromRow, fromCol);
-    }
+  if (S.screen !== 'game' || S.turn !== 'red') return;
+  if (S.selPhase === 'piece' && S.pieceList.length > 0) {
+    S.cursor = (S.cursor - 1 + S.pieceList.length) % S.pieceList.length;
+    renderBoard();
+    speak('Piece at row ' + (S.pieceList[S.cursor][0] + 1) + ' col ' + (S.pieceList[S.cursor][1] + 1));
+  } else if (S.selPhase === 'dest' && S.destList.length > 0) {
+    S.destCursor = (S.destCursor - 1 + S.destList.length) % S.destList.length;
+    renderBoard();
+    speak('Move to row ' + (S.destList[S.destCursor][0] + 1) + ' col ' + (S.destList[S.destCursor][1] + 1));
   }
 });
 
 window.addEventListener('longPressStart', () => {
-  if (S.screen === 'game') {
-    speak('Game reset.');
-    showScreen('home');
-  }
+  if (S.screen === 'game') { speak('Game reset.'); showScreen('home'); }
 });
 
 async function loadState() {
   try {
-    const last = await R1.storageGet('checkers_last');
-    if (last) {
-      S.board = last.board;
-      S.turn = last.turn;
-      renderBoard();
-    }
-
     const record = await R1.storageGet('checkers_record');
-    if (record) {
-      S.record = record;
-      renderRecord();
-    }
+    if (record) { S.record = record; renderRecord(); }
   } catch (_) {}
 }
 

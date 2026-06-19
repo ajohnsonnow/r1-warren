@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Business Name Generator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a4a2a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 16px; font-weight: bold; background: #2a6a3a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.5; }
+        .name { color: #0f0; font-weight: bold; margin: 6px 0; }
+        .explain { color: #aaa; font-size: 10px; margin-left: 8px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #0a2a1a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">💼 BUSINESS NAME</div>
+        <div id="display"></div>
+        <div id="status">Click side = get names</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            businessType: '',
+            audience: '',
+            vibe: '',
+            names: [],
+            currentNameIndex: 0,
+            starredNames: [],
+            phase: 'ready'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = '';
+            if (state.names.length === 0) {
+                html += '<div style="color:#aaa; text-align:center; padding:50px 8px;">Click side to generate business names</div>';
+            } else {
+                state.names.forEach((name, i) => {
+                    const isCurrent = i === state.currentNameIndex;
+                    const isStarred = state.starredNames.includes(name.text);
+                    const marker = isCurrent ? '→ ' : '   ';
+                    const star = isStarred ? '★ ' : '  ';
+                    html += `<div class="name" style="color:${isCurrent ? '#0f0' : '#888'};">${star}${marker}${name.text}</div>`;
+                    if (isCurrent) {
+                        html += `<div class="explain">${name.explain}</div>`;
+                    }
+                });
+                html += `<div style="color:#666; margin-top:6px; font-size:10px;">Starred: ${state.starredNames.length}</div>`;
+            }
+            display.innerHTML = html;
+        }
+
+        function startGeneration() {
+            if (state.phase !== 'ready') return;
+            state.phase = 'listening';
+            updateStatus('Listening...');
+
+            if (typeof CreationVoiceHandler !== 'undefined') {
+                CreationVoiceHandler.postMessage('start');
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sttEnded') {
+                        parseInput(msg.transcribedText || '');
+                    }
+                };
+            } else {
+                setTimeout(() => parseInput('tech startup'), 2000);
+            }
+        }
+
+        function parseInput(text) {
+            const parts = text.split(/,|and|audience|vibe/i).map(p => p.trim()).filter(p => p);
+            state.businessType = parts[0] || 'startup';
+            state.audience = parts[1] || 'millennials';
+            state.vibe = parts[2] || 'innovative';
+            state.phase = 'generating';
+            updateStatus('Generating names...');
+            generateNames();
+        }
+
+        function generateNames() {
+            try {
+                const prompt = `Generate 10 creative business names for a ${state.businessType} targeting ${state.audience} with a ${state.vibe} vibe. For each, add a 1-line explanation. Format: NAME | explanation`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishNames([]), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            parseNames(msg.llmResponse);
+                        }
+                    };
+                } else {
+                    parseNames('TechFlow | Modern and smooth\nVortexLabs | Innovative hub\nNexusAI | Connected future\nPulseWorks | Living and breathing\nSyncHub | Everything in harmony');
+                }
+            } catch (e) {
+                finishNames([]);
+            }
+        }
+
+        function parseNames(text) {
+            state.names = text.split('\n').filter(l => l.trim()).map(line => {
+                const [name, explain] = line.split('|').map(p => p.trim());
+                return { text: name || 'Name', explain: explain || '' };
+            }).slice(0, 10);
+            state.currentNameIndex = 0;
+            finishNames(state.names);
+        }
+
+        function finishNames(names) {
+            updateDisplay();
+            state.phase = 'ready';
+            updateStatus('⬆️ ⬇️ = browse | Long press = star');
+            if (names.length > 0) {
+                speakNames();
+            }
+        }
+
+        function speakNames() {
+            const name = state.names[state.currentNameIndex];
+            const text = `${name.text}. ${name.explain}`;
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.95;
+            speechSynthesis.speak(utterance);
+        }
+
+        function nextName() {
+            if (state.names.length > 0) {
+                state.currentNameIndex = (state.currentNameIndex + 1) % state.names.length;
+                updateDisplay();
+                speakNames();
+            }
+        }
+
+        function prevName() {
+            if (state.names.length > 0) {
+                state.currentNameIndex = (state.currentNameIndex - 1 + state.names.length) % state.names.length;
+                updateDisplay();
+                speakNames();
+            }
+        }
+
+        function starName() {
+            if (state.names.length > 0) {
+                const name = state.names[state.currentNameIndex].text;
+                const idx = state.starredNames.indexOf(name);
+                if (idx >= 0) {
+                    state.starredNames.splice(idx, 1);
+                } else {
+                    state.starredNames.push(name);
+                }
+                updateDisplay();
+                updateStatus('Starred: ' + state.starredNames.length);
+            }
+        }
+
+        function showStarred() {
+            if (state.starredNames.length > 0) {
+                const text = state.starredNames.join(', ');
+                const utterance = new SpeechSynthesisUtterance(text);
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick = startGeneration;
+            R1.sideClick.scrollUp = prevName;
+            R1.sideClick.scrollDown = nextName;
+            R1.sideClick.longPressStart = starName;
+            R1.sideClick.doubleSideClick = showStarred;
+            updateDisplay();
+            updateStatus('Click side to start');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

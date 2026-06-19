@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Orbit Tap</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 10px; background: #000; border: 1px solid #333; }
+    #status { width: 240px; padding: 10px; text-align: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="260"></canvas>
+  <div id="status">
+    <div>Score: <span id="score">0</span></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'orbit-tap', appName: 'Orbit Tap', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+
+    const centerX = 120;
+    const centerY = 130;
+
+    const planets = [
+      { radius: 60, period: 3000, color: '#ff4444', size: 10, notes: [400, 500, 600] },
+      { radius: 90, period: 5000, color: '#44ff44', size: 8, notes: [600, 700, 800] },
+      { radius: 110, period: 8000, color: '#4444ff', size: 6, notes: [800, 900, 1000] }
+    ];
+
+    let startTime = Date.now();
+    let score = 0;
+    let targetZones = [];
+
+    class TargetZone {
+      constructor(planetIndex) {
+        this.planetIndex = planetIndex;
+        this.startAngle = Math.random() * Math.PI * 2;
+        this.arcWidth = Math.PI / 6; // 30 degrees
+        this.hit = false;
+      }
+
+      getPosition(time) {
+        const planet = planets[this.planetIndex];
+        const progress = (time % planet.period) / planet.period;
+        const angle = this.startAngle + progress * Math.PI * 2;
+        return {
+          x: centerX + Math.cos(angle) * planet.radius,
+          y: centerY + Math.sin(angle) * planet.radius,
+          angle: angle
+        };
+      }
+
+      draw(time) {
+        const pos = this.getPosition(time);
+        const planet = planets[this.planetIndex];
+
+        ctx.strokeStyle = this.hit ? '#ffff00' : '#ff8800';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, planet.radius,
+                pos.angle - this.arcWidth/2, pos.angle + this.arcWidth/2);
+        ctx.stroke();
+      }
+
+      isHit(tapX, tapY, time) {
+        if (this.hit) return false;
+
+        const pos = this.getPosition(time);
+        const dist = Math.sqrt((tapX - pos.x)**2 + (tapY - pos.y)**2);
+        return dist <= planets[this.planetIndex].size + 5;
+      }
+    }
+
+    function drawScene(time) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 240, 260);
+
+      // Draw star at center
+      ctx.fillStyle = '#ffff00';
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw orbits
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1;
+      for (let planet of planets) {
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, planet.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Draw planets
+      for (let i = 0; i < planets.length; i++) {
+        const planet = planets[i];
+        const progress = (time % planet.period) / planet.period;
+        const angle = progress * Math.PI * 2;
+        const x = centerX + Math.cos(angle) * planet.radius;
+        const y = centerY + Math.sin(angle) * planet.radius;
+
+        ctx.fillStyle = planet.color;
+        ctx.beginPath();
+        ctx.arc(x, y, planet.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw target zones
+      for (let zone of targetZones) {
+        zone.draw(time);
+      }
+    }
+
+    function playPlanetTone(planetIndex) {
+      const planet = planets[planetIndex];
+      const note = planet.notes[Math.floor(Math.random() * planet.notes.length)];
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = note;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+    }
+
+    function animate() {
+      const elapsed = Date.now() - startTime;
+      drawScene(elapsed);
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      // Generate initial target zones
+      for (let i = 0; i < planets.length; i++) {
+        targetZones.push(new TargetZone(i));
+      }
+
+      document.addEventListener('pointerdown', function(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        const elapsed = Date.now() - startTime;
+
+        for (let i = 0; i < targetZones.length; i++) {
+          if (targetZones[i].isHit(x, y, elapsed)) {
+            targetZones[i].hit = true;
+            score++;
+            scoreEl.textContent = score;
+            playPlanetTone(targetZones[i].planetIndex);
+            R1.blinkLED('green', [100, 100, 100]);
+
+            // Generate new target zone
+            setTimeout(() => {
+              targetZones[i] = new TargetZone(i);
+            }, 500);
+          }
+        }
+      });
+
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

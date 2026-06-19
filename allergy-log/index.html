@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Allergy Log</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px;
+    }
+    .container {
+      width: 100%; height: 100%; display: flex;
+      flex-direction: column; gap: 6px;
+    }
+    .header {
+      font-size: 16px; font-weight: bold; text-align: center; padding: 4px 0;
+    }
+    .log-list {
+      flex: 1; overflow-y: auto; display: flex;
+      flex-direction: column; gap: 4px;
+    }
+    .log-entry {
+      background: #1a1a1a; padding: 6px; border-radius: 4px;
+      border-left: 4px solid #FF6B6B; font-size: 11px;
+      min-height: 40px; display: flex; flex-direction: column;
+      justify-content: center;
+    }
+    .entry-title { font-weight: bold; font-size: 12px; }
+    .entry-meta { font-size: 9px; color: #aaa; }
+    .info-box {
+      background: #1a1a1a; padding: 6px; border-radius: 4px;
+      font-size: 10px; color: #aaa; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">Allergy Log</div>
+  <div class="log-list" id="log-list"></div>
+  <div class="info-box">Say symptoms to record</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'allergy-log',
+    appName: 'Allergy Log',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let entries = [];
+
+    function loadLog() {
+      const stored = R1.storageGet('allergy-log-entries');
+      if (stored) {
+        entries = JSON.parse(stored);
+      } else {
+        entries = [];
+      }
+      render();
+    }
+
+    function saveLog() {
+      R1.storageSet('allergy-log-entries', JSON.stringify(entries));
+      render();
+    }
+
+    function categorizeAllergy(text) {
+      const lowerText = text.toLowerCase();
+      let category = 'other';
+      if (lowerText.match(/food|eat|nuts|dairy|wheat|gluten/)) category = 'food';
+      else if (lowerText.match(/pollen|hay fever|seasonal|spring|fall/)) category = 'environmental';
+      else if (lowerText.match(/seasonal|spring|fall|winter|summer/)) category = 'seasonal';
+      else if (lowerText.match(/skin|touch|contact|itchy|rash/)) category = 'contact';
+      return category;
+    }
+
+    function render() {
+      const list = document.getElementById('log-list');
+      list.innerHTML = '';
+      if (entries.length === 0) {
+        list.innerHTML = '<div class="info-box" style="margin-top: 12px;">No allergy entries yet</div>';
+        return;
+      }
+      entries.slice().reverse().forEach((entry, idx) => {
+        const el = document.createElement('div');
+        el.className = 'log-entry';
+        const time = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        el.innerHTML = `<div class="entry-title">${entry.symptoms}</div><div class="entry-meta">${entry.category} • ${time}</div>`;
+        list.appendChild(el);
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        if (transcript.length > 0) {
+          const now = new Date();
+          const category = categorizeAllergy(transcript);
+          entries.push({
+            symptoms: transcript,
+            category: category,
+            timestamp: now.toISOString(),
+            location: 'Current location'
+          });
+          saveLog();
+          speak('Allergy symptom logged');
+        }
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Describe your symptoms');
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (entries.length > 0) {
+        speak('Showing log entries');
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (entries.length >= 7) {
+        const recent = entries.slice(-7);
+        const prompt = 'User allergy log from past week: ' + recent.map(e => e.category + ': ' + e.symptoms).join('. ') + '. Identify patterns.';
+        window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      }
+    });
+
+    function init() {
+      loadLog();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Memory Weaver</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+
+    #app {
+      width: 240px;
+      height: 282px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Title bar */
+    #titlebar {
+      width: 100%;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, #1a1208 0%, #0f0b05 100%);
+      border-bottom: 1px solid #3d2c0e;
+      flex-shrink: 0;
+    }
+    #titlebar span {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #e8b86d;
+      text-transform: uppercase;
+    }
+
+    /* Session badge */
+    #session-badge {
+      position: absolute;
+      top: 9px;
+      right: 10px;
+      font-size: 10px;
+      color: #6b5228;
+      letter-spacing: 0.04em;
+    }
+
+    /* Middle area — fragment count */
+    #middle {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 0 14px;
+    }
+
+    #count-ring {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    #count-ring svg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 108px; height: 108px;
+    }
+
+    #count-ring .bg-circle {
+      fill: none;
+      stroke: #1e1508;
+      stroke-width: 5;
+    }
+
+    #count-ring .prog-circle {
+      fill: none;
+      stroke: #e8a030;
+      stroke-width: 5;
+      stroke-linecap: round;
+      transform: rotate(-90deg);
+      transform-origin: 54px 54px;
+      transition: stroke-dashoffset 0.5s ease;
+    }
+
+    #count-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    #frag-count {
+      font-size: 36px;
+      font-weight: 700;
+      color: #f0c060;
+      line-height: 1;
+    }
+
+    #frag-of-7 {
+      font-size: 11px;
+      color: #7a6030;
+      letter-spacing: 0.06em;
+    }
+
+    #state-label {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #8a7040;
+      height: 16px;
+      text-align: center;
+    }
+
+    #state-label.listening { color: #e8b86d; }
+    #state-label.weaving   { color: #c08030; }
+    #state-label.done      { color: #60b080; }
+
+    /* Bottom preview */
+    #preview-area {
+      width: 100%;
+      height: 68px;
+      flex-shrink: 0;
+      padding: 0 12px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    #preview-label {
+      font-size: 9px;
+      color: #4a3820;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    #preview-text {
+      font-size: 11px;
+      color: #b09060;
+      line-height: 1.4;
+      min-height: 30px;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-style: italic;
+    }
+
+    #hint-bar {
+      width: 100%;
+      height: 24px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f0b05;
+      border-top: 1px solid #1e1508;
+    }
+
+    #hint-text {
+      font-size: 9px;
+      color: #4a3820;
+      letter-spacing: 0.05em;
+      text-align: center;
+    }
+
+    /* Listening pulse overlay on ring */
+    @keyframes ring-pulse {
+      0%   { opacity: 0.4; }
+      50%  { opacity: 1.0; }
+      100% { opacity: 0.4; }
+    }
+    #count-ring.listening .prog-circle {
+      animation: ring-pulse 1.2s ease-in-out infinite;
+    }
+    #count-ring.weaving .prog-circle {
+      stroke: #c07020;
+      animation: ring-pulse 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'memory-weaver', appName: 'Memory Weaver', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function(){"use strict";
+
+    // ── Constants ────────────────────────────────────────────────────────────
+    const FRAGMENTS_PER_SESSION = 7;
+    const SESSIONS_FOR_THEMES   = 5;
+    const STORAGE_KEY_FRAGS     = 'mw-fragments';
+    const STORAGE_KEY_SESSIONS  = 'mw-sessions';
+    const CIRCUMFERENCE         = 2 * Math.PI * 50; // r=50
+
+    // ── State ────────────────────────────────────────────────────────────────
+    let state       = 'IDLE';   // IDLE | LISTENING | WEAVING
+    let fragments   = [];       // current batch (up to 7)
+    let sessions    = 0;        // completed sessions count
+    let ledCleanup  = null;
+
+    // ── Build DOM ────────────────────────────────────────────────────────────
+    document.body.innerHTML = `
+<div id="app">
+  <div id="titlebar">
+    <span>&#10024; Memory Weaver</span>
+    <div id="session-badge">S0</div>
+  </div>
+  <div id="middle">
+    <div id="count-ring">
+      <svg viewBox="0 0 108 108">
+        <circle class="bg-circle" cx="54" cy="54" r="50"/>
+        <circle class="prog-circle" cx="54" cy="54" r="50"
+          stroke-dasharray="${CIRCUMFERENCE}"
+          stroke-dashoffset="${CIRCUMFERENCE}"/>
+      </svg>
+      <div id="count-inner">
+        <div id="frag-count">0</div>
+        <div id="frag-of-7">/ 7</div>
+      </div>
+    </div>
+    <div id="state-label">tap to capture</div>
+  </div>
+  <div id="preview-area">
+    <div id="preview-label">Last fragment</div>
+    <div id="preview-text">—</div>
+  </div>
+  <div id="hint-bar">
+    <div id="hint-text">Click = capture  ··  Double-click = weave</div>
+  </div>
+</div>`;
+
+    const elCount    = document.getElementById('frag-count');
+    const elOf7      = document.getElementById('frag-of-7');
+    const elState    = document.getElementById('state-label');
+    const elPreview  = document.getElementById('preview-text');
+    const elRing     = document.getElementById('count-ring');
+    const elProg     = elRing.querySelector('.prog-circle');
+    const elSession  = document.getElementById('session-badge');
+    const elHint     = document.getElementById('hint-text');
+
+    // ── Storage helpers ──────────────────────────────────────────────────────
+    function saveFragments() {
+      R1.storageSet(STORAGE_KEY_FRAGS, JSON.stringify(fragments));
+    }
+
+    function loadState() {
+      const rawFrags = R1.storageGet(STORAGE_KEY_FRAGS);
+      if (rawFrags) {
+        try { fragments = JSON.parse(rawFrags); } catch(e) { fragments = []; }
+      }
+      const rawSess = R1.storageGet(STORAGE_KEY_SESSIONS);
+      if (rawSess) {
+        const n = parseInt(rawSess, 10);
+        if (!isNaN(n)) sessions = n;
+      }
+    }
+
+    // ── UI rendering ─────────────────────────────────────────────────────────
+    function render() {
+      const count = fragments.length;
+      elCount.textContent = count;
+      elSession.textContent = 'S' + sessions;
+
+      const pct     = count / FRAGMENTS_PER_SESSION;
+      const offset  = CIRCUMFERENCE * (1 - pct);
+      elProg.style.strokeDashoffset = offset;
+
+      const last = fragments[count - 1] || null;
+      elPreview.textContent = last ? last : '—';
+
+      // hint
+      if (count >= FRAGMENTS_PER_SESSION) {
+        elHint.textContent = 'Double-click = weave into story';
+        elOf7.textContent  = '/ 7 ✓';
+      } else if (sessions >= SESSIONS_FOR_THEMES) {
+        elHint.textContent = 'Double-click = find your themes';
+      } else {
+        elHint.textContent = 'Click = capture  ··  Double-click = weave';
+        elOf7.textContent  = '/ 7';
+      }
+
+      // ring + label class
+      elRing.className   = '';
+      elState.className  = '';
+      if (state === 'LISTENING') {
+        elRing.classList.add('listening');
+        elState.className  = 'listening';
+        elState.textContent = '● listening…';
+      } else if (state === 'WEAVING') {
+        elRing.classList.add('weaving');
+        elState.className  = 'weaving';
+        elState.textContent = '⟳ weaving…';
+      } else {
+        elState.textContent = count === 0 ? 'tap to capture' : (count < 7 ? `${count} fragments` : 'ready to weave');
+      }
+    }
+
+    // ── LED helpers ──────────────────────────────────────────────────────────
+    function stopLED() {
+      if (ledCleanup) { ledCleanup(); ledCleanup = null; }
+      R1.setLED(0, 0, 0);
+    }
+
+    function startListeningLED() {
+      stopLED();
+      R1.setLED(255, 160, 0);
+    }
+
+    function startWeavingLED() {
+      stopLED();
+      ledCleanup = R1.blinkLED(255, 160, 0, 800, 800);
+    }
+
+    // ── STT ─────────────────────────────────────────────────────────────────
+    function startListening() {
+      if (state !== 'IDLE') return;
+      state = 'LISTENING';
+      startListeningLED();
+      render();
+      CreationVoiceHandler.postMessage('start');
+    }
+
+    function stopListening() {
+      if (state !== 'LISTENING') return;
+      CreationVoiceHandler.postMessage('stop');
+    }
+
+    // ── LLM weave/theme call ─────────────────────────────────────────────────
+    function weave() {
+      if (state !== 'IDLE') return;
+      if (fragments.length < FRAGMENTS_PER_SESSION) {
+        speak(`You have ${fragments.length} of 7 fragments. Keep capturing memories.`);
+        return;
+      }
+
+      state = 'WEAVING';
+      startWeavingLED();
+      render();
+
+      const totalFragments = sessions * FRAGMENTS_PER_SESSION + fragments.length;
+      const findThemes     = sessions >= SESSIONS_FOR_THEMES;
+
+      let prompt;
+      if (findThemes) {
+        const allRaw = R1.storageGet('mw-all-fragments');
+        let allFrags = [];
+        try { allFrags = JSON.parse(allRaw || '[]'); } catch(e) { allFrags = []; }
+        const combined = [...allFrags, ...fragments];
+        prompt = `You are a reflective storyteller. The user has captured ${combined.length} memory fragments across ${sessions + 1} sessions. Here are all their fragments:\n\n${combined.map((f,i)=>`${i+1}. "${f}"`).join('\n')}\n\nFind 3-4 deep personal themes woven through these memories. For each theme, name it poetically and explain how it surfaces across the fragments. Speak directly to the user in a warm, insightful second-person voice. Keep each theme to 2 sentences. Start with "Through your memories, I see..."`;
+      } else {
+        prompt = `You are a literary storyteller weaving fragments of memory into a cohesive personal essay. The user has shared these 7 memory fragments:\n\n${fragments.map((f,i)=>`${i+1}. "${f}"`).join('\n')}\n\nWeave these into a single flowing paragraph (4-6 sentences) that reads like a piece of lyrical personal memoir. Find the emotional thread connecting them. Use sensory language. Speak in second person ("you"). Begin with the most evocative image.`;
+      }
+
+      window.creation.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }]
+      });
+    }
+
+    // ── onPluginMessage — handles both STT results and LLM responses ─────────
+    window.onPluginMessage = function(msg) {
+      // STT result
+      if (msg.text !== undefined) {
+        const fragment = (msg.text || '').trim();
+        stopLED();
+
+        if (state !== 'LISTENING') return;
+        state = 'IDLE';
+
+        if (!fragment) {
+          speak("I didn't catch that. Try again.");
+          render();
+          return;
+        }
+
+        fragments.push(fragment);
+        saveFragments();
+
+        const count = fragments.length;
+        if (count < FRAGMENTS_PER_SESSION) {
+          speak(`Fragment ${count} captured. ${FRAGMENTS_PER_SESSION - count} more to weave.`);
+        } else {
+          speak(`7 fragments captured. Double-click to weave your story.`);
+          R1.setLED(255, 200, 80);
+          setTimeout(() => R1.setLED(0, 0, 0), 1500);
+        }
+        render();
+        return;
+      }
+
+      // LLM response
+      if (msg.content !== undefined) {
+        stopLED();
+
+        if (state === 'WEAVING') {
+          const findThemes = sessions >= SESSIONS_FOR_THEMES;
+
+          if (!findThemes) {
+            // Save session
+            const allRaw   = R1.storageGet('mw-all-fragments');
+            let allFrags   = [];
+            try { allFrags = JSON.parse(allRaw || '[]'); } catch(e) { allFrags = []; }
+            allFrags = [...allFrags, ...fragments];
+            R1.storageSet('mw-all-fragments', JSON.stringify(allFrags));
+
+            sessions += 1;
+            R1.storageSet(STORAGE_KEY_SESSIONS, String(sessions));
+            fragments = [];
+            saveFragments();
+          } else {
+            // After themes, reset everything for a fresh start
+            sessions  = 0;
+            fragments = [];
+            R1.storageSet(STORAGE_KEY_SESSIONS, '0');
+            R1.storageSet(STORAGE_KEY_FRAGS, '[]');
+            R1.storageSet('mw-all-fragments', '[]');
+          }
+
+          state = 'IDLE';
+          render();
+          speak(msg.content);
+        }
+        return;
+      }
+    };
+
+    // ── Input events ─────────────────────────────────────────────────────────
+    document.addEventListener('sideClick', function() {
+      if (state === 'IDLE') {
+        startListening();
+      } else if (state === 'LISTENING') {
+        stopListening();
+      }
+    });
+
+    document.addEventListener('longPressEnd', function() {
+      if (state === 'LISTENING') {
+        stopListening();
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (state === 'IDLE') {
+        weave();
+      }
+    });
+
+    // Scroll to review fragments
+    let previewIndex = -1;
+    document.addEventListener('scrollUp', function() {
+      if (fragments.length === 0) return;
+      previewIndex = Math.max(0, previewIndex - 1);
+      if (previewIndex < 0) previewIndex = fragments.length - 1;
+      elPreview.textContent = `[${previewIndex + 1}] ${fragments[previewIndex]}`;
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (fragments.length === 0) return;
+      previewIndex = (previewIndex + 1) % fragments.length;
+      elPreview.textContent = `[${previewIndex + 1}] ${fragments[previewIndex]}`;
+    });
+
+    // Tap anywhere on screen to capture (fallback touch)
+    document.addEventListener('pointerdown', function(e) {
+      // only act if tap is in the middle ring area
+      const rect = elRing.getBoundingClientRect();
+      if (e.clientX >= rect.left && e.clientX <= rect.right &&
+          e.clientY >= rect.top  && e.clientY <= rect.bottom) {
+        if (state === 'IDLE') startListening();
+        else if (state === 'LISTENING') stopListening();
+      }
+    });
+
+    // ── Boot ─────────────────────────────────────────────────────────────────
+    function init() {
+      loadState();
+      previewIndex = fragments.length - 1;
+      render();
+
+      // Greet
+      setTimeout(function() {
+        if (fragments.length === 0 && sessions === 0) {
+          speak("Memory Weaver. Capture 7 flashes of memory, then weave them into a story. Click to begin.");
+        } else if (fragments.length >= FRAGMENTS_PER_SESSION) {
+          speak("Welcome back. Your 7 fragments are ready to weave.");
+        } else if (fragments.length > 0) {
+          speak(`Welcome back. ${fragments.length} of 7 fragments captured.`);
+        } else {
+          speak(`Session ${sessions + 1}. Click to capture your next memory.`);
+        }
+      }, 600);
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

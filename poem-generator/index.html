@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Poem Generator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Georgia, serif; background: #2a1a4a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #4a3a6a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 13px; line-height: 1.6; font-style: italic; }
+        #poem { color: #ffd700; white-space: pre-wrap; word-wrap: break-word; }
+        #saved { color: #00ff88; margin-top: 8px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #999; background: #1a0a2a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">✨ POEM GENERATOR</div>
+        <div id="display"></div>
+        <div id="status">Click side = speak subject</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+    const R1StatsConfig = { appId: 'poem-generator', appName: 'Poem Generator', version: '1.0.0', category: 'Creative', author: 'Anth' };
+    (function(){"use strict";
+
+        let state = {
+            currentPoem: '',
+            savedPoems: [],
+            subject: '',
+            emotion: '',
+            style: '',
+            phase: 'ready',
+            viewingSaved: false
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = '';
+            if (state.viewingSaved) {
+                html += '<div id="saved"><strong>Saved Poems:</strong></div>';
+                state.savedPoems.forEach((p, i) => {
+                    html += `<div style="margin-top:6px; color:#00ff88; font-size:11px;">
+                        [${i+1}] "${p.subject}" (${p.style})<br/>
+                        ${p.text.substring(0, 80)}...
+                    </div>`;
+                });
+            } else if (state.currentPoem) {
+                html += `<div id="poem">${state.currentPoem}</div>`;
+                html += `<div style="color:#888; margin-top:8px; font-size:10px;">Saved: ${state.savedPoems.length}/20</div>`;
+            } else {
+                html += '<div style="color:#aaa; text-align:center; padding:40px 8px;">Ready to create<br/>Click side for subject</div>';
+            }
+            display.innerHTML = html;
+        }
+
+        function startSubject() {
+            if (state.phase !== 'ready') return;
+            state.phase = 'speaking';
+            updateStatus('Listening for subject...');
+
+            if (typeof CreationVoiceHandler !== 'undefined') {
+                CreationVoiceHandler.postMessage('start');
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sttEnded') {
+                        processInput(msg.transcribedText || '');
+                    }
+                };
+            } else {
+                setTimeout(() => processInput('love'), 2000);
+            }
+        }
+
+        function processInput(text) {
+            const parts = text.split(/,|and|emotion|style/i).map(p => p.trim()).filter(p => p);
+            state.subject = parts[0] || 'love';
+            state.emotion = parts[1] || 'romantic';
+            state.style = parts[2] || 'haiku';
+            state.phase = 'generating';
+            updateStatus('Writing poem...');
+            generatePoem();
+        }
+
+        function generatePoem() {
+            try {
+                const prompt = `Write a ${state.style} poem about "${state.subject}" with a ${state.emotion} emotion. Make it vivid and emotional.`;
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishPoem('Poem generation timed out'), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            state.currentPoem = msg.llmResponse.substring(0, 300);
+                            finishPoem(state.currentPoem);
+                        }
+                    };
+                } else {
+                    state.currentPoem = `A ${state.style} poem:\n\n${state.subject}\nLight and shadow dance\nIn the realm of thought`;
+                    finishPoem(state.currentPoem);
+                }
+            } catch (e) {
+                finishPoem('Error generating poem');
+            }
+        }
+
+        function finishPoem(poemText) {
+            state.currentPoem = poemText;
+            updateDisplay();
+            speakPoem();
+        }
+
+        function speakPoem() {
+            const lines = state.currentPoem.split('\n').filter(l => l.trim());
+            let lineIndex = 0;
+
+            function speakLine() {
+                if (lineIndex < lines.length) {
+                    const utterance = new SpeechSynthesisUtterance(lines[lineIndex]);
+                    utterance.rate = 0.9;
+                    speechSynthesis.speak(utterance);
+                    lineIndex++;
+                    setTimeout(speakLine, 2000);
+                } else {
+                    state.phase = 'ready';
+                    updateStatus('Long press = save poem');
+                }
+            }
+
+            speakLine();
+        }
+
+        function savePoem() {
+            if (state.currentPoem && state.savedPoems.length < 20) {
+                state.savedPoems.push({
+                    text: state.currentPoem,
+                    subject: state.subject,
+                    style: state.style
+                });
+                R1.storageSet('savedPoems', JSON.stringify(state.savedPoems));
+                updateStatus('Saved! ' + state.savedPoems.length + '/20');
+                updateDisplay();
+            }
+        }
+
+        function toggleSaved() {
+            state.viewingSaved = !state.viewingSaved;
+            updateDisplay();
+            if (state.viewingSaved && state.savedPoems.length > 0) {
+                updateStatus('Viewing ' + state.savedPoems.length + ' saved poems');
+            }
+        }
+
+        function loadSaved() {
+            const saved = R1.storageGet('savedPoems');
+            if (saved) {
+                state.savedPoems = JSON.parse(saved);
+            }
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            loadSaved();
+            R1.sideClick = startSubject;
+            R1.sideClick.longPressStart = savePoem;
+            R1.sideClick.doubleSideClick = toggleSaved;
+            updateDisplay();
+            updateStatus('Click side to start');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

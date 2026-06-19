@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Story Spark R1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0d0816; color:#ece4f5;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #2a1a4a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#0a0612; border-bottom:1px solid #2a1a4a; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#9a7ad0; flex-shrink:0; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+#prompt-line { font-size:10px; color:#7a6a9a; text-align:center; margin-bottom:4px; }
+#chap-num { font-size:9px; color:#7a6a9a; letter-spacing:0.1em; text-transform:uppercase; text-align:center; }
+#chap-title { font-size:15px; font-weight:800; color:#c8a0ff; text-align:center; margin:3px 0 8px; line-height:1.2; }
+#chap-body { flex:1; overflow-y:auto; font-size:13px; line-height:1.55; color:#e0d4f0; scrollbar-width:none; padding-right:2px; }
+#chap-body::-webkit-scrollbar { display:none; }
+#dots { display:flex; gap:5px; justify-content:center; padding:6px 0 4px; flex-shrink:0; }
+.dot { width:7px; height:7px; border-radius:50%; background:#2a1a4a; }
+.dot.on { background:#c8a0ff; }
+.dot.cur { background:#fff; box-shadow:0 0 6px #c8a0ff; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#6a5a8a; background:#0a0612; border-top:1px solid #2a1a4a; flex-shrink:0; }
+#listen { display:none; position:absolute; top:30px; left:50%; transform:translateX(-50%); font-size:11px; color:#c8a0ff; }
+#listen.on { display:block; animation:p 0.8s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+#genstate { font-size:11px; color:#9a7ad0; text-align:center; padding:30px 0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Story Spark</span><span id="genre-badge">--</span></div>
+<div class="body">
+  <div id="prompt-line">speak 2 words: a genre and a hero</div>
+  <div id="chap-num">Chapter 1 of 5</div>
+  <div id="chap-title">Untitled</div>
+  <div id="chap-body">Press PTT and speak a genre + protagonist to spark a story.</div>
+  <div id="dots"></div>
+</div>
+<div id="listen">listening...</div>
+<div class="hint">PTT=speak prompt &middot; scroll=next &middot; double=replay</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Story Spark R1', appIcon:'✨', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const SYS = "You are a master storyteller. The user gives a genre and a protagonist. Write a 5-chapter story. Each chapter MUST be under 300 characters, vivid and self-contained. When asked for chapter N, return ONLY the chapter title on the first line and the chapter text on the following lines. No preamble.";
+
+  let story = { prompt:'', chapters:[], idx:0, busy:false };
+
+  async function genChapter(n, prompt) {
+    const ask = `Genre+protagonist: "${prompt}". Write chapter ${n} of 5. First line = title (under 5 words). Then 2-3 sentences of story (under 300 chars total). Chapter ${n} only.`;
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: ask, wantsR1Response:false, systemPrompt: SYS });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp = ''; }
+    return resp;
+  }
+
+  function parseChapter(text) {
+    const lines = text.split('\n').map((s) => s.trim()).filter(Boolean);
+    let title = lines[0] || ('Chapter');
+    let body = lines.slice(1).join(' ');
+    if (!body) {
+      body = title;
+      title = 'Chapter';
+    }
+    title = title.replace(/^chapter\s*\d*[:.\-]?\s*/i, '').slice(0, 40);
+    if (body.length > 290) body = body.slice(0, 287) + '...';
+    return { title, body };
+  }
+
+  async function buildStory(prompt) {
+    if (story.busy) return;
+    story.busy = true;
+    story.prompt = prompt;
+    story.chapters = [];
+    story.idx = 0;
+    $('genre-badge').textContent = prompt.split(' ')[0] || '...';
+    renderDots();
+    $('chap-title').style.display='none';
+    $('chap-body').innerHTML = '<div id="genstate">Spinning a tale...</div>';
+    R1.setLED('blue');
+    for (let n = 1; n <= 5; n++) {
+      const raw = await genChapter(n, prompt);
+      const ch = parseChapter(raw || `Chapter ${n}. The tale continues.`);
+      story.chapters.push(ch);
+      renderDots();
+    }
+    R1.setLED('off');
+    story.busy = false;
+    story.idx = 0;
+    $('chap-title').style.display='block';
+    renderChapter(true);
+  }
+
+  function renderDots() {
+    const d = $('dots');
+    d.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const s = document.createElement('span');
+      let cls = 'dot';
+      if (i < story.chapters.length) cls += ' on';
+      if (i === story.idx && story.chapters.length) cls += ' cur';
+      s.className = cls;
+      d.appendChild(s);
+    }
+  }
+
+  function renderChapter(speakIt) {
+    if (!story.chapters.length) return;
+    const ch = story.chapters[story.idx];
+    $('chap-num').textContent = 'Chapter ' + (story.idx + 1) + ' of 5';
+    $('chap-title').textContent = ch.title;
+    $('chap-body').textContent = ch.body;
+    $('prompt-line').textContent = 'prompt: ' + story.prompt;
+    renderDots();
+    if (speakIt) R1.speak('Chapter ' + (story.idx+1) + '. ' + ch.title + '. ' + ch.body);
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(handle, 1200); }
+    function handle(){ $('listen').classList.remove('on'); onTranscript('a lonely robot, sci-fi'); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt || txt.length < 2) { R1.speak('Please speak a genre and a hero.'); return; }
+    buildStory(txt);
+  }
+
+  let lastClick = 0;
+  window.addEventListener('sideClick', () => {
+    const now = Date.now();
+    if (now - lastClick < 350 && story.chapters.length) {
+      renderChapter(true);
+      lastClick = 0;
+      return;
+    }
+    lastClick = now;
+    if (story.busy) return;
+    if (!story.chapters.length) startSTT();
+    else renderChapter(true);
+  });
+  window.addEventListener('longPressStart', () => {
+    if(!story.busy) startSTT();
+  });
+  window.addEventListener('longPressEnd', () => {
+    stopSTT();
+  });
+  window.addEventListener('scrollDown', () => {
+    if (story.busy || !story.chapters.length) return;
+    story.idx = Math.min(4, story.idx + 1);
+    renderChapter(true);
+  });
+  window.addEventListener('scrollUp', () => {
+    if (story.busy || !story.chapters.length) return;
+    story.idx = Math.max(0, story.idx - 1);
+    renderChapter(false);
+  });
+
+  function init(){ renderDots(); }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cat Facts</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #14100c; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 40px; margin-top: 14px; }
+#fact { font-size: 13px; line-height: 1.5; color: #e8dcc8; padding: 14px 20px; text-align: center; min-height: 90px; }
+#len { font-size: 10px; color: #6a5a40; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #5a4830; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🐱</div>
+<div id="fact">Press PTT for a cat fact.</div>
+<div id="len"></div>
+<div id="hint">PTT = new fact · scroll = silent · 2-tap = favorite</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'cat-facts', appName: 'Cat Facts', appIcon: '🐱' };
+(function(){"use strict";
+  const $fact = document.getElementById('fact');
+  const $len = document.getElementById('len');
+  let favorites = [], busy = false;
+
+  function purr(){
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 60;
+      const lfo = ctx.createOscillator(); const lg = ctx.createGain();
+      lfo.frequency.value = 25; lg.gain.value = 20; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+      o.start(); lfo.start();
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      setTimeout(function(){ o.stop(); lfo.stop(); ctx.close(); }, 700);
+    } catch(e){}
+  }
+
+  async function loadFacts(){ favorites = await R1.storageGet('cat-favs') || []; }
+  async function fetchFact(speakIt){
+    if (busy) return;
+    busy = true;
+    $fact.textContent = '...';
+    purr();
+    try {
+      const r = await fetch('https://catfact.ninja/fact');
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      $fact.textContent = j.fact;
+      $len.textContent = j.fact.length + ' chars';
+      if (speakIt) speak(j.fact);
+    } catch(e){ $fact.textContent = 'Could not fetch a fact. Try again.'; if (speakIt) speak('Could not fetch a fact.'); }
+    busy = false;
+  }
+
+  document.addEventListener('sideClick', function(){ fetchFact(true); });
+  document.addEventListener('scrollDown', function(){ fetchFact(false); });
+  document.addEventListener('doubleSideClick', async function(){
+    const f = $fact.textContent;
+    if (f && f !== '...' && !favorites.includes(f)) { favorites.push(f); favorites = favorites.slice(-12); await R1.storageSet('cat-favs', favorites); speak('Did you know: ' + favorites[favorites.length-1]); }
+    else if (favorites.length) speak('Did you know: ' + favorites[favorites.length-1]);
+    else speak('No favorites yet.');
+  });
+
+  loadFacts();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warren Admin — Suggestions &amp; App Management</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --soil: #0C0703; --deep: #130A05; --earth: #1E0F08;
+  --warm-earth: #2A1710; --burrow: #3A2218; --wood: #4E2E1C; --bark: #6B3E28;
+  --amber: #C46A10; --gold: #D4841A; --bright-gold: #E8A820;
+  --parchment: #F0E4CC; --cream: #E8D5B8; --stone: #C4A882; --muted: #9A7A58;
+  --moss: #4A8A35; --fern: #6AAA50; --danger: #A84040; --warn: #B87820;
+  --radius: 10px; --radius-lg: 16px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: var(--deep); color: var(--parchment); min-height: 100vh; }
+a { color: var(--gold); text-decoration: none; }
+button { cursor: pointer; font-family: inherit; }
+input, select, textarea { font-family: inherit; }
+
+/* ── Login Screen ─────────────────────────────────────────────────────── */
+#loginScreen {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 60%, rgba(80,40,10,0.2) 0%, transparent 70%);
+}
+.login-card {
+  background: var(--earth); border: 1px solid var(--bark);
+  border-radius: var(--radius-lg); padding: 48px 44px;
+  width: 100%; max-width: 380px; text-align: center;
+}
+.login-logo { font-size: 2.8rem; margin-bottom: 12px; }
+.login-title {
+  font-family: 'Playfair Display', serif; font-size: 1.6rem;
+  color: var(--gold); margin-bottom: 6px;
+}
+.login-sub { color: var(--muted); font-size: 0.875rem; margin-bottom: 30px; }
+.login-input {
+  width: 100%; background: var(--warm-earth); border: 1px solid var(--wood);
+  border-radius: 8px; padding: 12px 16px; color: var(--parchment);
+  font-size: 1rem; outline: none; margin-bottom: 14px; text-align: center;
+  letter-spacing: 2px;
+  transition: border-color 0.18s;
+}
+.login-input:focus { border-color: var(--amber); }
+.login-btn {
+  width: 100%; background: linear-gradient(135deg, var(--amber), #8B4510);
+  color: var(--parchment); border: none; padding: 13px;
+  border-radius: 8px; font-size: 1rem; font-weight: 600;
+  transition: opacity 0.18s;
+}
+.login-btn:hover { opacity: 0.9; }
+.login-err { color: #e07070; font-size: 0.85rem; margin-top: 10px; display: none; }
+
+/* ── Main Admin Layout ────────────────────────────────────────────────── */
+#adminApp { display: none; }
+.admin-header {
+  background: rgba(13,7,3,0.94); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--wood);
+  padding: 0 28px; position: sticky; top: 0; z-index: 100;
+}
+.admin-header-inner {
+  max-width: 1300px; margin: 0 auto;
+  display: flex; align-items: center; gap: 20px; height: 60px;
+}
+.admin-logo {
+  font-family: 'Playfair Display', serif; font-size: 1.2rem;
+  color: var(--gold); display: flex; align-items: center; gap: 8px;
+}
+.admin-nav { display: flex; gap: 4px; margin-left: auto; }
+.admin-nav-btn {
+  padding: 7px 16px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--stone); font-size: 0.875rem; font-weight: 500;
+  cursor: pointer; transition: all 0.18s;
+}
+.admin-nav-btn:hover { color: var(--parchment); background: var(--warm-earth); }
+.admin-nav-btn.active { color: var(--gold); border-color: var(--wood); background: var(--burrow); }
+.admin-logout {
+  padding: 7px 14px; border-radius: 8px; border: 1px solid var(--wood);
+  background: transparent; color: var(--muted); font-size: 0.8rem; cursor: pointer;
+}
+.admin-logout:hover { color: var(--danger); border-color: var(--danger); }
+
+.admin-main { max-width: 1300px; margin: 0 auto; padding: 36px 28px; }
+
+/* ── Stats Bar ─────────────────────────────────────────────────────────── */
+.stats-bar {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px; margin-bottom: 32px;
+}
+.stat-card {
+  background: var(--earth); border: 1px solid var(--warm-earth);
+  border-radius: var(--radius-lg); padding: 20px 22px;
+}
+.stat-card .num {
+  font-family: 'Playfair Display', serif; font-size: 2rem;
+  font-weight: 700; color: var(--gold); line-height: 1;
+}
+.stat-card .lbl { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+
+/* ── Panel ─────────────────────────────────────────────────────────────── */
+.panel { display: none; }
+.panel.active { display: block; }
+.panel-title {
+  font-family: 'Playfair Display', serif; font-size: 1.5rem;
+  color: var(--parchment); margin-bottom: 20px;
+}
+
+/* ── Suggestion Table ───────────────────────────────────────────────────── */
+.filter-bar { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+.filter-btn {
+  padding: 6px 14px; border-radius: 6px; border: 1px solid var(--wood);
+  background: var(--warm-earth); color: var(--stone); font-size: 0.82rem; font-weight: 500;
+  cursor: pointer; transition: all 0.15s;
+}
+.filter-btn:hover, .filter-btn.active {
+  border-color: var(--amber); color: var(--gold); background: var(--burrow);
+}
+
+.sug-table { width: 100%; border-collapse: collapse; }
+.sug-table th {
+  text-align: left; padding: 10px 14px;
+  color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--warm-earth); background: var(--earth);
+  position: sticky; top: 60px;
+}
+.sug-table td { padding: 14px; border-bottom: 1px solid var(--warm-earth); vertical-align: top; }
+.sug-table tr:hover td { background: var(--warm-earth); }
+.sug-table tr:last-child td { border-bottom: none; }
+.sug-name { font-weight: 600; color: var(--parchment); font-size: 0.95rem; }
+.sug-cat {
+  display: inline-block; padding: 2px 8px; border-radius: 10px;
+  background: var(--burrow); color: var(--amber); font-size: 0.74rem;
+  border: 1px solid var(--wood); white-space: nowrap;
+}
+.sug-desc { color: var(--stone); font-size: 0.85rem; line-height: 1.5; max-width: 340px; }
+.sug-email { color: var(--muted); font-size: 0.8rem; }
+.sug-date { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.status-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 10px;
+  font-size: 0.74rem; font-weight: 600; white-space: nowrap;
+}
+.status-pending  { background: rgba(184,120,32,0.2); color: var(--warn); border: 1px solid rgba(184,120,32,0.4); }
+.status-progress { background: rgba(42,122,106,0.2); color: #4AB898; border: 1px solid rgba(42,122,106,0.4); }
+.status-done     { background: rgba(74,138,53,0.2); color: var(--fern); border: 1px solid rgba(74,138,53,0.4); }
+.status-declined { background: rgba(168,64,64,0.15); color: #D07070; border: 1px solid rgba(168,64,64,0.3); }
+
+.sug-actions { display: flex; flex-direction: column; gap: 6px; min-width: 120px; }
+.action-btn {
+  padding: 5px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 500;
+  border: 1px solid var(--wood); background: var(--warm-earth); color: var(--stone);
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; text-align: center;
+}
+.action-btn:hover { border-color: var(--amber); color: var(--gold); background: var(--burrow); }
+.action-btn.danger:hover { border-color: var(--danger); color: #D07070; }
+.action-btn.success:hover { border-color: var(--moss); color: var(--fern); }
+
+/* Build-link form (inline) */
+.build-link-form { display: none; flex-direction: column; gap: 6px; margin-top: 6px; }
+.build-link-form input {
+  background: var(--earth); border: 1px solid var(--wood); border-radius: 6px;
+  padding: 6px 10px; color: var(--parchment); font-size: 0.8rem; outline: none;
+}
+.build-link-form input:focus { border-color: var(--amber); }
+.build-link-form button {
+  padding: 5px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;
+  background: linear-gradient(135deg, var(--amber), #8B4510);
+  border: none; color: var(--parchment); cursor: pointer;
+}
+
+/* ── App Management Panel ──────────────────────────────────────────────── */
+.app-mgmt-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px;
+}
+.app-mgmt-card {
+  background: var(--earth); border: 1px solid var(--warm-earth);
+  border-radius: var(--radius); padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.app-mgmt-card .app-name { font-weight: 600; color: var(--parchment); }
+.app-mgmt-card .app-meta { color: var(--muted); font-size: 0.8rem; }
+.app-mgmt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.toggle-featured {
+  padding: 5px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 500;
+  border: 1px solid var(--wood); cursor: pointer; transition: all 0.15s;
+  background: var(--warm-earth); color: var(--stone);
+}
+.toggle-featured.on { background: rgba(196,106,16,0.2); border-color: var(--amber); color: var(--gold); }
+.toggle-featured.on::before { content: '★ '; }
+.toggle-featured:not(.on)::before { content: '☆ '; }
+
+/* ── Activity Log ──────────────────────────────────────────────────────── */
+.activity-list { display: flex; flex-direction: column; gap: 10px; }
+.activity-item {
+  background: var(--earth); border: 1px solid var(--warm-earth);
+  border-radius: var(--radius); padding: 14px 16px;
+  display: flex; align-items: flex-start; gap: 12px;
+}
+.activity-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 6px;
+}
+.dot-suggestion { background: var(--warn); }
+.dot-created    { background: var(--fern); }
+.dot-rating     { background: var(--bright-gold); }
+.activity-text { color: var(--stone); font-size: 0.875rem; line-height: 1.5; }
+.activity-time { color: var(--muted); font-size: 0.78rem; margin-top: 3px; }
+
+/* ── Responsive ────────────────────────────────────────────────────────── */
+@media (max-width: 700px) {
+  .admin-main { padding: 20px 16px; }
+  .sug-table thead { display: none; }
+  .sug-table td { display: block; padding: 8px 12px; }
+  .sug-table td::before { content: attr(data-label) ': '; color: var(--muted); font-size: 0.78rem; }
+  .sug-table tr { background: var(--earth); border: 1px solid var(--warm-earth); border-radius: var(--radius); margin-bottom: 12px; display: block; }
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--earth); }
+::-webkit-scrollbar-thumb { background: var(--wood); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ── Login Screen ─────────────────────────────────────────────────────── -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">🐇</div>
+    <div class="login-title">Warren Admin</div>
+    <p class="login-sub">Keeper-only access · Enter your passphrase</p>
+    <input class="login-input" type="password" id="loginPass" placeholder="········" autocomplete="current-password"
+           onkeydown="if(event.key==='Enter')login()">
+    <button class="login-btn" onclick="login()">Enter the Warren</button>
+    <p class="login-err" id="loginErr">Incorrect passphrase. Try again.</p>
+  </div>
+</div>
+
+<!-- ── Admin App ─────────────────────────────────────────────────────────── -->
+<div id="adminApp">
+  <header class="admin-header">
+    <div class="admin-header-inner">
+      <div class="admin-logo">🐇 Warren Admin</div>
+      <nav class="admin-nav">
+        <button class="admin-nav-btn active" onclick="switchPanel('suggestions')">💌 Suggestions</button>
+        <button class="admin-nav-btn" onclick="switchPanel('apps')">📦 Apps</button>
+        <button class="admin-nav-btn" onclick="switchPanel('activity')">📋 Activity</button>
+      </nav>
+      <button class="admin-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <!-- Stats Bar -->
+    <div class="stats-bar" id="statsBar"></div>
+
+    <!-- ── Suggestions Panel ─────────────────────────────────────────── -->
+    <div class="panel active" id="panelSuggestions">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+        <h2 class="panel-title" style="margin:0;">App Suggestions</h2>
+        <button class="action-btn" onclick="exportSuggestions()" style="border-color:var(--amber);color:var(--gold);">⬇ Export CSV</button>
+      </div>
+      <div class="filter-bar" id="sugFilter">
+        <button class="filter-btn active" data-status="all" onclick="filterSug('all')">All</button>
+        <button class="filter-btn" data-status="pending"  onclick="filterSug('pending')">Pending</button>
+        <button class="filter-btn" data-status="progress" onclick="filterSug('progress')">In Progress</button>
+        <button class="filter-btn" data-status="done"     onclick="filterSug('done')">Created ✓</button>
+        <button class="filter-btn" data-status="declined" onclick="filterSug('declined')">Declined</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="sug-table" id="sugTable">
+          <thead>
+            <tr>
+              <th>App Name</th>
+              <th>Category</th>
+              <th>Description</th>
+              <th>Submitter</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sugTableBody"></tbody>
+        </table>
+      </div>
+      <p id="noSuggestions" style="color:var(--muted);padding:24px 0;display:none;">No suggestions found. They'll appear here when users submit ideas from the main gallery.</p>
+    </div>
+
+    <!-- ── Apps Panel ────────────────────────────────────────────────── -->
+    <div class="panel" id="panelApps">
+      <h2 class="panel-title">App Management</h2>
+      <p style="color:var(--muted);font-size:0.875rem;margin-bottom:20px;">Toggle featured status, manage visibility. Changes apply to the live gallery immediately.</p>
+      <div class="app-mgmt-grid" id="appMgmtGrid"></div>
+    </div>
+
+    <!-- ── Activity Panel ────────────────────────────────────────────── -->
+    <div class="panel" id="panelActivity">
+      <h2 class="panel-title">Recent Activity</h2>
+      <div class="activity-list" id="activityList"></div>
+      <p id="noActivity" style="color:var(--muted);padding:24px 0;display:none;">No recent activity recorded.</p>
+    </div>
+  </main>
+</div>
+
+<script src="../shared/warren-apps.js"></script>
+<script>
+'use strict';
+
+// ── Auth (client-side gate — personal project only) ───────────────────────
+const PASS_HASH = '5d5548f9e54a5c30cf9a5d23e2f741e523a4bd75e2de4148e9c5e9d4cf61f1c9'; // "warren-keeper"
+
+async function hashStr(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+async function login() {
+  const val = document.getElementById('loginPass').value;
+  const hash = await hashStr(val);
+  if (hash === PASS_HASH) {
+    sessionStorage.setItem('warren-admin', '1');
+    showAdmin();
+  } else {
+    document.getElementById('loginErr').style.display = 'block';
+    document.getElementById('loginPass').value = '';
+    document.getElementById('loginPass').focus();
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem('warren-admin');
+  location.reload();
+}
+
+function showAdmin() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('adminApp').style.display = 'block';
+  initAdmin();
+}
+
+// Auto-login if session active
+if (sessionStorage.getItem('warren-admin') === '1') showAdmin();
+
+// ── localStorage helpers ───────────────────────────────────────────────────
+const LS_SUGGESTIONS = 'warren-suggestions';
+const LS_FEATURED    = 'warren-admin-featured';
+const LS_ACTIVITY    = 'warren-admin-activity';
+
+function lsGet(key, fb = null) { try { return JSON.parse(localStorage.getItem(key)) ?? fb; } catch { return fb; } }
+function lsSet(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+
+function logActivity(type, text) {
+  const log = lsGet(LS_ACTIVITY, []);
+  log.unshift({ type, text, ts: new Date().toISOString() });
+  lsSet(LS_ACTIVITY, log.slice(0, 200));
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+function renderStats() {
+  const sugs    = lsGet(LS_SUGGESTIONS, []);
+  const pending = sugs.filter(s => s.status === 'pending').length;
+  const done    = sugs.filter(s => s.status === 'done').length;
+
+  document.getElementById('statsBar').innerHTML = [
+    { num: WARREN_APPS.length, lbl: 'Featured Apps' },
+    { num: sugs.length,        lbl: 'Total Suggestions' },
+    { num: pending,            lbl: 'Awaiting Review' },
+    { num: done,               lbl: 'Apps Built from Suggestions' },
+  ].map(s => `<div class="stat-card"><div class="num">${s.num}</div><div class="lbl">${s.lbl}</div></div>`).join('');
+}
+
+// ── Panel Switching ────────────────────────────────────────────────────────
+function switchPanel(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
+  document.querySelectorAll('.admin-nav-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent.toLowerCase().includes(name.split('')[0]));
+  });
+  if (name === 'suggestions') renderSuggestions('all');
+  if (name === 'apps')        renderAppMgmt();
+  if (name === 'activity')    renderActivity();
+}
+
+// ── Suggestion filter state ────────────────────────────────────────────────
+let sugFilter = 'all';
+function filterSug(status) {
+  sugFilter = status;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.status === status));
+  renderSuggestions(status);
+}
+
+function ago(ts) {
+  const diff = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (diff < 60)    return 'just now';
+  if (diff < 3600)  return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function esc(s) {
+  return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderSuggestions(filter) {
+  let sugs = lsGet(LS_SUGGESTIONS, []);
+  if (filter !== 'all') sugs = sugs.filter(s => s.status === filter);
+  sugs.sort((a,b) => new Date(b.ts) - new Date(a.ts));
+
+  const tbody = document.getElementById('sugTableBody');
+  const none  = document.getElementById('noSuggestions');
+
+  if (!sugs.length) {
+    tbody.innerHTML = '';
+    none.style.display = 'block';
+    return;
+  }
+  none.style.display = 'none';
+
+  tbody.innerHTML = sugs.map(s => {
+    const statusMap = { pending:'Pending', progress:'In Progress', done:'Created ✓', declined:'Declined' };
+    const statusCls = { pending:'status-pending', progress:'status-progress', done:'status-done', declined:'status-declined' };
+    return `<tr data-id="${esc(s.id)}">
+      <td data-label="Name"><div class="sug-name">${esc(s.name)}</div></td>
+      <td data-label="Category"><span class="sug-cat">${esc(s.category||'—')}</span></td>
+      <td data-label="Description"><div class="sug-desc">${esc(s.description)}</div></td>
+      <td data-label="Submitter">
+        <div class="sug-email">${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : '—'}</div>
+      </td>
+      <td data-label="Date"><div class="sug-date">${ago(s.ts)}</div></td>
+      <td data-label="Status"><span class="status-badge ${statusCls[s.status]||'status-pending'}">${statusMap[s.status]||s.status}</span></td>
+      <td data-label="Actions">
+        <div class="sug-actions">
+          <button class="action-btn" onclick="updateStatus('${esc(s.id)}','progress')">▶ In Progress</button>
+          <button class="action-btn success" onclick="markCreated('${esc(s.id)}')">✓ Mark Created</button>
+          ${s.email ? `<button class="action-btn" onclick="replyToSuggester('${esc(s.id)}')">✉ Reply</button>` : ''}
+          <button class="action-btn danger" onclick="updateStatus('${esc(s.id)}','declined')">✗ Decline</button>
+          <div class="build-link-form" id="blf-${esc(s.id)}">
+            <input placeholder="App slug (e.g. weather-voice)" id="blfInput-${esc(s.id)}">
+            <button onclick="saveBuildLink('${esc(s.id)}')">Save</button>
+          </div>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function updateStatus(id, status) {
+  const sugs = lsGet(LS_SUGGESTIONS, []);
+  const idx  = sugs.findIndex(s => s.id === id);
+  if (idx < 0) return;
+  const label = { pending:'Pending', progress:'In Progress', done:'Created ✓', declined:'Declined' }[status]||status;
+  logActivity('suggestion', `"${sugs[idx].name}" → ${label}`);
+  sugs[idx].status = status;
+  lsSet(LS_SUGGESTIONS, sugs);
+  renderSuggestions(sugFilter);
+  renderStats();
+}
+
+function markCreated(id) {
+  // Show inline build-link form
+  const form = document.getElementById(`blf-${id}`);
+  if (form) form.style.display = form.style.display === 'flex' ? 'none' : 'flex';
+}
+
+function saveBuildLink(id) {
+  const slug = document.getElementById(`blfInput-${id}`)?.value.trim();
+  const sugs = lsGet(LS_SUGGESTIONS, []);
+  const idx  = sugs.findIndex(s => s.id === id);
+  if (idx < 0) return;
+  sugs[idx].status    = 'done';
+  sugs[idx].builtSlug = slug || null;
+  lsSet(LS_SUGGESTIONS, sugs);
+  logActivity('created', `Built "${sugs[idx].name}"${slug ? ` as /${slug}/` : ''}`);
+  renderSuggestions(sugFilter);
+  renderStats();
+}
+
+function replyToSuggester(id) {
+  const sugs = lsGet(LS_SUGGESTIONS, []);
+  const s    = sugs.find(sg => sg.id === id);
+  if (!s || !s.email) return;
+  const subject = encodeURIComponent(`Re: Your Warren App Suggestion — ${s.name}`);
+  const slug  = s.builtSlug ? `\n\nYou can find it here: ${WARREN_CONFIG.baseUrl}/${s.builtSlug}/` : '';
+  const body  = encodeURIComponent(
+    `Hi there!\n\nGreat news — your app suggestion "${s.name}" has been built and is now available in The Warren!${slug}\n\nThanks for the idea. Keep exploring the warren!\n\n— Anthony / Warren Keeper`
+  );
+  window.open(`mailto:${s.email}?subject=${subject}&body=${body}`, '_blank');
+}
+
+function exportSuggestions() {
+  const sugs = lsGet(LS_SUGGESTIONS, []);
+  const header = 'ID,Name,Category,Description,Email,Status,Date\n';
+  const rows   = sugs.map(s =>
+    [s.id, s.name, s.category, s.description, s.email||'', s.status, s.ts]
+      .map(v => `"${String(v||'').replace(/"/g,'""')}"`)
+      .join(',')
+  ).join('\n');
+  const blob = new Blob([header + rows], { type: 'text/csv' });
+  const a    = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `warren-suggestions-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// ── App Management ─────────────────────────────────────────────────────────
+function getFeatured() { return lsGet(LS_FEATURED, null); }
+
+function renderAppMgmt() {
+  // Override featured state from admin localStorage
+  const adminFeatured = lsGet(LS_FEATURED, {});
+
+  const grid = document.getElementById('appMgmtGrid');
+  grid.innerHTML = WARREN_APPS.map(app => {
+    const isFeat = (app.id in adminFeatured) ? adminFeatured[app.id] : app.featured;
+    const catLabel = (WARREN_CATEGORIES.find(c=>c.id===app.category)||{}).label || app.category;
+    return `<div class="app-mgmt-card">
+      <div class="app-name">${esc(app.title)}</div>
+      <div class="app-meta">${esc(catLabel)} · ⭐ ${app.rating} (${app.ratingCount})</div>
+      <div class="app-mgmt-actions">
+        <button class="toggle-featured${isFeat?' on':''}" onclick="toggleFeatured('${esc(app.id)}',this)">
+          Featured
+        </button>
+        <a href="${WARREN_CONFIG.baseUrl}/${esc(app.id)}/" target="_blank" rel="noopener"
+           style="padding:5px 10px;border-radius:6px;font-size:0.78rem;border:1px solid var(--wood);color:var(--stone);">
+          Open ↗
+        </a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleFeatured(appId, btn) {
+  const adminFeatured = lsGet(LS_FEATURED, {});
+  const cur = btn.classList.contains('on');
+  adminFeatured[appId] = !cur;
+  lsSet(LS_FEATURED, adminFeatured);
+  btn.classList.toggle('on', !cur);
+  const app = WARREN_APPS.find(a => a.id === appId);
+  logActivity('rating', `${!cur ? 'Featured' : 'Unfeatured'} "${app ? app.title : appId}"`);
+}
+
+// ── Activity Log ───────────────────────────────────────────────────────────
+function renderActivity() {
+  const log  = lsGet(LS_ACTIVITY, []);
+  const list = document.getElementById('activityList');
+  const none = document.getElementById('noActivity');
+  if (!log.length) { list.innerHTML = ''; none.style.display = 'block'; return; }
+  none.style.display = 'none';
+  const dotClass = { suggestion:'dot-suggestion', created:'dot-created', rating:'dot-rating' };
+  list.innerHTML = log.map(a =>
+    `<div class="activity-item">
+      <div class="activity-dot ${dotClass[a.type]||'dot-rating'}"></div>
+      <div>
+        <div class="activity-text">${esc(a.text)}</div>
+        <div class="activity-time">${ago(a.ts)}</div>
+      </div>
+    </div>`
+  ).join('');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+function initAdmin() {
+  renderStats();
+  renderSuggestions('all');
+}
+</script>
+</body>
+</html>

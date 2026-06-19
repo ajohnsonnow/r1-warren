@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Meeting Timer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; }
+    .setup-mode { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .setup-field { display: flex; flex-direction: column; gap: 4px; }
+    .setup-label { font-size: 12px; color: #888; }
+    .setup-value { font-size: 20px; font-weight: bold; }
+    .running { flex: 1; padding: 20px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; }
+    .timer { font-size: 48px; font-weight: bold; text-align: center; }
+    .speaker-info { font-size: 14px; text-align: center; }
+    .time-per { font-size: 12px; color: #888; text-align: center; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="setup-view" class="setup-mode">
+    <div class="setup-field">
+      <div class="setup-label">Meeting Time (min)</div>
+      <div class="setup-value" id="setup-time">25</div>
+    </div>
+    <div class="setup-field">
+      <div class="setup-label">Participants</div>
+      <div class="setup-value" id="setup-part">2</div>
+    </div>
+    <div class="setup-field">
+      <div class="setup-label">Time per person</div>
+      <div class="setup-value" id="setup-per">12:30</div>
+    </div>
+  </div>
+
+  <div id="running-view" class="running" style="display:none;">
+    <div class="timer" id="timer">00:00</div>
+    <div class="speaker-info">Speaker <span id="speaker-num">1</span></div>
+    <div class="time-per" id="speaker-time">12:30 each</div>
+  </div>
+
+  <div class="controls">
+    <div class="btn" id="start-btn">Start</div>
+    <div class="btn" id="control-btn">+/−</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'meeting-timer',
+    appName: 'Meeting Timer',
+    version: '1.0.0',
+    category: 'Productivity',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let totalMins = 25;
+    let participants = 2;
+    let running = false;
+    let currentSpeaker = 1;
+    let timePerPerson = 0;
+    let remainingMs = 0;
+    let intervalId = null;
+
+    function updateCalc() {
+      timePerPerson = Math.floor((totalMins * 60) / participants);
+      const mins = Math.floor(timePerPerson / 60);
+      const secs = timePerPerson % 60;
+      document.getElementById('setup-per').textContent =
+        String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
+    function formatTime(ms) {
+      const totalSecs = Math.floor(ms / 1000);
+      const mins = Math.floor(totalSecs / 60);
+      const secs = totalSecs % 60;
+      return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
+    function startMeeting() {
+      if (running) return;
+      running = true;
+      currentSpeaker = 1;
+      remainingMs = timePerPerson * 1000;
+      document.getElementById('setup-view').style.display = 'none';
+      document.getElementById('running-view').style.display = 'flex';
+      document.getElementById('speaker-num').textContent = currentSpeaker;
+      document.getElementById('speaker-time').textContent = participants > 1 ? formatTime(timePerPerson * 1000) + ' each' : 'Time';
+
+      const startTime = Date.now();
+      const endTime = startTime + (totalMins * 60 * 1000);
+
+      const updateTimer = () => {
+        const now = Date.now();
+        if (now >= endTime) {
+          clearInterval(intervalId);
+          running = false;
+          document.getElementById('timer').textContent = '00:00';
+          speak('Meeting time up');
+          R1.setLED('off');
+          reset();
+          return;
+        }
+
+        const elapsed = now - startTime;
+        const remaining = totalMins * 60 * 1000 - elapsed;
+        document.getElementById('timer').textContent = formatTime(remaining);
+
+        const speakerTime = Math.floor(elapsed / (timePerPerson * 1000)) + 1;
+        if (speakerTime !== currentSpeaker && speakerTime <= participants) {
+          currentSpeaker = speakerTime;
+          document.getElementById('speaker-num').textContent = currentSpeaker;
+          speak('Next speaker');
+          R1.setLED('yellow');
+        }
+
+        const ledPhases = [
+          { color: 'green', min: 0, max: 60 },
+          { color: 'yellow', min: 60, max: 80 },
+          { color: 'red', min: 80, max: 100 }
+        ];
+        const pct = Math.floor((elapsed / (totalMins * 60 * 1000)) * 100);
+        for (let phase of ledPhases) {
+          if (pct >= phase.min && pct < phase.max) {
+            R1.setLED(phase.color);
+            break;
+          }
+        }
+      };
+
+      intervalId = setInterval(updateTimer, 100);
+      updateTimer();
+    }
+
+    function reset() {
+      document.getElementById('setup-view').style.display = 'flex';
+      document.getElementById('running-view').style.display = 'none';
+      running = false;
+      if (intervalId) clearInterval(intervalId);
+    }
+
+    document.getElementById('start-btn').addEventListener('pointerdown', function() {
+      if (!running) {
+        startMeeting();
+      }
+    });
+
+    document.getElementById('control-btn').addEventListener('pointerdown', function() {
+      if (running) {
+        reset();
+      } else {
+        participants++;
+        if (participants > 10) participants = 2;
+        document.getElementById('setup-part').textContent = participants;
+        updateCalc();
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (!running) {
+        totalMins++;
+        if (totalMins > 90) totalMins = 90;
+        document.getElementById('setup-time').textContent = totalMins;
+        updateCalc();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (!running) {
+        totalMins--;
+        if (totalMins < 5) totalMins = 5;
+        document.getElementById('setup-time').textContent = totalMins;
+        updateCalc();
+      }
+    });
+
+    function init() {
+      updateCalc();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

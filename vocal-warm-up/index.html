@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Vocal Warm-Up</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.25);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .exercise {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 2px 0;
+    }
+    .timer {
+      font-size: 11px;
+      opacity: 0.85;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="exercise">Lip Trills</div>
+    <div class="timer">1/8 • 30 seconds</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "vocal-warm-up",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const exercises = [
+  {
+    name: 'Lip Trills',
+    description: 'Blow air to make your lips vibrate',
+    freqs: [262, 294, 330, 349, 392, 440],
+    duration: 30,
+    color: '#ff6b6b'
+  },
+  {
+    name: 'Sirens',
+    description: 'Slide from low to high like a siren',
+    freqs: [200, 300, 400, 500, 400, 300, 200],
+    duration: 45,
+    color: '#4ecdc4'
+  },
+  {
+    name: 'Scales',
+    description: 'Sing "ng" on the major scale',
+    freqs: [262, 294, 330, 349, 392, 440, 494, 523],
+    duration: 40,
+    color: '#f7b731'
+  },
+  {
+    name: 'Arpeggios',
+    description: 'Sing "uh" up and down a chord',
+    freqs: [262, 330, 392, 523, 392, 330, 262],
+    duration: 40,
+    color: '#5f27cd'
+  },
+  {
+    name: 'Tongue Twisters',
+    description: 'Rapidly say "pe pe pe" then "ka ka ka"',
+    freqs: [330, 392, 330],
+    duration: 30,
+    color: '#ee5a6f'
+  },
+  {
+    name: 'Vowel Purity',
+    description: 'Sing pure "ahhh" "ehhhh" "iii"',
+    freqs: [440, 494, 587],
+    duration: 35,
+    color: '#00d2d3'
+  },
+  {
+    name: 'Breath Support',
+    description: 'Support steady tone from diaphragm',
+    freqs: [440],
+    duration: 60,
+    color: '#ff9ff3'
+  },
+  {
+    name: 'Resonance',
+    description: 'Feel vibration in your chest and head',
+    freqs: [262, 330, 392, 440],
+    duration: 45,
+    color: '#54a0ff'
+  },
+];
+
+let currentExerciseIdx = 0;
+let timeRemaining = exercises[0].duration;
+let isRunning = false;
+let timerInterval = null;
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+  const exercise = exercises[currentExerciseIdx];
+
+  // Background with exercise color
+  const gradient = ctx.createLinearGradient(0, 0, w, h);
+  gradient.addColorStop(0, exercise.color + '30');
+  gradient.addColorStop(1, exercise.color + '60');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  // Timer circle
+  const radius = 35;
+  const centerX = w / 2;
+  const centerY = h / 2;
+  const progress = 1 - (timeRemaining / exercises[currentExerciseIdx].duration);
+
+  // Progress arc
+  ctx.strokeStyle = exercise.color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, -Math.PI / 2, -Math.PI / 2 + progress * 2 * Math.PI);
+  ctx.stroke();
+
+  // Circle border
+  ctx.strokeStyle = exercise.color + '40';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Time text
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(timeRemaining), centerX, centerY);
+
+  // Status
+  if (isRunning) {
+    ctx.fillStyle = exercise.color;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('◉ RECORDING', w / 2, 15);
+  } else {
+    ctx.fillStyle = '#aaa';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Press to start', w / 2, 15);
+  }
+}
+
+function updateInfo() {
+  const exercise = exercises[currentExerciseIdx];
+  infoDiv.innerHTML = `
+    <div class="exercise">${exercise.name}</div>
+    <div class="timer">${currentExerciseIdx + 1}/8 • ${exercise.duration} seconds</div>
+  `;
+}
+
+function startExercise() {
+  if (isRunning) {
+    stopExercise();
+    return;
+  }
+
+  isRunning = true;
+  timeRemaining = exercises[currentExerciseIdx].duration;
+  const exercise = exercises[currentExerciseIdx];
+
+  // Play target tones
+  let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  let toneIdx = 0;
+
+  function playTone() {
+    if (toneIdx >= exercise.freqs.length) return;
+
+    const freq = exercise.freqs[toneIdx];
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.1, audioCtx.currentTime + 0.5);
+
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.5);
+
+    toneIdx++;
+    setTimeout(playTone, 600);
+  }
+
+  playTone();
+  R1.blinkLED({color: exercise.color, duration: 100});
+
+  timerInterval = setInterval(() => {
+    timeRemaining--;
+    drawCanvas();
+
+    if (timeRemaining <= 0) {
+      stopExercise();
+      R1.speak({text: `Good work! Next exercise.`});
+      setTimeout(() => {
+        currentExerciseIdx = (currentExerciseIdx + 1) % exercises.length;
+        updateInfo();
+        drawCanvas();
+      }, 2000);
+    }
+  }, 1000);
+}
+
+function stopExercise() {
+  isRunning = false;
+  clearInterval(timerInterval);
+  drawCanvas();
+}
+
+async function describeExercise() {
+  const exercise = exercises[currentExerciseIdx];
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `Explain the vocal warm-up exercise "${exercise.name}". What does it do? How should a singer perform it correctly? Keep it to 2 sentences.`,
+      maxTokens: 100
+    })
+  });
+  const data = await response.json();
+  R1.speak({text: data.response, speed: 0.9});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    startExercise();
+  } else if (data.type === 'scrollDown') {
+    if (!isRunning) {
+      currentExerciseIdx = (currentExerciseIdx + 1) % exercises.length;
+      timeRemaining = exercises[currentExerciseIdx].duration;
+      updateInfo();
+      drawCanvas();
+    }
+  } else if (data.type === 'doubleSideClick') {
+    describeExercise();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#667eea', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

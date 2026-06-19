@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Color Breathe</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="breathCanvas" width="240" height="282"></canvas>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'color-breathe', appName: 'Color Breathe', version: '1.0.0', category: 'Health', author: 'Anth' };
+  (function(){"use strict";
+
+    // --- Canvas setup ---
+    const canvas = document.getElementById('breathCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // --- Phase definitions (0=inhale, 1=hold_in, 2=exhale, 3=hold_out) ---
+    const PHASE_INHALE    = 0;
+    const PHASE_HOLD_IN   = 1;
+    const PHASE_EXHALE    = 2;
+    const PHASE_HOLD_OUT  = 3;
+
+    const COLORS = {
+      deepIndigo:    { r: 20,  g: 10,  b: 60  },
+      goldenOrange:  { r: 255, g: 165, b: 50  },
+      brightWarm:    { r: 255, g: 240, b: 200 },
+      deepBlueViolet:{ r: 30,  g: 20,  b: 120 }
+    };
+
+    // Default phase durations (seconds)
+    const PACE_NORMAL = [4, 4, 4, 4];
+    const PACE_SLOW   = [5, 5, 5, 5];
+
+    // --- State ---
+    let sessionActive    = false;
+    let phase            = PHASE_HOLD_OUT;
+    let phaseProgress    = 1;   // start at end of hold_out so first action is inhale
+    let breathCount      = 0;
+    let sessionStartTime = 0;
+    let lastTimestamp    = null;
+    let phaseDurations   = PACE_NORMAL.slice();
+    let ledFrameCounter  = 0;
+
+    // Stillness detection
+    const ACCEL_HISTORY_LEN = 5;
+    let accelHistory = [];
+    let stillnessBonus = false;
+
+    // Audio state
+    let audioCtx    = null;
+    let gainNode    = null;
+    let oscillator  = null;
+
+    // --- Helpers ---
+    function lerp(a, b, t) { return a + (b - a) * t; }
+
+    function lerpColor(c1, c2, t) {
+      return {
+        r: Math.round(lerp(c1.r, c2.r, t)),
+        g: Math.round(lerp(c1.g, c2.g, t)),
+        b: Math.round(lerp(c1.b, c2.b, t))
+      };
+    }
+
+    function clamp255(v) { return Math.min(255, Math.max(0, v)); }
+
+    function computePhaseColor(ph, progress) {
+      switch (ph) {
+        case PHASE_INHALE:
+          return lerpColor(COLORS.deepIndigo, COLORS.goldenOrange, progress);
+        case PHASE_HOLD_IN:
+          return { ...COLORS.brightWarm };
+        case PHASE_EXHALE:
+          return lerpColor(COLORS.goldenOrange, COLORS.deepBlueViolet, progress);
+        case PHASE_HOLD_OUT:
+          return { ...COLORS.deepIndigo };
+        default:
+          return { r: 0, g: 0, b: 0 };
+      }
+    }
+
+    function applyStillnessBonus(c) {
+      if (!stillnessBonus) return c;
+      return {
+        r: clamp255(Math.round(c.r * 1.15)),
+        g: clamp255(Math.round(c.g * 1.15)),
+        b: clamp255(Math.round(c.b * 1.15))
+      };
+    }
+
+    // --- Audio ---
+    function startAudio() {
+      try {
+        audioCtx  = new AudioContext();
+        gainNode  = audioCtx.createGain();
+        oscillator = audioCtx.createOscillator();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = 528;
+        gainNode.gain.value = 0;
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+      } catch (e) {
+        audioCtx = null; gainNode = null; oscillator = null;
+      }
+    }
+
+    function stopAudio() {
+      if (!audioCtx) return;
+      try {
+        gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+        setTimeout(function() {
+          try { oscillator.stop(); } catch(e) {}
+          try { audioCtx.close(); } catch(e) {}
+        }, 400);
+      } catch(e) {}
+      audioCtx = null; gainNode = null; oscillator = null;
+    }
+
+    function setGainForPhase(ph) {
+      if (!gainNode || !audioCtx) return;
+      var now = audioCtx.currentTime;
+      var dur = phaseDurations[ph];
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+      switch (ph) {
+        case PHASE_INHALE:
+          gainNode.gain.linearRampToValueAtTime(0.3, now + dur);
+          break;
+        case PHASE_HOLD_IN:
+          gainNode.gain.setValueAtTime(0.3, now);
+          break;
+        case PHASE_EXHALE:
+          gainNode.gain.linearRampToValueAtTime(0, now + dur);
+          break;
+        case PHASE_HOLD_OUT:
+          gainNode.gain.setValueAtTime(0, now);
+          break;
+      }
+    }
+
+    // --- Session control ---
+    function startSession() {
+      if (sessionActive) return;
+      sessionActive    = true;
+      phase            = PHASE_INHALE;
+      phaseProgress    = 0;
+      breathCount      = 0;
+      sessionStartTime = performance.now();
+      lastTimestamp    = null;
+      startAudio();
+      setGainForPhase(PHASE_INHALE);
+    }
+
+    function pauseSession() {
+      if (!sessionActive) return;
+      sessionActive = false;
+      if (gainNode && audioCtx) {
+        try {
+          gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+        } catch(e) {}
+      }
+      setTimeout(function() {
+        stopAudio();
+      }, 600);
+    }
+
+    function toggleSession() {
+      if (sessionActive) {
+        pauseSession();
+      } else {
+        // Resume: new audio context
+        if (phase === PHASE_HOLD_OUT && phaseProgress >= 1) {
+          // Fresh start
+          startSession();
+        } else {
+          // Mid-session resume
+          sessionActive = true;
+          lastTimestamp = null;
+          startAudio();
+          setGainForPhase(phase);
+        }
+      }
+    }
+
+    // --- Device motion ---
+    window.addEventListener('devicemotion', function(e) {
+      var accel = e.accelerationIncludingGravity;
+      var x = (accel && accel.x != null ? accel.x : 0) ?? 0;
+      var y = (accel && accel.y != null ? accel.y : 0) ?? 0;
+      var z = (accel && accel.z != null ? accel.z : 0) ?? 0;
+      var mag = Math.sqrt(x * x + y * y + z * z);
+      accelHistory.push(mag);
+      if (accelHistory.length > ACCEL_HISTORY_LEN) accelHistory.shift();
+      var avg = accelHistory.reduce(function(s, v) { return s + v; }, 0) / accelHistory.length;
+      stillnessBonus = avg < 0.15;
+    });
+
+    // --- Draw functions ---
+    function drawIdle() {
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 240, 282);
+
+      // Centered circle
+      ctx.beginPath();
+      ctx.arc(120, 141, 40, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#f0f0f0';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Color Breathe', 120, 115);
+
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.fillText('Tap to start', 120, 175);
+    }
+
+    function drawSession(color) {
+      ctx.fillStyle = 'rgb(' + color.r + ',' + color.g + ',' + color.b + ')';
+      ctx.fillRect(0, 0, 240, 282);
+    }
+
+    // --- Animation loop ---
+    function frame(timestamp) {
+      requestAnimationFrame(frame);
+
+      if (!sessionActive) {
+        drawIdle();
+        return;
+      }
+
+      var deltaMs = lastTimestamp == null ? 16 : (timestamp - lastTimestamp);
+      lastTimestamp = timestamp;
+      var deltaSec = Math.min(deltaMs / 1000, 0.1); // cap to 100ms
+
+      phaseProgress += deltaSec / phaseDurations[phase];
+
+      if (phaseProgress >= 1) {
+        phaseProgress -= 1;
+        var prevPhase = phase;
+        phase = (phase + 1) % 4;
+        if (phase === PHASE_INHALE) breathCount++;
+        setGainForPhase(phase);
+      }
+
+      var color = computePhaseColor(phase, phaseProgress);
+      color = applyStillnessBonus(color);
+
+      drawSession(color);
+
+      // LED update every 10 frames
+      ledFrameCounter++;
+      if (ledFrameCounter % 10 === 0) {
+        try { R1.setLED(color.r, color.g, color.b); } catch(e) {}
+      }
+    }
+
+    // --- R1 input events ---
+    document.addEventListener('sideClick', function() {
+      toggleSession();
+    });
+
+    document.addEventListener('longPressStart', function() {});
+
+    document.addEventListener('doubleSideClick', function() {
+      if (!sessionActive && breathCount === 0) return;
+      var elapsed = sessionActive
+        ? Math.floor((performance.now() - sessionStartTime) / 1000)
+        : 0;
+      var mins = Math.floor(elapsed / 60);
+      var secs = elapsed % 60;
+      var msg = breathCount + ' breath' + (breathCount !== 1 ? 's' : '');
+      if (mins > 0) {
+        msg += ' in ' + mins + ' minute' + (mins !== 1 ? 's' : '') + ' ' + secs + ' second' + (secs !== 1 ? 's' : '');
+      } else {
+        msg += ' in ' + secs + ' second' + (secs !== 1 ? 's' : '');
+      }
+      try { speak(msg); } catch(e) {}
+    });
+
+    document.addEventListener('scrollUp', function() {
+      phaseDurations = PACE_SLOW.slice();
+    });
+
+    document.addEventListener('scrollDown', function() {
+      phaseDurations = PACE_NORMAL.slice();
+    });
+
+    window.onPluginMessage = function(msg) {};
+
+    // --- Init ---
+    function init() {
+      requestAnimationFrame(frame);
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

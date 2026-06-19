@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tide Clock</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .tide-info { flex: 1; width: 100%; padding: 8px; display: flex; flex-direction: column; justify-content: center; }
+    .tide-card { background: #1a1a2e; border: 1px solid #16a085; border-radius: 4px; padding: 8px; margin: 6px 0; }
+    .tide-type { font-size: 13px; font-weight: 600; color: #1dd1a1; }
+    .tide-time { font-size: 12px; color: #bdc3c7; margin: 2px 0; }
+    .tide-height { font-size: 11px; color: #95a5a6; }
+    button { background: #16a085; border: none; color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 12px; width: 100%; margin-top: 4px; min-height: 44px; }
+    button:active { background: #0d7960; }
+    .location { font-size: 11px; color: #95a5a6; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Tide Clock</h1>
+  <div class="location">Battery, NY</div>
+  <div class="tide-info" id="tideInfo">
+    <div style="text-align: center; color: #95a5a6;">Loading...</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'tide-clock', appName: 'Tide Clock', version: '1.0.0', category: 'Outdoors', author: 'Anth' };
+  (function(){"use strict";
+    let tides = [];
+    let currentIdx = 0;
+
+    function fetchTides() {
+      const stationId = '8518750';
+      const today = new Date().toISOString().split('T')[0];
+      const url = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station=${stationId}&begin_date=${today}&end_date=${today}&product=predictions&datum=MLLW&time_zone=lst_ldt&units=english&format=json`;
+
+      fetch(url)
+        .then(r => { if (!r.ok) throw new Error(r.status);
+return r.json(); })
+        .then(data => {
+          if (data.predictions) {
+            tides = data.predictions.map(p => ({
+              time: p.t,
+              height: parseFloat(p.v)
+            }));
+            renderTide();
+            if (tides.length > 0) {
+              const nextTime = tides[0].time.split(' ')[1];
+              speak(`Next tide at ${nextTime}`);
+            }
+          }
+        })
+        .catch(err => { speak('Could not load tide data'); });
+    }
+
+    function renderTide() {
+      const info = document.getElementById('tideInfo');
+      if (currentIdx >= tides.length) currentIdx = 0;
+      if (tides.length === 0) {
+        info.innerHTML = '<div style="text-align: center; color: #e74c3c;">No tide data</div>';
+        return;
+      }
+      const t = tides[currentIdx];
+      const timeStr = t.time.split(' ')[1];
+      const tideType = currentIdx % 2 === 0 ? 'High' : 'Low';
+      info.innerHTML = `
+        <div class="tide-card">
+          <div class="tide-type">${tideType} Tide</div>
+          <div class="tide-time">${timeStr}</div>
+          <div class="tide-height">Height: ${t.height.toFixed(2)} ft</div>
+        </div>
+        <button id="schedBtn">View All Tides</button>
+      `;
+      document.getElementById('schedBtn').addEventListener('pointerdown', () => {
+        const allTides = tides.slice(0, 5).map((t, i) => {
+          const type = i % 2 === 0 ? 'High' : 'Low';
+          return `${type} tide at ${t.time.split(' ')[1]}, ${t.height.toFixed(2)} feet`;
+        }).join('. ');
+        speak(`Today's tides: ${allTides}`);
+      });
+    }
+
+    function init() {
+      fetchTides();
+      document.addEventListener('scrollDown', () => {
+        currentIdx++;
+        renderTide();
+      });
+      document.addEventListener('sideClick', () => {
+        speak('Viewing all tides');
+        const allTides = tides.slice(0, 5).map((t, i) => {
+          const type = i % 2 === 0 ? 'High' : 'Low';
+          return `${type} at ${t.time.split(' ')[1]}`;
+        }).join(', ');
+        speak(allTides);
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

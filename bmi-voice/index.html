@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BMI Voice</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .instruction {
+      font-size: 12px; text-align: center; color: #aaa;
+    }
+    .bmi-value {
+      font-size: 44px; font-weight: bold; text-align: center;
+      color: #64B5F6;
+    }
+    .category {
+      font-size: 13px; text-align: center;
+      padding: 6px 12px; background: #1a1a1a; border-radius: 4px;
+    }
+    .chart-container {
+      width: 220px; height: 60px; display: flex;
+      align-items: flex-end; gap: 2px;
+      background: #1a1a1a; padding: 4px; border-radius: 4px;
+    }
+    .bar {
+      flex: 1; background: #2196F3; border-radius: 2px;
+    }
+    .btn {
+      background: #2196F3; border: none;
+      color: white; padding: 10px 20px; border-radius: 4px;
+      cursor: pointer; min-width: 100px; min-height: 44px;
+      font-size: 13px; font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="instruction">Say height and weight to calculate BMI</div>
+    <button class="btn" id="calc-btn">Calculate</button>
+    <div class="bmi-value" id="bmi-display">—</div>
+    <div class="category" id="category">Ready to measure</div>
+    <div class="chart-container" id="chart"></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'bmi-voice',
+    appName: 'BMI Voice',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let readings = [];
+
+    function loadReadings() {
+      const stored = R1.storageGet('bmi-readings');
+      if (stored) {
+        readings = JSON.parse(stored);
+      } else {
+        readings = [];
+      }
+      renderChart();
+    }
+
+    function parseHeightWeight(text) {
+      const match = text.match(/(\d+)\s*(?:feet|ft|')?\s*(\d+)?\s*(?:inches|in|")?\s*,?\s*(\d+)\s*(?:pounds|lbs|lb)?/i);
+      if (!match) return null;
+      let heightCm = parseInt(match[1]);
+      if (match[2]) {
+        heightCm = parseInt(match[1]) * 12 + parseInt(match[2]);
+      }
+      heightCm = heightCm * 2.54;
+      const weightLbs = parseInt(match[3]);
+      const weightKg = weightLbs * 0.453592;
+      const heightM = heightCm / 100;
+      const bmi = weightKg / (heightM * heightM);
+      return { bmi: Math.round(bmi * 10) / 10, weight: weightLbs };
+    }
+
+    function categorizeBMI(bmi) {
+      if (bmi < 18.5) return 'Underweight';
+      if (bmi < 25) return 'Normal';
+      if (bmi < 30) return 'Overweight';
+      return 'Obese';
+    }
+
+    function renderChart() {
+      const chart = document.getElementById('chart');
+      chart.innerHTML = '';
+      if (readings.length === 0) {
+        chart.innerHTML = '<div style="width: 100%; text-align: center; font-size: 10px; color: #aaa;">No readings yet</div>';
+        return;
+      }
+      const maxBMI = Math.max(...readings.map(r => r.bmi));
+      readings.slice(-10).forEach(r => {
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.height = (r.bmi / maxBMI * 50) + 'px';
+        bar.title = r.bmi.toFixed(1);
+        chart.appendChild(bar);
+      });
+    }
+
+    document.getElementById('calc-btn').addEventListener('pointerdown', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Say your height and weight');
+    });
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        const result = parseHeightWeight(transcript);
+        if (result) {
+          const bmi = result.bmi;
+          const category = categorizeBMI(bmi);
+          document.getElementById('bmi-display').textContent = bmi;
+          document.getElementById('category').textContent = category;
+          readings.push({
+            bmi: bmi,
+            weight: result.weight,
+            date: new Date().toISOString()
+          });
+          readings = readings.slice(-30);
+          R1.storageSet('bmi-readings', JSON.stringify(readings));
+          renderChart();
+          speak('BMI is ' + bmi + ', ' + category);
+          if (category === 'Obese' || category === 'Underweight') {
+            speak('Please consult a healthcare professional');
+          }
+        } else {
+          speak('Could not parse height and weight');
+        }
+      }
+    };
+
+    document.addEventListener('scrollDown', function() {
+      if (readings.length > 0) {
+        speak('Showing BMI trend');
+      }
+    });
+
+    function init() {
+      loadReadings();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rap Battle</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a1a1a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #333; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.4; }
+        #round { color: #0f0; margin-bottom: 8px; font-weight: bold; }
+        #lyrics { color: #ff0; margin-bottom: 8px; }
+        #feedback { color: #f80; margin-bottom: 8px; }
+        #scores { color: #0ff; margin-top: 8px; font-size: 11px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #222; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">🎤 RAP BATTLE</div>
+        <div id="display"></div>
+        <div id="status">Hold side = record</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+    const R1StatsConfig = { appId: 'rap-battle', appName: 'Rap Battle', version: '1.0.0', category: 'Creative', author: 'Anth' };
+    (function(){"use strict";
+
+        let state = {
+            round: 1,
+            userScore: 0,
+            aiScore: 0,
+            userVerse: '',
+            aiVerse: '',
+            isRecording: false,
+            phase: 'ready'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = `<div id="round">ROUND ${state.round} / 3</div>`;
+            if (state.userVerse) {
+                html += `<div id="lyrics"><strong>Your:</strong><br>${state.userVerse}</div>`;
+            }
+            if (state.aiVerse) {
+                html += `<div id="feedback"><strong>AI:</strong><br>${state.aiVerse}</div>`;
+            }
+            html += `<div id="scores">You: ${state.userScore} | AI: ${state.aiScore}</div>`;
+            display.innerHTML = html;
+        }
+
+        function recordVerse() {
+            if (state.isRecording) return;
+            state.isRecording = true;
+            state.phase = 'recording';
+            updateStatus('Recording...');
+
+            if (typeof CreationVoiceHandler !== 'undefined') {
+                CreationVoiceHandler.postMessage('start');
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sttEnded') {
+                        finishRecording(msg.transcribedText || '');
+                    }
+                };
+            } else {
+                setTimeout(() => finishRecording('Sample verse'), 3000);
+            }
+
+            function finishRecording(transcript) {
+                state.isRecording = false;
+                state.userVerse = transcript || 'Verse too quiet';
+                state.phase = 'waiting';
+                updateStatus('Generating...');
+                updateDisplay();
+                generateAI();
+            }
+        }
+
+        function generateAI() {
+            try {
+                const prompt = `Rap battle: Generate a witty 2-3 line comeback to: "${state.userVerse}". Make it clever and rhythmic.`;
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => endVerse(), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            state.aiVerse = msg.llmResponse.substring(0, 150);
+                            speakVerse();
+                        }
+                    };
+                } else {
+                    state.aiVerse = 'Your flow is weak, my rhymes are tight,\nI\'m stepping up, I win this fight!';
+                    speakVerse();
+                }
+            } catch (e) {
+                endVerse();
+            }
+        }
+
+        function speakVerse() {
+            updateDisplay();
+            flashLED();
+            const utterance = new SpeechSynthesisUtterance(state.aiVerse);
+            utterance.rate = 1.2;
+            speechSynthesis.speak(utterance);
+            utterance.onend = () => judgeRound();
+        }
+
+        function judgeRound() {
+            state.phase = 'judging';
+            updateStatus('Judging...');
+            try {
+                const prompt = `Judge rap battle. Player: "${state.userVerse}" vs AI: "${state.aiVerse}". Winner: PLAYER or AI?`;
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse && msg.llmResponse.toUpperCase().includes('PLAYER')) {
+                            state.userScore += 10;
+                        } else {
+                            state.aiScore += 10;
+                        }
+                        nextRound();
+                    };
+                    setTimeout(() => nextRound(), 3000);
+                } else {
+                    state.aiScore += 10;
+                    nextRound();
+                }
+            } catch (e) {
+                nextRound();
+            }
+        }
+
+        function nextRound() {
+            state.userVerse = '';
+            state.aiVerse = '';
+            if (state.round < 3) {
+                state.round++;
+                state.phase = 'ready';
+                updateStatus('Round ' + state.round);
+            } else {
+                endBattle();
+            }
+            updateDisplay();
+        }
+
+        function endBattle() {
+            state.phase = 'done';
+            const winner = state.userScore > state.aiScore ? '🏆 YOU WIN!' : state.aiScore > state.userScore ? 'AI WINS' : 'TIE!';
+            updateStatus(winner);
+        }
+
+        function flashLED() {
+            if (R1.blinkLED) {
+                const cleanup = R1.blinkLED({ color: '#ff0000', frequency: 90 });
+                setTimeout(() => cleanup?.(), 1000);
+            }
+        }
+
+        function endVerse() {
+            state.aiVerse = 'AI fumbled';
+            judgeRound();
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick.longPressStart = recordVerse;
+            updateDisplay();
+            updateStatus('Hold side to record');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

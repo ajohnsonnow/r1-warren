@@ -322,6 +322,9 @@ html, body {
 
 window.R1StatsConfig = { appName: 'Life Log', appIcon: '📔' };
 
+(function() {
+"use strict";
+
 const S = {
   screen: 'home',
   entries: [],
@@ -524,84 +527,84 @@ function applyFilter() {
   R1.speak(`Filtered by ${S.currentFilter || 'all'}.`);
 }
 
-window.addEventListener('sideClick', () => {
-  if (S.screen === 'home') {
-    showScreen('log');
-    renderLogEntries();
-    R1.speak(`Viewing ${S.entries.length} entries.`);
-  } else if (S.screen === 'log') {
-    showScreen('home');
-  } else if (S.screen === 'narrative') {
-    showScreen('home');
-  } else if (S.screen === 'filter') {
-    applyFilter();
-  }
-});
-
-window.addEventListener('scrollUp', () => {
-  if (S.screen === 'log') {
-    const categories = buildCategoryList();
-    if (categories.length > 0) {
-      S.currentFilterIndex = (S.currentFilterIndex - 1 + categories.length) % categories.length;
-      showScreen('filter');
-      renderFilterOptions();
-      R1.speak(`Category: ${categories[S.currentFilterIndex]}`);
-    }
-  } else if (S.screen === 'filter') {
-    const categories = buildCategoryList();
-    if (categories.length > 0) {
-      S.currentFilterIndex = (S.currentFilterIndex - 1 + categories.length) % categories.length;
-      renderFilterOptions();
-      R1.speak(categories[S.currentFilterIndex]);
-    }
-  }
-});
-
-window.addEventListener('scrollDown', () => {
-  if (S.screen === 'log') {
-    const categories = buildCategoryList();
-    if (categories.length > 0) {
-      S.currentFilterIndex = 0;
-      showScreen('filter');
-      renderFilterOptions();
-      R1.speak(`Category: ${categories[0]}`);
-    }
-  } else if (S.screen === 'filter') {
-    const categories = buildCategoryList();
-    if (categories.length > 0) {
-      S.currentFilterIndex = (S.currentFilterIndex + 1) % categories.length;
-      renderFilterOptions();
-      R1.speak(categories[S.currentFilterIndex]);
-    }
-  }
-});
-
-// Double PTT = generate narrative (only after 30 entries)
-if (S.doublePTTCleanup) S.doublePTTCleanup();
-S.doublePTTCleanup = R1.onDoublePTT(
-  async () => {
-    if (S.entries.length >= 30 && (S.screen === 'home' || S.screen === 'log')) {
-      await generateNarrative();
-    }
-  },
-  async () => {
+window.onPluginMessage = async function(data) {
+  if (!data) return;
+  if (data.type === 'sideClick') {
     if (S.screen === 'home') {
-      await logMoment();
+      showScreen('log');
+      renderLogEntries();
+      R1.speak(`Viewing ${S.entries.length} entries.`);
+    } else if (S.screen === 'log') {
+      showScreen('home');
+    } else if (S.screen === 'narrative') {
+      showScreen('home');
+    } else if (S.screen === 'filter') {
+      applyFilter();
     }
-  },
-  { windowMs: 200 }
-);
+  } else if (data.type === 'scrollUp') {
+    if (S.screen === 'log') {
+      const categories = buildCategoryList();
+      if (categories.length > 0) {
+        S.currentFilterIndex = (S.currentFilterIndex - 1 + categories.length) % categories.length;
+        showScreen('filter');
+        renderFilterOptions();
+        R1.speak(`Category: ${categories[S.currentFilterIndex]}`);
+      }
+    } else if (S.screen === 'filter') {
+      const categories = buildCategoryList();
+      if (categories.length > 0) {
+        S.currentFilterIndex = (S.currentFilterIndex - 1 + categories.length) % categories.length;
+        renderFilterOptions();
+        R1.speak(categories[S.currentFilterIndex]);
+      }
+    }
+  } else if (data.type === 'scrollDown') {
+    if (S.screen === 'log') {
+      const categories = buildCategoryList();
+      if (categories.length > 0) {
+        S.currentFilterIndex = 0;
+        showScreen('filter');
+        renderFilterOptions();
+        R1.speak(`Category: ${categories[0]}`);
+      }
+    } else if (S.screen === 'filter') {
+      const categories = buildCategoryList();
+      if (categories.length > 0) {
+        S.currentFilterIndex = (S.currentFilterIndex + 1) % categories.length;
+        renderFilterOptions();
+        R1.speak(categories[S.currentFilterIndex]);
+      }
+    }
+  } else if (data.type === 'backHome') {
+    await saveEntries();
+  }
+};
 
-// Initialize
-(async () => {
+async function init() {
   await loadEntries();
   R1.setLED('teal');
   R1.speak('Life Log ready. Press to log a moment.');
-})();
 
-window.addEventListener('backHome', async () => {
-  await saveEntries();
-});
+  // Double PTT = generate narrative (only after 30 entries)
+  if (S.doublePTTCleanup) S.doublePTTCleanup();
+  S.doublePTTCleanup = R1.onDoublePTT(
+    async () => {
+      if (S.entries.length >= 30 && (S.screen === 'home' || S.screen === 'log')) {
+        await generateNarrative();
+      }
+    },
+    async () => {
+      if (S.screen === 'home') {
+        await logMoment();
+      }
+    },
+    { windowMs: 200 }
+  );
+}
+
+init();
+
+})();
 </script>
 
 </html>

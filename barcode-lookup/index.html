@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Barcode Lookup</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #productName { font-size: 16px; font-weight: bold; text-align: center; margin: 10px 0; }
+    #nutrition { font-size: 12px; text-align: center; line-height: 1.5; margin: 10px 0; }
+    .hint { font-size: 11px; color: #666; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div>Barcode Lookup</div>
+  <div id="productName">Press side button to scan</div>
+  <div id="nutrition">-</div>
+  <div class="hint">Scans barcode and looks up nutrition</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'barcode-lookup',
+    appName: 'Barcode Lookup',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let capturing = false;
+    const nameEl = document.getElementById('productName');
+    const nutritionEl = document.getElementById('nutrition');
+
+    function captureBarcode() {
+      if (capturing) return;
+      capturing = true;
+      nameEl.textContent = 'Scanning...';
+
+      window.creation.captureImage().then(blob => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          window.creation.sendMessage({
+            type: 'llm',
+            image: reader.result,
+            prompt: 'Extract the barcode number from this image. Return ONLY the digits, nothing else.'
+          });
+        };
+        reader.readAsDataURL(blob);
+      }).catch(() => {
+        nameEl.textContent = 'Camera error';
+        capturing = false;
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'llmResponse') {
+        const barcodeText = (data.text || data.response || '').replace(/\D/g, '');
+        if (!barcodeText) {
+          nameEl.textContent = 'No barcode found';
+          capturing = false;
+          return;
+        }
+
+        fetch('https://world.openfoodfacts.org/api/v0/product/' + barcodeText + '.json')
+          .then(r => {
+            if (!r.ok) throw new Error('404');
+            return r.json();
+          })
+          .then(product => {
+            if (!product.product) {
+              nameEl.textContent = 'Product not found';
+              speak('Product not found in database');
+              capturing = false;
+              return;
+            }
+
+            const p = product.product;
+            const name = p.product_name || 'Unknown';
+            const calories = (p.nutriments?.['energy-kcal'] || p.nutriments?.['energy'] || '?').toString().split('.')[0];
+            const allergens = p.allergens || 'Unknown';
+
+            nameEl.textContent = name;
+            nutritionEl.innerHTML = 'Calories: ' + calories + ' kcal<br>Allergens: ' + allergens;
+            speak('Found: ' + name + ', ' + calories + ' calories per serving');
+            capturing = false;
+          })
+          .catch(err => {
+            nameEl.textContent = 'Product not found';
+            speak('Product not found in database');
+            capturing = false;
+          });
+      }
+    };
+
+    document.addEventListener('sideClick', captureBarcode);
+
+    function init() {}
+    init();
+  })();
+  </script>
+</body>
+</html>

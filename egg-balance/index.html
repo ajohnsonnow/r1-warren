@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Egg Balance</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 20px; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; padding: 10px; text-align: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="220"></canvas>
+  <div id="status">
+    <div>Time: <span id="time">0</span>s | Best: <span id="best">0</span>s</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'egg-balance', appName: 'Egg Balance', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const timeEl = document.getElementById('time');
+    const bestEl = document.getElementById('best');
+
+    let egg = { x: 120, y: 110, w: 30, h: 45, vx: 0, vy: 0 };
+    let startTime = 0;
+    let cracked = false;
+    let bestTime = parseInt(R1.storageGet('egg-best') || '0', 10);
+    bestEl.textContent = bestTime;
+
+    function drawEgg(x, y, w, h) {
+      // Draw egg shape (oval)
+      ctx.fillStyle = cracked ? '#ffaa44' : '#fff8dc';
+      ctx.beginPath();
+      ctx.ellipse(x, y, w/2, h/2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (cracked) {
+        ctx.strokeStyle = '#ff4444';
+        ctx.lineWidth = 2;
+        // Crack lines
+        ctx.beginPath();
+        ctx.moveTo(x - w/4, y - h/3);
+        ctx.lineTo(x + w/3, y + h/4);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x + w/4, y - h/2);
+        ctx.lineTo(x - w/3, y + h/3);
+        ctx.stroke();
+      }
+    }
+
+    function drawScene() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 220);
+
+      // Draw boundaries
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(10, 20, 220, 180);
+
+      drawEgg(egg.x, egg.y, egg.w, egg.h);
+    }
+
+    function updatePhysics(accelX, accelY) {
+      if (cracked) return;
+
+      // Apply acceleration
+      egg.vx += accelX * 0.2;
+      egg.vy += accelY * 0.2;
+
+      // Friction
+      egg.vx *= 0.95;
+      egg.vy *= 0.95;
+
+      // Update position
+      egg.x += egg.vx;
+      egg.y += egg.vy;
+
+      // Boundary collision (bounce and crack)
+      if (egg.x - egg.w/2 < 10 || egg.x + egg.w/2 > 230 ||
+          egg.y - egg.h/2 < 20 || egg.y + egg.h/2 > 200) {
+        cracked = true;
+        playCrackSound();
+        playFlash();
+      }
+    }
+
+    function playCrackSound() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 200;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.2);
+    }
+
+    function playFlash() {
+      canvas.style.backgroundColor = '#ff4444';
+      setTimeout(() => {
+        canvas.style.backgroundColor = '#1a1a1a';
+      }, 100);
+    }
+
+    function animate() {
+      drawScene();
+
+      if (startTime > 0 && !cracked) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        timeEl.textContent = elapsed;
+      }
+
+      if (cracked) {
+        setTimeout(() => {
+          const elapsed = Math.floor((Date.now() - startTime) / 1000);
+          if (elapsed > bestTime) {
+            bestTime = elapsed;
+            R1.storageSet('egg-best', bestTime.toString());
+            bestEl.textContent = bestTime;
+            speak('New high score: ' + bestTime + ' seconds');
+          }
+          reset();
+        }, 1500);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function reset() {
+      egg = { x: 120, y: 110, w: 30, h: 45, vx: 0, vy: 0 };
+      startTime = Date.now();
+      cracked = false;
+    }
+
+    function init() {
+      window.addEventListener('devicemotion', function(e) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        updatePhysics(x, -y);
+      });
+
+      reset();
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

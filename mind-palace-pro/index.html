@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mind Palace Pro</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { --r1-led: transparent; border: 5px solid var(--r1-led); }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0a0e27 0%, #0f1a2e 100%);
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  justify-content: space-between;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #a8e6cf;
+  margin-bottom: 3px;
+}
+
+.header p {
+  font-size: 11px;
+  color: #7b9ea4;
+  margin-bottom: 4px;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.info-box {
+  background: #1a2635;
+  border-left: 3px solid #a8e6cf;
+  padding: 8px 10px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d4e6f1;
+}
+
+.item-display {
+  background: #0f1f34;
+  border: 2px solid #ff6b9d;
+  border-radius: 5px;
+  padding: 10px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.item-number {
+  font-size: 10px;
+  color: #7b9ea4;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 3px;
+}
+
+.item-text {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ff6b9d;
+}
+
+.image-desc {
+  font-size: 12px;
+  color: #a8e6cf;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.station-box {
+  background: #1a2635;
+  padding: 8px;
+  border-radius: 4px;
+  margin: 3px 0;
+  border-left: 3px solid #7b9ea4;
+  font-size: 12px;
+}
+
+.station-num {
+  font-weight: 700;
+  color: #a8e6cf;
+  display: inline-block;
+  width: 20px;
+}
+
+.station-name {
+  color: #d4e6f1;
+  word-break: break-word;
+}
+
+.button-hint {
+  font-size: 10px;
+  color: #5a6f7b;
+  text-align: center;
+  padding: 4px;
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background: #0d1824;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #a8e6cf, #ff6b9d);
+  transition: width 0.3s ease;
+}
+
+.score-box {
+  background: #0f1f34;
+  border: 1px solid #a8e6cf;
+  padding: 8px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.score-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #a8e6cf;
+  margin: 2px 0;
+}
+
+.stats-line {
+  font-size: 11px;
+  color: #7b9ea4;
+  padding: 3px 0;
+}
+</style>
+</head>
+<body>
+
+<!-- Setup Screen: Describe Palace Location -->
+<div id="setupScreen" class="screen active">
+  <div class="header">
+    <h1>🏛️ Mind Palace</h1>
+    <p>Memory Palace Builder</p>
+  </div>
+  <div class="content">
+    <div class="info-box">
+      Describe your palace location. This can be your home, a familiar place, anywhere vivid and real to you.
+    </div>
+    <div class="stats-line" style="text-align: center; color: #a8e6cf; margin-top: 4px;">
+      Click the button to start describing
+    </div>
+  </div>
+  <div class="button-hint">Press button to describe location</div>
+</div>
+
+<!-- Palace Stations Screen: Display Generated Stations -->
+<div id="palaceScreen" class="screen">
+  <div class="header">
+    <h1>🗺️ Your Palace</h1>
+    <p id="palaceTitle" style="color: #a8e6cf; font-weight: 600;"></p>
+  </div>
+  <div class="content" id="stationsList" style="padding: 4px 0; overflow-y: auto; max-height: 160px;">
+  </div>
+  <div class="button-hint">Ready to add items</div>
+</div>
+
+<!-- Item Entry Screen: Add Item & Generate Image -->
+<div id="itemScreen" class="screen">
+  <div class="header">
+    <h1>📌 Add Item</h1>
+    <p id="itemCountDisplay">Item 1 / 10</p>
+  </div>
+  <div class="content">
+    <div class="info-box" id="itemPrompt" style="margin-bottom: 4px;">
+      Ready to add your first item
+    </div>
+    <div class="item-display">
+      <div class="item-text" id="itemText">Say the item to memorize</div>
+    </div>
+  </div>
+  <div class="button-hint">Press button to say item</div>
+</div>
+
+<!-- Image Generation Screen: Display Multi-Sensory Image -->
+<div id="imageScreen" class="screen">
+  <div class="header">
+    <h1>✨ Vivid Image</h1>
+    <p id="imagePalaceLocation" style="color: #a8e6cf;">Station 1</p>
+  </div>
+  <div class="content">
+    <div style="font-size: 11px; color: #7b9ea4; margin-bottom: 4px;">
+      Imagine this scene vividly:
+    </div>
+    <div id="imageDescription" class="info-box" style="flex: 1; overflow-y: auto; font-size: 12px; line-height: 1.4;">
+      Generating image...
+    </div>
+  </div>
+  <div class="button-hint">Press to continue to next item</div>
+</div>
+
+<!-- Recall Test Screen: Walk Through Palace -->
+<div id="recallScreen" class="screen">
+  <div class="header">
+    <h1>🧠 Recall Test</h1>
+    <p id="recallIndex">Station 1</p>
+  </div>
+  <div class="content">
+    <div class="info-box" style="margin-bottom: 6px;">
+      You see yourself at this station. What item is here? Remember the vivid image...
+    </div>
+    <div id="recallLocation" class="station-box" style="border-left: 3px solid #ff6b9d;">
+      <span class="station-name" id="recallLocationName"></span>
+    </div>
+    <div class="item-display" style="background: transparent; border: 2px dashed #7b9ea4; margin-top: 6px;">
+      <div class="item-text" id="recallPrompt">What item is here?</div>
+    </div>
+  </div>
+  <div class="button-hint">Press button to say the item</div>
+</div>
+
+<!-- Results Screen: Show Recall Accuracy -->
+<div id="resultsScreen" class="screen">
+  <div class="header">
+    <h1>📊 Recall Results</h1>
+    <p>Session Summary</p>
+  </div>
+  <div class="content">
+    <div class="score-box">
+      <div style="font-size: 11px; color: #7b9ea4; margin-bottom: 2px;">Accuracy</div>
+      <div class="score-value" id="accuracyScore">0%</div>
+    </div>
+    <div class="info-box" style="margin-top: 6px; font-size: 12px;">
+      <div style="margin-bottom: 3px; color: #a8e6cf; font-weight: 600;">Items Recalled:</div>
+      <div id="resultsList" style="color: #d4e6f1;"></div>
+    </div>
+  </div>
+  <div class="button-hint">Press button to restart</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
+
+<script>
+"use strict";
+
+const R1StatsConfig = {
+  appName: "Mind Palace Pro",
+  appIcon: "🏛️",
+  version: "1.0.0",
+  xpPerSession: 15,
+  statKeys: [
+    { key: "totalSessions", label: "Sessions", icon: "📚" },
+    { key: "itemsMemorized", label: "Items Memorized", icon: "✨" },
+    { key: "bestAccuracy", label: "Best Accuracy", icon: "🎯", unit: "%", decimals: 0 },
+    { key: "totalItems", label: "Total Items", icon: "📌" },
+  ],
+  levelTitles: [
+    [1, "Novice"],
+    [5, "Practitioner"],
+    [15, "Master"],
+    [35, "Grandmaster"],
+    [75, "Memory Legend"],
+  ],
+  achievements: [
+    {
+      id: "first_palace",
+      name: "Memory Architect",
+      icon: "🏗️",
+      rarity: "common",
+      condition: (s) => s.totalSessions >= 1,
+    },
+    {
+      id: "ten_items",
+      name: "Chamber Keeper",
+      icon: "🔑",
+      rarity: "uncommon",
+      condition: (s) => s.itemsMemorized >= 10,
+    },
+    {
+      id: "perfect_recall",
+      name: "Perfect Recall",
+      icon: "🧠",
+      rarity: "rare",
+      condition: (s) => s.bestAccuracy >= 100,
+    },
+    {
+      id: "fifty_items",
+      name: "Archive Master",
+      icon: "📖",
+      rarity: "epic",
+      condition: (s) => s.totalItems >= 50,
+    },
+  ],
+};
+
+(function () {
+  "use strict";
+
+  let currentScreen = "setupScreen";
+  let stats = new R1Stats(R1StatsConfig);
+  let palace = {
+    location: "",
+    stations: [],
+    items: [],
+    images: [],
+  };
+  let currentItemIndex = 0;
+  let recallAnswers = [];
+
+  function showScreen(name) {
+    document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+    const el = document.getElementById(name);
+    if (el) el.classList.add("active");
+    currentScreen = name;
+  }
+
+  async function sendLLM(prompt, speak = true) {
+    try {
+      const response = await window.creation?.sendMessage({
+        message: prompt,
+        wantsR1Response: speak,
+      });
+      return response?.content || response?.text || String(response || "");
+    } catch (e) {
+      console.error("LLM error:", e);
+      return "";
+    }
+  }
+
+  async function generatePalaceStations(location) {
+    const prompt = `You are an expert in the Method of Loci (memory palace technique). The user describes their palace location: "${location}".
+
+Generate exactly 10 distinct, vivid stations within this location for memory storage. Each station should be:
+- A specific, memorable spot
+- In sequence through the space
+- Dramatically different from the others
+
+Format your response EXACTLY as:
+1. [Station Name]
+2. [Station Name]
+...
+10. [Station Name]
+
+Nothing else. No descriptions, just the numbered list.`;
+
+    const response = await sendLLM(prompt, false);
+    const lines = response
+      .split("\n")
+      .filter((l) => l.match(/^\d+\./))
+      .map((l) => l.replace(/^\d+\.\s*/, "").trim())
+      .slice(0, 10);
+
+    return lines.length === 10
+      ? lines
+      : [
+          "Front Door",
+          "Living Room",
+          "Kitchen",
+          "Hallway",
+          "Bedroom",
+          "Bathroom",
+          "Attic",
+          "Basement",
+          "Garden",
+          "Driveway",
+        ];
+  }
+
+  async function generateVividImage(item, stationIndex) {
+    const station = palace.stations[stationIndex] || "Station";
+    const prompt = `You are a visualization coach specializing in memory palace techniques. The user wants to memorize the word: "${item}"
+
+Create an OUTRAGEOUS, IMPOSSIBLE, MULTI-SENSORY image that will be placed at the station "${station}" in their memory palace.
+
+The image should be:
+- Bizarre and exaggerated (not realistic—this makes it memorable)
+- Multi-sensory (include sounds, smells, textures, emotions)
+- Connected to the item in a creative way
+- Specific enough to visualize
+- About 2-3 sentences
+
+Make it vivid and unforgettable. Start describing immediately without preamble.`;
+
+    const image = await sendLLM(prompt, false);
+    return image.trim();
+  }
+
+  async function startSetup() {
+    await R1.speak("Describe your palace location. This can be your home, your childhood home, anywhere vivid and real to you. Speak now.");
+
+    const desc = await new Promise((resolve) => {
+      let attempts = 0;
+      const checkVoice = () => {
+        attempts++;
+        if (attempts > 30) {
+          resolve("my home");
+          return;
+        }
+        setTimeout(checkVoice, 100);
+      };
+      checkVoice();
+
+      window.onPluginMessage = (msg) => {
+        if (msg.transcribedText) {
+          resolve(msg.transcribedText);
+        }
+      };
+    });
+
+    palace.location = desc || "my home";
+    await R1.speak(`You described: ${palace.location}. Generating your 10-station palace...`);
+
+    palace.stations = await generatePalaceStations(palace.location);
+    palace.items = [];
+    palace.images = [];
+    currentItemIndex = 0;
+
+    updatePalaceDisplay();
+    showScreen("palaceScreen");
+  }
+
+  function updatePalaceDisplay() {
+    const title = document.getElementById("palaceTitle");
+    const list = document.getElementById("stationsList");
+
+    title.textContent = palace.location;
+    list.innerHTML = palace.stations
+      .map(
+        (s, i) => `
+      <div class="station-box">
+        <span class="station-num">${i + 1}.</span>
+        <span class="station-name">${s}</span>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  async function startAddingItems() {
+    if (currentItemIndex >= 10) {
+      await startRecallTest();
+      return;
+    }
+
+    showScreen("itemScreen");
+    document.getElementById("itemCountDisplay").textContent = `Item ${currentItemIndex + 1} / 10`;
+    document.getElementById("itemPrompt").textContent = `Which station: ${palace.stations[currentItemIndex]}`;
+    document.getElementById("itemText").textContent = "Click to say the item";
+
+    await R1.speak(`Station ${currentItemIndex + 1}: ${palace.stations[currentItemIndex]}. What is the item you want to memorize here?`);
+
+    const item = await new Promise((resolve) => {
+      let attempts = 0;
+      const timeout = () => {
+        attempts++;
+        if (attempts > 30) {
+          resolve("item");
+          return;
+        }
+        setTimeout(timeout, 100);
+      };
+      timeout();
+
+      window.onPluginMessage = (msg) => {
+        if (msg.transcribedText) {
+          resolve(msg.transcribedText);
+        }
+      };
+    });
+
+    palace.items.push(item || "item");
+    document.getElementById("itemText").textContent = item || "item";
+
+    // Generate vivid image
+    showScreen("imageScreen");
+    document.getElementById("imagePalaceLocation").textContent = `${palace.stations[currentItemIndex]}`;
+    document.getElementById("imageDescription").textContent = "Generating a vivid image...";
+
+    await R1.speak(`Creating a memorable image for ${item} at ${palace.stations[currentItemIndex]}...`);
+
+    const image = await generateVividImage(item, currentItemIndex);
+    palace.images.push(image);
+
+    document.getElementById("imageDescription").textContent = image;
+    await R1.speak(image);
+    await R1.speak("This image is now stored at this station. Press button to continue.");
+
+    currentItemIndex++;
+
+    await new Promise((resolve) => {
+      const handler = () => {
+        window.removeEventListener("sideClick", handler);
+        resolve();
+      };
+      window.addEventListener("sideClick", handler);
+    });
+
+    await startAddingItems();
+  }
+
+  async function startRecallTest() {
+    recallAnswers = [];
+    showScreen("recallScreen");
+    await R1.speak(`Recall test begins. Walk through your palace. I will guide you through each station.`);
+
+    for (let i = 0; i < palace.stations.length && i < palace.items.length; i++) {
+      document.getElementById("recallIndex").textContent = `Station ${i + 1}`;
+      document.getElementById("recallLocationName").textContent = palace.stations[i];
+      document.getElementById("recallPrompt").textContent = "What item is stored here?";
+
+      await R1.speak(`Station ${i + 1}: ${palace.stations[i]}. What item did you place here?`);
+
+      const recall = await new Promise((resolve) => {
+        let attempts = 0;
+        const timeout = () => {
+          attempts++;
+          if (attempts > 30) {
+            resolve("");
+            return;
+          }
+          setTimeout(timeout, 100);
+        };
+        timeout();
+
+        window.onPluginMessage = (msg) => {
+          if (msg.transcribedText) {
+            resolve(msg.transcribedText);
+          }
+        };
+      });
+
+      recallAnswers.push(recall || "");
+      if (recall) {
+        document.getElementById("recallPrompt").textContent = `You said: ${recall}`;
+        await R1.speak(`You said ${recall}. The correct answer was ${palace.items[i]}.`);
+      }
+
+      // Wait before next station
+      await new Promise((r) => setTimeout(r, 800));
+    }
+
+    showResults();
+  }
+
+  function showResults() {
+    let correct = 0;
+    const resultsList = [];
+
+    for (let i = 0; i < palace.items.length; i++) {
+      const expected = palace.items[i].toLowerCase().trim();
+      const actual = (recallAnswers[i] || "").toLowerCase().trim();
+      const match = actual.includes(expected) || expected.includes(actual);
+
+      if (match) correct++;
+
+      resultsList.push(
+        `<div style="margin: 2px 0; padding: 2px 0; border-bottom: 1px solid #0d1824;">
+          <span style="color: ${match ? "#a8e6cf" : "#ff6b9d"};">${palace.items[i]}</span> ${match ? "✓" : "✗"}
+        </div>`
+      );
+    }
+
+    const accuracy = Math.round((correct / palace.items.length) * 100);
+
+    document.getElementById("accuracyScore").textContent = accuracy + "%";
+    document.getElementById("resultsList").innerHTML = resultsList.join("");
+
+    showScreen("resultsScreen");
+
+    R1.speak(`You recalled ${correct} out of ${palace.items.length} items correctly. Accuracy: ${accuracy} percent.`);
+
+    // Update stats
+    stats.recordSession();
+    stats.increment("totalSessions", 1);
+    stats.increment("itemsMemorized", correct);
+    stats.update("bestAccuracy", accuracy, Math.max);
+    stats.increment("totalItems", palace.items.length);
+    stats.save();
+
+    // Reset on click
+    window.onPluginMessage = (msg) => {
+      if (msg.type === "sideClick") {
+        currentItemIndex = 0;
+        palace = { location: "", stations: [], items: [], images: [] };
+        recallAnswers = [];
+        showScreen("setupScreen");
+      }
+    };
+  }
+
+  // Button handlers
+  async function init() {
+    await stats.load();
+
+    window.addEventListener("sideClick", async () => {
+      if (currentScreen === "setupScreen") {
+        await startSetup();
+      } else if (currentScreen === "palaceScreen") {
+        await startAddingItems();
+      }
+    });
+
+    window.addEventListener("doubleSideClick", async () => {
+      if (currentScreen === "resultsScreen") {
+        currentItemIndex = 0;
+        palace = { location: "", stations: [], items: [], images: [] };
+        recallAnswers = [];
+        showScreen("setupScreen");
+      }
+    });
+
+    R1.setLED("blue", { pulseMs: 1000 });
+    await R1.speak("Mind Palace Pro. Learn using the Method of Loci. Press button to begin.");
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Grid Lights</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #grid { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 3px; padding: 10px; background: #0a0a0a; width: 230px; height: 230px; margin-top: 10px; }
+    .light { width: 44px; height: 44px; background: #4a4a4a; border: 1px solid #666; border-radius: 4px; cursor: pointer; }
+    .light.on { background: #44ff44; box-shadow: 0 0 10px #44ff44; }
+    #status { width: 240px; padding: 10px; text-align: center; font-size: 12px; }
+    .buttons { display: flex; gap: 5px; justify-content: center; }
+    button { padding: 6px 12px; background: #2a2a2a; border: 1px solid #444; color: #f0f0f0; border-radius: 3px; cursor: pointer; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="status">
+    <div>Puzzle <span id="puzzle">1</span>/20</div>
+  </div>
+  <div id="grid"></div>
+  <div id="status" style="margin-top: 5px;">
+    <div class="buttons">
+      <button id="btnHint">Hint</button>
+      <button id="btnSkip">Skip</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'grid-lights', appName: 'Grid Lights', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const gridEl = document.getElementById('grid');
+    const puzzleEl = document.getElementById('puzzle');
+    const btnHint = document.getElementById('btnHint');
+    const btnSkip = document.getElementById('btnSkip');
+
+    const puzzles = [
+      [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+      [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0],
+      [1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1],
+      [0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0],
+      [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+    ];
+
+    let currentPuzzleIndex = 0;
+    let grid = [];
+    let target = [];
+    let moves = 0;
+
+    function initGrid() {
+      grid = puzzles[currentPuzzleIndex].slice();
+      target = puzzles[currentPuzzleIndex].slice();
+      moves = 0;
+      renderGrid();
+    }
+
+    function renderGrid() {
+      gridEl.innerHTML = '';
+      for (let i = 0; i < 25; i++) {
+        const light = document.createElement('div');
+        light.className = 'light' + (grid[i] ? ' on' : '');
+        light.dataset.index = i;
+        light.addEventListener('click', () => toggleLight(i));
+        gridEl.appendChild(light);
+      }
+    }
+
+    function toggleLight(index) {
+      const row = Math.floor(index / 5);
+      const col = index % 5;
+
+      // Toggle center
+      grid[index] = 1 - grid[index];
+
+      // Toggle neighbors (4-way)
+      if (row > 0) grid[index - 5] = 1 - grid[index - 5];
+      if (row < 4) grid[index + 5] = 1 - grid[index + 5];
+      if (col > 0) grid[index - 1] = 1 - grid[index - 1];
+      if (col < 4) grid[index + 1] = 1 - grid[index + 1];
+
+      moves++;
+      renderGrid();
+      checkSolved();
+    }
+
+    function checkSolved() {
+      const allOff = grid.every(light => light === 0);
+      if (allOff) {
+        speak('Puzzle solved in ' + moves + ' moves!');
+        R1.blinkLED('green', [100, 100, 100]);
+        setTimeout(() => {
+          currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+          puzzleEl.textContent = currentPuzzleIndex + 1;
+          initGrid();
+        }, 1500);
+      }
+    }
+
+    function init() {
+      puzzleEl.textContent = currentPuzzleIndex + 1;
+      initGrid();
+
+      btnHint.addEventListener('click', function() {
+        // Calculate minimum moves hint (simplified: count lights on)
+        const lightsOn = grid.reduce((a, b) => a + b, 0);
+        speak('Lights remaining: ' + lightsOn);
+      });
+
+      btnSkip.addEventListener('click', function() {
+        currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+        puzzleEl.textContent = currentPuzzleIndex + 1;
+        initGrid();
+      });
+
+      document.addEventListener('doubleSideClick', function() {
+        currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+        puzzleEl.textContent = currentPuzzleIndex + 1;
+        initGrid();
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

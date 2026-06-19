@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Name Picker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; }
+    .header { padding: 8px; text-align: center; border-bottom: 1px solid #333; font-size: 14px; font-weight: bold; }
+    .names-container { flex: 1; overflow-y: auto; padding: 8px; }
+    .name-item { padding: 12px; margin: 4px 0; background: #1a1a1a; border-radius: 4px; display: flex; align-items: center; justify-content: center; min-height: 44px; }
+    .name-item.selected { background: #2a4a2a; border: 2px solid #4a4; }
+    .name-item.highlight { background: #4a2a2a; transform: scale(1.05); }
+    .empty { text-align: center; color: #666; padding: 60px 20px; }
+    .controls { padding: 8px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; background: #333; border: 1px solid #666; border-radius: 4px; color: #f0f0f0; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">Name Picker</div>
+  <div class="names-container" id="names-container">
+    <div class="empty">Add names to pick from</div>
+  </div>
+  <div class="controls">
+    <div class="btn" id="add-btn">+ Add</div>
+    <div class="btn" id="spin-btn">SPIN!</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'name-picker',
+    appName: 'Name Picker',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let names = [];
+    let selectedIdx = -1;
+    let waitingForSTT = false;
+    let spinning = false;
+
+    function loadNames() {
+      const stored = R1.storageGet('name-list');
+      names = (stored && Array.isArray(stored)) ? stored : [];
+    }
+
+    function saveNames() {
+      R1.storageSet('name-list', names);
+    }
+
+    function renderNames() {
+      const container = document.getElementById('names-container');
+      if (names.length === 0) {
+        container.innerHTML = '<div class="empty">Add names to pick from</div>';
+        return;
+      }
+      container.innerHTML = names.map((name, idx) => `
+        <div class="name-item ${idx === selectedIdx ? 'selected' : ''}" data-idx="${idx}">${escapeHtml(name)}</div>
+      `).join('');
+      container.querySelectorAll('.name-item').forEach(el => {
+        el.addEventListener('pointerdown', () => {
+          selectedIdx = parseInt(el.dataset.idx);
+          renderNames();
+        });
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function spin() {
+      if (spinning || names.length === 0) return;
+      spinning = true;
+      let count = 0;
+      const interval = setInterval(() => {
+        selectedIdx = Math.floor(Math.random() * names.length);
+        renderNames();
+        count++;
+        if (count >= 15) {
+          clearInterval(interval);
+          spinning = false;
+          speak('Winner: ' + names[selectedIdx]);
+          R1.blinkLED('green', 'pulse');
+        }
+      }, 100);
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const text = (data.transcript || '').trim();
+        if (text.toLowerCase().startsWith('remove')) {
+          const nameToRemove = text.substring(6).trim();
+          names = names.filter(n => n.toLowerCase() !== nameToRemove.toLowerCase());
+          saveNames();
+          renderNames();
+          speak(nameToRemove + ' removed');
+        } else if (text) {
+          names.push(text);
+          saveNames();
+          renderNames();
+          speak(text + ' added');
+        }
+      }
+    };
+
+    document.getElementById('add-btn').addEventListener('pointerdown', function() {
+      if (!waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Say a name');
+      }
+    });
+
+    document.getElementById('spin-btn').addEventListener('pointerdown', function() {
+      spin();
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (names.length > 0) {
+        selectedIdx = (selectedIdx + 1) % names.length;
+        renderNames();
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (names.length > 0) {
+        selectedIdx = selectedIdx === 0 ? names.length - 1 : selectedIdx - 1;
+        renderNames();
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (selectedIdx >= 0) {
+        const name = names[selectedIdx];
+        names.splice(selectedIdx, 1);
+        selectedIdx = -1;
+        saveNames();
+        renderNames();
+        speak(name + ' removed');
+      }
+    });
+
+    function init() {
+      loadNames();
+      renderNames();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

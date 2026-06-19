@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Last Light</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    #screen { width: 240px; height: 282px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 16px; gap: 0; }
+    #part-indicator { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 24px; min-height: 14px; }
+    #main-text { font-size: 16px; color: #ccc; text-align: center; line-height: 1.6; min-height: 60px; display: flex; align-items: center; justify-content: center; }
+    #sub-text { font-size: 11px; color: #444; text-align: center; margin-top: 20px; line-height: 1.5; min-height: 36px; }
+    #dots { display: flex; gap: 8px; margin-top: 28px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #222; transition: background 0.8s ease; }
+    .dot.active { background: #888; }
+    .dot.done { background: #444; }
+    #hint { font-size: 10px; color: #333; text-align: center; position: absolute; bottom: 8px; }
+    .fade-in { animation: fadeIn 1s ease forwards; }
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+    .listening-pulse { animation: lpulse 1.2s ease-in-out infinite; }
+    @keyframes lpulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'last-light', appName: 'Last Light', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function(){"use strict";
+
+    // State machine
+    // part: 0=idle, 1=gratitude-prompt, 2=gratitude-listen, 3=gratitude-done,
+    //       4=release-prompt, 5=release-listen, 6=release-done,
+    //       7=intention-prompt, 8=intention-listen, 9=complete
+    let part = 0;
+    let todayKey = '';
+    let ritual = { gratitude: '', release: '', intention: '' };
+    let fadeInterval = null;
+    let ledR = 0, ledG = 0, ledB = 0;
+
+    // Build DOM
+    const screen = document.createElement('div');
+    screen.id = 'screen';
+    screen.innerHTML = `
+      <div id="part-indicator"></div>
+      <div id="main-text">Last Light</div>
+      <div id="sub-text">A ritual to close the day.</div>
+      <div id="dots">
+        <div class="dot" id="d1"></div>
+        <div class="dot" id="d2"></div>
+        <div class="dot" id="d3"></div>
+      </div>
+      <div id="hint">Side button to begin</div>
+    `;
+    document.body.appendChild(screen);
+
+    function $(id) { return document.getElementById(id); }
+
+    function getTodayKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function dotClass(active, done) {
+      if (active) return 'dot active';
+      if (done) return 'dot done';
+      return 'dot';
+    }
+
+    function renderDots() {
+      $('d1').className = dotClass(part >= 1 && part <= 3, part > 3);
+      $('d2').className = dotClass(part >= 4 && part <= 6, part > 6);
+      $('d3').className = dotClass(part >= 7 && part <= 8, part >= 9);
+    }
+
+    function setMain(text) {
+      const el = $('main-text');
+      el.textContent = text;
+      el.classList.remove('fade-in', 'listening-pulse');
+      void el.offsetWidth;
+      el.classList.add('fade-in');
+    }
+
+    function setListeningPulse(on) {
+      const el = $('main-text');
+      if (on) { el.classList.add('listening-pulse'); }
+      else { el.classList.remove('listening-pulse'); }
+    }
+
+    function setSub(text) { $('sub-text').textContent = text; }
+    function setPartLabel(text) { $('part-indicator').textContent = text; }
+    function setHint(text) { $('hint').textContent = text; }
+
+    function playBell() {
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 440;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      } catch(e) {}
+    }
+
+    function setLEDColor(r, g, b) {
+      ledR = r; ledG = g; ledB = b;
+      R1.setLED(r, g, b);
+    }
+
+    function startFadeOut() {
+      if (fadeInterval) clearInterval(fadeInterval);
+      let r = ledR, g = ledG, b = ledB;
+      const steps = 50;
+      const interval = 5000 / steps;
+      const drR = r / steps, drG = g / steps, drB = b / steps;
+      let step = 0;
+      fadeInterval = setInterval(function() {
+        step++;
+        r = Math.max(0, r - drR);
+        g = Math.max(0, g - drG);
+        b = Math.max(0, b - drB);
+        R1.setLED(Math.round(r), Math.round(g), Math.round(b));
+        if (step >= steps) {
+          clearInterval(fadeInterval);
+          fadeInterval = null;
+          R1.setLED(0, 0, 0);
+        }
+      }, interval);
+    }
+
+    function startSTT() {
+      setListeningPulse(true);
+      setHint('Side button to stop listening');
+      CreationVoiceHandler.postMessage('start');
+    }
+
+    function stopSTT() {
+      setListeningPulse(false);
+      CreationVoiceHandler.postMessage('stop');
+    }
+
+    // Part transitions
+    function showGratitudePrompt() {
+      part = 1;
+      renderDots();
+      setPartLabel('Part 1 of 3 · Gratitude');
+      setLEDColor(255, 255, 255);
+      setMain('What are you grateful for today?');
+      setSub('');
+      setHint('Side button to speak');
+      speak("What are you grateful for today?");
+    }
+
+    function listenGratitude() {
+      part = 2;
+      setMain('Listening...');
+      startSTT();
+    }
+
+    function confirmGratitude(text) {
+      ritual.gratitude = text;
+      part = 3;
+      renderDots();
+      playBell();
+      setMain('Received.');
+      setSub(text.length > 70 ? text.substring(0, 70) + '…' : text);
+      setHint('Side button for Part 2');
+      speak("Received.");
+    }
+
+    function showReleasePrompt() {
+      part = 4;
+      renderDots();
+      setPartLabel('Part 2 of 3 · Release');
+      setLEDColor(128, 128, 128);
+      setMain('What are you releasing?');
+      setSub('Let it go.');
+      setHint('Side button to speak');
+      speak("What are you releasing and letting go?");
+    }
+
+    function listenRelease() {
+      part = 5;
+      setMain('Listening...');
+      startSTT();
+    }
+
+    function confirmRelease(text) {
+      ritual.release = text;
+      part = 6;
+      renderDots();
+      playBell();
+      setMain('Released.');
+      setSub(text.length > 70 ? text.substring(0, 70) + '…' : text);
+      setHint('Side button for Part 3');
+      speak("Released.");
+    }
+
+    function showIntentionPrompt() {
+      part = 7;
+      renderDots();
+      setPartLabel('Part 3 of 3 · Intention');
+      setLEDColor(50, 50, 50);
+      setMain('What is your intention for tomorrow?');
+      setSub('');
+      setHint('Side button to speak');
+      speak("What is your intention for tomorrow?");
+    }
+
+    function listenIntention() {
+      part = 8;
+      setMain('Listening...');
+      startSTT();
+    }
+
+    function confirmIntention(text) {
+      ritual.intention = text;
+      playBell();
+      setMain('Set.');
+      setSub(text.length > 70 ? text.substring(0, 70) + '…' : text);
+      setHint('Completing...');
+      speak("Set.");
+      setTimeout(completeRitual, 1800);
+    }
+
+    function completeRitual() {
+      part = 9;
+      renderDots();
+      setPartLabel('Complete');
+      setMain('Rest well.');
+      setSub('Gratitude, release, intention — set.');
+      setHint('2× = hear tonight\'s ritual');
+      playBell();
+
+      const stored = {
+        gratitude: ritual.gratitude,
+        release: ritual.release,
+        intention: ritual.intention,
+        completedAt: new Date().toISOString()
+      };
+      R1.storageSet('lastlight_' + todayKey, JSON.stringify(stored));
+
+      setTimeout(function() {
+        startFadeOut();
+      }, 1200);
+    }
+
+    // Single sideClick handler
+    document.addEventListener('sideClick', function() {
+      if (part === 0) { showGratitudePrompt(); return; }
+      if (part === 1) { listenGratitude(); return; }
+      if (part === 2) { stopSTT(); return; } // STT stop triggers onPluginMessage
+      if (part === 3) { showReleasePrompt(); return; }
+      if (part === 4) { listenRelease(); return; }
+      if (part === 5) { stopSTT(); return; }
+      if (part === 6) { showIntentionPrompt(); return; }
+      if (part === 7) { listenIntention(); return; }
+      if (part === 8) { stopSTT(); }
+      // part 9 (complete): no action on sideClick
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (part === 1) { listenGratitude(); }
+      else if (part === 4) { listenRelease(); }
+      else if (part === 7) { listenIntention(); }
+    });
+
+    document.addEventListener('longPressEnd', function() {
+      if (part === 2 || part === 5 || part === 8) {
+        stopSTT();
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      const stored = R1.storageGet('lastlight_' + todayKey);
+      let r = ritual;
+      if (stored) {
+        try { r = JSON.parse(stored); } catch(e) {}
+      }
+      if (!r.gratitude && !r.release && !r.intention) {
+        speak("Your ritual isn't complete yet.");
+        return;
+      }
+      const text = `Tonight's ritual. Gratitude: ${r.gratitude || 'not recorded'}. Released: ${r.release || 'not recorded'}. Tomorrow's intention: ${r.intention || 'not recorded'}.`;
+      speak(text);
+    });
+
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.transcript) {
+        const text = (msg.transcript || '').trim();
+        setListeningPulse(false);
+        setHint('');
+
+        if (!text) {
+          speak("I didn't catch that. Try again.");
+          // Step back to prompt state
+          if (part === 2) { part = 1; renderDots(); setMain('What are you grateful for today?'); setHint('Side button to speak'); }
+          else if (part === 5) { part = 4; renderDots(); setMain('What are you releasing?'); setHint('Side button to speak'); }
+          else if (part === 8) { part = 7; renderDots(); setMain('What is your intention for tomorrow?'); setHint('Side button to speak'); }
+          return;
+        }
+
+        if (part === 2) { confirmGratitude(text); }
+        else if (part === 5) { confirmRelease(text); }
+        else if (part === 8) { confirmIntention(text); }
+      }
+
+      if (msg && msg.content) {
+        speak(msg.content);
+      }
+    };
+
+    // Init
+    function init() {
+      todayKey = getTodayKey();
+      const stored = R1.storageGet('lastlight_' + todayKey);
+      if (stored) {
+        try {
+          const data = JSON.parse(stored);
+          ritual = {
+            gratitude: data.gratitude || '',
+            release: data.release || '',
+            intention: data.intention || ''
+          };
+          part = 9;
+          renderDots();
+          setPartLabel('Complete');
+          setMain('Rest well.');
+          setSub('Your ritual for tonight is complete.');
+          setHint('2× = hear tonight\'s ritual');
+          R1.setLED(0, 0, 0);
+          speak("Your ritual for tonight is complete. Rest well.");
+        } catch(e) {
+          startFresh();
+        }
+      } else {
+        startFresh();
+      }
+    }
+
+    function startFresh() {
+      part = 0;
+      renderDots();
+      setPartLabel('');
+      setMain('Last Light');
+      setSub('A ritual to close the day.');
+      setHint('Side button to begin');
+      R1.setLED(0, 0, 0);
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

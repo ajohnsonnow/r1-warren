@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Open Library</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0c0f14; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#cover { width: 90px; height: 130px; object-fit: cover; border-radius: 6px; margin-top: 8px; background: #1a1f2a; }
+#title { font-size: 14px; font-weight: 700; color: #8fd6c0; text-align: center; padding: 4px 14px; line-height: 1.25; }
+#author { font-size: 11px; color: #9fb0a0; }
+#year { font-size: 10px; color: #6a7484; }
+#desc { font-size: 10.5px; line-height: 1.4; color: #cfd6e4; padding: 4px 14px; text-align: center; min-height: 30px; max-height: 46px; overflow: hidden; }
+#hint { position: absolute; bottom: 3px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<img id="cover" alt="">
+<div id="title">Press PTT and say a book.</div>
+<div id="author"></div>
+<div id="year"></div>
+<div id="desc"></div>
+<div id="hint">PTT = search · scroll = next result · 2-tap = reading list</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'open-library', appName: 'Open Library', appIcon: '📚' };
+(function(){"use strict";
+  const $cover = document.getElementById('cover');
+  const $title = document.getElementById('title');
+  const $author = document.getElementById('author');
+  const $year = document.getElementById('year');
+  const $desc = document.getElementById('desc');
+  let results = [], ri = 0, listening = false;
+
+  async function search(q){
+    $title.textContent = 'Searching...'; $desc.textContent = ''; $author.textContent=''; $year.textContent='';
+    try {
+      const r = await fetch('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=8');
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      results = (j.docs || []).slice(0,8);
+      ri = 0; showResult();
+    } catch(e){ $title.textContent = 'Search failed.'; }
+  }
+  async function showResult(){
+    const b = results[ri];
+    if (!b) { $title.textContent = 'No results.'; return; }
+    $title.textContent = b.title || 'Unknown';
+    $author.textContent = (b.author_name && b.author_name[0]) || '';
+    $year.textContent = b.first_publish_year ? 'first published ' + b.first_publish_year : '';
+    if (b.cover_i) $cover.src = 'https://covers.openlibrary.org/b/id/' + b.cover_i + '-M.jpg'; else $cover.src = '';
+    $desc.textContent = 'Loading description...';
+    if (b.key) {
+      try {
+        const r = await fetch('https://openlibrary.org' + b.key + '.json');
+        if (r.ok) { const j = await r.json(); const d = (j.description && (j.description.value || j.description)) || ''; $desc.textContent = String(d).slice(0,180); speak($title.textContent + '. ' + $desc.textContent); }
+      } catch(e){ $desc.textContent = ''; }
+    }
+  }
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t = (data.transcript || '').trim();
+      if (t) search(t); else speak('Say a book title or author.');
+    }
+  };
+
+  document.addEventListener('sideClick', function(){
+    if (!results.length) { listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){} return; }
+    listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){}
+  });
+  document.addEventListener('scrollDown', function(){ if(results.length){ ri = (ri+1)%results.length; showResult(); } });
+  document.addEventListener('scrollUp',   function(){ if(results.length){ ri = (ri+results.length-1)%results.length; showResult(); } });
+  document.addEventListener('doubleSideClick', async function(){
+    const b = results[ri]; if (!b) return;
+    let list = await R1.storageGet('reading-list') || [];
+    const entry = b.title + (b.author_name && b.author_name[0] ? ' by ' + b.author_name[0] : '');
+    if (!list.includes(entry)) { list.push(entry); list = list.slice(-20); await R1.storageSet('reading-list', list); speak('Added to reading list.'); }
+    else speak('Already on your list.');
+  });
+
+  speak('Open Library ready. Press and hold PTT and say a book.');
+})();
+</script>
+</body>
+</html>

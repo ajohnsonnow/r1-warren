@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Astronomy Tonight</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #11183a, #04050a); color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#sky { font-size: 26px; margin-top: 10px; }
+#cond { font-size: 11px; color: #9fd0e6; margin-top: 2px; letter-spacing: 0.1em; }
+#obj { font-size: 17px; font-weight: 800; color: #e8d090; margin-top: 6px; }
+#info { font-size: 12px; line-height: 1.4; color: #d6e4f0; padding: 6px 18px; text-align: center; min-height: 90px; }
+#next { font-size: 10px; color: #6a7484; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a5464; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="sky">🔭</div>
+<div id="cond">checking sky...</div>
+<div id="obj">Tonight Sky</div>
+<div id="info">Press PTT for the tour.</div>
+<div id="next"></div>
+<div id="hint">PTT = speak current · scroll = next object</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'astronomy-tonight', appName: 'Astronomy Tonight', appIcon: '🔭' };
+(function(){"use strict";
+  const $cond = document.getElementById('cond');
+  const $obj = document.getElementById('obj');
+  const $info = document.getElementById('info');
+  const $next = document.getElementById('next');
+  const OBJECTS = [
+    { n:'Jupiter', dir:'southeast' },
+    { n:'Saturn', dir:'southern sky' },
+    { n:'Venus', dir:'western horizon after sunset' },
+    { n:'Mars', dir:'eastern sky' },
+    { n:'The Moon', dir:'tracks across the southern sky' },
+    { n:'Orion', dir:'south, recognizable three-star belt' },
+    { n:'Big Dipper', dir:'northeast' },
+    { n:'Summer Triangle', dir:'directly overhead' }
+  ];
+  let oi = 0, clear = null, dayLen = null, busy = false;
+
+  async function load(){
+    try {
+      const r1 = await fetch('https://api.open-meteo.com/v1/forecast?latitude=40.71&longitude=-74.01&current=cloudcover');
+      if (r1.ok) { const j = await r1.json(); clear = j.current && j.current.cloudcover; }
+      const r2 = await fetch('https://api.sunrise-sunset.org/json?lat=40.71&lng=-74.01&formatted=0');
+      if (r2.ok) { const j2 = await r2.json(); const s = new Date(j2.results.sunset).getTime(); const sr = new Date(j2.results.sunrise).getTime(); dayLen = Math.round((s-sr)/3600000); }
+    } catch(e){}
+    $cond.textContent = clear === null ? 'sky unknown' : (clear < 30 ? 'clear skies ✓' : clear < 70 ? 'partly cloudy' : 'cloudy ✗');
+    showObj();
+  }
+  function showObj(){
+    const o = OBJECTS[oi];
+    $obj.textContent = o.n;
+    let line = 'Look ' + o.dir + ' to find ' + o.n + '.';
+    if (dayLen !== null) line += ' Day length today: ' + dayLen + ' hours.';
+    if (clear !== null && clear >= 70) line += ' Cloudy, so viewing is limited.';
+    $info.textContent = line;
+    $next.textContent = (oi+1) + ' / ' + OBJECTS.length;
+  }
+
+  document.addEventListener('scrollUp',   function(){ oi = (oi + OBJECTS.length - 1) % OBJECTS.length; showObj(); });
+  document.addEventListener('scrollDown', function(){ oi = (oi + 1) % OBJECTS.length; showObj(); });
+  document.addEventListener('sideClick', function(){ speak($info.textContent); });
+
+  load();
+})();
+</script>
+</body>
+</html>

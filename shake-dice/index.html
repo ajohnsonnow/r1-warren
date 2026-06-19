@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Shake Dice</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #result { font-size: 48px; font-weight: bold; color: #44ff44; margin: 20px 0; }
+    #dieType { font-size: 18px; color: #aaa; margin: 10px 0; }
+    #history { font-size: 11px; color: #666; margin-top: 10px; width: 220px; padding: 10px; background: #1a1a1a; border-radius: 4px; max-height: 80px; overflow-y: auto; }
+    .button { width: 100px; height: 40px; padding: 8px; margin: 5px; background: #2a2a2a; border: 1px solid #444; color: #f0f0f0; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="dieType">d6</div>
+  <div id="result">-</div>
+  <div id="history"></div>
+  <div style="display: flex; gap: 10px; margin-top: 10px;">
+    <button class="button" id="btnRoll">Roll</button>
+    <button class="button" id="btnDie">Change Die</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'shake-dice', appName: 'Shake Dice', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const resultEl = document.getElementById('result');
+    const dieTypeEl = document.getElementById('dieType');
+    const historyEl = document.getElementById('history');
+    const btnRoll = document.getElementById('btnRoll');
+    const btnDie = document.getElementById('btnDie');
+
+    const diceTypes = [4, 6, 8, 10, 12, 20];
+    let currentDieIndex = 1; // d6
+    let lastRollTime = 0;
+    const debounceTime = 1000; // 1 second min between rolls
+    let history = [];
+
+    function roll() {
+      const now = Date.now();
+      if (now - lastRollTime < debounceTime) return;
+      lastRollTime = now;
+
+      const dieSize = diceTypes[currentDieIndex];
+      const result = Math.floor(Math.random() * dieSize) + 1;
+
+      resultEl.textContent = result;
+      speak('You rolled a ' + result + ' on the d' + dieSize + '!');
+      playRollSound();
+      R1.blinkLED('yellow', [100, 100, 100]);
+
+      // Add to history
+      history.unshift('d' + dieSize + ': ' + result);
+      if (history.length > 5) history.pop();
+      updateHistory();
+    }
+
+    function playRollSound() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < 3; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.value = 400 + i * 200;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15 + i * 0.05);
+        osc.start(audioCtx.currentTime + i * 0.05);
+        osc.stop(audioCtx.currentTime + 0.15 + i * 0.05);
+      }
+    }
+
+    function updateHistory() {
+      historyEl.textContent = history.join('\n');
+    }
+
+    function init() {
+      dieTypeEl.textContent = 'd' + diceTypes[currentDieIndex];
+
+      window.addEventListener('devicemotion', function(e) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        const z = e.accelerationIncludingGravity?.z ?? 0;
+
+        const magnitude = Math.sqrt(x*x + y*y + z*z);
+        if (magnitude > 15) {
+          roll();
+        }
+      });
+
+      btnRoll.addEventListener('click', roll);
+
+      btnDie.addEventListener('click', function() {
+        currentDieIndex = (currentDieIndex + 1) % diceTypes.length;
+        dieTypeEl.textContent = 'd' + diceTypes[currentDieIndex];
+      });
+
+      document.addEventListener('scrollUp', function() {
+        currentDieIndex = (currentDieIndex - 1 + diceTypes.length) % diceTypes.length;
+        dieTypeEl.textContent = 'd' + diceTypes[currentDieIndex];
+      });
+
+      document.addEventListener('scrollDown', function() {
+        currentDieIndex = (currentDieIndex + 1) % diceTypes.length;
+        dieTypeEl.textContent = 'd' + diceTypes[currentDieIndex];
+      });
+
+      document.addEventListener('sideClick', roll);
+
+      updateHistory();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

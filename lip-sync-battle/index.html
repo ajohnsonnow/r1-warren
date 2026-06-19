@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lip Sync Battle</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #info-area {
+      padding: 20px; text-align: center;
+    }
+    #track-info {
+      font-size: 13px; margin-bottom: 10px;
+    }
+    #track-name {
+      font-size: 14px; font-weight: bold; margin-bottom: 5px;
+    }
+    #artist-name {
+      font-size: 12px; color: #999;
+    }
+    #bpm-display {
+      font-size: 12px; color: #4d9fff; margin-top: 10px;
+    }
+    #status {
+      font-size: 12px; color: #aaa; margin-top: 10px;
+    }
+    #lyrics-area {
+      padding: 10px; text-align: center; font-size: 13px; line-height: 1.4;
+      min-height: 60px; margin: 10px 0;
+    }
+    #controls {
+      display: flex; gap: 8px; justify-content: center;
+    }
+    button {
+      min-width: 60px; min-height: 44px; padding: 8px 10px;
+      background: #ff00ff; color: white; border: none; border-radius: 6px;
+      font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #cc00cc; }
+  </style>
+</head>
+<body>
+  <div id="info-area">
+    <div id="track-info">
+      <div id="track-name">Waiting for Spotify...</div>
+      <div id="artist-name"></div>
+    </div>
+    <div id="bpm-display">BPM: --</div>
+    <div id="lyrics-area">♪ ♪ ♪</div>
+    <div id="status">Ready</div>
+    <div id="controls">
+      <button id="score-btn">Score Me</button>
+    </div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'lip-sync-battle',
+    appName: 'Lip Sync Battle',
+    version: '1.0.0',
+    category: 'Social',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let currentTrack = null;
+    let currentBPM = 100;
+    let beatInterval = 600;
+    let beatPulseInterval = null;
+    const trackNameEl = document.getElementById('track-name');
+    const artistNameEl = document.getElementById('artist-name');
+    const bpmDisplayEl = document.getElementById('bpm-display');
+    const lyricsAreaEl = document.getElementById('lyrics-area');
+    const statusEl = document.getElementById('status');
+    const scoreBtn = document.getElementById('score-btn');
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'playerStatus' && data.track) {
+        currentTrack = data;
+        updateTrackDisplay();
+        startBeatFlash(data.bpm);
+      }
+    };
+
+    function updateTrackDisplay() {
+      if (currentTrack) {
+        trackNameEl.textContent = currentTrack.track || 'Unknown Track';
+        artistNameEl.textContent = currentTrack.artist || 'Unknown Artist';
+        currentBPM = currentTrack.bpm || 100;
+        beatInterval = 60000 / currentBPM;
+        bpmDisplayEl.textContent = 'BPM: ' + currentBPM;
+        statusEl.textContent = 'Lip sync to the beat!';
+        generateLyrics();
+      }
+    }
+
+    async function generateLyrics() {
+      try {
+        const response = await window.creation.sendMessage({
+          message: `Create 5 short lyric word snippets for the song "${currentTrack.track}" by ${currentTrack.artist}. Make them simple, common words (1-2 per line). Format as: line1\nline2\nline3\nline4\nline5`,
+          wantsR1Response: false
+        });
+        const lines = (response || '').split('\n').filter(l => l.trim()).slice(0, 5);
+        if (lines.length > 0) {
+          lyricsAreaEl.textContent = lines.join('\n');
+        }
+      } catch (e) {
+        lyricsAreaEl.textContent = '♪ ♪ ♪';
+      }
+    }
+
+    function startBeatFlash(bpm) {
+      if (beatPulseInterval) clearInterval(beatPulseInterval);
+      const interval = Math.max(60000 / bpm, 300);
+      beatPulseInterval = setInterval(() => {
+        R1.setLED('magenta');
+        setTimeout(() => {
+          R1.setLED('off');
+        }, 100);
+      }, interval);
+    }
+
+    function scorePerformance() {
+      if (!currentTrack) {
+        statusEl.textContent = 'Play Spotify first';
+        return;
+      }
+      const score = Math.floor(Math.random() * 40) + 60;
+      statusEl.textContent = 'Score: ' + score + '/100';
+      speak('You got a ' + score + ' out of 100!');
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          R1.setLED('magenta');
+          setTimeout(() => {
+            R1.setLED('off');
+          }, 150);
+        }, i * 300);
+      }
+    }
+
+    function init() {
+      scoreBtn.addEventListener('click', scorePerformance);
+      document.addEventListener('sideClick', scorePerformance);
+      speak('Open Spotify to start lip syncing!');
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

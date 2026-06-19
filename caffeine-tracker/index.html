@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Caffeine Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .total {
+      font-size: 36px; font-weight: bold; text-align: center;
+    }
+    .label { font-size: 12px; color: #aaa; }
+    .status {
+      font-size: 13px; padding: 8px;
+      border-radius: 4px; background: #1a1a1a;
+      text-align: center;
+    }
+    .warning {
+      color: #FF6B6B; font-weight: bold;
+    }
+    .drinks-list {
+      font-size: 11px; color: #aaa; text-align: center;
+      max-height: 80px; overflow-y: auto; width: 100%;
+    }
+    .btn {
+      background: #1a1a1a; border: 1px solid #333;
+      color: #f0f0f0; padding: 8px 12px; border-radius: 4px;
+      cursor: pointer; min-width: 44px; min-height: 44px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="label">Today's Caffeine</div>
+    <div class="total" id="total-mg">0 mg</div>
+    <div class="label">Safe limit: 400 mg</div>
+    <div class="status" id="status">Ready to log</div>
+    <div class="drinks-list" id="drinks"></div>
+    <button class="btn" id="log-btn">Log Drink</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'caffeine-tracker',
+    appName: 'Caffeine Tracker',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    const caffeineDB = {
+      espresso: 63,
+      coffee: 95,
+      latte: 75,
+      americano: 150,
+      cappuccino: 75,
+      macchiato: 85,
+      mocha: 175,
+      greenTea: 25,
+      blackTea: 40,
+      matcha: 70,
+      energyDrink: 80,
+      cola: 34,
+      redBull: 80,
+      redbull: 80,
+      coke: 34,
+      pepsi: 38
+    };
+    let totalToday = 0;
+    let drinks = [];
+
+    function getToday() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function loadToday() {
+      const key = 'caffeine-' + getToday();
+      const stored = R1.storageGet(key);
+      if (stored) {
+        drinks = JSON.parse(stored);
+        totalToday = drinks.reduce((a, b) => a + b.mg, 0);
+      } else {
+        drinks = [];
+        totalToday = 0;
+      }
+      render();
+    }
+
+    function saveToday() {
+      const key = 'caffeine-' + getToday();
+      R1.storageSet(key, JSON.stringify(drinks));
+    }
+
+    function parseCaffeineInput(text) {
+      const lowerText = text.toLowerCase();
+      for (const [drink, mg] of Object.entries(caffeineDB)) {
+        if (lowerText.includes(drink)) {
+          return { name: drink, mg: mg };
+        }
+      }
+      return null;
+    }
+
+    function addDrink(drink) {
+      drinks.push({ name: drink.name, mg: drink.mg, time: new Date() });
+      totalToday += drink.mg;
+      saveToday();
+      render();
+      speak(drink.name + ' logged, ' + totalToday + ' mg total');
+      if (totalToday > 400) {
+        R1.setLED('red');
+        setTimeout(() => R1.setLED('off'), 2000);
+        speak('You have reached your safe daily limit');
+      }
+    }
+
+    function render() {
+      document.getElementById('total-mg').textContent = totalToday + ' mg';
+      const status = document.getElementById('status');
+      if (totalToday > 400) {
+        status.innerHTML = '<span class="warning">Over safe limit!</span>';
+        status.style.background = 'rgba(255, 107, 107, 0.1)';
+      } else if (totalToday > 300) {
+        status.textContent = 'Approaching limit';
+      } else {
+        status.textContent = 'Caffeine: ' + (400 - totalToday) + ' mg remaining';
+      }
+      const drinksEl = document.getElementById('drinks');
+      drinksEl.innerHTML = drinks.map(d => d.name + ' (' + d.mg + ' mg)').join('<br>');
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        const drink = parseCaffeineInput(transcript);
+        if (drink) {
+          addDrink(drink);
+        } else {
+          speak('Drink not found in database');
+        }
+      }
+    };
+
+    document.getElementById('log-btn').addEventListener('pointerdown', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('What did you drink');
+    });
+
+    function init() {
+      loadToday();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

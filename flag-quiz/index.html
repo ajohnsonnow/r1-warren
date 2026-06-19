@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Flag Quiz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .flag-container { text-align: center; padding: 20px 10px; }
+    .flag-emoji { font-size: 72px; display: block; margin-bottom: 10px; }
+    .description { font-size: 12px; color: #aaa; margin-bottom: 15px; min-height: 30px; }
+    .choice-list { font-size: 13px; margin: 10px 0; }
+    .choice-btn {
+      display: block; width: 220px; height: 44px;
+      background: #1a1a1a; color: #0f0; border: 1px solid #333;
+      margin: 5px auto; cursor: pointer; font-size: 12px;
+      border-radius: 4px; transition: background 0.2s;
+    }
+    .choice-btn.selected { background: #0f0; color: #000; }
+    .choice-btn:active { background: #0a0; }
+    .stats { position: absolute; bottom: 10px; left: 10px; font-size: 11px; color: #888; }
+    .mode-indicator { font-size: 10px; color: #666; margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+  <div class="flag-container">
+    <div class="mode-indicator" id="mode-ind">Voice Mode</div>
+    <div class="flag-emoji" id="flag">🇺🇸</div>
+    <div class="description" id="desc">Color and pattern description</div>
+    <div class="choice-list" id="choices" style="display:none;"></div>
+  </div>
+  <div class="stats">
+    <div>Score: <span id="score">0</span>/<span id="attempts">0</span></div>
+    <div>Streak: <span id="streak">0</span></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'flag-quiz',
+    appName: 'Flag Quiz',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const countries = [
+      { name: 'United States', flag: '🇺🇸', desc: 'Red, white and blue horizontal stripes with blue canton' },
+      { name: 'Japan', flag: '🇯🇵', desc: 'White field with red circle (sun) in center' },
+      { name: 'France', flag: '🇫🇷', desc: 'Blue, white and red vertical stripes' },
+      { name: 'Germany', flag: '🇩🇪', desc: 'Black, red and gold horizontal stripes' },
+      { name: 'Italy', flag: '🇮🇹', desc: 'Green, white and red vertical stripes' },
+      { name: 'Spain', flag: '🇪🇸', desc: 'Red and yellow horizontal with coat of arms' },
+      { name: 'United Kingdom', flag: '🇬🇧', desc: 'Red, white and blue cross pattern (Union Jack)' },
+      { name: 'Canada', flag: '🇨🇦', desc: 'Red and white with red maple leaf in center' },
+      { name: 'Australia', flag: '🇦🇺', desc: 'Blue field with Union Jack and white stars' },
+      { name: 'Brazil', flag: '🇧🇷', desc: 'Green with yellow diamond and blue sphere' },
+      { name: 'India', flag: '🇮🇳', desc: 'Orange, white and green horizontal with blue wheel' },
+      { name: 'Mexico', flag: '🇲🇽', desc: 'Green, white and red vertical with eagle emblem' },
+      { name: 'South Korea', flag: '🇰🇷', desc: 'White field with red and blue yin-yang symbol' },
+      { name: 'Russia', flag: '🇷🇺', desc: 'White, blue and red horizontal stripes' },
+      { name: 'South Africa', flag: '🇿🇦', desc: 'Six color horizontal bands with Y shape' },
+      { name: 'Nigeria', flag: '🇳🇬', desc: 'Green, white and green vertical stripes' },
+      { name: 'Egypt', flag: '🇪🇬', desc: 'Red, white and black horizontal with eagle' },
+      { name: 'China', flag: '🇨🇳', desc: 'Red field with large yellow star and four small stars' },
+      { name: 'Thailand', flag: '🇹🇭', desc: 'Red, white and blue horizontal stripes' },
+      { name: 'Greece', flag: '🇬🇷', desc: 'Blue and white stripes with cross in canton' },
+      { name: 'Ireland', flag: '🇮🇪', desc: 'Green, white and orange vertical stripes' },
+      { name: 'New Zealand', flag: '🇳🇿', desc: 'Blue field with Union Jack and red stars' },
+      { name: 'Turkey', flag: '🇹🇷', desc: 'Red field with white crescent and star' },
+      { name: 'Sweden', flag: '🇸🇪', desc: 'Blue field with yellow cross' },
+      { name: 'Norway', flag: '🇳🇴', desc: 'Red field with blue cross outlined in white' },
+      { name: 'Denmark', flag: '🇩🇰', desc: 'Red field with white Nordic cross' },
+      { name: 'Finland', flag: '🇫🇮', desc: 'White field with blue Nordic cross' },
+      { name: 'Poland', flag: '🇵🇱', desc: 'White and red horizontal stripes' },
+      { name: 'Portugal', flag: '🇵🇹', desc: 'Green and red vertical with coat of arms' },
+      { name: 'Belgium', flag: '🇧🇪', desc: 'Black, gold and red horizontal stripes' },
+      { name: 'Netherlands', flag: '🇳🇱', desc: 'Red, white and blue horizontal stripes' },
+      { name: 'Switzerland', flag: '🇨🇭', desc: 'Red field with white cross' },
+      { name: 'Austria', flag: '🇦🇹', desc: 'Red-white-red horizontal stripes' },
+      { name: 'Argentina', flag: '🇦🇷', desc: 'Blue, white and blue horizontal with sun' },
+      { name: 'Chile', flag: '🇨🇱', desc: 'Blue square with white star, red and white bands' },
+      { name: 'Colombia', flag: '🇨🇴', desc: 'Yellow, blue and red horizontal' },
+      { name: 'Peru', flag: '🇵🇪', desc: 'Red, white and red vertical with coat of arms' },
+      { name: 'Singapore', flag: '🇸🇬', desc: 'Red and white with crescent moon and stars' },
+      { name: 'Malaysia', flag: '🇲🇾', desc: 'Yellow and blue with yellow crescent and star' },
+      { name: 'Indonesia', flag: '🇮🇩', desc: 'Red and white horizontal stripes' },
+      { name: 'Philippines', flag: '🇵🇭', desc: 'White, blue and red with sun and stars' },
+      { name: 'Vietnam', flag: '🇻🇳', desc: 'Red field with large yellow star' },
+      { name: 'Pakistan', flag: '🇵🇰', desc: 'Green and white with white crescent and star' },
+      { name: 'Bangladesh', flag: '🇧🇩', desc: 'Green field with red circle in center' },
+      { name: 'Saudi Arabia', flag: '🇸🇦', desc: 'Green field with white Arabic text and sword' },
+      { name: 'United Arab Emirates', flag: '🇦🇪', desc: 'Green, white, black and red horizontal with vertical red band' },
+      { name: 'Israel', flag: '🇮🇱', desc: 'White field with blue horizontal stripes and Star of David' },
+      { name: 'Kenya', flag: '🇰🇪', desc: 'Black, red and green horizontal with white stripes and shield' },
+      { name: 'South Sudan', flag: '🇸🇸', desc: 'Red, white and blue with black stripe and yellow star' },
+      { name: 'Ghana', flag: '🇬🇭', desc: 'Red, yellow and green horizontal with black star' }
+    ];
+
+    let currentCountry = null;
+    let score = 0;
+    let attempts = 0;
+    let streak = 0;
+    let mode = 'voice'; // voice or choice
+    let waitingForSTT = false;
+    let selectedChoiceIdx = -1;
+    let choiceList = [];
+
+    function updateCountry() {
+      currentCountry = countries[Math.floor(Math.random() * countries.length)];
+      selectedChoiceIdx = -1;
+      document.getElementById('flag').textContent = currentCountry.flag;
+      document.getElementById('desc').textContent = currentCountry.desc;
+      document.getElementById('choices').innerHTML = '';
+    }
+
+    function showChoices() {
+      mode = 'choice';
+      document.getElementById('mode-ind').textContent = 'Multiple Choice';
+      choiceList = [currentCountry.name];
+      while (choiceList.length < 4) {
+        const r = countries[Math.floor(Math.random() * countries.length)];
+        if (!choiceList.includes(r.name)) choiceList.push(r.name);
+      }
+      choiceList.sort(() => Math.random() - 0.5);
+
+      let html = '';
+      choiceList.forEach((name, i) => {
+        html += `<button class="choice-btn" id="choice-${i}" data-idx="${i}">${name}</button>`;
+      });
+      document.getElementById('choices').innerHTML = html;
+      document.getElementById('choices').style.display = 'block';
+    }
+
+    function checkAnswer(guessName) {
+      attempts++;
+      if (guessName.toLowerCase().includes(currentCountry.name.toLowerCase()) ||
+          currentCountry.name.toLowerCase().includes(guessName.toLowerCase())) {
+        score++;
+        streak++;
+        speak(`Correct! It's ${currentCountry.name}.`);
+      } else {
+        streak = 0;
+        speak(`Wrong. It was ${currentCountry.name}.`);
+      }
+      updateStats();
+      setTimeout(() => {
+        updateCountry();
+        document.getElementById('choices').style.display = 'none';
+        mode = 'voice';
+        document.getElementById('mode-ind').textContent = 'Voice Mode';
+      }, 2000);
+    }
+
+    function updateStats() {
+      document.getElementById('score').textContent = score;
+      document.getElementById('attempts').textContent = attempts;
+      document.getElementById('streak').textContent = streak;
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = data.transcript || '';
+        checkAnswer(transcript);
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      if (mode === 'voice' && !waitingForSTT) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Listening for your guess...');
+      } else if (mode === 'choice' && selectedChoiceIdx >= 0) {
+        const guessPName = choiceList[selectedChoiceIdx];
+        checkAnswer(guessPName);
+        selectedChoiceIdx = -1;
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (mode === 'voice') {
+        showChoices();
+      } else if (mode === 'choice' && choiceList.length > 0) {
+        selectedChoiceIdx = (selectedChoiceIdx - 1 + choiceList.length) % choiceList.length;
+        document.querySelectorAll('.choice-btn').forEach((btn, i) => {
+          btn.classList.toggle('selected', i === selectedChoiceIdx);
+        });
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (mode === 'choice' && choiceList.length > 0) {
+        selectedChoiceIdx = (selectedChoiceIdx + 1) % choiceList.length;
+        document.querySelectorAll('.choice-btn').forEach((btn, i) => {
+          btn.classList.toggle('selected', i === selectedChoiceIdx);
+        });
+      }
+    });
+
+    function init() {
+      updateCountry();
+      updateStats();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fortune Teller</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #2a1e3a, #08060c); color: #f3e7c8;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#orb { font-size: 46px; margin-top: 16px; filter: drop-shadow(0 0 10px #c8a050); }
+#title { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #c8a050; margin-top: 4px; }
+#text { font-size: 13px; line-height: 1.45; color: #e8d8a8; padding: 10px 16px; text-align: center; font-style: italic; min-height: 80px; }
+#meta { font-size: 10px; color: #8a7050; margin-top: auto; margin-bottom: 8px; letter-spacing: 0.06em; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #6a5040; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="orb">🔮</div>
+<div id="title">Fortune</div>
+<div id="text">Press PTT to glimpse your fate.</div>
+<div id="meta"></div>
+<div id="hint">PTT = fortune · double-tap = bonus</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'fortune-teller', appName: 'Fortune Teller', appIcon: '🔮' };
+(function(){"use strict";
+  const $text = document.getElementById('text');
+  const $meta = document.getElementById('meta');
+  let busy = false;
+  function todayKey(){ const d = new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+  function seedStr(){ const d = new Date(); return d.toDateString() + ' phase ' + Math.floor(d.getHours()/6); }
+
+  async function load(){
+    const log = await R1.storageGet('fortune-log') || [];
+    const today = log.find(function(e){ return e.day === todayKey(); });
+    if (today) { $text.textContent = today.text; $meta.textContent = 'today · bonus ' + (3-today.bonusUsed) + '/3 left'; }
+  }
+
+  async function generate(isBonus){
+    if (busy) return;
+    busy = true;
+    const log = await R1.storageGet('fortune-log') || [];
+    let today = log.find(function(e){ return e.day === todayKey(); });
+    if (!today) { today = { day: todayKey(), text: '', bonusUsed: 0 }; log.push(today); }
+    if (isBonus && today.bonusUsed >= 3) { speak('The stars are spent for today. Return tomorrow.'); busy = false; return; }
+    if (isBonus) today.bonusUsed++;
+    $text.textContent = 'Gazing...';
+    setLED('off');
+    try {
+      const resp = await R1.sendToLLM('Today is ' + seedStr() + '. Write a short mystical fortune cookie, 2 to 3 sentences, portentous and uplifting. No quotes. Plain text only.', { speak: false });
+      const ft = (resp || '').trim().slice(0, 220) || 'A change is coming that you did not expect, but it favors you.';
+      today.text = ft; $text.textContent = ft;
+      $meta.textContent = 'today · bonus ' + (3-today.bonusUsed) + '/3 left';
+      const trimmed = log.slice(-7);
+      await R1.storageSet('fortune-log', trimmed);
+      speak(ft);
+      const stop = blinkLED('amber', { intervalMs: 600, count: 5 });
+      setTimeout(stop, 4000);
+    } catch(e){ $text.textContent = 'The veil is thick. Try again.'; speak('Could not read the stars.'); }
+    busy = false;
+  }
+
+  document.addEventListener('sideClick', function(){ generate(false); });
+  document.addEventListener('doubleSideClick', function(){ generate(true); });
+
+  load();
+})();
+</script>
+</body>
+</html>

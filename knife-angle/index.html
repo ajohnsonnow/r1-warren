@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Knife Angle</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        #screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .info {
+            font-size: 13px;
+            margin: 8px 0;
+            text-align: center;
+            color: #aaa;
+        }
+        .status {
+            font-size: 14px;
+            margin: 10px 0;
+            padding: 10px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 6px;
+            text-align: center;
+        }
+        .angle-display {
+            font-size: 32px;
+            font-weight: bold;
+            text-align: center;
+            margin: 12px 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .angle-display.good {
+            color: #4ade80;
+        }
+        .angle-display.warning {
+            color: #facc15;
+        }
+        .angle-display.bad {
+            color: #ef4444;
+        }
+        .level-bar {
+            width: 100%;
+            height: 20px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 12px 0;
+            position: relative;
+        }
+        .level-indicator {
+            height: 100%;
+            background: linear-gradient(90deg, #ef4444, #facc15, #4ade80);
+            width: 50%;
+            transition: width 0.1s ease;
+            position: relative;
+        }
+        .level-indicator::after {
+            content: '';
+            position: absolute;
+            right: -2px;
+            top: 0;
+            width: 4px;
+            height: 100%;
+            background: #fff;
+            box-shadow: 0 0 4px rgba(255,255,255,0.5);
+        }
+        .timer {
+            font-size: 24px;
+            text-align: center;
+            margin: 12px 0;
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+        }
+        .stroke-count {
+            font-size: 14px;
+            text-align: center;
+            color: #aaa;
+        }
+        .tips {
+            font-size: 12px;
+            color: #888;
+            margin-top: 8px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="screen">
+        <h1>Knife Angle</h1>
+        <div class="info" id="knife-type">Japanese (15°)</div>
+        <canvas id="canvas" width="216" height="80" style="background: rgba(255,255,255,0.05); border-radius: 6px; margin: 8px 0;"></canvas>
+        <div class="angle-display" id="angle-display">0°</div>
+        <div class="level-bar">
+            <div class="level-indicator" id="level-indicator"></div>
+        </div>
+        <div class="timer" id="timer">00:00</div>
+        <div class="stroke-count" id="stroke-count">Strokes: 0</div>
+        <div class="tips" id="tips">Ready to start</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+
+    <script>
+        const R1StatsConfig = {
+            appName: "knife-angle",
+            version: "1.0.0",
+            category: "Home",
+            features: ["accelerometer", "led", "tts"]
+        };
+    </script>
+
+    <script>
+        (function(){"use strict";
+
+        const state = {
+            knifes: {
+                "japanese": { angle: 15, label: "Japanese (15°)" },
+                "western": { angle: 20, label: "Western (20°)" },
+                "cleaver": { angle: 25, label: "Cleaver (25°)" }
+            },
+            currentKnife: "japanese",
+            currentAngle: 0,
+            targetAngle: 15,
+            tolerance: 2,
+            timing: {
+                start: null,
+                elapsed: 0,
+                interval: null
+            },
+            strokes: 0,
+            isActive: false,
+            lastShakeTime: 0
+        };
+
+        function init() {
+            renderScreen();
+            setupEventListeners();
+            setupSensors();
+            loadState();
+        }
+
+        function renderScreen() {
+            const angleDisplay = document.getElementById("angle-display");
+            const tips = document.getElementById("tips");
+            const canvas = document.getElementById("canvas");
+
+            const angle = state.currentAngle;
+            const target = state.targetAngle;
+            const diff = Math.abs(angle - target);
+
+            let statusClass = "bad";
+            if (diff <= state.tolerance) {
+                statusClass = "good";
+                tips.textContent = "Perfect angle! Hold steady.";
+            } else if (diff <= 5) {
+                statusClass = "warning";
+                if (angle < target) {
+                    tips.textContent = "Tilt slightly away →";
+                } else {
+                    tips.textContent = "← Tilt slightly toward";
+                }
+            } else {
+                statusClass = "bad";
+                if (angle < target) {
+                    tips.textContent = "Tilt away more →";
+                } else {
+                    tips.textContent = "← Tilt toward more";
+                }
+            }
+
+            angleDisplay.textContent = angle + "°";
+            angleDisplay.className = "angle-display " + statusClass;
+
+            const levelWidth = Math.max(0, Math.min(100, 50 + (50 * (state.targetAngle - angle) / 30)));
+            document.getElementById("level-indicator").style.width = levelWidth + "%";
+
+            const canvas_ctx = canvas.getContext("2d");
+            canvas_ctx.fillStyle = "transparent";
+            canvas_ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            canvas_ctx.strokeStyle = "rgba(255,255,255,0.3)";
+            canvas_ctx.lineWidth = 2;
+            canvas_ctx.beginPath();
+            canvas_ctx.moveTo(canvas.width / 2, canvas.height - 10);
+            canvas_ctx.lineTo(canvas.width / 2 - 40 * Math.sin(angle * Math.PI / 180), canvas.height - 10 - 40 * Math.cos(angle * Math.PI / 180));
+            canvas_ctx.stroke();
+
+            canvas_ctx.strokeStyle = statusClass === "good" ? "#4ade80" : (statusClass === "warning" ? "#facc15" : "#ef4444");
+            canvas_ctx.lineWidth = 1;
+            canvas_ctx.beginPath();
+            canvas_ctx.arc(canvas.width / 2, canvas.height - 10, 40, 0, Math.PI * 2);
+            canvas_ctx.stroke();
+
+            canvas_ctx.fillStyle = "rgba(255,255,255,0.2)";
+            canvas_ctx.fillText(target + "°", canvas.width / 2 - 10, 20);
+        }
+
+        function setupEventListeners() {
+            if (window.R1) {
+                window.R1.onSideClick = function() {
+                    toggleTimer();
+                };
+                window.R1.onDoubleSideClick = function() {
+                    cycleKnife();
+                };
+                window.R1.onScrollUp = function() {
+                    selectKnife("japanese");
+                };
+                window.R1.onScrollDown = function() {
+                    selectKnife("western");
+                };
+            }
+        }
+
+        function setupSensors() {
+            if (window.DeviceMotionEvent) {
+                window.addEventListener("devicemotion", function(e) {
+                    let x = e.accelerationIncludingGravity?.x ?? 0;
+                    let y = e.accelerationIncludingGravity?.y ?? 0;
+
+                    const angle = Math.round(Math.atan2(x, y) * 180 / Math.PI);
+                    state.currentAngle = Math.max(-90, Math.min(90, angle + 90));
+
+                    if (state.isActive) {
+                        const now = Date.now();
+                        if (now - state.lastShakeTime > 300 && Math.abs(e.acceleration?.z ?? 0) > 3) {
+                            state.strokes++;
+                            state.lastShakeTime = now;
+                            triggerLEDFeedback();
+                        }
+                    }
+
+                    renderScreen();
+                });
+            }
+        }
+
+        function cycleKnife() {
+            const knifes = Object.keys(state.knifes);
+            const idx = knifes.indexOf(state.currentKnife);
+            const next = knifes[(idx + 1) % knifes.length];
+            selectKnife(next);
+        }
+
+        function selectKnife(type) {
+            state.currentKnife = type;
+            state.targetAngle = state.knifes[type].angle;
+            document.getElementById("knife-type").textContent = state.knifes[type].label;
+            if (state.isActive) {
+                speak("Switched to " + state.knifes[type].label);
+            }
+            renderScreen();
+        }
+
+        function toggleTimer() {
+            if (!state.isActive) {
+                startTimer();
+            } else {
+                stopTimer();
+            }
+        }
+
+        function startTimer() {
+            state.isActive = true;
+            state.timing.start = Date.now();
+            state.strokes = 0;
+            state.lastShakeTime = 0;
+            state.timing.interval = setInterval(updateTimer, 100);
+            speak("Timer started. Maintain angle of " + state.targetAngle + " degrees.");
+            triggerLEDFeedback();
+            renderScreen();
+        }
+
+        function stopTimer() {
+            state.isActive = false;
+            if (state.timing.interval) {
+                clearInterval(state.timing.interval);
+            }
+            speak("Timer stopped. " + state.strokes + " strokes completed.");
+            renderScreen();
+        }
+
+        function updateTimer() {
+            state.timing.elapsed = Math.floor((Date.now() - state.timing.start) / 1000);
+            const mins = Math.floor(state.timing.elapsed / 60);
+            const secs = state.timing.elapsed % 60;
+            document.getElementById("timer").textContent =
+                (mins < 10 ? "0" : "") + mins + ":" + (secs < 10 ? "0" : "") + secs;
+            document.getElementById("stroke-count").textContent = "Strokes: " + state.strokes;
+        }
+
+        function triggerLEDFeedback() {
+            const diff = Math.abs(state.currentAngle - state.targetAngle);
+            if (diff <= state.tolerance) {
+                if (window.R1 && window.R1.blinkLED) {
+                    const cleanup = window.R1.blinkLED({ color: "green", duration: 100 });
+                }
+            }
+        }
+
+        function speak(text) {
+            if (window.R1 && window.R1.speakText) {
+                window.R1.speakText(text);
+            }
+        }
+
+        function loadState() {
+            if (window.R1 && window.R1.storageGet) {
+                const saved = window.R1.storageGet("knife-angle-prefs");
+                if (saved) {
+                    try {
+                        const data = JSON.parse(saved);
+                        state.currentKnife = data.knife || "japanese";
+                        selectKnife(state.currentKnife);
+                    } catch (e) {}
+                }
+            }
+        }
+
+        function saveState() {
+            if (window.R1 && window.R1.storageSet) {
+                window.R1.storageSet("knife-angle-prefs", JSON.stringify({
+                    knife: state.currentKnife
+                }));
+            }
+        }
+
+        window.onPluginMessage = function(msg) {
+            if (msg.type === "resumed") {
+                loadState();
+            }
+        };
+
+        init();
+
+        })();
+    </script>
+</body>
+</html>

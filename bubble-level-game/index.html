@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Bubble Level Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 10px; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; padding: 8px; text-align: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="260"></canvas>
+  <div id="status">
+    <div>Score: <span id="score">0</span>/10 | On Target: <span id="on-target">No</span></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'bubble-level-game', appName: 'Bubble Level Game', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const onTargetEl = document.getElementById('on-target');
+
+    let bubble = { x: 120, y: 130 };
+    let target = { x: Math.random() * 180 + 30, y: Math.random() * 180 + 30 };
+    let score = 0;
+    let onTargetTime = 0;
+    let isOnTarget = false;
+
+    function drawScene() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 260);
+
+      // Draw spirit level circle
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(120, 130, 110, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Draw target zone (red circle)
+      ctx.fillStyle = 'rgba(255, 68, 68, 0.3)';
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff4444';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Draw bubble
+      ctx.fillStyle = isOnTarget ? '#44ff44' : '#44aaff';
+      ctx.beginPath();
+      ctx.arc(bubble.x, bubble.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isOnTarget ? '#88ff88' : '#88ccff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function updateBubble(accelX, accelY) {
+      // Move bubble based on tilt
+      bubble.x += accelX * 2;
+      bubble.y -= accelY * 2;
+
+      // Constrain within level circle
+      const dx = bubble.x - 120;
+      const dy = bubble.y - 130;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist > 110 - 15) {
+        const angle = Math.atan2(dy, dx);
+        bubble.x = 120 + Math.cos(angle) * (110 - 15);
+        bubble.y = 130 + Math.sin(angle) * (110 - 15);
+      }
+
+      // Check if on target
+      const distToTarget = Math.sqrt((bubble.x - target.x)**2 + (bubble.y - target.y)**2);
+      isOnTarget = distToTarget < 20;
+
+      if (isOnTarget) {
+        onTargetTime++;
+        if (onTargetTime === 1) {
+          playBeep();
+        }
+        if (onTargetTime >= 120) { // ~2 seconds at 60fps
+          onTargetTime = 0;
+          score++;
+          scoreEl.textContent = score;
+          if (score < 10) {
+            moveTarget();
+            playChime();
+          }
+        }
+      } else {
+        onTargetTime = 0;
+      }
+
+      onTargetEl.textContent = isOnTarget ? 'Yes' : 'No';
+    }
+
+    function moveTarget() {
+      target.x = Math.random() * 180 + 30;
+      target.y = Math.random() * 180 + 30;
+    }
+
+    function playBeep() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 600;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    function playChime() {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 1000;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+      R1.setLED('green');
+      setTimeout(() => R1.setLED('off'), 500);
+    }
+
+    function animate() {
+      drawScene();
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      window.addEventListener('devicemotion', function(e) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        updateBubble(x, y);
+      });
+
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

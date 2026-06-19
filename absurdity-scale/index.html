@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Absurdity Scale</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+        #scenario {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            line-height: 1.5;
+            text-align: center;
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #scale {
+            width: 100%;
+            max-width: 200px;
+            margin-bottom: 15px;
+        }
+        .scaleBar {
+            background: rgba(255, 255, 255, 0.2);
+            height: 8px;
+            border-radius: 4px;
+            position: relative;
+            margin-bottom: 5px;
+        }
+        .indicator {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border-radius: 50%;
+            top: -2px;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: pointer;
+        }
+        .labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        #rating {
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        #status {
+            font-size: 11px;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.9);
+        }
+    </style>
+</head>
+<body>
+    <div id="scenario">Is it possible that cats can speak French fluently?</div>
+    <div id="rating">5/10</div>
+    <div id="scale">
+        <div class="scaleBar">
+            <div class="indicator" id="slider"></div>
+        </div>
+        <div class="labels">
+            <span>Normal</span>
+            <span>Absurd</span>
+        </div>
+    </div>
+    <div id="status">Rate absurdity, speak your reasoning</div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "absurdity-scale",
+            category: "games",
+            events: ["scenario_rated", "analysis_complete", "profile_updated"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const scenarioEl = document.getElementById('scenario');
+            const ratingEl = document.getElementById('rating');
+            const sliderEl = document.getElementById('slider');
+            const statusEl = document.getElementById('status');
+
+            const SCENARIOS = [
+                'Is it possible that cats can speak French fluently?',
+                'What if potatoes could run marathons?',
+                'Can clouds get sunburned?',
+                'Do trees dream about flying?',
+                'Is it reasonable that gravity is controlled by tiny invisible unicorns?',
+                'What if time runs backwards on Tuesdays?',
+                'Can colors have favorite foods?',
+                'Is it plausible that the moon is made of cheese?',
+                'What if penguins invented the internet?',
+                'Could music colors taste like numbers?',
+                'Is it possible mirrors are portals to parallel universes?',
+                'What if gravity only applies to people named Steve?',
+                'Can emotions be measured in kilograms?',
+                'Is it reasonable that we\'re all living inside a very detailed dream?',
+                'What if plants have feelings?'
+            ];
+
+            let gameState = {
+                scenario: '',
+                currentRating: 5,
+                ratings: [],
+                absurdityProfile: { low: 0, med: 0, high: 0 },
+                scenarioIndex: 0
+            };
+
+            function updateSlider() {
+                const percent = (gameState.currentRating / 10) * 100;
+                sliderEl.style.left = percent + '%';
+                ratingEl.textContent = `${gameState.currentRating}/10`;
+
+                if (gameState.currentRating <= 3) {
+                    gameState.absurdityProfile.low++;
+                } else if (gameState.currentRating <= 6) {
+                    gameState.absurdityProfile.med++;
+                } else {
+                    gameState.absurdityProfile.high++;
+                }
+            }
+
+            function newScenario() {
+                gameState.scenario = SCENARIOS[gameState.scenarioIndex % SCENARIOS.length];
+                gameState.scenarioIndex++;
+                gameState.currentRating = 5;
+                scenarioEl.textContent = gameState.scenario;
+                updateSlider();
+                statusEl.textContent = 'Adjust slider, then tap to explain';
+            }
+
+            function recordRating() {
+                gameState.ratings.push({
+                    scenario: gameState.scenario,
+                    rating: gameState.currentRating
+                });
+
+                statusEl.textContent = 'Listening to your reasoning...';
+                R1.startSTT((results) => {
+                    if (results && results.length > 0) {
+                        R1.blinkLED('green');
+
+                        if (gameState.ratings.length < 5) {
+                            statusEl.textContent = 'Next scenario...';
+                            setTimeout(newScenario, 1500);
+                        } else {
+                            showProfile();
+                        }
+                    }
+                });
+            }
+
+            function showProfile() {
+                const total = gameState.ratings.length;
+                const avgRating = Math.round(gameState.ratings.reduce((a, b) => a + b.rating, 0) / total);
+
+                scenarioEl.textContent = 'Analysis Complete';
+                ratingEl.textContent = `Avg: ${avgRating}/10`;
+
+                let profile = 'You have ';
+                if (gameState.absurdityProfile.high > gameState.absurdityProfile.low) {
+                    profile += 'HIGH absurdity tolerance';
+                } else if (gameState.absurdityProfile.low > gameState.absurdityProfile.high) {
+                    profile += 'LOW absurdity tolerance';
+                } else {
+                    profile += 'BALANCED absurdity judgment';
+                }
+
+                statusEl.textContent = profile;
+                if (window.R1TipJar) window.R1TipJar.recordWin();
+
+                R1.blinkLED('blue');
+            }
+
+            function init() {
+                sliderEl.addEventListener('pointerdown', (e) => {
+                    const handleMove = (ev) => {
+                        const rect = sliderEl.parentElement.getBoundingClientRect();
+                        const percent = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+                        gameState.currentRating = Math.round((percent / 100) * 10);
+                        updateSlider();
+                    };
+
+                    const handleEnd = () => {
+                        document.removeEventListener('pointermove', handleMove);
+                        document.removeEventListener('pointerup', handleEnd);
+                    };
+
+                    document.addEventListener('pointermove', handleMove);
+                    document.addEventListener('pointerup', handleEnd);
+                });
+
+                window.onPluginMessage = (msg) => {
+                    if (msg.type === 'sideClick' && gameState.ratings.length < 5) {
+                        recordRating();
+                    } else if (msg.type === 'scrollUp') {
+                        gameState.currentRating = Math.min(10, gameState.currentRating + 1);
+                        updateSlider();
+                    } else if (msg.type === 'scrollDown') {
+                        gameState.currentRating = Math.max(1, gameState.currentRating - 1);
+                        updateSlider();
+                    }
+                };
+
+                newScenario();
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

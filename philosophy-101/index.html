@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Philosophy 101</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #concept-title {
+      font-size: 16px; font-weight: bold; color: #4d9fff; text-align: center;
+    }
+    #concept-text {
+      font-size: 12px; line-height: 1.5; color: #ddd;
+      white-space: pre-wrap; word-wrap: break-word; flex: 1;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">PHILOSOPHY 101</div>
+  <div id="main">
+    <div id="concept-title">Daily Concept</div>
+    <div id="concept-text">Loading today's concept...</div>
+  </div>
+  <div id="controls">
+    <button id="browse-btn">Browse All Concepts</button>
+    <button id="modern-btn">Modern Application</button>
+  </div>
+  <div id="tip">← Side button: next concept</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'philosophy-101',
+    appName: 'Philosophy 101',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+
+  const concepts = [
+    { name: "Plato's Cave", summary: 'Allegory of prisoners in a cave who mistake shadows for reality. Represents the journey from ignorance to knowledge.' },
+    { name: 'Categorical Imperative', summary: 'Kant\'s idea: act only in ways you\'d want universally applied. Foundation of moral philosophy.' },
+    { name: 'Existentialism', summary: 'Philosophy that existence precedes essence. We create our own meaning and bear responsibility for our choices.' },
+    { name: 'Stoicism', summary: 'Focus on virtue, accept what you cannot control, seek inner peace through wisdom.' },
+    { name: 'Epicureanism', summary: 'Pursue simple pleasures and wisdom; often misunderstood as hedonism.' },
+    { name: 'Utilitarianism', summary: 'The greatest good for the greatest number. Ethics based on consequences and overall happiness.' },
+    { name: 'Nihilism', summary: 'Belief that nothing has intrinsic meaning, value, or purpose.' },
+    { name: 'Solipsism', summary: 'Only one\'s own mind is certain to exist. A thought experiment, not practical belief.' },
+    { name: 'Dualism', summary: 'Mind and body are two distinct substances. Challenges: how do they interact?' },
+    { name: 'Materialism', summary: 'Only physical matter and energy exist. Mental states emerge from physical processes.' },
+    { name: 'Determinism', summary: 'All events are predetermined by prior causes. Challenges our notion of free will.' },
+    { name: 'Pascal\'s Wager', summary: 'Belief in God is a rational bet: if God exists, infinite gain; if not, finite loss.' },
+    { name: 'The Ship of Theseus', summary: 'If a ship\'s planks are gradually replaced, is it still the same ship? Tests identity.' },
+    { name: 'Occam\'s Razor', summary: 'Simpler explanations are generally preferable. Don\'t multiply entities without necessity.' },
+    { name: 'Socratic Method', summary: 'Knowledge through questioning and dialogue. Questioning assumptions to reach deeper truth.' }
+  ];
+
+  (function(){"use strict";
+    let currentIdx = Math.floor(Math.random() * concepts.length);
+    let allConceptsMode = false;
+
+    const conceptTitleEl = document.getElementById('concept-title');
+    const conceptTextEl = document.getElementById('concept-text');
+    const browseBtn = document.getElementById('browse-btn');
+    const modernBtn = document.getElementById('modern-btn');
+
+    function displayConcept(idx) {
+      idx = idx % concepts.length;
+      currentIdx = idx;
+      const c = concepts[idx];
+      conceptTitleEl.textContent = c.name;
+      conceptTextEl.textContent = c.summary;
+      speak(c.name + '. ' + c.summary);
+      R1.blinkLED('white', { pattern: 'pulse' });
+      allConceptsMode = false;
+    }
+
+    function browseConcepts() {
+      allConceptsMode = !allConceptsMode;
+      if (allConceptsMode) {
+        const list = concepts.map((c, i) => `${i + 1}. ${c.name}`).join('\n');
+        conceptTextEl.textContent = list;
+        speak('You can scroll through all ' + concepts.length + ' philosophy concepts');
+      } else {
+        displayConcept(currentIdx);
+      }
+    }
+
+    function showModernApplication() {
+      const c = concepts[currentIdx];
+      const prompt = `How does "${c.name}" apply to modern life today? Give 2-3 specific, practical examples.`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          conceptTextEl.textContent = data.text;
+          speak(data.text);
+        }
+      };
+    }
+
+    function init() {
+      displayConcept(currentIdx);
+      browseBtn.addEventListener('click', browseConcepts);
+      modernBtn.addEventListener('click', showModernApplication);
+
+      document.addEventListener('sideClick', () => displayConcept(currentIdx + 1));
+      document.addEventListener('scrollDown', () => {
+        if (allConceptsMode) displayConcept(currentIdx + 1);
+      });
+      document.addEventListener('scrollUp', () => {
+        if (allConceptsMode) displayConcept(currentIdx - 1);
+      });
+      document.addEventListener('doubleSideClick', () => {
+        speak('Tell me your thoughts on ' + concepts[currentIdx].name);
+        CreationVoiceHandler.postMessage('start');
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Hangman</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; }
+    #category { font-size: 12px; opacity: 0.8; }
+    #word { font-size: 24px; font-weight: bold; letter-spacing: 4px; margin: 12px; font-family: monospace; }
+    #hangman { text-align: center; font-size: 14px; margin: 4px; min-height: 40px; }
+    #wrong { font-size: 11px; margin: 4px; text-align: center; }
+    #alphabet { font-size: 11px; text-align: center; padding: 4px; word-break: break-all; }
+    #selected-letter { background: #2a2a2a; padding: 4px; margin: 4px; border-radius: 2px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="category">Category: Animals</div>
+  </div>
+  <div id="word">_ _ _ _ _</div>
+  <div id="hangman"></div>
+  <div id="wrong">Wrong: 0/6</div>
+  <div id="alphabet"></div>
+  <div id="selected-letter">Select a letter</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'hangman-r1',
+    appName: 'Hangman',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const categories = ['Animals', 'Food', 'Movies', 'Countries'];
+    const words = {
+      Animals: ['elephant', 'giraffe', 'penguin', 'butterfly', 'dolphin'],
+      Food: ['pizza', 'sushi', 'pasta', 'burger', 'cookie'],
+      Movies: ['matrix', 'avatar', 'jaws', 'titanic', 'inception'],
+      Countries: ['france', 'japan', 'brazil', 'sweden', 'spain']
+    };
+
+    let category = 'Animals';
+    let word = '';
+    let guessed = new Set();
+    let wrongCount = 0;
+    let waitingForSTT = false;
+    let selectedLetter = 'a';
+    let gameOver = false;
+
+    const hangmanStages = [
+      '🏴',
+      '🏴\n 👤',
+      '🏴\n 👤\n |',
+      '🏴\n 👤\n \\|',
+      '🏴\n 👤\n \\|/',
+      '🏴\n 👤\n \\|/\n |',
+      '🏴\n 👤\n \\|/\n |_|'
+    ];
+
+    function getRandomWord() {
+      return words[category][Math.floor(Math.random() * words[category].length)].toUpperCase();
+    }
+
+    function displayWord() {
+      return word.split('').map(l => guessed.has(l) ? l : '_').join(' ');
+    }
+
+    function updateDisplay() {
+      document.getElementById('word').textContent = displayWord();
+      document.getElementById('hangman').textContent = hangmanStages[wrongCount];
+      document.getElementById('wrong').textContent = `Wrong: ${wrongCount}/6`;
+      document.getElementById('category').textContent = `Category: ${category}`;
+      document.getElementById('selected-letter').textContent = `Current: ${selectedLetter.toUpperCase()}`;
+
+      const guessedStr = Array.from(guessed).sort().join(' ');
+      document.getElementById('alphabet').textContent = guessedStr || 'None yet';
+    }
+
+    function guessLetter(letter) {
+      letter = letter.toUpperCase();
+      if (gameOver || guessed.has(letter)) return;
+
+      guessed.add(letter);
+
+      if (word.includes(letter)) {
+        R1.setLED('green');
+        speak('Correct!');
+        if (displayWord().replace(/ /g, '') === word) {
+          gameOver = true;
+          speak(`You win! The word is ${word}`);
+          setTimeout(newGame, 2000);
+        }
+      } else {
+        wrongCount++;
+        R1.setLED('red');
+        speak('Wrong guess!');
+        if (wrongCount >= 6) {
+          gameOver = true;
+          speak(`Game over! The word was ${word}`);
+          setTimeout(newGame, 2000);
+        }
+      }
+      updateDisplay();
+    }
+
+    function newGame() {
+      word = getRandomWord();
+      guessed = new Set();
+      wrongCount = 0;
+      gameOver = false;
+      selectedLetter = 'a';
+      updateDisplay();
+      speak(`New word. ${category}. ${word.length} letters.`);
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = (data.transcript || '').toUpperCase();
+        if (transcript.length > 0) {
+          const letter = transcript[0];
+          if (/[A-Z]/.test(letter)) {
+            selectedLetter = letter.toLowerCase();
+            guessLetter(letter);
+          }
+        }
+      }
+    };
+
+    document.addEventListener('scrollUp', function() {
+      if (!waitingForSTT) {
+        const code = selectedLetter.charCodeAt(0);
+        selectedLetter = String.fromCharCode(code === 97 ? 122 : code - 1);
+        updateDisplay();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (!waitingForSTT) {
+        const code = selectedLetter.charCodeAt(0);
+        selectedLetter = String.fromCharCode(code === 122 ? 97 : code + 1);
+        updateDisplay();
+      }
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (!waitingForSTT && !gameOver) {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+        speak('Say a letter');
+      } else if (!gameOver) {
+        guessLetter(selectedLetter);
+      }
+    });
+
+    function init() {
+      newGame();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

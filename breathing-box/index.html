@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Breathing Box</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#080a14; color:#d0d8f0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2030;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#04060e; border-bottom:1px solid #1a2030; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#5a6a9a; flex-shrink:0; }
+.hdr b { color:#80a0d0; }
+#stage { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; }
+#box-wrap { width:160px; height:160px; position:relative; display:flex; align-items:center; justify-content:center; }
+canvas { width:160px; height:160px; }
+#phase-text { position:absolute; font-size:14px; font-weight:800; color:#e0e8ff; text-transform:uppercase; letter-spacing:0.1em; }
+#count-text { position:absolute; bottom:-6px; font-size:11px; color:#7a8aaa; }
+#cycle-line { font-size:11px; color:#6a7aaa; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#4a5a80; background:#04060e; border-top:1px solid #1a2030; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Box Breathing</span><b id="state">READY</b></div>
+<div id="stage">
+  <div id="box-wrap">
+    <canvas id="cv" width="160" height="160"></canvas>
+    <div id="phase-text">press start</div>
+    <div id="count-text"></div>
+  </div>
+  <div id="cycle-line">cycles: 0 &middot; 4-4-4-4</div>
+</div>
+<div class="hint">PTT = start / stop</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Breathing Box', appIcon:'🫁', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const cv = $('cv'); const ctx = cv.getContext('2d');
+  const PHASES = [ { name:'Inhale', dur:4, led:'blue' }, { name:'Hold', dur:4, led:'white' }, { name:'Exhale', dur:4, led:'green' }, { name:'Hold', dur:4, led:'off' } ];
+  let running = false, phase = 0, tick = 0, cycles = 0, timer = null;
+
+  function drawBox(frac) {
+    ctx.clearRect(0, 0, 160, 160);
+    const size = 40 + frac * 100;
+    const x = (160 - size) / 2, y = (160 - size) / 2;
+    ctx.fillStyle = 'rgba(80,120,200,0.15)';
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeStyle = '#6090d0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, size, size);
+  }
+  function render() {
+    const p = PHASES[phase];
+    $('phase-text').textContent = p.name;
+    $('count-text').textContent = (p.dur - tick) + 's';
+    $('cycle-line').textContent = 'cycles: ' + cycles + ' \u00b7 4-4-4-4';
+    $('state').textContent = running ? p.name.toUpperCase() : 'READY';
+    const frac = p.name === 'Inhale' ? (tick / p.dur) : (p.name === 'Exhale' ? (1 - tick / p.dur) : (p.name === 'Hold' && phase === 1 ? 1 : 0));
+    drawBox(frac);
+  }
+  function advance() {
+    tick++;
+    if (tick >= PHASES[phase].dur) {
+      tick = 0; phase++;
+      if (phase >= PHASES.length) { phase = 0; cycles++; }
+      const p = PHASES[phase];
+      R1.setLED(p.led === 'white' ? 'off' : p.led);
+      R1.speak(p.name);
+    } else if (tick === PHASES[phase].dur - 1) {
+    }
+    render();
+    if (tick === 0 || tick === PHASES[phase].dur - 3) {
+    }
+  }
+  function start() {
+    if (running) { stop(); return; }
+    running = true; phase = 0; tick = 0; cycles = 0;
+    R1.speak('Box breathing. Follow the square.');
+    R1.setLED(PHASES[0].led);
+    render();
+    timer = setInterval(advance, 1000);
+  }
+  function stop() {
+    running = false; if (timer) { clearInterval(timer); timer = null; }
+    R1.setLED('off'); render();
+    R1.speak('Session ended. ' + cycles + ' cycles.');
+  }
+
+  window.addEventListener('sideClick', start);
+
+  function init(){ drawBox(0); setTimeout(() => R1.speak('Box Breathing. Press to start.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

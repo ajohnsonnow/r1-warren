@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Tarot Reading</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #0a0a0a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    #cardName {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 8px 0;
+      color: #ffd700;
+    }
+    #cardMeaning {
+      font-size: 12px;
+      color: #ccc;
+      margin: 4px 0;
+    }
+    #spread {
+      font-size: 11px;
+      color: #999;
+      margin: 6px 0;
+    }
+    #message {
+      font-size: 12px;
+      color: #aaa;
+      margin-top: 8px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="spread"></div>
+    <div id="cardName"></div>
+    <div id="cardMeaning"></div>
+    <div id="message">Shake to shuffle</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "tarot-reading",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["readings_count", "major_arcana_count"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const MAJOR_ARCANA = [
+    { num: 0, name: "The Fool", meaning: "New beginnings, taking risks, faith in the future" },
+    { num: 1, name: "The Magician", meaning: "Willpower, manifestation, resourcefulness" },
+    { num: 2, name: "The High Priestess", meaning: "Intuition, sacred knowledge, divine feminine" },
+    { num: 3, name: "The Empress", meaning: "Nurturing, beauty, abundance, nature" },
+    { num: 4, name: "The Emperor", meaning: "Authority, structure, control, power" },
+    { num: 5, name: "The Hierophant", meaning: "Tradition, conformity, education, spirituality" },
+    { num: 6, name: "The Lovers", meaning: "Love, harmony, values, choices" },
+    { num: 7, name: "The Chariot", meaning: "Determination, willpower, control, momentum" },
+    { num: 8, name: "Strength", meaning: "Inner strength, courage, patience, compassion" },
+    { num: 9, name: "The Hermit", meaning: "Soul searching, introspection, inner guidance" },
+    { num: 10, name: "Wheel of Fortune", meaning: "Good luck, karma, life cycles, destiny" },
+    { num: 11, name: "Justice", meaning: "Accountability, responsibility, cause and effect" },
+    { num: 12, name: "The Hanged Man", meaning: "Letting go, pause, new perspectives" },
+    { num: 13, name: "Death", meaning: "Transformation, endings, beginnings, transitions" },
+    { num: 14, name: "Temperance", meaning: "Balance, moderation, harmony, patience" },
+    { num: 15, name: "The Devil", meaning: "Bondage, materialism, playfulness, freedom" },
+    { num: 16, name: "The Tower", meaning: "Sudden upheaval, revelations, clarity" },
+    { num: 17, name: "The Star", meaning: "Hope, faith, renewal, spirituality" },
+    { num: 18, name: "The Moon", meaning: "Intuition, uncertainty, illusion, dreams" },
+    { num: 19, name: "The Sun", meaning: "Success, vitality, joy, positivity" },
+    { num: 20, name: "Judgement", meaning: "Absolution, reckoning, awakening" },
+    { num: 21, name: "The World", meaning: "Completion, accomplishment, fulfillment" }
+  ];
+
+  const MINOR_ARCANA = [
+    { suit: "Wands", meaning: "Creativity, action, growth, passion" },
+    { suit: "Cups", meaning: "Emotions, relationships, intuition, love" },
+    { suit: "Swords", meaning: "Conflict, truth, clarity, thought" },
+    { suit: "Pentacles", meaning: "Material, work, abundance, practicality" }
+  ];
+
+  let shakeData = { x: 0, y: 0, z: 0 };
+  let lastShakeTime = 0;
+  let spreadCards = [];
+  let isMajor = false;
+
+  function getRandomCard() {
+    const isMajor = Math.random() < 0.3;
+    if (isMajor) {
+      return {
+        ...MAJOR_ARCANA[Math.floor(Math.random() * MAJOR_ARCANA.length)],
+        isMajor: true
+      };
+    } else {
+      const minor = MINOR_ARCANA[Math.floor(Math.random() * MINOR_ARCANA.length)];
+      const rank = ["Ace", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Page", "Knight", "Queen", "King"][Math.floor(Math.random() * 14)];
+      return {
+        name: `${rank} of ${minor.suit}`,
+        meaning: minor.meaning,
+        isMajor: false
+      };
+    }
+  }
+
+  function detectShake(e) {
+    const acc = e.accelerationIncludingGravity;
+    const total = Math.abs(acc?.x ?? 0) + Math.abs(acc?.y ?? 0) + Math.abs(acc?.z ?? 0);
+
+    if (total > 15 && Date.now() - lastShakeTime > 500) {
+      lastShakeTime = Date.now();
+      performReading();
+    }
+  }
+
+  function performReading() {
+    spreadCards = [getRandomCard(), getRandomCard(), getRandomCard()];
+    displaySpread();
+    playLEDFeedback();
+  }
+
+  function displaySpread() {
+    const spreadEl = document.getElementById('spread');
+    const cardNameEl = document.getElementById('cardName');
+    const meaningEl = document.getElementById('cardMeaning');
+    const messageEl = document.getElementById('message');
+
+    spreadEl.textContent = 'Past • Present • Future';
+    cardNameEl.textContent = spreadCards[0].name;
+    meaningEl.textContent = spreadCards[0].meaning;
+    messageEl.textContent = `[${spreadCards[0].isMajor ? 'Major' : 'Minor'}] Press side to explore deeper`;
+
+    R1.stats?.increment('readings_count');
+    if (spreadCards[0].isMajor) R1.stats?.increment('major_arcana_count');
+
+    readCard(spreadCards[0]);
+  }
+
+  function playLEDFeedback() {
+    if (spreadCards[0].isMajor) {
+      R1.blinkLED?.({ frequency: 0.5, duration: 2000, color: '#ffffff' });
+    } else {
+      R1.blinkLED?.({ frequency: 1, duration: 1500, color: '#ffe680' });
+    }
+  }
+
+  function readCard(card) {
+    const text = `${card.name}. ${card.meaning}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    if (spreadCards.length > 0) {
+      const prompt = `The tarot card "${spreadCards[0].name}" has meaning: "${spreadCards[0].meaning}". Provide a deeper, more personal interpretation in 2-3 sentences for someone seeking guidance today.`;
+      if (R1.backend?.generateText) {
+        R1.backend.generateText(prompt, (text) => {
+          R1.tts?.speak?.(text);
+          document.getElementById('message').textContent = 'Deeper insight provided';
+        });
+      }
+    }
+  }
+
+  function init() {
+    window.addEventListener('devicemotion', detectShake);
+
+    R1.input?.on?.('sideClick', handleSideClick);
+
+    document.getElementById('message').textContent = 'Ready to divine • Shake device';
+
+    R1.stats?.init?.(R1StatsConfig);
+    R1.tts?.speak?.("Welcome to Tarot Reading. Shake your device to draw cards.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

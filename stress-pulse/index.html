@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Stress Pulse</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .instruction {
+      font-size: 13px; text-align: center; color: #aaa;
+    }
+    .score {
+      font-size: 48px; font-weight: bold; text-align: center;
+      color: #64B5F6;
+    }
+    .label { font-size: 11px; color: #aaa; }
+    .metrics {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      font-size: 11px; text-align: center;
+      width: 100%;
+    }
+    .btn {
+      background: #2196F3; border: none;
+      color: white; padding: 10px 20px; border-radius: 4px;
+      cursor: pointer; min-width: 100px; min-height: 44px;
+      font-size: 13px; font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="instruction">Tap side button repeatedly for 10 seconds</div>
+    <button class="btn" id="start-btn">Start Test</button>
+    <div class="score" id="score-display">—</div>
+    <div class="label">Stress Level (1-10)</div>
+    <div class="metrics" id="metrics">Ready to test</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'stress-pulse',
+    appName: 'Stress Pulse',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let isTestingActive = false;
+    let taps = [];
+    let testStartTime = 0;
+
+    function calculateStress() {
+      if (taps.length < 2) return null;
+      const intervals = [];
+      for (let i = 1; i < taps.length; i++) {
+        intervals.push(taps[i] - taps[i-1]);
+      }
+      const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+      const variance = intervals.reduce((a, b) => a + Math.pow(b - avgInterval, 2), 0) / intervals.length;
+      const stdDev = Math.sqrt(variance);
+      const tapRate = taps.length / 10;
+      const stress = Math.min(10, Math.round((tapRate / 2 + stdDev / 20) * 10) / 10);
+      return { stress, tapRate: Math.round(tapRate * 10) / 10, stdDev: Math.round(stdDev) };
+    }
+
+    document.getElementById('start-btn').addEventListener('pointerdown', function() {
+      if (!isTestingActive) {
+        isTestingActive = true;
+        taps = [];
+        testStartTime = Date.now();
+        document.getElementById('score-display').textContent = '...';
+        document.getElementById('metrics').textContent = 'Tapping...';
+        speak('Start tapping');
+        setTimeout(() => {
+          isTestingActive = false;
+          const result = calculateStress();
+          if (result) {
+            const stress = result.stress;
+            document.getElementById('score-display').textContent = stress;
+            document.getElementById('metrics').innerHTML = `Tap rate: ${result.tapRate}/s<br>Consistency: ${result.stdDev}ms`;
+            speak('Stress level: ' + stress);
+            const storeKey = 'stress-log-' + new Date().toISOString().split('T')[0];
+            const log = R1.storageGet(storeKey) ? JSON.parse(R1.storageGet(storeKey)) : [];
+            log.push({ score: stress, time: new Date().toISOString() });
+            R1.storageSet(storeKey, JSON.stringify(log));
+            if (stress > 7) {
+              speak('You seem stressed. Try a breathing exercise.');
+              R1.setLED('red');
+              setTimeout(() => R1.setLED('off'), 2000);
+            }
+          }
+        }, 10000);
+      }
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (isTestingActive) {
+        const elapsed = Date.now() - testStartTime;
+        if (elapsed < 10000) {
+          taps.push(elapsed);
+        }
+      }
+    });
+
+    function init() {
+      document.getElementById('score-display').textContent = '—';
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

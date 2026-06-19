@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dream Log</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+    #screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .entry {
+      background: rgba(0,0,0,0.2);
+      padding: 8px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      font-size: 11px;
+    }
+    .entry-date {
+      font-size: 10px;
+      color: #aaa;
+      margin-bottom: 4px;
+    }
+    .symbols-box {
+      background: rgba(200,100,255,0.2);
+      border-left: 3px solid #DA70D6;
+      padding: 6px;
+      border-radius: 3px;
+      margin-top: 4px;
+      font-size: 10px;
+    }
+    .theme-box {
+      background: rgba(255,200,0,0.15);
+      border-left: 3px solid #FFD700;
+      padding: 8px;
+      border-radius: 4px;
+      margin-top: 8px;
+      font-size: 11px;
+    }
+    .status {
+      text-align: center;
+      font-size: 11px;
+      color: #ddd;
+      margin-top: 6px;
+    }
+    .listening {
+      text-align: center;
+      font-size: 12px;
+      margin-top: 20px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div class="header">🌙 Dream Log</div>
+    <div id="content"></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "dream-log",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const contentDiv = document.getElementById('content');
+let dreams = [];
+let waitingForVoice = null;
+let currentDreamIdx = null;
+
+async function loadDreams() {
+  try {
+    const data = await R1.storageGet('dreams');
+    dreams = data ? JSON.parse(data) : [];
+  } catch (e) {
+    dreams = [];
+  }
+}
+
+async function saveDreams() {
+  try {
+    await R1.storageSet('dreams', JSON.stringify(dreams));
+  } catch (e) {
+    console.error('Save failed:', e);
+  }
+}
+
+function isMorning() {
+  const now = new Date();
+  return now.getHours() < 10;
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
+}
+
+function renderView() {
+  if (dreams.length === 0) {
+    contentDiv.innerHTML = '<div class="status" style="margin-top:30px;">No dreams recorded yet.<br><br>Press button in the morning to log.</div>';
+    return;
+  }
+
+  let html = '';
+  dreams.slice(-8).reverse().forEach((dream, i) => {
+    html += `
+      <div class="entry">
+        <div class="entry-date">${formatDate(dream.date)}</div>
+        <div style="color:#fff; font-weight:bold; margin-bottom:2px; font-size:11px;">${dream.narrative.substring(0, 50)}</div>
+        ${dream.symbols && dream.symbols.length > 0 ? `
+          <div class="symbols-box">
+            <strong>Symbols:</strong> ${dream.symbols.map((s, i) => `${i+1}. ${s.substring(0, 20)}`).join(' | ')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  });
+
+  html += '<div class="status" style="margin-top:8px;">Button: Log | Double: Browse themes</div>';
+  contentDiv.innerHTML = html;
+}
+
+function renderListening(prompt) {
+  contentDiv.innerHTML = `
+    <div class="listening">${prompt}</div>
+    <div style="text-align:center; color:#aaa; margin-top:12px; font-size:10px;">Listening... you can speak fragments</div>
+  `;
+}
+
+async function processDream(rawRecall) {
+  if (!rawRecall || rawRecall.trim().length === 0) return;
+
+  const prompt = `You are a dream analyst. The person gave this fragmented recall: "${rawRecall}"
+
+Generate:
+1. A complete narrative (2-3 sentences) connecting these fragments
+2. Three possible symbolic meanings (one per line, brief)
+
+Format as JSON: {"narrative": "...", "symbols": ["symbol1", "symbol2", "symbol3"], "clarifyingQuestion": "one question"}`;
+
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, maxTokens: 150})
+    });
+    const data = await response.json();
+
+    let dreamData = {
+      date: new Date().toISOString(),
+      recall: rawRecall,
+      narrative: '',
+      symbols: [],
+      clarifyingQuestion: ''
+    };
+
+    try {
+      const parsed = JSON.parse(data.response);
+      dreamData = {...dreamData, ...parsed};
+    } catch (e) {
+      dreamData.narrative = data.response.substring(0, 200);
+    }
+
+    dreams.push(dreamData);
+    await saveDreams();
+
+    currentDreamIdx = dreams.length - 1;
+
+    const narrativeText = dreamData.narrative.length > 0 ? `Your dream: ${dreamData.narrative}` : 'Dream processed.';
+    await R1.speak({text: narrativeText});
+
+    if (dreamData.symbols && dreamData.symbols.length > 0) {
+      const symbolsText = `Possible symbols: ${dreamData.symbols.slice(0, 2).join(', ')}.`;
+      await R1.speak({text: symbolsText});
+    }
+
+    if (dreamData.clarifyingQuestion) {
+      await R1.speak({text: dreamData.clarifyingQuestion});
+      waitingForVoice = 'clarification';
+      renderListening('Answer the question...');
+    } else {
+      waitingForVoice = null;
+      R1.blinkLED({color: '#DA70D6', duration: 200});
+      renderView();
+    }
+  } catch (e) {
+    await R1.speak({text: 'Could not process dream. Try again.'});
+  }
+}
+
+async function recordClarification(answer) {
+  if (currentDreamIdx !== null && answer && answer.trim().length > 0) {
+    dreams[currentDreamIdx].clarification = answer;
+    await saveDreams();
+    waitingForVoice = null;
+    await R1.speak({text: 'Thank you. Dream recorded.'});
+    R1.blinkLED({color: '#667eea', duration: 150});
+    renderView();
+  }
+}
+
+async function findThemes() {
+  if (dreams.length < 14) {
+    await R1.speak({text: `You have ${dreams.length} dreams. Log 14 for theme analysis.`});
+    return;
+  }
+
+  const prompt = `Analyze these ${dreams.length} dreams for recurring themes. List symbols and themes that appear across multiple dreams:
+${dreams.map(d => `"${d.narrative.substring(0, 60)}" Symbols: ${d.symbols?.slice(0, 2).join(', ') || 'none'}`).join(' | ')}
+
+Identify 2-3 recurring themes or symbols across the dreams. What might they reveal about the dreamer's subconscious? Keep it to 3-4 sentences, warm and insightful.`;
+
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, maxTokens: 130})
+    });
+    const data = await response.json();
+
+    contentDiv.innerHTML = `<div class="theme-box"><strong>Your Dream Themes:</strong><br>${data.response}</div>`;
+    await R1.speak({text: data.response});
+    R1.blinkLED({color: '#FFD700', duration: 300});
+  } catch (e) {
+    await R1.speak({text: 'Could not analyze themes yet.'});
+  }
+}
+
+window.onPluginMessage = async function(data) {
+  if (data.type === 'voiceInput') {
+    if (waitingForVoice === 'recall') {
+      await processDream(data.text);
+    } else if (waitingForVoice === 'clarification') {
+      await recordClarification(data.text);
+    }
+  } else if (data.type === 'sideClick') {
+    if (!waitingForVoice) {
+      const hour = new Date().getHours();
+      if (hour < 10) {
+        R1.blinkLED({color: '#DA70D6', duration: 100});
+        await R1.speak({text: 'Tell me about your dream. Don\'t worry about details - just share what you remember.'});
+        waitingForVoice = 'recall';
+        renderListening('Describe your dream...');
+      } else {
+        await R1.speak({text: 'Dream log is for morning. Come back tomorrow!'});
+      }
+    }
+  } else if (data.type === 'doubleSideClick') {
+    if (dreams.length > 0) {
+      await findThemes();
+    }
+  }
+};
+
+async function init() {
+  await loadDreams();
+
+  const hour = new Date().getHours();
+  if (hour < 10 && dreams.length > 0) {
+    const lastDream = dreams[dreams.length - 1];
+    const lastDate = new Date(lastDream.date);
+    const today = new Date();
+    if (lastDate.toDateString() !== today.toDateString()) {
+      R1.blinkLED({color: '#DA70D6', duration: 150});
+      await R1.speak({text: 'Good morning! Tell me about your dream.'});
+      waitingForVoice = 'recall';
+      renderListening('Describe your dream...');
+    } else {
+      renderView();
+    }
+  } else {
+    renderView();
+  }
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Grip Power</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #1a0000; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    #duration { font-size: 44px; font-weight: bold; color: #ff6666; margin: 15px 0; }
+    .stat { font-size: 13px; margin: 6px 0; }
+    .label { color: #888; font-size: 11px; }
+    .value { color: #ff6666; font-weight: bold; }
+    .mode { font-size: 11px; color: #888; margin-top: 10px; }
+    .instructions { font-size: 10px; color: #666; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold;">Grip Power</div>
+  <div id="duration">0.0 s</div>
+  <div class="stat"><span class="label">Reps:</span> <span class="value" id="reps">0</span>/60s</div>
+  <div class="stat"><span class="label">Target:</span> <span class="value" id="target">15 s</span></div>
+  <div class="mode" id="mode">Ready</div>
+  <div class="instructions" id="inst">Long-press to grip, release to rest</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'grip-power',
+  category: 'Health',
+  metrics: ['grip_duration_ms', 'reps_per_minute', 'endurance_index', 'target_met'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    inSession: false,
+    currentGrip: false,
+    sessionStart: null,
+    sessionDuration: 60000,
+    grips: [],
+    currentGripStart: null,
+    currentGripDuration: 0,
+    targetDuration: 15000,
+    repCount: 0
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'longPressStart') {
+        startGrip();
+      } else if (msg && msg.type === 'longPressEnd') {
+        endGrip();
+      }
+    };
+
+    R1.storageGet('grip-stats', function(stats) {
+      if (stats && typeof stats === 'string') {
+        try {
+          const data = JSON.parse(stats);
+          if (data.targetDuration) {
+            state.targetDuration = data.targetDuration;
+          }
+        } catch (e) {}
+      }
+      render();
+    });
+  }
+
+  function startGrip() {
+    if (!state.inSession) {
+      state.inSession = true;
+      state.sessionStart = Date.now();
+      state.grips = [];
+      state.repCount = 0;
+      R1.tts('Start gripping. Hold as long as you can.');
+      R1.blinkLED('#ffffff', 50);
+      render();
+
+      setTimeout(function() {
+        if (state.inSession && state.currentGrip) {
+          endGrip();
+        }
+        if (state.inSession) {
+          state.inSession = false;
+          endSession();
+        }
+      }, state.sessionDuration);
+    }
+
+    state.currentGrip = true;
+    state.currentGripStart = Date.now();
+    state.currentGripDuration = 0;
+    render();
+  }
+
+  function endGrip() {
+    if (!state.currentGrip) return;
+
+    state.currentGrip = false;
+    const duration = Date.now() - state.currentGripStart;
+    state.grips.push(duration);
+    state.repCount++;
+
+    if (duration >= state.targetDuration) {
+      R1.blinkLED('#00ff00', 150);
+      R1.tts('Good grip!');
+    } else {
+      R1.blinkLED('#ffaa00', 100);
+    }
+
+    render();
+  }
+
+  function endSession() {
+    if (state.grips.length === 0) return;
+
+    const avgDuration = Math.round(state.grips.reduce((a, b) => a + b, 0) / state.grips.length);
+    const totalReps = state.repCount;
+    const repsPerMin = Math.round((totalReps / (state.sessionDuration / 1000)) * 60);
+    const targetMet = state.grips.filter(d => d >= state.targetDuration).length;
+
+    let newTarget = state.targetDuration;
+    if (targetMet >= totalReps * 0.8) {
+      newTarget = Math.round(state.targetDuration * 1.02);
+    }
+
+    R1.storageGet('grip-history', function(history) {
+      let data = [];
+      if (history && typeof history === 'string') {
+        try {
+          data = JSON.parse(history);
+        } catch (e) {}
+      }
+      data.push({
+        avgDuration: avgDuration,
+        totalReps: totalReps,
+        repsPerMin: repsPerMin,
+        targetMet: targetMet,
+        date: new Date().toISOString()
+      });
+      R1.storageSet('grip-history', JSON.stringify(data.slice(-30)));
+    });
+
+    R1.storageSet('grip-stats', JSON.stringify({
+      targetDuration: newTarget,
+      lastAvg: avgDuration
+    }));
+
+    state.targetDuration = newTarget;
+    R1.tts('Session complete. ' + totalReps + ' grips. ' + targetMet + ' met your target.');
+  }
+
+  function render() {
+    const duration = document.getElementById('duration');
+    const reps = document.getElementById('reps');
+    const target = document.getElementById('target');
+    const mode = document.getElementById('mode');
+    const inst = document.getElementById('inst');
+
+    if (state.currentGrip) {
+      state.currentGripDuration = Date.now() - state.currentGripStart;
+      duration.textContent = (state.currentGripDuration / 1000).toFixed(1) + ' s';
+      duration.style.color = state.currentGripDuration >= state.targetDuration ? '#00ff00' : '#ff6666';
+      mode.textContent = 'GRIPPING';
+    } else {
+      mode.textContent = state.inSession ? 'REST' : 'Ready';
+    }
+
+    reps.textContent = state.repCount;
+    target.textContent = (state.targetDuration / 1000).toFixed(1) + ' s';
+    inst.textContent = state.inSession ? 'Long-press to grip again' : 'Long-press to start session';
+  }
+
+  setInterval(function() {
+    if (state.currentGrip) {
+      render();
+    }
+  }, 50);
+
+  init();
+})();
+</script>
+</body>
+</html>

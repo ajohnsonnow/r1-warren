@@ -308,6 +308,10 @@ function setLED(color) {
   document.documentElement.style.border = `5px solid ${color}`;
 }
 
+function speak(text) {
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+}
+
 function updateLED(dt) {
   if (gameState === STATE_DEAD) { setLED('#000'); return; }
   if (gameState === STATE_WIN)  { setLED('#1D9E75'); return; }
@@ -1176,46 +1180,48 @@ function startGame() {
 // ─── INPUT HANDLING ───────────────────────────────────────────────────────────
 // PTT tap / double-tap
 function onSideClick() {
-  if (gameState === STATE_TITLE) { startGame(); return; }
-  if (gameState === STATE_WIN)   { restartGame(); return; }
+  if (gameState === STATE_TITLE) { startGame(); speak('Game started!'); return; }
+  if (gameState === STATE_WIN)   { restartGame(); speak('Restarting.'); return; }
 
   const now = performance.now();
   if (gameState === STATE_PLAYING) {
     if (now - pttLast < 300) {
-      // double-tap: pause
       gameState = STATE_PAUSED; pauseIdx = 0;
-      pttLast = 0; return;
+      pttLast = 0; speak('Paused. ' + PAUSE_ITEMS[pauseIdx]); return;
     }
     pttLast = now;
     shoot();
     return;
   }
   if (gameState === STATE_PAUSED) {
-    // confirm selected item
     const item = PAUSE_ITEMS[pauseIdx];
-    if (item === 'RESUME')  { gameState = STATE_PLAYING; }
-    else if (item === 'RESTART') { restartGame(); }
-    else if (item === 'QUIT')    { gameState = STATE_TITLE; }
+    if (item === 'RESUME')  { gameState = STATE_PLAYING; speak('Resumed.'); }
+    else if (item === 'RESTART') { restartGame(); speak('Restarting.'); }
+    else if (item === 'QUIT')    { gameState = STATE_TITLE; speak('Quit.'); }
   }
 }
 
 function onLongPressStart() {
-  if (gameState === STATE_PLAYING) tryUseDoor();
+  if (gameState === STATE_PLAYING) { tryUseDoor(); speak('Open door.'); }
 }
 
 function onScrollUp() {
   if (gameState === STATE_PLAYING) {
     player.angle -= ROT_SPEED;
+    speak('Left');
   } else if (gameState === STATE_PAUSED) {
     pauseIdx = (pauseIdx - 1 + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
+    speak(PAUSE_ITEMS[pauseIdx]);
   }
 }
 
 function onScrollDown() {
   if (gameState === STATE_PLAYING) {
     player.angle += ROT_SPEED;
+    speak('Right');
   } else if (gameState === STATE_PAUSED) {
     pauseIdx = (pauseIdx + 1) % PAUSE_ITEMS.length;
+    speak(PAUSE_ITEMS[pauseIdx]);
   }
 }
 
@@ -1254,12 +1260,13 @@ try {
 // Keyboard fallback for dev testing
 window.addEventListener('keydown', function(e) {
   if (e.key === 'ArrowUp' || e.key === 'w') tiltForward = 1;
-  if (e.key === 'ArrowDown' || e.key === 's') tiltForward = -1;
-  if (e.key === 'ArrowLeft' || e.key === 'a') onScrollUp();
-  if (e.key === 'ArrowRight' || e.key === 'd') onScrollDown();
-  if (e.key === ' ') { onSideClick(); }
-  if (e.key === 'e' || e.key === 'f') onLongPressStart();
-  if (e.key === 'q') { player.fireMode = (player.fireMode+1)%2; }
+  else if (e.key === 'ArrowDown' || e.key === 's') tiltForward = -1;
+  else if (e.key === 'ArrowLeft' || e.key === 'a') onScrollUp();
+  else if (e.key === 'ArrowRight' || e.key === 'd') onScrollDown();
+  else if (e.key === ' ') { onSideClick(); }
+  else if (e.key === 'e' || e.key === 'f') onLongPressStart();
+  else if (e.key === 'q') { player.fireMode = (player.fireMode+1)%2; }
+  else { speak(gameState === STATE_TITLE ? 'Press PTT to start.' : 'Use arrows to move.'); }
 });
 window.addEventListener('keyup', function(e) {
   if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'ArrowDown' || e.key === 's') tiltForward = 0;

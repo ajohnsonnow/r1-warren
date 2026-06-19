@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Math Visualizer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #05060a; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#cv { margin-top: 8px; }
+#name { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #8fd6c0; margin-top: 4px; }
+#desc { font-size: 11px; color: #8a96a6; margin-top: 2px; padding: 0 16px; text-align: center; }
+#hint { position: absolute; bottom: 6px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="cv" width="240" height="200"></canvas>
+<div id="name">Sine Wave</div>
+<div id="desc">y = sin(x)</div>
+<div id="hint">scroll = viz · PTT = speak name</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'math-visualizer', appName: 'Math Visualizer', appIcon: '📈' };
+(function(){"use strict";
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const $name = document.getElementById('name');
+  const $desc = document.getElementById('desc');
+  const VIZ = ['Sine Wave','Circle','Parabola','Fibonacci Spiral','Prime Dots','Mandelbrot'];
+  let v = 0, t = 0, listening = false;
+
+  function isPrime(n){
+    if(n<2) return false;
+    for(let i=2;i*i<=n;i++)
+      if(n%i===0) return false;
+    return true;
+  }
+
+  function draw(){
+    ctx.fillStyle = '#05060a';
+    ctx.fillRect(0,0,240,200);
+    t += 0.04;
+    if (v === 0) {
+      ctx.strokeStyle = '#6ea8fe'; ctx.lineWidth = 2; ctx.beginPath();
+      for (let x=0;x<240;x++){ const y = 100 + Math.sin((x/30) + t)*45; if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+      ctx.stroke();
+    } else if (v === 1) {
+      const r = 50 + Math.sin(t)*12;
+      ctx.strokeStyle = '#6ea8fe'; ctx.lineWidth = 2;
+      for (let k=0;k<3;k++){ ctx.beginPath(); ctx.arc(120,100,r+k*12,0,Math.PI*2); ctx.globalAlpha = 1-k*0.3; ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    } else if (v === 2) {
+      ctx.strokeStyle = '#8fd6c0'; ctx.lineWidth = 2; ctx.beginPath();
+      for (let x=0;x<240;x++){ const nx = (x-120)/20; const y = 100 + nx*nx*2 + Math.sin(t)*5; if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+      ctx.stroke();
+    } else if (v === 3) {
+      let a=0, b=1; let x=120, y=100; let ang = t*0.3;
+      ctx.strokeStyle = '#e8d090'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x,y);
+      for (let i=0;i<10;i++){ const len = b; ang += Math.PI/2; x += Math.cos(ang)*len*0.3; y += Math.sin(ang)*len*0.3; ctx.lineTo(x,y); const c=a+b; a=b; b=c; }
+      ctx.stroke();
+    } else if (v === 4) {
+      ctx.fillStyle = '#e24b4a';
+      for (let n=2;n<200;n++){ if(!isPrime(n)) continue; const idx = n; const ang = idx*0.5; const rr = Math.sqrt(idx)*6; const px = 120+Math.cos(ang)*rr; const py = 100+Math.sin(ang)*rr; ctx.beginPath(); ctx.arc(px,py,2,0,Math.PI*2); ctx.fill(); }
+    } else {
+      const minX=-2, maxX=1, minY=-1.2, maxY=1.2;
+      const img = ctx.createImageData(240,200);
+      for (let py=0;py<200;py++){ for (let px=0;px<240;px++){
+        const cx = minX + (px/240)*(maxX-minX);
+        const cy = minY + (py/200)*(maxY-minY);
+        let zx=0,zy=0,i=0;
+        while (zx*zx+zy*zy<4 && i<30){ const xt=zx*zx-zy*zy+cx; zy=2*zx*zy+cy; zx=xt; i++; }
+        const o=(py*240+px)*4;
+        if (i===30){ img.data[o]=5; img.data[o+1]=6; img.data[o+2]=10; }
+        else { const h=i/30; img.data[o]=h*40; img.data[o+1]=h*120+20; img.data[o+2]=h*220+30; }
+        img.data[o+3]=255;
+      }}
+      ctx.putImageData(img,0,0);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  function render(){ $name.textContent = VIZ[v]; const descs=['y = sin(x)','r = 50 + pulse','y = x²','golden growth','primes on spiral','z² + c']; $desc.textContent = descs[v]; }
+
+  document.addEventListener('scrollUp',   function(){ v = (v + VIZ.length - 1) % VIZ.length; render(); });
+  document.addEventListener('scrollDown', function(){ v = (v + 1) % VIZ.length; render(); });
+  document.addEventListener('sideClick', function(){ speak(VIZ[v]); });
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t2 = (data.transcript || '').toLowerCase();
+      const f = VIZ.findIndex(function(n){ return t2.indexOf(n.toLowerCase().split(' ')[0]) >= 0; });
+      if (f >= 0) { v = f; render(); speak(VIZ[v]); } else speak('Try sine, parabola, fibonacci, primes, mandelbrot.');
+    }
+  };
+  document.addEventListener('longPressStart', function(){ listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){} });
+  render();
+})();
+</script>
+</body>
+</html>

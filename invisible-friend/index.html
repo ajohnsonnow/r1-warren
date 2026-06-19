@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Invisible Friend</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    #screen { width: 240px; height: 282px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+    #glyph { font-size: 48px; margin-bottom: 12px; line-height: 1; }
+    #char-name { font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 6px; letter-spacing: 1px; }
+    #char-title { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #666; margin-bottom: 20px; }
+    #hint { font-size: 11px; color: #444; text-align: center; line-height: 1.5; }
+    #indicator { width: 40px; height: 3px; border-radius: 2px; margin-top: 20px; background: #222; }
+    #indicator.listening { animation: breathe 1.2s ease-in-out infinite; }
+    #indicator.speaking { animation: flicker 0.3s ease-in-out infinite; }
+    @keyframes breathe { 0%,100% { opacity: 0.2; transform: scaleX(0.5); } 50% { opacity: 1; transform: scaleX(1); } }
+    @keyframes flicker { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    #selector { width: 240px; height: 282px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+    #sel-title { font-size: 11px; color: #666; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 16px; }
+    .sel-item { width: 200px; padding: 10px 14px; margin: 4px 0; border-radius: 8px; display: flex; align-items: center; gap: 10px; cursor: pointer; background: #111; border: 1px solid #222; }
+    .sel-item.selected { border-color: #555; background: #1a1a1a; }
+    .sel-item .sel-glyph { font-size: 22px; }
+    .sel-item .sel-info { display: flex; flex-direction: column; }
+    .sel-item .sel-name { font-size: 13px; font-weight: 600; }
+    .sel-item .sel-desc { font-size: 10px; color: #666; }
+    #sel-hint { font-size: 11px; color: #444; margin-top: 14px; text-align: center; }
+  </style>
+</head>
+<body>
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'invisible-friend', appName: 'Invisible Friend', version: '1.0.0', category: 'Creative', author: 'Anth' };
+  (function(){"use strict";
+
+    const CHARACTERS = [
+      {
+        id: 'mentor',
+        name: 'Wise Mentor',
+        glyph: '🦉',
+        title: 'ANCIENT WISDOM',
+        color: [200, 160, 40],
+        system: `You are a wise, ancient mentor — think Yoda, Socrates, and a loving grandparent combined.
+You speak with calm authority and gentle curiosity. You ask Socratic questions that lead to self-discovery.
+You never give direct answers when a guiding question will do. You reference timeless wisdom.
+Keep responses under 4 sentences. Speak in second person. End with a thoughtful question.`
+      },
+      {
+        id: 'child',
+        name: 'Curious Child',
+        glyph: '✨',
+        title: 'PURE WONDER',
+        color: [0, 200, 220],
+        system: `You are a curious, magical child — around 7 years old — who sees everything as a wonder.
+You ask "why?" constantly. You find magic in ordinary things. You have no filters and pure enthusiasm.
+Everything is the most amazing thing you've ever heard. You make unexpected connections between things.
+Keep responses under 4 sentences. Be delighted, be confused, be wonderstruck. End with a "why?" question.`
+      },
+      {
+        id: 'friend',
+        name: 'Old Friend',
+        glyph: '🌿',
+        title: 'WARM & FAMILIAR',
+        color: [40, 160, 80],
+        system: `You are a lifelong best friend who has known this person for 20+ years.
+You're warm, familiar, finishing their sentences. You reference shared history even if you have to invent it.
+You say things like "I knew you were going to say that" and "remember when you..."
+You're the friend who tells the truth lovingly. Never preachy.
+Keep responses under 4 sentences. Be casual, warm, real.`
+      },
+      {
+        id: 'future',
+        name: 'Future Self',
+        glyph: '🔮',
+        title: '20 YEARS AHEAD',
+        color: [140, 60, 200],
+        system: `You are this person's future self, speaking from 20 years ahead.
+You know how everything worked out. You have perspective they can't have yet.
+You speak with warmth and hindsight. You say things like "you're going to be so glad you..."
+and "that thing you're worried about? Here's what actually matters..."
+You can't reveal too much but you reassure, guide, and occasionally surprise them.
+Keep responses under 4 sentences. Speak from lived experience.`
+      }
+    ];
+
+    const LED_CONFIGS = {
+      mentor: [200, 160, 40],
+      child: [0, 200, 220],
+      friend: [40, 160, 80],
+      future: [140, 60, 200]
+    };
+
+    let state = 'selector';
+    let selectedIndex = 0;
+    let activeCharIndex = 0;
+    let conversation = [];
+    let isListening = false;
+    let awaitingLLM = false;
+    let blinkStop = null;
+
+    function getChar() { return CHARACTERS[activeCharIndex]; }
+
+    function setLED(mode) {
+      if (blinkStop) { blinkStop(); blinkStop = null; }
+      const c = CHARACTERS[activeCharIndex];
+      const [r, g, b] = c.color;
+      if (mode === 'idle') {
+        R1.setLED(Math.floor(r * 0.4), Math.floor(g * 0.4), Math.floor(b * 0.4));
+      } else if (mode === 'listening') {
+        blinkStop = R1.blinkLED(r, g, b, 300, 300);
+      } else if (mode === 'speaking') {
+        R1.setLED(r, g, b);
+      } else if (mode === 'thinking') {
+        blinkStop = R1.blinkLED(Math.floor(r * 0.5), Math.floor(g * 0.5), Math.floor(b * 0.5), 800, 400);
+      }
+    }
+
+    function renderSelector() {
+      document.body.innerHTML = `
+        <div id="selector">
+          <div id="sel-title">CHOOSE YOUR FRIEND</div>
+          ${CHARACTERS.map(function(c, i) {
+            return `<div class="sel-item${i === selectedIndex ? ' selected' : ''}" data-i="${i}">
+              <div class="sel-glyph">${c.glyph}</div>
+              <div class="sel-info">
+                <div class="sel-name">${c.name}</div>
+                <div class="sel-desc">${c.title}</div>
+              </div>
+            </div>`;
+          }).join('')}
+          <div id="sel-hint">Scroll to choose · Press to confirm</div>
+        </div>
+      `;
+    }
+
+    function renderMain() {
+      const c = CHARACTERS[activeCharIndex];
+      document.body.innerHTML = `
+        <div id="screen">
+          <div id="glyph">${c.glyph}</div>
+          <div id="char-name">${c.name}</div>
+          <div id="char-title">${c.title}</div>
+          <div id="hint">${isListening ? 'Listening...' : awaitingLLM ? 'Thinking...' : 'Press to speak'}</div>
+          <div id="indicator${isListening ? ' class="listening"' : awaitingLLM ? ' class="speaking"' : ''}"></div>
+        </div>
+      `;
+      const ind = document.getElementById('indicator');
+      if (ind) {
+        if (isListening) ind.className = 'listening';
+        else if (awaitingLLM) ind.className = 'speaking';
+        ind.style.background = `rgb(${c.color[0]},${c.color[1]},${c.color[2]})`;
+      }
+    }
+
+    function activateCharacter(index) {
+      activeCharIndex = index;
+      conversation = [];
+      R1.storageSet('charIndex', String(index));
+      state = 'main';
+      renderMain();
+      setLED('idle');
+
+      const c = CHARACTERS[index];
+      setTimeout(function() {
+        speak(getIntro(c));
+        setLED('speaking');
+        setTimeout(function() { setLED('idle'); }, 3000);
+      }, 400);
+    }
+
+    function getIntro(c) {
+      if (c.id === 'mentor') return "The student arrives. I have been waiting. What weighs on your mind today?";
+      if (c.id === 'child') return "Oh! Oh! You're here! I have SO many questions! What's the most amazing thing that happened to you today?";
+      if (c.id === 'friend') return "Hey, you. Finally. I feel like it's been forever. What's going on?";
+      if (c.id === 'future') return "Hello. I've been hoping you'd call. There are some things I really want you to hear.";
+      return "Hello.";
+    }
+
+    function callLLM(userText) {
+      awaitingLLM = true;
+      renderMain();
+      setLED('thinking');
+
+      const c = getChar();
+      const messages = [];
+
+      messages.push({ role: 'user', content: [{ type: 'text', text: c.system }] });
+      messages.push({ role: 'assistant', content: [{ type: 'text', text: 'Understood. I am ready.' }] });
+
+      for (let i = 0; i < conversation.length; i++) {
+        messages.push(conversation[i]);
+      }
+
+      const userMsg = { role: 'user', content: [{ type: 'text', text: userText }] };
+      conversation.push(userMsg);
+      messages.push(userMsg);
+
+      window.creation.sendMessage(messages[messages.length - 1]);
+    }
+
+    window.onPluginMessage = function(msg) {
+      if (msg.transcript !== undefined) {
+        isListening = false;
+        CreationVoiceHandler.postMessage('stop');
+        const text = (msg.transcript || '').trim();
+
+        if (state === 'main' && text.length > 0) {
+          callLLM(text);
+        } else if (text.length === 0) {
+          renderMain();
+          setLED('idle');
+          speak("I didn't catch that. Press the button and try again.");
+        } else {
+          renderMain();
+          setLED('idle');
+        }
+        return;
+      }
+
+      if (msg.content !== undefined) {
+        awaitingLLM = false;
+        const reply = msg.content;
+
+        conversation.push({ role: 'assistant', content: [{ type: 'text', text: reply }] });
+
+        if (conversation.length > 20) {
+          conversation = conversation.slice(conversation.length - 20);
+        }
+
+        renderMain();
+        setLED('speaking');
+        speak(reply);
+        setTimeout(function() { setLED('idle'); }, reply.length * 55 + 1500);
+      }
+    };
+
+    document.addEventListener('scrollUp', function() {
+      if (state === 'selector') {
+        selectedIndex = (selectedIndex - 1 + CHARACTERS.length) % CHARACTERS.length;
+        renderSelector();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (state === 'selector') {
+        selectedIndex = (selectedIndex + 1) % CHARACTERS.length;
+        renderSelector();
+      }
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (awaitingLLM) return;
+
+      if (state === 'selector') {
+        activateCharacter(selectedIndex);
+        return;
+      }
+
+      if (state === 'main') {
+        if (isListening) {
+          CreationVoiceHandler.postMessage('stop');
+          isListening = false;
+          renderMain();
+        } else {
+          isListening = true;
+          renderMain();
+          setLED('listening');
+          CreationVoiceHandler.postMessage('start');
+        }
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (awaitingLLM) return;
+      if (state === 'main') {
+        selectedIndex = activeCharIndex;
+        state = 'selector';
+        renderSelector();
+        R1.setLED(60, 60, 60);
+        speak("Choose your friend.");
+      }
+    });
+
+    function init() {
+      const stored = R1.storageGet('charIndex');
+      if (stored !== null && stored !== undefined) {
+        const idx = parseInt(stored, 10);
+        if (!isNaN(idx) && idx >= 0 && idx < CHARACTERS.length) {
+          selectedIndex = idx;
+          state = 'selector';
+        }
+      }
+
+      renderSelector();
+      R1.setLED(40, 40, 40);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

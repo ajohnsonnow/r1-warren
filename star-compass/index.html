@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Star Compass</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #0ff; }
+		canvas { display: block; width: 100%; height: 100%; }
+		#info { position: absolute; top: 10px; left: 10px; font-size: 12px; z-index: 1; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+	<div id="info"></div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'star-compass',
+	features: ['orientation', 'motion', 'led']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+canvas.width = 240;
+canvas.height = 282;
+
+let azimuth = 0;
+let altitude = 0;
+let nearStar = null;
+let lastLED = { r: 0, g: 0, b: 200 };
+
+const stars = [
+	{ name: 'Sirius', ra: 101.29, dec: -16.71 },
+	{ name: 'Canopus', ra: 95.99, dec: -52.70 },
+	{ name: 'Rigil Kentaurus', ra: 219.90, dec: -60.83 },
+	{ name: 'Arcturus', ra: 213.92, dec: 19.19 },
+	{ name: 'Vega', ra: 279.23, dec: 38.79 },
+	{ name: 'Capella', ra: 79.17, dec: 45.99 },
+	{ name: 'Rigel', ra: 78.63, dec: -8.20 },
+	{ name: 'Procyon', ra: 114.83, dec: 5.23 },
+	{ name: 'Betelgeuse', ra: 88.79, dec: 7.41 },
+	{ name: 'Altair', ra: 297.70, dec: 8.87 },
+	{ name: 'Aldebaran', ra: 68.98, dec: 16.50 },
+	{ name: 'Antares', ra: 246.18, dec: -26.43 },
+	{ name: 'Spica', ra: 201.30, dec: -11.16 },
+	{ name: 'Pollux', ra: 116.33, dec: 28.03 },
+	{ name: 'Fomalhaut', ra: 344.41, dec: -29.62 }
+];
+
+function findNearestStar(az, alt) {
+	let nearest = null;
+	let minDist = 999;
+	stars.forEach(star => {
+		const angularDistance = Math.sqrt((az - star.ra) ** 2 + (alt - star.dec) ** 2);
+		if (angularDistance < minDist) {
+			minDist = angularDistance;
+			nearest = { star: star, distance: angularDistance };
+		}
+	});
+	return minDist < 10 ? nearest : null;
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+
+	ctx.strokeStyle = '#0f0';
+	ctx.lineWidth = 2;
+	ctx.beginPath();
+	ctx.arc(120, 140, 80, 0, Math.PI * 2);
+	ctx.stroke();
+
+	for (let i = 0; i < 8; i++) {
+		const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+		const x = 120 + Math.cos(angle) * 80;
+		const y = 140 + Math.sin(angle) * 80;
+		const x2 = 120 + Math.cos(angle) * 88;
+		const y2 = 140 + Math.sin(angle) * 88;
+		ctx.strokeStyle = '#0f0';
+		ctx.lineWidth = 1;
+		ctx.beginPath();
+		ctx.moveTo(x, y);
+		ctx.lineTo(x2, y2);
+		ctx.stroke();
+	}
+
+	const pointerAngle = (azimuth - 90) * Math.PI / 180;
+	const px = 120 + Math.cos(pointerAngle) * 60;
+	const py = 140 + Math.sin(pointerAngle) * 60;
+	ctx.strokeStyle = '#ff0';
+	ctx.lineWidth = 3;
+	ctx.beginPath();
+	ctx.moveTo(120, 140);
+	ctx.lineTo(px, py);
+	ctx.stroke();
+
+	ctx.fillStyle = '#fff';
+	ctx.font = 'bold 14px Arial';
+	ctx.textAlign = 'center';
+	ctx.fillText('N', 120, 70);
+	ctx.fillText('E', 180, 145);
+	ctx.fillText('S', 120, 210);
+	ctx.fillText('W', 60, 145);
+
+	infoDiv.innerHTML = `Az: ${Math.round(azimuth)}°<br>Alt: ${Math.round(altitude)}°`;
+	if (nearStar) {
+		infoDiv.innerHTML += `<br><span style="color: #ff0;">${nearStar.star.name}</span>`;
+	}
+}
+
+function animate() {
+	render();
+	requestAnimationFrame(animate);
+}
+
+function handleOrientation(e) {
+	azimuth = e.alpha ?? 0;
+	const beta = e.beta ?? 0;
+	altitude = beta;
+
+	nearStar = findNearestStar(azimuth, altitude);
+	if (nearStar) {
+		R1.blinkLED(0, 150, 255, 50);
+	}
+}
+
+function handleMotion(e) {
+	const beta = e.accelerationIncludingGravity?.z ?? 0;
+	altitude = Math.atan2(beta, Math.sqrt((e.accelerationIncludingGravity?.x ** 2) + (e.accelerationIncludingGravity?.y ** 2))) * 180 / Math.PI;
+}
+
+function init() {
+	window.addEventListener('deviceorientation', handleOrientation);
+	window.addEventListener('devicemotion', handleMotion);
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Habit Seed</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #080f08; color: #e8f0e8;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      user-select: none; -webkit-user-select: none;
+    }
+
+    #top-bar {
+      width: 240px; height: 28px; background: #050c05;
+      border-bottom: 1px solid #1a2e1a;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    #top-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+      text-transform: uppercase; color: #5a8a5a;
+    }
+
+    #main {
+      flex: 1; width: 240px;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: flex-start; padding: 10px 14px 6px;
+      gap: 6px;
+    }
+
+    #state-icon {
+      font-size: 30px; margin-top: 4px; line-height: 1;
+    }
+
+    #habit-name {
+      font-size: 15px; font-weight: 700; color: #7ee87e;
+      text-align: center; max-width: 210px;
+      word-wrap: break-word; line-height: 1.25;
+      min-height: 20px;
+    }
+
+    #status-msg {
+      font-size: 10px; color: #8aaa8a; text-align: center;
+      min-height: 14px; line-height: 1.3;
+    }
+
+    #chain-area {
+      width: 220px; margin-top: 4px;
+    }
+
+    #chain-dots {
+      display: flex; flex-wrap: wrap; gap: 3px;
+      justify-content: center;
+    }
+
+    .dot {
+      width: 22px; height: 22px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700;
+      border: 1px solid #2a4a2a;
+    }
+    .dot.done { background: #2d6a2d; color: #a0f0a0; border-color: #3a8a3a; }
+    .dot.today-done { background: #3a8a3a; color: #c8ffc8; border-color: #5aaa5a;
+      box-shadow: 0 0 6px rgba(100,255,100,0.4); }
+    .dot.pending { background: #0f1e0f; color: #3a5a3a; border-color: #1a3a1a; }
+
+    #day-count {
+      font-size: 10px; color: #6a8a6a; text-align: center; margin-top: 4px;
+    }
+
+    #bottom-hint {
+      width: 240px; height: 24px; background: #050c05;
+      border-top: 1px solid #1a2e1a; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #hint-text {
+      font-size: 8px; color: #5a7a5a; letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div id="top-bar"><div id="top-label">🌱 Habit Seed</div></div>
+
+  <div id="main">
+    <div id="state-icon">🌱</div>
+    <div id="habit-name">Loading…</div>
+    <div id="status-msg"></div>
+    <div id="chain-area">
+      <div id="chain-dots"></div>
+      <div id="day-count"></div>
+    </div>
+  </div>
+
+  <div id="bottom-hint"><div id="hint-text">PTT = start</div></div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'habit-seed', appName: 'Habit Seed', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function() { "use strict";
+
+    // ─── STATE MACHINE ────────────────────────────────────────────────────────
+    const STATE = {
+      SETUP: 'setup',
+      LISTENING: 'listening',
+      WAITING_LLM: 'waiting_llm',
+      CHECKIN: 'checkin',
+      EXPAND: 'expand'
+    };
+
+    let state = STATE.SETUP;
+    let habit = null;      // { name, seed, createdDate, log: [{date,done}], expanded }
+    let ledCleanup = null;
+
+    // ─── DOM REFS ─────────────────────────────────────────────────────────────
+    const $icon       = document.getElementById('state-icon');
+    const $name       = document.getElementById('habit-name');
+    const $status     = document.getElementById('status-msg');
+    const $dots       = document.getElementById('chain-dots');
+    const $dayCount   = document.getElementById('day-count');
+    const $hint       = document.getElementById('hint-text');
+
+    // ─── UTILS ────────────────────────────────────────────────────────────────
+    function today() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function stopLED() {
+      if (ledCleanup) { try { ledCleanup(); } catch (_) {} ledCleanup = null; }
+    }
+
+    function setStateDisplay(icon, name, status, hint) {
+      $icon.textContent = icon;
+      $name.textContent = name;
+      $status.textContent = status;
+      $hint.textContent = hint;
+    }
+
+    // ─── CHAIN DOTS ───────────────────────────────────────────────────────────
+    function renderChain() {
+      $dots.innerHTML = '';
+      if (!habit) { $dayCount.textContent = ''; return; }
+
+      const log = habit.log || [];
+      const todayStr = today();
+      const doneSet = new Set(log.filter(e => e.done).map(e => e.date));
+      const totalDone = doneSet.size;
+
+      for (let i = 0; i < 21; i++) {
+        const div = document.createElement('div');
+        div.className = 'dot';
+
+        if (i < log.length) {
+          const entry = log[i];
+          const isToday = (entry.date === todayStr);
+          if (entry.done) {
+            div.classList.add(isToday ? 'today-done' : 'done');
+            div.textContent = '●';
+          } else {
+            div.classList.add('pending');
+            div.textContent = '○';
+          }
+        } else {
+          div.classList.add('pending');
+          div.textContent = '○';
+        }
+        $dots.appendChild(div);
+      }
+
+      $dayCount.textContent = 'Day ' + totalDone + ' / 21';
+    }
+
+    // ─── STORAGE ──────────────────────────────────────────────────────────────
+    async function loadHabit() {
+      habit = await R1.storageGet('habit-seed-v1') || null;
+    }
+
+    async function saveHabit() {
+      await R1.storageSet('habit-seed-v1', habit);
+    }
+
+    // ─── TRANSITIONS ──────────────────────────────────────────────────────────
+    function goSetup() {
+      state = STATE.SETUP;
+      stopLED();
+      R1.setLED('teal');
+      setStateDisplay(
+        '🌱',
+        'Plant a Habit',
+        'Your 2-minute habit awaits.',
+        'PTT = describe your habit'
+      );
+      $dots.innerHTML = '';
+      $dayCount.textContent = '';
+      R1.speak('What habit do you want to plant? The 2-minute rule: if it takes more than 2 minutes, we shrink it.');
+    }
+
+    function goListening() {
+      state = STATE.LISTENING;
+      stopLED();
+      ledCleanup = R1.blinkLED('blue', { intervalMs: 400, count: 20 });
+      setStateDisplay('🎤', 'Listening…', 'Describe your habit goal', 'Speak now…');
+      try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+    }
+
+    function goWaitingLLM() {
+      state = STATE.WAITING_LLM;
+      stopLED();
+      ledCleanup = R1.blinkLED('amber', { intervalMs: 500, count: 30 });
+      setStateDisplay('⏳', 'Thinking…', 'Finding your 2-minute seed', '');
+    }
+
+    function goCheckin() {
+      state = STATE.CHECKIN;
+      stopLED();
+
+      const todayStr = today();
+      const doneToday = habit.log && habit.log.find(e => e.date === todayStr && e.done);
+      const totalDone = habit.log ? habit.log.filter(e => e.done).length : 0;
+
+      if (doneToday) {
+        R1.setLED('green');
+      } else {
+        R1.setLED('blue');
+      }
+
+      const seedShort = habit.seed ? habit.seed.slice(0, 60) : habit.name;
+      setStateDisplay(
+        doneToday ? '✅' : '🌿',
+        habit.name.slice(0, 30),
+        seedShort,
+        doneToday ? 'PTT = did it · scroll = not yet' : 'PTT = did it! · scroll = not yet'
+      );
+      renderChain();
+    }
+
+    function goExpand() {
+      state = STATE.EXPAND;
+      stopLED();
+      ledCleanup = R1.blinkLED('green', { intervalMs: 300, count: 6 });
+      setStateDisplay('🌳', '21 Days!', 'Ready to grow. Double-click to expand.', '2×PTT = propose next step');
+    }
+
+    // ─── LLM FLOWS ────────────────────────────────────────────────────────────
+    async function requestSeed(habitDesc) {
+      goWaitingLLM();
+
+      const prompt = 'The user wants to build this habit: "' + habitDesc + '". Apply the 2-minute rule. Give ONLY the 2-minute version as a single short action sentence starting with "Every day,". Do not explain, do not add extra sentences. Example: "Every day, put on your workout shoes. That\'s it."';
+
+      try {
+        const result = await R1.sendToLLM(prompt, { speak: false });
+        const seed = (result || '').trim() || ('Every day, spend 2 minutes on: ' + habitDesc + '.');
+
+        habit = {
+          name: habitDesc.slice(0, 40),
+          seed: seed,
+          createdDate: today(),
+          log: [],
+          expanded: false
+        };
+        await saveHabit();
+
+        setStateDisplay('🌱', habit.name, seed.slice(0, 80), '');
+        stopLED();
+        R1.setLED('green');
+
+        await R1.speak('Your 2-minute habit seed: ' + seed);
+
+        // Add today automatically as the starting point, not done yet
+        habit.log.push({ date: today(), done: false });
+        await saveHabit();
+
+        goCheckin();
+      } catch (_) {
+        const seed = 'Every day, spend 2 minutes on: ' + habitDesc + '.';
+        habit = {
+          name: habitDesc.slice(0, 40),
+          seed: seed,
+          createdDate: today(),
+          log: [],
+          expanded: false
+        };
+        habit.log.push({ date: today(), done: false });
+        await saveHabit();
+        await R1.speak('Your habit seed: ' + seed);
+        goCheckin();
+      }
+    }
+
+    async function requestExpansion() {
+      goWaitingLLM();
+      setStateDisplay('🌳', habit.name, 'Proposing 5-minute upgrade…', '');
+
+      const totalDone = habit.log ? habit.log.filter(e => e.done).length : 0;
+      const prompt = 'The user completed 21 days of this 2-minute habit: "' + habit.seed + '". Propose a natural 5-minute expansion in ONE short sentence starting with "Now try:". Do not explain further.';
+
+      try {
+        const result = await R1.sendToLLM(prompt, { speak: false });
+        const expansion = (result || '').trim() || 'Now try: extend to 5 minutes each day.';
+        habit.expanded = true;
+        await saveHabit();
+        await R1.speak('You did it! ' + expansion);
+        setStateDisplay('🌳', habit.name, expansion.slice(0, 80), '');
+        stopLED();
+        R1.setLED('green');
+      } catch (_) {
+        await R1.speak('Amazing! You built a 21-day chain. Try extending to 5 minutes now.');
+        stopLED();
+        R1.setLED('green');
+        goCheckin();
+      }
+    }
+
+    // ─── CHECK-IN ACTIONS ─────────────────────────────────────────────────────
+    async function markDone() {
+      if (!habit) return;
+
+      const todayStr = today();
+      if (!habit.log) habit.log = [];
+
+      const existing = habit.log.find(e => e.date === todayStr);
+      if (existing) {
+        existing.done = true;
+      } else {
+        habit.log.push({ date: todayStr, done: true });
+      }
+      // Cap at 21 entries
+      habit.log = habit.log.slice(-21);
+      await saveHabit();
+
+      stopLED();
+      ledCleanup = R1.blinkLED('green', { intervalMs: 200, count: 4 });
+
+      const totalDone = habit.log.filter(e => e.done).length;
+      await R1.speak('Yes! Day ' + totalDone + ' done. Keep growing.');
+
+      if (totalDone >= 21 && !habit.expanded) {
+        goExpand();
+      } else {
+        goCheckin();
+      }
+    }
+
+    async function markNotYet() {
+      if (!habit) return;
+
+      const todayStr = today();
+      if (!habit.log) habit.log = [];
+
+      const existing = habit.log.find(e => e.date === todayStr);
+      if (!existing) {
+        habit.log.push({ date: todayStr, done: false });
+        habit.log = habit.log.slice(-21);
+        await saveHabit();
+      }
+
+      stopLED();
+      R1.setLED('blue');
+      const totalDone = habit.log.filter(e => e.done).length;
+      await R1.speak('No worries. Day ' + totalDone + ' continues. Come back later.');
+      goCheckin();
+    }
+
+    // ─── PLUGIN MESSAGE DISPATCHER ────────────────────────────────────────────
+    window.onPluginMessage = function(msg) {
+      if (!msg) return;
+
+      // STT result
+      if (msg.type === 'sttEnded') {
+        if (state === STATE.LISTENING) {
+          const text = (msg.transcript || '').trim();
+          if (text.length > 0) {
+            requestSeed(text);
+          } else {
+            state = STATE.SETUP;
+            stopLED();
+            R1.setLED('teal');
+            setStateDisplay('🌱', 'Plant a Habit', 'Didn\'t catch that. Try again.', 'PTT = try again');
+          }
+        }
+        return;
+      }
+
+      // Button / wheel events
+      if (msg.type === 'sideClick') {
+        if (state === STATE.SETUP) {
+          goListening();
+        } else if (state === STATE.CHECKIN) {
+          markDone();
+        } else if (state === STATE.LISTENING) {
+          // stop STT early
+          try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+        }
+        return;
+      }
+
+      if (msg.type === 'doubleSideClick') {
+        if (state === STATE.EXPAND) {
+          requestExpansion();
+        } else if (state === STATE.CHECKIN) {
+          const totalDone = habit && habit.log ? habit.log.filter(e => e.done).length : 0;
+          if (totalDone >= 21 && habit && !habit.expanded) {
+            requestExpansion();
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'scrollDown') {
+        if (state === STATE.CHECKIN) {
+          markNotYet();
+        }
+        return;
+      }
+
+      if (msg.type === 'scrollUp') {
+        if (state === STATE.CHECKIN) {
+          // Read current seed aloud
+          if (habit && habit.seed) {
+            R1.speak('Your habit seed: ' + habit.seed);
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'longPressStart') {
+        // Long press from check-in = reset to setup (plant new habit)
+        if (state === STATE.CHECKIN || state === STATE.EXPAND) {
+          habit = null;
+          R1.storageSet('habit-seed-v1', null);
+          goSetup();
+        }
+        return;
+      }
+    };
+
+    // ─── INIT ─────────────────────────────────────────────────────────────────
+    async function init() {
+      await loadHabit();
+
+      if (!habit) {
+        goSetup();
+      } else {
+        const totalDone = habit.log ? habit.log.filter(e => e.done).length : 0;
+        if (totalDone >= 21 && !habit.expanded) {
+          goExpand();
+        } else {
+          goCheckin();
+        }
+      }
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

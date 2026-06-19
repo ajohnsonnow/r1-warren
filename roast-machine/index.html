@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Roast Machine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    #roast-display {
+      padding: 30px 20px; text-align: center; font-size: 15px; line-height: 1.6;
+      min-height: 120px; display: flex; align-items: center; justify-content: center;
+    }
+    #status {
+      font-size: 12px; color: #999; margin-top: 10px;
+    }
+    #button-container {
+      display: flex; gap: 10px; justify-content: center; margin-top: 10px;
+    }
+    button {
+      min-width: 50px; min-height: 44px; padding: 8px 12px;
+      background: #ff5252; color: white; border: none; border-radius: 8px;
+      font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #ff3333; }
+  </style>
+</head>
+<body>
+  <div id="roast-display">Tell me your name and job to get roasted!</div>
+  <div id="status">Ready</div>
+  <div id="button-container">
+    <button id="roast-btn">Roast Me</button>
+    <button id="again-btn">Again</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'roast-machine',
+    appName: 'Roast Machine',
+    version: '1.0.0',
+    category: 'Social',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let isListening = false;
+    let lastInput = '';
+    const roastDisplay = document.getElementById('roast-display');
+    const statusEl = document.getElementById('status');
+    const roastBtn = document.getElementById('roast-btn');
+    const againBtn = document.getElementById('again-btn');
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && isListening) {
+        isListening = false;
+        const input = data.transcript || '';
+        lastInput = input;
+        generateRoast(input);
+      }
+    };
+
+    async function generateRoast(input) {
+      statusEl.textContent = 'Roasting...';
+      try {
+        const response = await window.creation.sendMessage({
+          message: `User said: "${input}". Create a short, playful, good-natured roast about this person. Never be mean, offensive, or target protected characteristics. Keep it punchy and funny, 1-2 sentences max.`,
+          wantsR1Response: false
+        });
+        const roast = response || 'You\'re awesome and I can\'t roast someone so cool!';
+        roastDisplay.textContent = roast;
+        statusEl.textContent = 'Roasted!';
+        speak(roast);
+        R1.setLED('red');
+        setTimeout(() => R1.setLED('off'), 800);
+      } catch (e) {
+        statusEl.textContent = 'Error roasting';
+      }
+    }
+
+    function startListening() {
+      if (!isListening) {
+        isListening = true;
+        statusEl.textContent = 'Listening...';
+        speak('Say your name and job');
+        CreationVoiceHandler.postMessage('start');
+      }
+    }
+
+    function roastAgain() {
+      if (lastInput) {
+        generateRoast(lastInput);
+      } else {
+        startListening();
+      }
+    }
+
+    function init() {
+      roastBtn.addEventListener('click', startListening);
+      againBtn.addEventListener('click', roastAgain);
+      document.addEventListener('sideClick', startListening);
+      document.addEventListener('doubleSideClick', roastAgain);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

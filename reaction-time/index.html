@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Reaction Time</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+    .dark { background: #000; }
+    .flash { background: #fff; }
+    #result { text-align: center; font-size: 18px; font-weight: bold; padding: 20px; }
+    .stat { font-size: 14px; margin: 8px 0; }
+    .label { color: #888; font-size: 12px; }
+    .value { color: #0f0; font-weight: bold; margin-top: 4px; }
+    #results-list { font-size: 12px; max-height: 150px; overflow-y: auto; margin: 10px 0; padding: 10px; background: #111; border-radius: 4px; }
+    .result-item { margin: 4px 0; padding: 4px; border-left: 2px solid #0f0; padding-left: 6px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen" class="dark"></div>
+
+<script>
+const R1StatsConfig = {
+  app: 'reaction-time',
+  category: 'Health',
+  metrics: ['mean', 'best', 'worst', 'stddev', 'trial_count'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    trialCount: 0,
+    times: [],
+    isWaiting: false,
+    flashTime: null,
+    sessionStarted: false
+  };
+
+  function init() {
+    R1.storageGet('reaction-history', function(history) {
+      if (history && typeof history === 'string') {
+        try {
+          state.times = JSON.parse(history).slice(-100);
+        } catch (e) {
+          state.times = [];
+        }
+      }
+      render();
+    });
+
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick' && state.sessionStarted && state.isWaiting && state.flashTime) {
+        const now = performance.now();
+        const reaction = Math.round(now - state.flashTime);
+        state.times.push(reaction);
+        state.trialCount++;
+        render();
+
+        if (state.trialCount >= 10) {
+          endSession();
+        } else {
+          scheduleNextTrial();
+        }
+      }
+    };
+  }
+
+  function startSession() {
+    state.sessionStarted = true;
+    state.trialCount = 0;
+    state.times = [];
+    render();
+    scheduleNextTrial();
+  }
+
+  function scheduleNextTrial() {
+    const delay = 1000 + Math.random() * 3000;
+    setTimeout(function() {
+      state.isWaiting = true;
+      state.flashTime = performance.now();
+      const screen = document.getElementById('screen');
+      screen.classList.remove('dark');
+      screen.classList.add('flash');
+      R1.blinkLED('#ffffff', 200);
+      render();
+    }, delay);
+  }
+
+  function endSession() {
+    state.sessionStarted = false;
+    state.isWaiting = false;
+    const screen = document.getElementById('screen');
+    screen.classList.remove('flash');
+    screen.classList.add('dark');
+
+    R1.storageSet('reaction-history', JSON.stringify(state.times));
+    R1.storageSet('reaction-stats', JSON.stringify(calculateStats()));
+
+    const stats = calculateStats();
+    R1.tts('Your mean reaction time is ' + stats.mean + ' milliseconds.');
+    render();
+  }
+
+  function calculateStats() {
+    if (state.times.length === 0) return { mean: 0, best: 0, worst: 0, stddev: 0, count: 0 };
+
+    const mean = Math.round(state.times.reduce((a, b) => a + b, 0) / state.times.length);
+    const best = Math.min(...state.times);
+    const worst = Math.max(...state.times);
+    const variance = state.times.reduce((sum, t) => sum + Math.pow(t - mean, 2), 0) / state.times.length;
+    const stddev = Math.round(Math.sqrt(variance));
+
+    return { mean, best, worst, stddev, count: state.times.length };
+  }
+
+  function render() {
+    const screen = document.getElementById('screen');
+    const stats = calculateStats();
+
+    if (!state.sessionStarted) {
+      screen.innerHTML = `
+        <div style="text-align: center;">
+          <div style="font-size: 20px; font-weight: bold; margin-bottom: 20px;">Reaction Time</div>
+          <div class="stat"><span class="label">Best:</span> <span class="value">${stats.best}ms</span></div>
+          <div class="stat"><span class="label">Mean:</span> <span class="value">${stats.mean}ms</span></div>
+          <div class="stat"><span class="label">Worst:</span> <span class="value">${stats.worst}ms</span></div>
+          <div class="stat"><span class="label">Std Dev:</span> <span class="value">${stats.stddev}ms</span></div>
+          <div style="margin-top: 30px; font-size: 12px; color: #888;">Press side button to start</div>
+        </div>
+      `;
+    } else if (state.isWaiting) {
+      screen.innerHTML = '<div style="font-size: 48px;">CLICK!</div>';
+    } else {
+      screen.innerHTML = `
+        <div style="text-align: center;">
+          <div style="font-size: 16px; font-weight: bold; margin-bottom: 15px;">Trial ${state.trialCount}/10</div>
+          <div id="results-list">
+            ${state.times.map((t, i) => `<div class="result-item">#${i + 1}: ${t}ms</div>`).join('')}
+          </div>
+          ${state.trialCount < 10 ? '<div style="font-size: 12px; color: #888; margin-top: 10px;">Next: ' + (1 + Math.random() * 3).toFixed(1) + 's</div>' : ''}
+        </div>
+      `;
+    }
+  }
+
+  window.addEventListener('sideClick', function() {
+    if (!state.sessionStarted) {
+      startSession();
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Concept Explainer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #concept-name {
+      font-size: 16px; font-weight: bold; color: #4d9fff; text-align: center;
+    }
+    #level-indicator {
+      font-size: 11px; color: #666; text-align: center;
+    }
+    #explanation {
+      font-size: 12px; line-height: 1.5; color: #ddd; flex: 1;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    .level-btn {
+      font-size: 11px; padding: 6px;
+    }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">CONCEPT EXPLAINER</div>
+  <div id="main">
+    <div id="concept-name">Tap side button to ask</div>
+    <div id="level-indicator">Select explanation level</div>
+    <div id="explanation"></div>
+  </div>
+  <div id="controls">
+    <div style="display: flex; gap: 6px;">
+      <button class="level-btn" id="level-1">Age 10</button>
+      <button class="level-btn" id="level-2">College</button>
+      <button class="level-btn" id="level-3">Technical</button>
+    </div>
+  </div>
+  <div id="tip">← Side button: ask a question</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'concept-explainer',
+    appName: 'Concept Explainer',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+
+  (function(){"use strict";
+    let currentConcept = '';
+    let explanations = { level1: '', level2: '', level3: '' };
+    let currentLevel = 1;
+
+    const conceptNameEl = document.getElementById('concept-name');
+    const levelIndicatorEl = document.getElementById('level-indicator');
+    const explanationEl = document.getElementById('explanation');
+    const level1Btn = document.getElementById('level-1');
+    const level2Btn = document.getElementById('level-2');
+    const level3Btn = document.getElementById('level-3');
+
+    function showLevel(level) {
+      currentLevel = level;
+      const levelNames = { 1: 'Age 10', 2: 'College', 3: 'Technical' };
+      const levelKey = 'level' + level;
+      levelIndicatorEl.textContent = levelNames[level];
+      explanationEl.textContent = explanations[levelKey];
+      R1.setLED(['off', 'cyan', 'blue'][level - 1]);
+      speak('Level ' + level + '. ' + explanations[levelKey]);
+    }
+
+    function fetchExplanations(concept) {
+      const prompt = `Explain "${concept}" at THREE levels:
+
+1. AGE 10 (simple, fun words):
+[explanation]
+
+2. COLLEGE (clear and detailed):
+[explanation]
+
+3. TECHNICAL (expert-level):
+[explanation]
+
+Keep each under 50 words.`;
+
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          const text = data.text;
+          const parts = text.split(/\d+\.\s+\w+/);
+          explanations.level1 = parts[1] ? parts[1].trim().split('\n')[0] : 'Loading...';
+          explanations.level2 = parts[2] ? parts[2].trim().split('\n')[0] : 'Loading...';
+          explanations.level3 = parts[3] ? parts[3].trim().split('\n')[0] : 'Loading...';
+          currentConcept = concept;
+          conceptNameEl.textContent = concept.toUpperCase();
+          showLevel(1);
+        }
+      };
+    }
+
+    function init() {
+      level1Btn.addEventListener('click', () => showLevel(1));
+      level2Btn.addEventListener('click', () => showLevel(2));
+      level3Btn.addEventListener('click', () => showLevel(3));
+
+      window.onPluginMessage = (data) => {
+        if (data.type === 'sttEnded' && data.transcript) {
+          fetchExplanations(data.transcript.trim());
+        }
+      };
+
+      document.addEventListener('sideClick', () => {
+        speak('Ask any question. What would you like to understand?');
+        CreationVoiceHandler.postMessage('start');
+      });
+
+      explanationEl.textContent = 'Tap the side button to ask "What is quantum entanglement?" or any other concept.';
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

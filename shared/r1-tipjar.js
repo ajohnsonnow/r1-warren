@@ -27,6 +27,15 @@
 (function () {
   const TEAL = "#1D9E75";
 
+  // Default tip handles — shared across all apps.
+  // Apps can override by passing config to R1TipJar.open({ paypal: 'other', ... }).
+  const SITE_DEFAULTS = {
+    paypal:  "r1warren",
+    venmo:   "ajnow",
+    cashapp: "ajnow",
+    note:    "If these apps help you, buy me a coffee ☕",
+  };
+
   // Each method: how to build the pay URL and the human-readable handle.
   const METHODS = [
     { key: "paypal",  label: "PayPal",   emoji: "🅿️", url: h => `https://paypal.me/${h}`,  show: h => `paypal.me/${h}` },
@@ -91,9 +100,10 @@
 
   function open(config = {}, opts = {}) {
     injectStyle();
+    const cfg = { ...SITE_DEFAULTS, ...config };
     methods = METHODS
-      .filter(def => config[def.key])
-      .map(def => ({ def, handle: String(config[def.key]).replace(/^[@$]/, "") }));
+      .filter(def => cfg[def.key])
+      .map(def => ({ def, handle: String(cfg[def.key]).replace(/^[@$]/, "") }));
     if (methods.length === 0) { console.warn("R1TipJar: no payment handles configured"); return; }
 
     close();                       // enforce single instance
@@ -102,7 +112,7 @@
 
     root = document.createElement("div");
     root.className = "r1tj-overlay";
-    const note = config.note || "Thanks for the support 💛";
+    const note = cfg.note || "Thanks for the support 💛";
     const footHint = fullscreenMode ? "" : " · scroll: switch · PTT: close";
     root.innerHTML =
       `<div class="r1tj-note">${note}</div>

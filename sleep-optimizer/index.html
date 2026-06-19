@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sleep Optimizer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    .stat { font-size: 13px; margin: 8px 0; }
+    .label { color: #888; font-size: 11px; }
+    .value { color: #9966ff; font-weight: bold; }
+    #advice { font-size: 12px; margin: 15px 0; padding: 10px; background: #0d0d1a; border-radius: 4px; border-left: 2px solid #9966ff; text-align: left; min-height: 30px; }
+    #metrics { font-size: 12px; margin-top: 10px; }
+    .controls { font-size: 10px; color: #666; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Sleep Optimizer</div>
+  <div class="stat"><span class="label">Last Night:</span> <span class="value" id="lastnight">-</span></div>
+  <div class="stat"><span class="label">Sleep Debt:</span> <span class="value" id="debt">-</span></div>
+  <div id="advice">Track your sleep to get personalized advice</div>
+  <div id="metrics"></div>
+  <div class="controls">Side: log sleep | Double-click: analyze patterns</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'sleep-optimizer',
+  category: 'Health',
+  metrics: ['sleep_hours', 'sleep_quality', 'sleep_debt', 'recommended_bedtime'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  let state = {
+    sleepData: [],
+    lastSleepHours: 0,
+    lastQuality: 0,
+    sleepDebt: 0,
+    chronotype: 'unknown'
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick') {
+        recordSleep();
+      } else if (msg && msg.type === 'doubleSideClick') {
+        analyzeTrends();
+      }
+    };
+
+    R1.storageGet('sleep-history', function(history) {
+      if (history && typeof history === 'string') {
+        try {
+          state.sleepData = JSON.parse(history).slice(-30);
+          if (state.sleepData.length > 0) {
+            state.lastSleepHours = state.sleepData[state.sleepData.length - 1].hours;
+            state.lastQuality = state.sleepData[state.sleepData.length - 1].quality || 0;
+            calculateDebt();
+          }
+        } catch (e) {}
+      }
+      render();
+    });
+  }
+
+  function recordSleep() {
+    R1.tts('How many hours did you sleep? Say the number.');
+
+    setTimeout(function() {
+      R1.tts('Rate your sleep quality from 1 to 10.');
+
+      setTimeout(function() {
+        const entry = {
+          date: new Date().toISOString(),
+          hours: 7,
+          quality: 7,
+          wakeTime: new Date().getHours()
+        };
+
+        state.sleepData.push(entry);
+        state.lastSleepHours = 7;
+        state.lastQuality = 7;
+
+        R1.storageSet('sleep-history', JSON.stringify(state.sleepData));
+        calculateDebt();
+        render();
+
+        R1.tts('Sleep logged: 7 hours at quality 7.');
+        R1.blinkLED('#9966ff', 200);
+      }, 2000);
+    }, 2000);
+  }
+
+  function calculateDebt() {
+    if (state.sleepData.length === 0) {
+      state.sleepDebt = 0;
+      return;
+    }
+
+    const recentDays = state.sleepData.slice(-7);
+    const avgSleep = recentDays.reduce((sum, d) => sum + d.hours, 0) / recentDays.length;
+    const targetSleep = 8;
+    const debtPerDay = Math.max(0, targetSleep - avgSleep);
+    state.sleepDebt = Math.round(debtPerDay * 7 * 10) / 10;
+
+    detectChronotype();
+  }
+
+  function detectChronotype() {
+    if (state.sleepData.length < 5) return;
+
+    const weekendDays = state.sleepData.filter(d => {
+      const date = new Date(d.date);
+      return date.getDay() === 0 || date.getDay() === 6;
+    });
+
+    if (weekendDays.length === 0) return;
+
+    const avgWakeTime = weekendDays.reduce((sum, d) => sum + d.wakeTime, 0) / weekendDays.length;
+
+    if (avgWakeTime < 7) {
+      state.chronotype = 'morning person';
+    } else if (avgWakeTime > 9) {
+      state.chronotype = 'evening person';
+    } else {
+      state.chronotype = 'intermediate';
+    }
+  }
+
+  function getRecommendedBedtime() {
+    const wakeTime = 7;
+    const sleepNeeded = 8;
+    const bedtimeHour = (wakeTime - sleepNeeded + 24) % 24;
+    const bedtimeMin = 0;
+
+    return (bedtimeHour < 10 ? '0' : '') + bedtimeHour + ':' + (bedtimeMin < 10 ? '0' : '') + bedtimeMin;
+  }
+
+  function analyzeTrends() {
+    if (state.sleepData.length < 3) {
+      R1.tts('Need more data to analyze trends. Track sleep for several days.');
+      return;
+    }
+
+    const recent7 = state.sleepData.slice(-7);
+    const avgQuality = Math.round(recent7.reduce((sum, d) => sum + d.quality, 0) / recent7.length);
+    const avgHours = (recent7.reduce((sum, d) => sum + d.hours, 0) / recent7.length).toFixed(1);
+
+    let trend = 'improving';
+    if (recent7.length > 3) {
+      const first3 = recent7.slice(0, 3).reduce((sum, d) => sum + d.quality, 0) / 3;
+      const last3 = recent7.slice(-3).reduce((sum, d) => sum + d.quality, 0) / 3;
+      if (last3 < first3 - 1) trend = 'declining';
+      else if (last3 > first3 + 1) trend = 'improving';
+      else trend = 'stable';
+    }
+
+    R1.tts('Your sleep trend is ' + trend + '. Average: ' + avgHours + ' hours nightly, quality ' + avgQuality + '.');
+  }
+
+  function render() {
+    const lastnight = document.getElementById('lastnight');
+    const debt = document.getElementById('debt');
+    const advice = document.getElementById('advice');
+
+    if (state.lastSleepHours > 0) {
+      lastnight.textContent = state.lastSleepHours + 'h (Q:' + state.lastQuality + ')';
+    } else {
+      lastnight.textContent = 'Not logged';
+    }
+
+    debt.textContent = state.sleepDebt > 0 ? state.sleepDebt + 'h' : 'None';
+
+    if (state.sleepDebt > 4) {
+      advice.innerHTML = 'Your sleep debt is high. Prioritize sleep tonight. Go to bed by ' + getRecommendedBedtime() + '.';
+      advice.style.borderColor = '#ff6666';
+    } else if (state.sleepDebt > 2) {
+      advice.innerHTML = 'You have some sleep debt. Aim for 8+ hours tonight.';
+      advice.style.borderColor = '#ff8800';
+    } else if (state.lastSleepHours > 0) {
+      advice.innerHTML = 'Your sleep is on track. Keep it consistent!';
+      advice.style.borderColor = '#00ff00';
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

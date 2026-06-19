@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pain Log</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px;
+    }
+    .container {
+      width: 100%; height: 100%; display: flex;
+      flex-direction: column; gap: 8px; overflow-y: auto;
+    }
+    .header {
+      font-size: 16px; font-weight: bold; text-align: center; padding: 4px 0;
+    }
+    .log-entry {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      border-left: 4px solid #FF6B6B; font-size: 12px;
+      min-height: 44px; display: flex; flex-direction: column;
+      justify-content: center;
+    }
+    .entry-title { font-weight: bold; }
+    .entry-info { font-size: 10px; color: #aaa; }
+    .info-box {
+      background: #1a1a1a; padding: 8px; border-radius: 4px;
+      font-size: 11px; color: #aaa; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">Pain Log</div>
+  <div class="container" id="log-container">
+    <!-- Pain entries -->
+  </div>
+  <div class="info-box">Tap to record pain</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'pain-log',
+    appName: 'Pain Log',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let entries = [];
+
+    function loadLog() {
+      const stored = R1.storageGet('pain-log-entries');
+      if (stored) {
+        entries = JSON.parse(stored);
+      } else {
+        entries = [];
+      }
+      render();
+    }
+
+    function saveLog() {
+      R1.storageSet('pain-log-entries', JSON.stringify(entries));
+      render();
+    }
+
+    function parsePainInput(text) {
+      const match = text.match(/(.+?),?\s+(\d{1,2})\s*(?:out of|\/)\s*10/i);
+      if (!match) return null;
+      const location = match[1].trim();
+      const intensity = parseInt(match[2]);
+      return { location, intensity };
+    }
+
+    function render() {
+      const container = document.getElementById('log-container');
+      container.innerHTML = '';
+      entries.slice().reverse().forEach((entry, idx) => {
+        const el = document.createElement('div');
+        el.className = 'log-entry';
+        const time = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        el.innerHTML = `<div class="entry-title">${entry.location} (${entry.intensity}/10)</div><div class="entry-info">${time}</div>`;
+        container.appendChild(el);
+      });
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded') {
+        const transcript = data.transcript || '';
+        const parsed = parsePainInput(transcript);
+        if (parsed) {
+          const now = new Date();
+          entries.push({
+            location: parsed.location,
+            intensity: parsed.intensity,
+            timestamp: now.toISOString()
+          });
+          saveLog();
+          speak('Pain log entry saved');
+          if (parsed.intensity >= 7) {
+            setTimeout(() => {
+              window.creation.sendMessage({
+                message: 'User reports ' + parsed.intensity + '/10 pain at ' + parsed.location + '. Give one medical suggestion.',
+                wantsR1Response: false
+              });
+            }, 500);
+          }
+        } else {
+          speak('Could not understand pain location and intensity');
+        }
+      }
+    };
+
+    document.addEventListener('sideClick', function() {
+      CreationVoiceHandler.postMessage('start');
+      speak('Say pain location and intensity');
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (entries.length > 0) {
+        speak('Showing log entries');
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (entries.length > 0) {
+        const prompt = 'User pain log from past 7 days: ' + entries.slice(-7).map(e => e.location + ' ' + e.intensity + '/10').join(', ') + '. Generate a doctor-ready summary.';
+        window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      }
+    });
+
+    function init() {
+      loadLog();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

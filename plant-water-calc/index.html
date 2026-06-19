@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Plant Water Calc</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 16px; margin: 8px 0; }
+    .step { font-size: 12px; color: #bdc3c7; margin: 4px 0; }
+    .selected { font-size: 14px; font-weight: 600; color: #1dd1a1; margin: 8px 0; }
+    .result { flex: 1; width: 100%; padding: 8px; display: flex; flex-direction: column; justify-content: center; background: #1a1a2e; border-radius: 4px; margin: 8px; text-align: center; }
+    .freq { font-size: 14px; font-weight: 600; color: #1dd1a1; }
+    .next-date { font-size: 12px; color: #bdc3c7; margin: 4px 0; }
+    button { background: #16a085; border: none; color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 12px; width: 90%; min-height: 44px; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <h1>Plant Water Calc</h1>
+  <div id="stepDisplay" style="padding: 8px; width: 100%; text-align: center;">
+    <div class="step">Choose plant type</div>
+    <div class="selected" id="selected"></div>
+  </div>
+  <div class="result" id="result"></div>
+  <button id="nextBtn">Next</button>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'plant-water-calc', appName: 'Plant Water Calc', version: '1.0.0', category: 'Home', author: 'Anth' };
+  (function(){"use strict";
+    const plants = ['Succulent', 'Tropical', 'Herb', 'Vegetable', 'Flower', 'Fern', 'Cactus'];
+    const soils = ['Sandy', 'Loam', 'Clay'];
+    const sizes = ['Small', 'Medium', 'Large'];
+    const frequencies = [
+      [[7, 10, 14], [5, 7, 10], [10, 14, 21]],
+      [[2, 3, 5], [3, 4, 6], [5, 7, 10]],
+      [[3, 5, 7], [4, 6, 8], [6, 8, 12]],
+      [[2, 3, 4], [2, 3, 5], [3, 4, 6]],
+      [[3, 4, 5], [4, 5, 7], [5, 7, 10]],
+      [[2, 2, 3], [2, 3, 4], [3, 4, 5]],
+      [[10, 14, 21], [14, 21, 28], [21, 28, 35]]
+    ];
+
+    let step = 0;
+    let selections = { plant: 0, soil: 0, size: 0 };
+
+    function calculateNextDate(days) {
+      const today = new Date();
+      const next = new Date(today.getTime() + days * 24 * 60 * 60 * 1000);
+      return next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function render() {
+      const result = document.getElementById('result');
+      const stepDisplay = document.getElementById('stepDisplay');
+      const nextBtn = document.getElementById('nextBtn');
+
+      if (step === 0) {
+        stepDisplay.innerHTML = '<div class="step">Choose plant type</div><div class="selected" id="selected">' + plants[selections.plant] + '</div>';
+        result.innerHTML = '<button id="prevBtn">Prev</button><button id="selectBtn">Select</button><button id="upBtn">Up</button>';
+        document.getElementById('prevBtn').addEventListener('pointerdown', () => {
+          selections.plant = (selections.plant - 1 + plants.length) % plants.length;
+          render();
+        });
+        document.getElementById('selectBtn').addEventListener('pointerdown', () => { step = 1; render(); });
+        document.getElementById('upBtn').addEventListener('pointerdown', () => {
+          selections.plant = (selections.plant + 1) % plants.length;
+          render();
+        });
+        nextBtn.textContent = 'Skip to Soil';
+      } else if (step === 1) {
+        stepDisplay.innerHTML = '<div class="step">Choose soil type</div><div class="selected">' + soils[selections.soil] + '</div>';
+        result.innerHTML = '<button id="prevBtn">Prev</button><button id="selectBtn">Select</button><button id="upBtn">Up</button>';
+        document.getElementById('prevBtn').addEventListener('pointerdown', () => {
+          selections.soil = (selections.soil - 1 + soils.length) % soils.length;
+          render();
+        });
+        document.getElementById('selectBtn').addEventListener('pointerdown', () => { step = 2; render(); });
+        document.getElementById('upBtn').addEventListener('pointerdown', () => {
+          selections.soil = (selections.soil + 1) % soils.length;
+          render();
+        });
+        nextBtn.textContent = 'Skip to Size';
+      } else if (step === 2) {
+        stepDisplay.innerHTML = '<div class="step">Choose pot size</div><div class="selected">' + sizes[selections.size] + '</div>';
+        result.innerHTML = '<button id="prevBtn">Prev</button><button id="selectBtn">Select</button><button id="upBtn">Up</button>';
+        document.getElementById('prevBtn').addEventListener('pointerdown', () => {
+          selections.size = (selections.size - 1 + sizes.length) % sizes.length;
+          render();
+        });
+        document.getElementById('selectBtn').addEventListener('pointerdown', () => { step = 3; render(); });
+        document.getElementById('upBtn').addEventListener('pointerdown', () => {
+          selections.size = (selections.size + 1) % sizes.length;
+          render();
+        });
+        nextBtn.textContent = 'Calculate';
+      } else {
+        const freq = frequencies[selections.plant][selections.soil][selections.size];
+        const nextDate = calculateNextDate(freq);
+        stepDisplay.innerHTML = '<div class="step">Watering Plan</div>';
+        result.innerHTML = '<div class="freq">Every ' + freq + ' days</div><div class="next-date">Next: ' + nextDate + '</div><button id="setBtn">Set Reminder</button>';
+        document.getElementById('setBtn').addEventListener('pointerdown', () => {
+          R1.storageSet('plant-reminder', { plant: plants[selections.plant], interval: freq, nextDate });
+          speak('Reminder set for ' + plants[selections.plant]);
+        });
+        nextBtn.textContent = 'Back';
+      }
+    }
+
+    function init() {
+      render();
+      document.getElementById('nextBtn').addEventListener('pointerdown', () => {
+        if (step < 3) step++;
+        else step = 0;
+        render();
+      });
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

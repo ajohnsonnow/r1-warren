@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Battle</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; }
+    #roundScore { font-size: 12px; font-weight: bold; }
+    #players { font-size: 11px; margin: 4px 0; }
+    #status { flex: 1; padding: 12px; display: flex; align-items: center; justify-content: center; font-size: 13px; text-align: center; line-height: 1.4; }
+    #footer { background: #1a1a1a; padding: 8px; width: 100%; text-align: center; font-size: 11px; }
+    #timer { font-weight: bold; font-size: 18px; color: #4a9a4a; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="roundScore">Round 1 / 3</div>
+    <div id="players">P1: 0 | P2: 0</div>
+  </div>
+  <div id="status">Waiting to start...</div>
+  <div id="footer">
+    <div id="timer">30s</div>
+    <div style="margin-top: 4px; font-size: 10px;">Click: Start | Double-click: Next player</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'story-battle',
+    appName: 'Story Battle',
+    version: '1.0.0',
+    category: 'Social',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let currentRound = 1;
+    let currentPlayer = 1;
+    let p1Score = 0;
+    let p2Score = 0;
+    let waitingForSTT = false;
+    let recording = false;
+    let timeLeft = 30;
+    let timerInterval = null;
+    let storyContext = '';
+
+    function updateDisplay() {
+      document.getElementById('roundScore').textContent = `Round ${currentRound} / 3`;
+      document.getElementById('players').textContent = `P1: ${p1Score} | P2: ${p2Score}`;
+      document.getElementById('timer').textContent = timeLeft + 's';
+    }
+
+    function startRecording(player) {
+      currentPlayer = player;
+      recording = true;
+      timeLeft = 30;
+      updateDisplay();
+
+      speak(`Player ${player}, you have 30 seconds to tell your story.`);
+      setTimeout(() => {
+        waitingForSTT = true;
+        CreationVoiceHandler.postMessage('start');
+      }, 1000);
+
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        updateDisplay();
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          CreationVoiceHandler.postMessage('stop');
+          waitingForSTT = false;
+        }
+      }, 1000);
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = data.transcript || '';
+        storyContext += `Player ${currentPlayer}: ${transcript}\n`;
+
+        if (timerInterval) clearInterval(timerInterval);
+        recording = false;
+
+        if (currentPlayer === 1) {
+          document.getElementById('status').textContent = `P1 finished. Ready for P2...`;
+          speak('Player 1 finished. Player 2, get ready.');
+          setTimeout(() => startRecording(2), 2000);
+        } else {
+          judgeRound();
+        }
+      }
+    };
+
+    function judgeRound() {
+      const prompt = `Judge this story scene battle:\n${storyContext}\nScore each player 1-10 on creativity and engagement. Format: {"p1": N, "p2": N, "winner": 1 or 2}`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    }
+
+    function handleJudgement(text) {
+      try {
+        const match = text.match(/{[^}]+}/);
+        if (!match) return;
+        const data = JSON.parse(match[0]);
+        if (data.winner === 1) {
+          p1Score += data.p1;
+        } else {
+          p2Score += data.p2;
+        }
+        speak(`Round ${currentRound} winner: Player ${data.winner}!`);
+        storyContext = '';
+
+        if (currentRound >= 3) {
+          const winner = p1Score > p2Score ? 1 : 2;
+          speak(`Game over! Player ${winner} wins!`);
+          currentRound = 1;
+          p1Score = 0;
+          p2Score = 0;
+          document.getElementById('status').textContent = 'Game complete. Click to start new game.';
+        } else {
+          currentRound++;
+          document.getElementById('status').textContent = `Round ${currentRound}. Click to start.`;
+        }
+        updateDisplay();
+      } catch(e) {}
+    }
+
+    window.onPluginMessage = (function(original) {
+      return function(data) {
+        if (data.type === 'sttEnded') {
+          original.call(this, data);
+        } else if (data.type === 'llmResponse') {
+          handleJudgement(data.message || '');
+        }
+      };
+    })(window.onPluginMessage);
+
+    document.addEventListener('sideClick', function() {
+      if (!recording && !waitingForSTT) {
+        startRecording(1);
+      }
+    });
+
+    document.addEventListener('doubleSideClick', function() {
+      if (recording || waitingForSTT) {
+        CreationVoiceHandler.postMessage('stop');
+        if (timerInterval) clearInterval(timerInterval);
+        if (currentPlayer === 1) {
+          speak('Skipping to Player 2.');
+          setTimeout(() => startRecording(2), 1000);
+        } else {
+          judgeRound();
+        }
+        waitingForSTT = false;
+        recording = false;
+      }
+    });
+
+    function init() {
+      updateDisplay();
+      document.getElementById('status').textContent = 'Click to start story battle!';
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

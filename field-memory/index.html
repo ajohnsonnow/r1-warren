@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Field Memory</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #060d0c; color: #e3f0ec;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #2a5a4a;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #03080a; border-bottom: 1px solid #14302a;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #6fbfa0; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #0a1a18; color: #6fbfa0; font-weight: 600; }
+
+.hint { font-size: 9px; color: #4f7d6e; text-align: center; padding: 3px 8px; border-top: 1px solid #14302a; flex-shrink: 0; letter-spacing: 0.03em; background: #03080a; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 22px 16px; }
+#home-icon { font-size: 44px; animation: float 3s ease-in-out infinite; }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+#home-title { font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: #8fd8b6; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #6a9a8a; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-count { font-size: 11px; color: #8fd8b6; font-weight: 700; margin-top: 4px; }
+
+/* CAPTURE (sense) */
+#screen-capture { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
+#cap-title { font-size: 13px; font-weight: 800; color: #8fd8b6; letter-spacing: 0.1em; text-transform: uppercase; }
+#gauge-row { display: flex; gap: 18px; align-items: center; }
+#gauge-compass { position: relative; width: 110px; height: 110px; }
+#gauge-tilt { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#tilt-arc { width: 60px; height: 60px; }
+#tilt-val { font-size: 16px; font-weight: 800; color: #e3f0ec; font-variant-numeric: tabular-nums; }
+#tilt-lab { font-size: 8px; color: #6a9a8a; letter-spacing: 0.1em; text-transform: uppercase; }
+#cap-bearing { font-size: 11px; color: #6fbfa0; font-weight: 700; }
+#cap-prompt { font-size: 10px; color: #6a9a8a; text-align: center; max-width: 190px; line-height: 1.5; }
+
+/* VIEW */
+#screen-view { align-items: stretch; justify-content: flex-start; }
+#view-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+#view-photo { width: 100%; height: 110px; background: #0a1a18; border: 1px solid #1a3a32; border-radius: 8px; object-fit: cover; display: flex; align-items: center; justify-content: center; font-size: 28px; color: #2a4a40; }
+#view-note { font-size: 12px; color: #e3f0ec; background: #0a1a18; border: 1px solid #1a3a32; border-radius: 8px; padding: 8px 10px; line-height: 1.5; min-height: 40px; }
+#view-meta { display: flex; gap: 8px; }
+.meta-card { flex: 1; background: #0a1a18; border: 1px solid #1a3a32; border-radius: 8px; padding: 6px; text-align: center; }
+.meta-val { font-size: 15px; font-weight: 800; color: #8fd8b6; font-variant-numeric: tabular-nums; }
+.meta-lab { font-size: 7px; color: #6a9a8a; letter-spacing: 0.1em; text-transform: uppercase; }
+#view-time { font-size: 9px; color: #4f7d6e; text-align: center; }
+
+/* RELOCATE */
+#screen-relocate { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
+#rel-dial { width: 170px; height: 170px; }
+#rel-readout { text-align: center; }
+#rel-cur { font-size: 11px; color: #6fbfa0; }
+#rel-diff { font-size: 20px; font-weight: 900; color: #e3f0ec; font-variant-numeric: tabular-nums; }
+#rel-hint { font-size: 10px; color: #6a9a8a; max-width: 190px; text-align: center; line-height: 1.5; }
+
+/* VOICE OVERLAY */
+#voice-overlay {
+  position: fixed; inset: 0; background: rgba(6,13,12,0.96);
+  display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; z-index: 200;
+}
+#voice-overlay.show { display: flex; }
+#voice-icon { font-size: 40px; animation: micp 1s ease-in-out infinite; }
+@keyframes micp { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+#voice-prompt { font-size: 11px; color: #8fd8b6; text-align: center; max-width: 190px; line-height: 1.5; }
+#voice-transcript { font-size: 12px; color: #e3f0ec; font-style: italic; text-align: center; max-width: 200px; min-height: 18px; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Field Memory</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🧭</div>
+    <div id="home-title">Field Memory</div>
+    <div id="home-sub">Capture a moment tagged with compass bearing, tilt, a photo, and your voice note — all fused into one memory you can relocate later.</div>
+    <div id="home-count">0 memories</div>
+  </div>
+  <div class="hint">PTT = capture · scroll = browse</div>
+</div>
+
+<div id="screen-capture" class="screen">
+  <div class="hdr"><div class="hdr-title">Capturing</div><div class="hdr-badge">sense</div></div>
+  <div id="cap-title">Point &amp; Tilt</div>
+  <div id="gauge-row">
+    <div id="gauge-compass"><canvas id="cap-compass" width="110" height="110"></canvas></div>
+    <div id="gauge-tilt">
+      <canvas id="tilt-arc" width="60" height="60"></canvas>
+      <div id="tilt-val">0°</div>
+      <div id="tilt-lab">Tilt</div>
+    </div>
+  </div>
+  <div id="cap-bearing">— °</div>
+  <div id="cap-prompt">Face your subject, tilt the device to its angle. PTT to lock, snap a photo, and record your note.</div>
+  <div class="hint">PTT = lock &amp; photo · scroll = back</div>
+</div>
+
+<div id="screen-view" class="screen">
+  <div class="hdr"><div class="hdr-title">Memory</div><div class="hdr-badge" id="view-idx">1 / 1</div></div>
+  <div id="view-body">
+    <img id="view-photo" alt="">
+    <div id="view-note">—</div>
+    <div id="view-meta">
+      <div class="meta-card"><div class="meta-val" id="view-bearing">0°</div><div class="meta-lab">Bearing</div></div>
+      <div class="meta-card"><div class="meta-val" id="view-tilt">0°</div><div class="meta-lab">Tilt</div></div>
+    </div>
+    <div id="view-time">—</div>
+  </div>
+  <div class="hint">PTT = relocate · scroll = next · hold = delete</div>
+</div>
+
+<div id="screen-relocate" class="screen">
+  <div class="hdr"><div class="hdr-title">Relocate</div><div class="hdr-badge">guide</div></div>
+  <canvas id="rel-dial" width="170" height="170"></canvas>
+  <div id="rel-readout">
+    <div id="rel-cur">Current 0°</div>
+    <div id="rel-diff">0°</div>
+  </div>
+  <div id="rel-hint">Turn until the LED turns green and you face the original bearing. PTT to go back.</div>
+  <div class="hint">Rotate to align · PTT = back</div>
+</div>
+
+<div id="voice-overlay">
+  <div id="voice-icon">🎤</div>
+  <div id="voice-prompt">Say a note for this memory…</div>
+  <div id="voice-transcript"></div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'Field Memory', appIcon: '🧭' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const CARDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  function cardinal(deg) { return CARDS[Math.round(((deg % 360 + 360) % 360) / 45) % 8]; }
+  function angleDiff(a, b) { return ((a - b + 540) % 360) - 180; }
+
+  const S = {
+    screen: 'home',
+    memories: [],
+    viewIdx: 0,
+    liveHeading: 0,
+    liveTilt: 0,
+    accelOn: false,
+    pendingMemory: null,
+    relocateTarget: 0,
+    rafId: null,
+  };
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function playTone(freq, durMs, type, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq; osc.type = type || 'sine';
+      g.gain.value = vol || 0.05;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  // ── sensors ──
+  window.addEventListener('deviceorientation', (e) => {
+    const a = Number(e.alpha);
+    if (!Number.isNaN(a)) S.liveHeading = ((360 - a) % 360 + 360) % 360;
+  });
+
+  function ensureAccel() {
+    if (S.accelOn) return;
+    try {
+      window.R1.startAccel(({ x, y, z }) => {
+        const xx = x ?? 0, yy = y ?? 0, zz = z ?? 0;
+        // pitch (forward/back tilt) from y and z
+        const pitch = Math.atan2(-zz, Math.sqrt(xx * xx + yy * yy)) * 180 / Math.PI;
+        S.liveTilt = Math.round(pitch);
+      }, { frequencyHz: 15 });
+      S.accelOn = true;
+    } catch (_) {}
+  }
+
+  // ── storage ──
+  async function loadMemories() {
+    const m = await window.R1.storageGet('fieldmem-list');
+    if (Array.isArray(m)) S.memories = m;
+    $('home-count').textContent = `${S.memories.length} memor${S.memories.length === 1 ? 'y' : 'ies'}`;
+  }
+  async function saveMemories() {
+    await window.R1.storageSet('fieldmem-list', S.memories);
+    $('home-count').textContent = `${S.memories.length} memor${S.memories.length === 1 ? 'y' : 'ies'}`;
+  }
+
+  // ── capture flow ──
+  function startCapture() {
+    ensureAccel();
+    showScreen('capture');
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(drawCapture);
+    try { window.R1.speak('Point at your subject. Tilt to match. Press PTT to lock and snap a photo.'); } catch (_) {}
+  }
+
+  function stopCaptureDraw() {
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+  }
+
+  function drawCapture() {
+    if (S.screen !== 'capture') { stopCaptureDraw(); return; }
+    drawCompass($('cap-compass'), 110, S.liveHeading);
+    $('cap-bearing').textContent = `${Math.round(S.liveHeading)}° ${cardinal(S.liveHeading)}`;
+    drawTiltArc($('tilt-arc'), 60, S.liveTilt);
+    $('tilt-val').textContent = `${S.liveTilt}°`;
+    S.rafId = requestAnimationFrame(drawCapture);
+  }
+
+  async function lockAndCapture() {
+    stopCaptureDraw();
+    const bearing = Math.round(S.liveHeading);
+    const tilt = S.liveTilt;
+    playTone(660, 100);
+    try { window.R1.setLED('green'); } catch (_) {}
+    setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 250);
+    // photo (graceful)
+    let photo = null;
+    try {
+      const r = window.creation && window.creation.captureImage ? await window.creation.captureImage() : null;
+      if (typeof r === 'string') photo = r;
+    } catch (_) { photo = null; }
+    S.pendingMemory = { bearing, tilt, photo, note: '', ts: Date.now() };
+    openVoiceOverlay();
+  }
+
+  // ── voice (STT) ──
+  function openVoiceOverlay() {
+    $('voice-overlay').classList.add('show');
+    $('voice-transcript').textContent = '';
+    try { window.CreationVoiceHandler.postMessage('start'); } catch (_) {}
+  }
+  function closeVoiceOverlay() {
+    $('voice-overlay').classList.remove('show');
+    try { window.CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+  }
+
+  window.onPluginMessage = function (data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      closeVoiceOverlay();
+      if (!S.pendingMemory) return;
+      const note = (data.transcript || '').trim() || '(no note)';
+      S.pendingMemory.note = note;
+      S.memories.unshift(S.pendingMemory);
+      S.pendingMemory = null;
+      saveMemories();
+      if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('capture');
+      playTone(720, 90); setTimeout(() => playTone(960, 120), 80);
+      try { window.R1.speak('Memory saved.'); } catch (_) {}
+      S.viewIdx = 0;
+      renderView();
+      showScreen('view');
+    }
+  };
+
+  // ── view ──
+  function renderView() {
+    if (S.memories.length === 0) { showScreen('home'); return; }
+    const m = S.memories[S.viewIdx];
+    $('view-idx').textContent = `${S.viewIdx + 1} / ${S.memories.length}`;
+    if (m.photo) { $('view-photo').src = m.photo; $('view-photo').textContent = ''; }
+    else { $('view-photo').removeAttribute('src'); $('view-photo').textContent = '📷'; }
+    $('view-note').textContent = m.note;
+    $('view-bearing').textContent = `${m.bearing}° ${cardinal(m.bearing)}`;
+    $('view-tilt').textContent = `${m.tilt}°`;
+    const d = new Date(m.ts);
+    $('view-time').textContent = d.toLocaleDateString() + ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  // ── relocate ──
+  function startRelocate() {
+    if (S.memories.length === 0) return;
+    ensureAccel();
+    S.relocateTarget = S.memories[S.viewIdx].bearing;
+    showScreen('relocate');
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(drawRelocate);
+    try { window.R1.speak(`Face ${S.relocateTarget} degrees ${cardinal(S.relocateTarget)}. Turn until green.`); } catch (_) {}
+  }
+  function stopRelocateDraw() {
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+    try { window.R1.setLED('off'); } catch (_) {}
+  }
+  function drawRelocate() {
+    if (S.screen !== 'relocate') { stopRelocateDraw(); return; }
+    drawCompass($('rel-dial'), 170, S.liveHeading);
+    const diff = Math.round(angleDiff(S.liveHeading, S.relocateTarget));
+    const adiff = Math.abs(diff);
+    $('rel-cur').textContent = `Current ${Math.round(S.liveHeading)}°`;
+    $('rel-diff').textContent = `${diff > 0 ? '→' : (diff < 0 ? '←' : '•')} ${adiff}°`;
+    let led = 'off';
+    if (adiff <= 6) led = 'green';
+    else if (adiff <= 20) led = 'amber';
+    else led = 'blue';
+    try { window.R1.setLED(led); } catch (_) {}
+    if (adiff <= 6 && Math.random() < 0.15) playTone(880, 50, 'sine', 0.04);
+    S.rafId = requestAnimationFrame(drawRelocate);
+  }
+
+  // ── drawing helpers ──
+  function drawCompass(cv, size, heading) {
+    const cx = cv.getContext('2d');
+    const r = size / 2 - 4;
+    const C = size / 2;
+    cx.clearRect(0, 0, size, size);
+    cx.beginPath(); cx.arc(C, C, r, 0, Math.PI * 2);
+    cx.strokeStyle = '#1a3a32'; cx.lineWidth = 2; cx.stroke();
+    const rot = -heading * Math.PI / 180;
+    for (let i = 0; i < 24; i++) {
+      const deg = i * 15;
+      const a = (deg - 90) * Math.PI / 180 + rot;
+      const major = deg % 90 === 0;
+      const ri = major ? r - 9 : r - 5;
+      cx.beginPath();
+      cx.moveTo(C + Math.cos(a) * ri, C + Math.sin(a) * ri);
+      cx.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r);
+      cx.strokeStyle = major ? '#8fd8b6' : '#2a4a40';
+      cx.lineWidth = major ? 2 : 1;
+      cx.stroke();
+    }
+    cx.font = '700 9px system-ui';
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const dirs = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
+    for (const [lab, deg] of dirs) {
+      const a = (deg - 90) * Math.PI / 180 + rot;
+      const rr = r - 18;
+      cx.fillStyle = '#e3f0ec';
+      cx.fillText(lab, C + Math.cos(a) * rr, C + Math.sin(a) * rr);
+    }
+    // top pointer
+    cx.fillStyle = '#6fbfa0';
+    cx.beginPath();
+    cx.moveTo(C, 2); cx.lineTo(C - 5, 12); cx.lineTo(C + 5, 12); cx.closePath(); cx.fill();
+  }
+
+  function drawTiltArc(cv, size, tiltDeg) {
+    const cx = cv.getContext('2d');
+    const C = size / 2;
+    const r = C - 4;
+    cx.clearRect(0, 0, size, size);
+    // arc background
+    cx.beginPath();
+    cx.arc(C, C, r, Math.PI * 0.15, Math.PI * 0.85);
+    cx.strokeStyle = '#1a3a32'; cx.lineWidth = 4; cx.stroke();
+    // needle
+    const t = Math.max(-45, Math.min(45, tiltDeg));
+    const a = Math.PI * 0.5 + (t / 45) * (Math.PI * 0.35);
+    cx.beginPath();
+    cx.moveTo(C, C);
+    cx.lineTo(C + Math.cos(a) * (r - 2), C + Math.sin(a) * (r - 2));
+    cx.strokeStyle = '#8fd8b6'; cx.lineWidth = 3; cx.stroke();
+    cx.beginPath(); cx.arc(C, C, 2.5, 0, Math.PI * 2); cx.fillStyle = '#6fbfa0'; cx.fill();
+  }
+
+  // ── input ──
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') {
+      if (S.memories.length === 0) startCapture();
+      else startCapture();
+      return;
+    }
+    if (S.screen === 'capture') { lockAndCapture(); return; }
+    if (S.screen === 'view') { startRelocate(); return; }
+    if (S.screen === 'relocate') { stopRelocateDraw(); renderView(); showScreen('view'); return; }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    // delete current memory in view
+    if (S.screen === 'view' && S.memories.length > 0) {
+      S.memories.splice(S.viewIdx, 1);
+      if (S.viewIdx >= S.memories.length) S.viewIdx = Math.max(0, S.memories.length - 1);
+      saveMemories();
+      playTone(300, 120, 'sawtooth', 0.05);
+      try { window.R1.setLED('red'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 300);
+      if (S.memories.length === 0) showScreen('home');
+      else renderView();
+    }
+  });
+
+  window.addEventListener('scrollUp', () => {
+    if (S.screen === 'capture') { stopCaptureDraw(); showScreen('home'); return; }
+    if (S.screen === 'view' && S.memories.length > 0) {
+      S.viewIdx = (S.viewIdx - 1 + S.memories.length) % S.memories.length;
+      renderView();
+      playTone(440, 30, 'square', 0.03);
+    }
+  });
+  window.addEventListener('scrollDown', () => {
+    if (S.screen === 'capture') { stopCaptureDraw(); showScreen('home'); return; }
+    if (S.screen === 'view' && S.memories.length > 0) {
+      S.viewIdx = (S.viewIdx + 1) % S.memories.length;
+      renderView();
+      playTone(480, 30, 'square', 0.03);
+    } else if (S.screen === 'home' && S.memories.length > 0) {
+      S.viewIdx = 0; renderView(); showScreen('view');
+    }
+  });
+
+  async function init() {
+    await loadMemories();
+    showScreen('home');
+    try { window.R1.speak('Field Memory. Capture a bearing, tilt, photo, and note together.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

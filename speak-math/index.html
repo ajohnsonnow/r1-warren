@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Speak Math</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #0e0814; color: #f0e8f5;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #4a2a6a;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #08050d; border-bottom: 1px solid #241434;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #b78fce; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #160a24; color: #b78fce; font-weight: 600; }
+
+.hud {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px; background: #0a0612; border-bottom: 1px solid #1c1029; flex-shrink: 0; height: 26px;
+}
+.hud-cell { display: flex; flex-direction: column; align-items: center; }
+.hud-lab { font-size: 7px; color: #7d6a92; letter-spacing: 0.1em; text-transform: uppercase; }
+.hud-val { font-size: 13px; color: #e8d8f5; font-weight: 800; font-variant-numeric: tabular-nums; }
+#hud-score .hud-val { color: #f0c14f; }
+#hud-combo .hud-val { color: #74d66a; }
+
+.hint { font-size: 9px; color: #6a5a7d; text-align: center; padding: 3px 8px; border-top: 1px solid #1c1029; flex-shrink: 0; letter-spacing: 0.03em; background: #08050d; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 16px; }
+#home-icon { font-size: 44px; animation: pulse 2.2s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
+#home-title { font-size: 17px; font-weight: 800; letter-spacing: 0.14em; color: #c89fde; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #8a7aa0; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-best { font-size: 10px; color: #c89fde; font-weight: 700; }
+
+/* PLAY */
+#screen-play { align-items: center; justify-content: center; }
+#play-content { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px; width: 100%; }
+#problem { font-size: 34px; font-weight: 900; color: #f0e8f5; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; text-align: center; min-height: 44px; }
+#feedback {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  min-height: 18px; color: #8a7aa0; text-align: center;
+}
+#feedback.correct { color: #74d66a; }
+#feedback.wrong { color: #ef6f7e; }
+#transcript {
+  font-size: 11px; color: #b78fce; font-style: italic; text-align: center;
+  min-height: 16px; max-width: 200px;
+}
+
+#mic-btn {
+  width: 76px; height: 76px; border-radius: 50%;
+  background: radial-gradient(circle, #6a3a9e, #3a1a5a);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px; box-shadow: 0 0 18px rgba(120,70,180,0.5);
+  transition: box-shadow 0.15s;
+}
+#mic-btn.listening {
+  background: radial-gradient(circle, #c14f7e, #6a1a3a);
+  box-shadow: 0 0 26px rgba(220,90,130,0.8), 0 0 50px rgba(220,90,130,0.3);
+  animation: micpulse 1s ease-in-out infinite;
+}
+@keyframes micpulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+#mic-hint { font-size: 9px; color: #8a7aa0; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* GAMEOVER */
+#screen-gameover { align-items: center; justify-content: center; }
+#gameover-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+#go-title { font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #c89fde; text-transform: uppercase; }
+#go-score { font-size: 30px; font-weight: 900; color: #f0c14f; font-variant-numeric: tabular-nums; }
+#go-best { font-size: 10px; color: #8a7aa0; }
+#go-correct { font-size: 10px; color: #74d66a; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Speak Math</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🎤</div>
+    <div id="home-title">Speak Math</div>
+    <div id="home-sub">Voice-only mental math. Hear the problem, press PTT, and speak the answer aloud. Build a combo for fast correct answers.</div>
+    <div id="home-best">Best: 0</div>
+  </div>
+  <div class="hint">PTT = start · speak answers · scroll = repeat</div>
+</div>
+
+<div id="screen-play" class="screen">
+  <div class="hdr"><div class="hdr-title">Speak Math</div><div class="hdr-badge" id="badge-time">0:45</div></div>
+  <div class="hud">
+    <div class="hud-cell" id="hud-score"><div class="hud-lab">Score</div><div class="hud-val">0</div></div>
+    <div class="hud-cell" id="hud-combo"><div class="hud-lab">Combo</div><div class="hud-val">×1</div></div>
+    <div class="hud-cell"><div class="hud-lab">Right</div><div class="hud-val" id="hud-right">0</div></div>
+  </div>
+  <div id="play-content">
+    <div id="problem">—</div>
+    <div id="feedback">Press PTT and speak the answer</div>
+    <div id="transcript"></div>
+    <div id="mic-btn">🎤</div>
+    <div id="mic-hint">PTT = speak · hold = repeat problem</div>
+  </div>
+  <div class="hint">Speak the answer · scroll = repeat</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr"><div class="hdr-title">Time Up</div><div class="hdr-badge">end</div></div>
+  <div id="gameover-content">
+    <div id="go-title">Final Score</div>
+    <div id="go-score">0</div>
+    <div id="go-correct">0 correct</div>
+    <div id="go-best">Best: 0</div>
+    <div style="margin-top:8px;font-size:10px;color:#8a7aa0;letter-spacing:0.05em;">PTT to play again</div>
+  </div>
+  <div class="hint">PTT = again · scroll = home</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'Speak Math', appIcon: '🎤' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const ONES = ['zero','one','two','three','four','five','six','seven','eight','nine',
+                'ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+  const TENS = ['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+  const TENS_MAP = { twenty:20, thirty:30, forty:40, fifty:50, sixty:60, seventy:70, eighty:80, ninety:90 };
+  // common STT mis-hears of digits
+  const ALIASES = { oh:'zero', niner:'nine', won:'one', to:'two', too:'two', tree:'three', for:'four', fore:'four', ate:'eight' };
+
+  function wordsToNumber(text) {
+    const tokens = text.toLowerCase()
+      .replace(/[-,]/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .map((t) => ALIASES[t] || t)
+      .filter(Boolean);
+    if (!tokens.length) return null;
+    // pure-digit token wins
+    for (const t of tokens) {
+      if (/^\d+$/.test(t)) return parseInt(t, 10);
+    }
+    let total = 0, current = 0, sawWord = false;
+    for (const t of tokens) {
+      if (ONES.includes(t)) { current += ONES.indexOf(t); sawWord = true; }
+      else if (t in TENS_MAP) { current += TENS_MAP[t]; sawWord = true; }
+      else if (t === 'hundred') { current = (current === 0 ? 1 : current) * 100; sawWord = true; }
+      else if (t === 'and') { /* skip */ }
+      else { return null; } // unrecognized word
+    }
+    total += current;
+    return sawWord ? total : null;
+  }
+
+  const OPS = [
+    { sym: '+', fn: (a, b) => a + b, gen: () => [rand(2, 30), rand(2, 30)] },
+    { sym: '−', fn: (a, b) => a - b, gen: () => { const a = rand(10, 50), b = rand(1, a); return [a, b]; } },
+    { sym: '×', fn: (a, b) => a * b, gen: () => [rand(2, 12), rand(2, 12)] },
+  ];
+
+  function rand(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+
+  const S = {
+    screen: 'home',
+    score: 0,
+    best: 0,
+    right: 0,
+    combo: 1,
+    timeLeft: 45,
+    playing: false,
+    problem: null,   // { text, answer, level }
+    listening: false,
+    listenTimeout: null,
+    lastTickTs: 0,
+    secAccum: 0,
+  };
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function playTone(freq, durMs, type, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq; osc.type = type || 'sine';
+      g.gain.value = vol || 0.06;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  function sayProblem(p) {
+    try { window.R1.speak(`What is ${p.a} ${p.symWord} ${p.b}?`); } catch (_) {}
+  }
+
+  function nextProblem() {
+    // ramp difficulty by right count
+    const level = Math.min(2, Math.floor(S.right / 4));
+    const op = OPS[Math.floor(Math.random() * (level + 1))];
+    const [a, b] = op.gen();
+    const symWord = op.sym === '+' ? 'plus' : op.sym === '−' ? 'minus' : 'times';
+    S.problem = { a, b, sym: op.sym, symWord, answer: op.fn(a, b), level };
+    $('problem').textContent = `${a} ${op.sym} ${b}`;
+    $('feedback').textContent = 'Press PTT and speak the answer';
+    $('feedback').className = '';
+    $('transcript').textContent = '';
+    sayProblem(S.problem);
+  }
+
+  function startListening() {
+    if (S.listening || !S.problem) return;
+    S.listening = true;
+    $('mic-btn').classList.add('listening');
+    $('feedback').textContent = 'Listening…';
+    $('feedback').className = '';
+    try { window.CreationVoiceHandler.postMessage('start'); } catch (_) {}
+    if (S.listenTimeout) clearTimeout(S.listenTimeout);
+    S.listenTimeout = setTimeout(() => {
+      if (S.listening) stopListening();
+    }, 4500);
+  }
+
+  function stopListening() {
+    if (!S.listening) return;
+    S.listening = false;
+    $('mic-btn').classList.remove('listening');
+    try { window.CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+    if (S.listenTimeout) { clearTimeout(S.listenTimeout); S.listenTimeout = null; }
+  }
+
+  function judge(transcript) {
+    const guess = wordsToNumber(transcript || '');
+    $('transcript').textContent = transcript ? `"${transcript}"` : '';
+    if (guess === null) {
+      $('feedback').textContent = "Didn't catch a number";
+      $('feedback').className = 'wrong';
+      S.combo = 1;
+      $('hud-combo').querySelector('.hud-val').textContent = `×${S.combo}`;
+      playTone(180, 120, 'sawtooth', 0.05);
+      try { window.R1.setLED('amber'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 300);
+      return;
+    }
+    if (guess === S.problem.answer) {
+      const gain = 10 * S.combo;
+      S.score += gain;
+      S.right += 1;
+      S.combo = Math.min(10, S.combo + 1);
+      $('hud-score').querySelector('.hud-val').textContent = String(S.score);
+      $('hud-right').textContent = String(S.right);
+      $('hud-combo').querySelector('.hud-val').textContent = `×${S.combo}`;
+      $('feedback').textContent = `Correct! +${gain}`;
+      $('feedback').className = 'correct';
+      playTone(720, 90); setTimeout(() => playTone(960, 110), 80);
+      try { window.R1.setLED('green'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 300);
+      if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('answer');
+    } else {
+      S.combo = 1;
+      $('hud-combo').querySelector('.hud-val').textContent = `×${S.combo}`;
+      $('feedback').textContent = `No — it's ${S.problem.answer}`;
+      $('feedback').className = 'wrong';
+      playTone(200, 160, 'sawtooth', 0.05);
+      try { window.R1.setLED('red'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 350);
+    }
+  }
+
+  function startGame() {
+    S.score = 0; S.right = 0; S.combo = 1; S.timeLeft = 45; S.secAccum = 0;
+    $('hud-score').querySelector('.hud-val').textContent = '0';
+    $('hud-right').textContent = '0';
+    $('hud-combo').querySelector('.hud-val').textContent = '×1';
+    showScreen('play');
+    S.playing = true;
+    S.lastTickTs = performance.now();
+    setTimeout(nextProblem, 600);
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    S.playing = false;
+    stopListening();
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+    if (S.score > S.best) {
+      S.best = S.score;
+      try { window.R1.storageSet('speakmath-best', S.best); } catch (_) {}
+    }
+    $('go-score').textContent = String(S.score);
+    $('go-correct').textContent = `${S.right} correct`;
+    $('go-best').textContent = `Best: ${S.best}`;
+    try { window.R1.setLED('off'); } catch (_) {}
+    showScreen('gameover');
+    try { window.R1.speak(`Time up. You scored ${S.score} with ${S.right} correct.`); } catch (_) {}
+  }
+
+  function loop(ts) {
+    if (!S.playing || S.screen !== 'play') return;
+    const dt = Math.min((ts - S.lastTickTs) / 1000, 0.05);
+    S.lastTickTs = ts;
+    S.secAccum += dt;
+    if (S.secAccum >= 1) {
+      S.secAccum -= 1;
+      S.timeLeft -= 1;
+      const m = Math.floor(S.timeLeft / 60);
+      const s = S.timeLeft % 60;
+      $('badge-time').textContent = `${m}:${String(s).padStart(2, '0')}`;
+      if (S.timeLeft <= 0) { endGame(); return; }
+      if (S.timeLeft <= 5) playTone(440, 60, 'square', 0.04);
+    }
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  // ── STT result ──
+  window.onPluginMessage = function (data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const wasListening = S.listening;
+      stopListening();
+      if (!wasListening) return;
+      const transcript = (data.transcript || '').trim();
+      judge(transcript);
+      setTimeout(() => { if (S.playing && S.screen === 'play') nextProblem(); }, 1100);
+    }
+  };
+
+  // ── input ──
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') { startGame(); return; }
+    if (S.screen === 'gameover') { startGame(); return; }
+    if (S.screen === 'play') {
+      if (S.listening) stopListening();
+      else startListening();
+    }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    if (S.screen === 'play' && S.problem) {
+      stopListening();
+      sayProblem(S.problem);
+    }
+  });
+
+  window.addEventListener('scrollUp', () => {
+    if (S.screen === 'play' && S.problem) { stopListening(); sayProblem(S.problem); }
+  });
+  window.addEventListener('scrollDown', () => {
+    if (S.screen === 'play' && S.problem) { stopListening(); sayProblem(S.problem); }
+    else if (S.screen === 'gameover') showScreen('home');
+  });
+
+  async function init() {
+    const b = await window.R1.storageGet('speakmath-best');
+    if (typeof b === 'number') S.best = b;
+    $('home-best').textContent = `Best: ${S.best}`;
+    showScreen('home');
+    try { window.R1.speak('Speak Math. Press PTT, then say the answer aloud.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

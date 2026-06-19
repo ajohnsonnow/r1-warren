@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Melody Hummer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.2);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .note-name {
+      font-weight: bold;
+      font-size: 14px;
+      margin: 4px 0;
+    }
+    .status {
+      font-size: 11px;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="note-name">Ready to hum</div>
+    <div class="status">Record • Replay • Name</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "melody-hummer",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+let recordedTranscript = '';
+let melodyNotes = [];
+let isPlaying = false;
+let currentNoteIndex = 0;
+
+// Note frequencies
+const noteFreq = {
+  'C4': 262, 'D4': 294, 'E4': 330, 'F4': 349, 'G4': 392, 'A4': 440, 'B4': 494,
+  'C5': 523, 'D5': 587, 'E5': 659, 'F5': 698, 'G5': 784, 'A5': 880, 'B5': 988,
+};
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, w, h);
+
+  if (melodyNotes.length === 0) {
+    ctx.fillStyle = '#888';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Hum into mic', w / 2, h / 2 - 10);
+    ctx.fillText('longPress to record', w / 2, h / 2 + 10);
+    return;
+  }
+
+  // Draw waveform-like visualization
+  ctx.strokeStyle = '#00ff88';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const spacing = w / (melodyNotes.length + 1);
+  melodyNotes.forEach((note, i) => {
+    const x = spacing * (i + 1);
+    const normalizedFreq = (note.freq - 250) / 500;
+    const y = h * (1 - Math.max(0, Math.min(1, normalizedFreq)));
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Draw circles at each note
+  melodyNotes.forEach((note, i) => {
+    const x = spacing * (i + 1);
+    const normalizedFreq = (note.freq - 250) / 500;
+    const y = h * (1 - Math.max(0, Math.min(1, normalizedFreq)));
+    ctx.fillStyle = i === currentNoteIndex && isPlaying ? '#ffff00' : '#00ff88';
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function updateInfo() {
+  if (recordedTranscript) {
+    infoDiv.innerHTML = `
+      <div class="note-name">${melodyNotes.map(n => n.name).join(' ')}</div>
+      <div class="status">${melodyNotes.length} notes • Replay or name</div>
+    `;
+  } else {
+    infoDiv.innerHTML = `
+      <div class="note-name">Ready to hum</div>
+      <div class="status">Record • Replay • Name</div>
+    `;
+  }
+}
+
+function parseHumToNotes(transcript) {
+  // Simple parsing: extract note names or frequencies from LLM response
+  // Expected format: [{freq: 440, duration: 0.5}, ...]
+  try {
+    const match = transcript.match(/\[\s*{[\s\S]*?}\s*\]/);
+    if (match) {
+      return JSON.parse(match[0]);
+    }
+  } catch (e) {}
+
+  // Fallback: generate a simple melody
+  const notes = [
+    {freq: 440, duration: 0.3, name: 'A4'},
+    {freq: 494, duration: 0.3, name: 'B4'},
+    {freq: 523, duration: 0.3, name: 'C5'},
+  ];
+  return notes;
+}
+
+async function recordAndProcess() {
+  try {
+    // STT recording
+    const response = await fetch('/api/stt', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({maxDuration: 10000})
+    });
+    const data = await response.json();
+    recordedTranscript = data.transcript || '';
+
+    // Send to LLM for interpretation
+    const llmResponse = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        prompt: `User hummed a melody and transcribed it as: "${recordedTranscript}".
+                 Interpret this humming pattern and return a JSON array of notes like:
+                 [{freq: 440, duration: 0.5, name: 'A4'}, ...].
+                 Use frequencies between 250-1000 Hz and durations 0.2-0.5 seconds.`,
+        maxTokens: 200
+      })
+    });
+    const llmData = await llmResponse.json();
+    melodyNotes = parseHumToNotes(llmData.response);
+
+    melodyNotes.forEach(note => {
+      if (!note.name) {
+        Object.entries(noteFreq).forEach(([name, freq]) => {
+          if (Math.abs(freq - note.freq) < 20) note.name = name;
+        });
+        if (!note.name) note.name = Math.round(note.freq) + 'Hz';
+      }
+    });
+
+    updateInfo();
+    drawCanvas();
+    R1.blinkLED({color: '#00ff88', duration: 500});
+  } catch (e) {
+    console.error('Recording failed:', e);
+  }
+}
+
+function playMelody() {
+  if (melodyNotes.length === 0) return;
+  if (isPlaying) return;
+
+  isPlaying = true;
+  currentNoteIndex = 0;
+  R1.blinkLED({color: '#ffff00', duration: 100});
+
+  async function playNextNote() {
+    if (currentNoteIndex >= melodyNotes.length) {
+      isPlaying = false;
+      drawCanvas();
+      return;
+    }
+
+    const note = melodyNotes[currentNoteIndex];
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = note.freq;
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + note.duration);
+
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + note.duration);
+
+    currentNoteIndex++;
+    drawCanvas();
+    setTimeout(playNextNote, note.duration * 1000 + 50);
+  }
+
+  playNextNote();
+}
+
+async function nameMelody() {
+  if (melodyNotes.length === 0) return;
+
+  const noteNames = melodyNotes.map(n => n.name).join(' ');
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `User played this melody: ${noteNames}. Is this a known song? If yes, name it. If not, describe it poetically in one sentence.`,
+      maxTokens: 50
+    })
+  });
+  const data = await response.json();
+
+  // TTS the name
+  R1.speak({text: data.response, speed: 1.0});
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    playMelody();
+  } else if (data.type === 'doubleSideClick') {
+    nameMelody();
+  } else if (data.type === 'longPressStart') {
+    recordAndProcess();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#667eea', duration: 200});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Beat Sequencer</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0a; color:#e0e0e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a7a7a; flex-shrink:0; }
+.hdr b { color:#e0a040; }
+#seq { flex:1; display:flex; flex-direction:column; padding:6px; gap:4px; }
+.row { display:flex; flex-direction:column; gap:3px; }
+.row-label { font-size:9px; color:#5a5a5a; text-transform:uppercase; letter-spacing:0.05em; }
+.steps { display:grid; grid-template-columns:repeat(8, 1fr); gap:2px; }
+.cell { height:44px; background:#141414; border:1px solid #222; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:9px; color:#3a3a3a; }
+.cell.mel.on { background:#2a4a8a; border-color:#4a7ac0; color:#c0d8ff; }
+.cell.drum.on { background:#4a2a4a; border-color:#8a4a8a; color:#e0a0e0; }
+.cell.cur { outline:2px solid #e0a040; outline-offset:-1px; }
+.controls { flex-shrink:0; display:flex; justify-content:space-between; align-items:center; padding:5px 8px; background:#050505; border-top:1px solid #222; }
+#play-btn { min-width:60px; min-height:34px; background:#1a1a1a; border:1px solid #e0a040; color:#e0a040; border-radius:4px; font-size:11px; font-weight:700; }
+#bpm-disp { font-size:11px; color:#7a7a7a; }
+#bpm-disp b { color:#e0a040; font-size:14px; }
+.hint { height:14px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#030303; border-top:1px solid #1a1a1a; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Beat Sequencer</span><b id="state-badge">STOPPED</b></div>
+<div id="seq">
+  <div class="row">
+    <div class="row-label">Melody</div>
+    <div class="steps" id="mel-row"></div>
+  </div>
+  <div class="row">
+    <div class="row-label">Drums</div>
+    <div class="steps" id="drm-row"></div>
+  </div>
+</div>
+<div class="controls">
+  <button id="play-btn">PLAY</button>
+  <div id="bpm-disp">BPM <b id="bpm-val">120</b> &middot; hold+scroll</div>
+</div>
+<div class="hint">touch=toggle &middot; scroll=move cursor &middot; PTT=play</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Beat Sequencer', appIcon:'🥁', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const STEPS = 8;
+  const MEL_FREQS = [262,294,330,349,392,440,494,523];
+  let mel = [1,0,0,1,0,1,0,0];
+  let drm = [1,0,1,0,1,0,1,0];
+  let cur = 0, playing = false, bpm = 120, timer = null, ac = null;
+
+  function buildGrid() {
+    const mr = $('mel-row'); const dr = $('drm-row');
+    mr.innerHTML = ''; dr.innerHTML = '';
+    for (let i = 0; i < STEPS; i++) {
+      const mc = document.createElement('div'); mc.className = 'cell mel'; mc.dataset.r = 'mel'; mc.dataset.i = i; mr.appendChild(mc);
+      const dc = document.createElement('div'); dc.className = 'cell drum'; dc.dataset.r = 'drm'; dc.dataset.i = i; dr.appendChild(dc);
+    }
+    document.querySelectorAll('.cell').forEach((c) => {
+      c.addEventListener('pointerdown', (e) => { e.preventDefault(); toggle(c.dataset.r, parseInt(c.dataset.i,10)); });
+    });
+  }
+  function toggle(r, i) {
+    if (r === 'mel') mel[i] = mel[i] ? 0 : 1; else drm[i] = drm[i] ? 0 : 1;
+    render();
+    blip(r === 'mel' ? MEL_FREQS[i] : 200, 0.05, r === 'mel' ? 'square' : 'noise');
+  }
+  function render() {
+    document.querySelectorAll('#mel-row .cell').forEach((c, i) => { c.classList.toggle('on', !!mel[i]); c.classList.toggle('cur', i === cur && playing); });
+    document.querySelectorAll('#drm-row .cell').forEach((c, i) => { c.classList.toggle('on', !!drm[i]); c.classList.toggle('cur', i === cur && playing); });
+    $('bpm-val').textContent = bpm;
+    $('state-badge').textContent = playing ? 'PLAYING' : 'STOPPED';
+    $('play-btn').textContent = playing ? 'STOP' : 'PLAY';
+  }
+
+  function ensureCtx() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } return ac; }
+  function blip(freq, dur, type) {
+    const c = ensureCtx(); if (!c) return;
+    try {
+      if (type === 'noise') {
+        const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+        const src = c.createBufferSource(); src.buffer = buf;
+        const g = c.createGain(); g.gain.value = 0.25;
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+        src.connect(f); f.connect(g); g.connect(c.destination); src.start();
+      } else {
+        const o = c.createOscillator(); const g = c.createGain();
+        o.type = type || 'square'; o.frequency.value = freq;
+        g.gain.value = 0.12;
+        o.connect(g); g.connect(c.destination); o.start();
+        setTimeout(() => { try { o.stop(); } catch(e){} }, dur * 1000);
+      }
+    } catch(e){}
+  }
+
+  function step() {
+    if (mel[cur]) blip(MEL_FREQS[cur], 0.12, 'square');
+    if (drm[cur]) blip(180, 0.08, 'noise');
+    render();
+    cur = (cur + 1) % STEPS;
+  }
+
+  function play() {
+    if (playing) { stop(); return; }
+    playing = true; cur = 0; ensureCtx();
+    render();
+    timer = setInterval(step, (60000 / bpm) / 2);
+    R1.setLED('green');
+  }
+  function stop() { playing = false; if (timer) { clearInterval(timer); timer = null; } render(); R1.setLED('off'); }
+
+  $('play-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); play(); });
+  window.addEventListener('sideClick', play);
+
+  let adjustingBpm = false;
+  function nudgeBpm(delta) {
+    bpm = Math.max(60, Math.min(200, bpm + delta));
+    if (playing) {
+      if (timer) { clearInterval(timer); }
+      timer = setInterval(step, (60000 / bpm) / 2);
+    }
+    $('bpm-val').textContent = bpm;
+  }
+  window.addEventListener('longPressStart', () => { adjustingBpm = true; R1.speak('Tempo mode. Scroll to change.'); });
+  window.addEventListener('longPressEnd', () => { adjustingBpm = false; });
+  window.addEventListener('scrollUp', () => { if (adjustingBpm) nudgeBpm(5); else { cur = (cur - 1 + STEPS) % STEPS; render(); } });
+  window.addEventListener('scrollDown', () => { if (adjustingBpm) nudgeBpm(-5); else { cur = (cur + 1) % STEPS; render(); } });
+
+  function init(){ buildGrid(); render(); }
+  init();
+})();
+</script>
+</body>
+</html>

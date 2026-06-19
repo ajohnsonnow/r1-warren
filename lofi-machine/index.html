@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lo-Fi Machine</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #8B7355 0%, #D4A574 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #f0e6d2;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.4);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .stat {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 2px 0;
+    }
+    .detail {
+      font-size: 10px;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="stat">70 BPM • A Minor</div>
+    <div class="detail">Beat 1 • Lofi vibes</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "lofi-machine",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+let bpm = 70;
+let baseKey = 'A';
+let isPlaying = false;
+let beatPosition = 0;
+let audioCtx = null;
+let gainNodes = [];
+
+const keys = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const baseFreqs = {
+  'C': 130.81, 'D': 146.83, 'E': 164.81, 'F': 174.61, 'G': 196.00, 'A': 220.00, 'B': 246.94
+};
+
+const chordTones = {
+  'C': [130.81, 164.81, 196.00],
+  'D': [146.83, 184.00, 220.00],
+  'E': [164.81, 196.00, 246.94],
+  'F': [174.61, 220.00, 261.63],
+  'G': [196.00, 246.94, 293.66],
+  'A': [220.00, 261.63, 329.63],
+  'B': [246.94, 293.66, 369.99],
+};
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = '#1a1514';
+  ctx.fillRect(0, 0, w, h);
+
+  // Visualize beat
+  const beatRadius = 20 + beatPosition * 30;
+  ctx.strokeStyle = '#d4a574';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, beatRadius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Draw beat position as a progress bar at bottom
+  ctx.fillStyle = '#d4a57480';
+  ctx.fillRect(0, h - 4, (w / 4) * beatPosition, 4);
+
+  // Status text
+  if (isPlaying) {
+    ctx.fillStyle = '#f0e6d2';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('♪ PLAYING ♪', w / 2, 15);
+  }
+
+  // Spectrum-like visualization
+  ctx.fillStyle = '#d4a574';
+  const barCount = 8;
+  const barWidth = w / barCount;
+  for (let i = 0; i < barCount; i++) {
+    const barHeight = 20 + Math.sin(beatPosition + i) * 15;
+    ctx.fillRect(i * barWidth, h - 20 - barHeight, barWidth - 2, barHeight);
+  }
+}
+
+function updateInfo() {
+  infoDiv.innerHTML = `
+    <div class="stat">${bpm} BPM • ${baseKey} Minor</div>
+    <div class="detail">Beat ${beatPosition + 1} • Lofi vibes</div>
+  `;
+}
+
+function playLofi() {
+  if (isPlaying) {
+    isPlaying = false;
+    gainNodes.forEach(g => g.gain.setValueAtTime(0, audioCtx.currentTime));
+    return;
+  }
+
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  isPlaying = true;
+  beatPosition = 0;
+  const beatDuration = 60 / bpm;
+  let beatTime = audioCtx.currentTime;
+
+  function playBeat() {
+    if (!isPlaying) return;
+
+    // Kick drum: low frequency noise burst
+    playKick();
+
+    // Hi-hat: every 2 beats
+    if (beatPosition % 2 === 0) {
+      playHiHat();
+    }
+
+    // Bass note: changes every 4 beats
+    if (beatPosition % 4 === 0) {
+      playBass();
+    }
+
+    // Chord pad: every beat
+    playChordPad();
+
+    beatPosition = (beatPosition + 1) % 4;
+    updateInfo();
+    drawCanvas();
+
+    setTimeout(playBeat, beatDuration * 1000);
+  }
+
+  playBeat();
+  R1.blinkLED({color: '#d4a574', duration: (beatDuration * 1000) / 2});
+}
+
+function playKick() {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+  gain.gain.setValueAtTime(1, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.08);
+}
+
+function playHiHat() {
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.value = 8000;
+  const gain = audioCtx.createGain();
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  const noise = audioCtx.createBufferSource();
+  const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.05, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < buffer.length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  noise.buffer = buffer;
+  noise.connect(filter);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+  noise.start(audioCtx.currentTime);
+}
+
+function playBass() {
+  const freqs = chordTones[baseKey];
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.value = freqs[0];
+  gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.2, audioCtx.currentTime + 2);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 2);
+}
+
+function playChordPad() {
+  const freqs = chordTones[baseKey];
+  freqs.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq * (1 + i * 0.02);
+    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.05, audioCtx.currentTime + 1);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 1);
+  });
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'sideClick') {
+    playLofi();
+  } else if (data.type === 'scrollUp') {
+    bpm = Math.min(90, bpm + 5);
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'scrollDown') {
+    bpm = Math.max(60, bpm - 5);
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'longPressStart') {
+    const keyIdx = keys.indexOf(baseKey);
+    baseKey = keys[(keyIdx + 1) % keys.length];
+    updateInfo();
+    drawCanvas();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#D4A574', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

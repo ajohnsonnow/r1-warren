@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slingshot R1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #0a0f1a; color: #e3ecf5;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #2a4a7a;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #05080f; border-bottom: 1px solid #14223a;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7fa6d8; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #0e1828; color: #7fa6d8; font-weight: 600; }
+
+.hud {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px; background: #070b14; border-bottom: 1px solid #10202f; flex-shrink: 0; height: 24px;
+}
+.hud-cell { display: flex; flex-direction: column; align-items: center; }
+.hud-lab { font-size: 7px; color: #5a7298; letter-spacing: 0.1em; text-transform: uppercase; }
+.hud-val { font-size: 12px; color: #e3ecf5; font-weight: 800; font-variant-numeric: tabular-nums; }
+#hud-score .hud-val { color: #f0c14f; }
+
+#stage-wrap { flex: 1; position: relative; overflow: hidden; }
+#game-canvas { display: block; }
+
+#power-wrap {
+  position: absolute; left: 8px; bottom: 8px; width: 120px; height: 8px;
+  background: #0e1828; border: 1px solid #1a2c44; border-radius: 4px; overflow: hidden;
+}
+#power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #4f7eea, #f0c14f, #ef5f6f); transition: width 0.05s linear; }
+#charge-label { position: absolute; left: 8px; bottom: 18px; font-size: 8px; color: #5a7298; letter-spacing: 0.1em; text-transform: uppercase; }
+
+#angle-label { position: absolute; right: 8px; bottom: 8px; font-size: 10px; color: #7fa6d8; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.hint { font-size: 9px; color: #4f6f8c; text-align: center; padding: 3px 8px; border-top: 1px solid #10202f; flex-shrink: 0; letter-spacing: 0.03em; background: #05080f; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 16px; }
+#home-icon { font-size: 44px; animation: pull 2s ease-in-out infinite; }
+@keyframes pull { 0%,100% { transform: translateX(0); } 50% { transform: translateX(-6px); } }
+#home-title { font-size: 17px; font-weight: 800; letter-spacing: 0.14em; color: #8fb8e8; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #6a86a8; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-best { font-size: 10px; color: #8fb8e8; font-weight: 700; }
+
+/* GAMEOVER */
+#screen-gameover { align-items: center; justify-content: center; }
+#gameover-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+#go-title { font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #8fb8e8; text-transform: uppercase; }
+#go-score { font-size: 30px; font-weight: 900; color: #f0c14f; font-variant-numeric: tabular-nums; }
+#go-best { font-size: 10px; color: #6a86a8; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">Slingshot R1</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">🎯</div>
+    <div id="home-title">Slingshot R1</div>
+    <div id="home-sub">Scroll to aim. Hold the PTT to charge power, release to fire. Pop every target with the shots you have.</div>
+    <div id="home-best">Best: 0</div>
+  </div>
+  <div class="hint">PTT = start · scroll = aim · hold PTT = charge</div>
+</div>
+
+<div id="screen-game" class="screen">
+  <div class="hdr"><div class="hdr-title">Slingshot R1</div><div class="hdr-badge" id="badge-level">Level 1</div></div>
+  <div class="hud">
+    <div class="hud-cell" id="hud-score"><div class="hud-lab">Score</div><div class="hud-val">0</div></div>
+    <div class="hud-cell"><div class="hud-lab">Shots</div><div class="hud-val" id="hud-shots">5</div></div>
+    <div class="hud-cell"><div class="hud-lab">Targets</div><div class="hud-val" id="hud-targets">3</div></div>
+  </div>
+  <div id="stage-wrap">
+    <canvas id="game-canvas"></canvas>
+    <div id="charge-label">Power</div>
+    <div id="power-wrap"><div id="power-fill"></div></div>
+    <div id="angle-label">45°</div>
+  </div>
+  <div class="hint">scroll = aim · hold PTT = charge · release = fire</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr"><div class="hdr-title">Out of Shots</div><div class="hdr-badge">end</div></div>
+  <div id="gameover-content">
+    <div id="go-title">Final Score</div>
+    <div id="go-score">0</div>
+    <div id="go-best">Best: 0</div>
+    <div style="margin-top:8px;font-size:10px;color:#6a86a8;letter-spacing:0.05em;">PTT to play again</div>
+  </div>
+  <div class="hint">PTT = again · scroll = home</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'Slingshot R1', appIcon: '🎯' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const G = 0.22;
+  const S = {
+    screen: 'home',
+    best: 0,
+    score: 0,
+    level: 0,
+    shots: 5,
+    maxShots: 5,
+    targets: [],
+    angle: 45,        // degrees
+    power: 0,         // 0..1 while charging
+    charging: false,
+    chargeStart: 0,
+    projectile: null, // {x,y,vx,vy,trail}
+    flying: false,
+    lastTs: 0,
+    rafId: null,
+    playing: false,
+  };
+
+  const canvas = $('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let CW = 230, CH = 200;
+  let GROUND_Y = 180;
+  let LAUNCH_X = 34, LAUNCH_Y = 150;
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function playTone(freq, durMs, type, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq; osc.type = type || 'sine';
+      g.gain.value = vol || 0.05;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  function launchPos() {
+    const rad = S.angle * Math.PI / 180;
+    return { x: LAUNCH_X + Math.cos(rad) * 16, y: LAUNCH_Y - Math.sin(rad) * 16 };
+  }
+
+  function buildTargets(level) {
+    const n = Math.min(6, 3 + Math.floor(level / 2));
+    const arr = [];
+    for (let i = 0; i < n; i++) {
+      arr.push({
+        x: 120 + Math.random() * (CW - 135),
+        y: 40 + Math.random() * (GROUND_Y - 70),
+        r: 11,
+        popped: false,
+        wobble: Math.random() * Math.PI * 2,
+        color: ['#ef6f7e', '#f0c14f', '#8fb8e8', '#74d66a'][i % 4],
+      });
+    }
+    return arr;
+  }
+
+  function startLevel() {
+    S.level += 1;
+    S.maxShots = Math.min(8, 5 + Math.floor((S.level - 1) / 2));
+    S.shots = S.maxShots;
+    S.targets = buildTargets(S.level);
+    $('badge-level').textContent = `Level ${S.level}`;
+    $('hud-shots').textContent = String(S.shots);
+    $('hud-targets').textContent = String(S.targets.length);
+    S.projectile = null; S.flying = false; S.charging = false; S.power = 0;
+    $('power-fill').style.width = '0%';
+  }
+
+  function startGame() {
+    const wrap = $('stage-wrap');
+    canvas.width  = wrap.clientWidth || 230;
+    canvas.height = wrap.clientHeight || 200;
+    CW = canvas.width; CH = canvas.height;
+    GROUND_Y = CH - 20; LAUNCH_Y = GROUND_Y - 30;
+    S.score = 0; S.level = 0; S.angle = 45;
+    $('hud-score').querySelector('.hud-val').textContent = '0';
+    startLevel();
+    showScreen('game');
+    S.playing = true;
+    S.lastTs = performance.now();
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = requestAnimationFrame(loop);
+    try { window.R1.speak('Scroll to aim. Hold PTT to charge, release to fire.'); } catch (_) {}
+  }
+
+  function endGame() {
+    S.playing = false;
+    if (S.rafId) cancelAnimationFrame(S.rafId);
+    S.rafId = null;
+    if (S.score > S.best) {
+      S.best = S.score;
+      try { window.R1.storageSet('slingshot-best', S.best); } catch (_) {}
+    }
+    $('go-score').textContent = String(S.score);
+    $('go-best').textContent = `Best: ${S.best}`;
+    try { window.R1.setLED('off'); } catch (_) {}
+    showScreen('gameover');
+    try { window.R1.speak(`Out of shots. You scored ${S.score}.`); } catch (_) {}
+  }
+
+  function fire() {
+    if (S.flying || S.shots <= 0) return;
+    const lp = launchPos();
+    const speed = 5.2 + S.power * 5.0;
+    const rad = S.angle * Math.PI / 180;
+    S.projectile = {
+      x: lp.x, y: lp.y,
+      vx: Math.cos(rad) * speed,
+      vy: -Math.sin(rad) * speed,
+      trail: [],
+    };
+    S.flying = true;
+    S.shots -= 1;
+    $('hud-shots').textContent = String(S.shots);
+    playTone(420 + S.power * 320, 140, 'sawtooth', 0.06);
+  }
+
+  function resolveShotDone() {
+    S.flying = false;
+    S.projectile = null;
+    const remaining = S.targets.filter((t) => !t.popped).length;
+    if (remaining === 0) {
+      const bonus = S.shots * 50;
+      S.score += bonus;
+      $('hud-score').querySelector('.hud-val').textContent = String(S.score);
+      playTone(660, 100); setTimeout(() => playTone(880, 140), 110);
+      try { window.R1.setLED('green'); } catch (_) {}
+      try { window.R1.speak(`Level cleared! ${bonus} shot bonus.`); } catch (_) {}
+      if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('level');
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {}; startLevel(); }, 1500);
+    } else if (S.shots <= 0) {
+      setTimeout(endGame, 500);
+    }
+  }
+
+  function update(dt) {
+    // charge ramp
+    if (S.charging) {
+      const held = (performance.now() - S.chargeStart) / 1000;
+      S.power = Math.min(1, held / 1.1);
+      $('power-fill').style.width = `${Math.round(S.power * 100)}%`;
+      // rising pitch while charging
+      if (Math.random() < 0.25) playTone(300 + S.power * 500, 25, 'square', 0.02);
+    }
+
+    // target wobble
+    for (const t of S.targets) t.wobble += dt * 2;
+
+    // projectile physics
+    if (S.flying && S.projectile) {
+      const p = S.projectile;
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 24) p.trail.shift();
+      p.vy += G;
+      p.x += p.vx;
+      p.y += p.vy;
+
+      // target collisions
+      for (const t of S.targets) {
+        if (t.popped) continue;
+        if (Math.hypot(p.x - t.x, p.y - t.y) < t.r + 4) {
+          t.popped = true;
+          S.score += 100;
+          $('hud-score').querySelector('.hud-val').textContent = String(S.score);
+          $('hud-targets').textContent = String(S.targets.filter((x) => !x.popped).length);
+          playTone(720, 70); setTimeout(() => playTone(980, 90), 60);
+          try { window.R1.setLED('green'); } catch (_) {}
+          setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 250);
+        }
+      }
+
+      // ground / off-screen
+      if (p.y >= GROUND_Y || p.x > CW + 10 || p.x < -10) {
+        resolveShotDone();
+      }
+    }
+  }
+
+  function trajectoryPreview() {
+    if (S.flying) return;
+    const lp = launchPos();
+    const speed = 5.2 + Math.max(S.power, 0.25) * 5.0;
+    const rad = S.angle * Math.PI / 180;
+    let x = lp.x, y = lp.y;
+    let vx = Math.cos(rad) * speed, vy = -Math.sin(rad) * speed;
+    ctx.fillStyle = 'rgba(143,184,232,0.35)';
+    for (let i = 0; i < 40; i++) {
+      x += vx; y += vy; vy += G;
+      if (i % 2 === 0) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (y > GROUND_Y || x > CW) break;
+    }
+  }
+
+  function render() {
+    // sky
+    const sky = ctx.createLinearGradient(0, 0, 0, CH);
+    sky.addColorStop(0, '#0e1830'); sky.addColorStop(1, '#1a2a44');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, CW, CH);
+    // ground
+    ctx.fillStyle = '#1a2418';
+    ctx.fillRect(0, GROUND_Y, CW, CH - GROUND_Y);
+
+    // targets
+    for (const t of S.targets) {
+      if (t.popped) continue;
+      const oy = Math.sin(t.wobble) * 2;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y + oy, t.r, 0, Math.PI * 2);
+      ctx.fillStyle = t.color; ctx.globalAlpha = 0.85; ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+      // string
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y + oy + t.r);
+      ctx.lineTo(t.x, t.y + oy + t.r + 6);
+      ctx.strokeStyle = '#888'; ctx.stroke();
+    }
+
+    // slingshot
+    ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(LAUNCH_X, GROUND_Y);
+    ctx.lineTo(LAUNCH_X, LAUNCH_Y - 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(LAUNCH_X - 8, LAUNCH_Y - 16);
+    ctx.lineTo(LAUNCH_X, LAUNCH_Y);
+    ctx.lineTo(LAUNCH_X + 8, LAUNCH_Y - 16);
+    ctx.stroke();
+
+    // aim preview
+    trajectoryPreview();
+
+    // projectile + trail
+    if (S.projectile) {
+      const p = S.projectile;
+      for (let i = 0; i < p.trail.length; i++) {
+        const tp = p.trail[i];
+        ctx.beginPath();
+        ctx.arc(tp.x, tp.y, 1.5 + i * 0.05, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(240,193,79,${i / p.trail.length})`;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f0c14f'; ctx.fill();
+    }
+  }
+
+  function loop(ts) {
+    if (!S.playing || S.screen !== 'game') return;
+    const dt = Math.min((ts - S.lastTs) / 1000, 0.05);
+    S.lastTs = ts;
+    update(dt);
+    render();
+    S.rafId = requestAnimationFrame(loop);
+  }
+
+  // ── input ──
+  // sideClick = quick tap = weak snapshot fire (only if not already charging/flying)
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') { startGame(); return; }
+    if (S.screen === 'gameover') { startGame(); return; }
+    if (S.screen === 'game') {
+      // a bare tap = minimal charge shot
+      if (!S.charging && !S.flying && S.shots > 0) {
+        S.power = 0.05;
+        fire();
+        S.power = 0;
+        $('power-fill').style.width = '0%';
+      }
+    }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    if (S.screen !== 'game') return;
+    if (S.flying || S.shots <= 0) return;
+    S.charging = true;
+    S.chargeStart = performance.now();
+    S.power = 0;
+    try { window.R1.setLED('blue'); } catch (_) {}
+  });
+
+  window.addEventListener('longPressEnd', () => {
+    if (S.screen !== 'game' || !S.charging) return;
+    S.charging = false;
+    try { window.R1.setLED('off'); } catch (_) {}
+    fire();
+    S.power = 0;
+    $('power-fill').style.width = '0%';
+  });
+
+  window.addEventListener('scrollUp', () => {
+    if (S.screen === 'gameover') { showScreen('home'); return; }
+    if (S.screen === 'game' && !S.flying) {
+      S.angle = Math.min(82, S.angle + 3);
+      $('angle-label').textContent = `${S.angle}°`;
+      playTone(500, 18, 'square', 0.02);
+    }
+  });
+  window.addEventListener('scrollDown', () => {
+    if (S.screen === 'gameover') { showScreen('home'); return; }
+    if (S.screen === 'game' && !S.flying) {
+      S.angle = Math.max(10, S.angle - 3);
+      $('angle-label').textContent = `${S.angle}°`;
+      playTone(460, 18, 'square', 0.02);
+    }
+  });
+
+  async function init() {
+    const b = await window.R1.storageGet('slingshot-best');
+    if (typeof b === 'number') S.best = b;
+    $('home-best').textContent = `Best: ${S.best}`;
+    showScreen('home');
+    try { window.R1.speak('Slingshot. Hold the button to charge, release to fire.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

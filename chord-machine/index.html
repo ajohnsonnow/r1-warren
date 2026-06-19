@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Chord Machine</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0c0814; color:#e8e0f0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #2a1a40;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#08040e; border-bottom:1px solid #2a1a40; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#8a6ab0; flex-shrink:0; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+#fam { font-size:10px; color:#7a6a90; text-align:center; }
+#chord-name { font-size:30px; font-weight:800; color:#c8a0ff; text-align:center; margin:6px 0 2px; letter-spacing:0.02em; }
+#notes-line { font-size:11px; color:#a890c0; text-align:center; margin-bottom:6px; }
+#diagram { font-size:18px; font-family:monospace; color:#e0c0ff; text-align:center; letter-spacing:0.18em; padding:10px 0; background:#14082a; border:1px solid #2a1a40; border-radius:5px; }
+#notes-grid { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:8px; }
+.note-pill { font-size:11px; padding:3px 7px; border-radius:6px; background:#1a0a30; color:#d0b0e8; border:1px solid #3a2a50; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#604a7a; background:#08040e; border-top:1px solid #2a1a40; flex-shrink:0; }
+#listen { display:none; position:absolute; top:28px; right:8px; width:9px; height:9px; border-radius:50%; background:#c8a0ff; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Chord Machine</span><span id="fam-badge">Major</span></div>
+<div class="body">
+  <div id="fam">scroll = browse family</div>
+  <div id="chord-name">C major</div>
+  <div id="notes-line">notes: C E G</div>
+  <div id="diagram">x32010</div>
+  <div id="notes-grid"></div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=speak chord &middot; double=play &middot; scroll=family</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Chord Machine', appIcon:'🎸', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const FAMILIES = [
+    { name:'Major', chords:[ {n:'C major', notes:['C4','E4','G4'], fing:'x32010'}, {n:'D major', notes:['D4','F#4','A4'], fing:'xx0232'}, {n:'G major', notes:['G3','B3','D4'], fing:'320003'}, {n:'A major', notes:['A3','C#4','E4'], fing:'x02220'} ] },
+    { name:'Minor', chords:[ {n:'A minor', notes:['A3','C4','E4'], fing:'x02210'}, {n:'E minor', notes:['E3','G3','B3'], fing:'022000'}, {n:'D minor', notes:['D4','F4','A4'], fing:'xx0231'}, {n:'B minor', notes:['B3','D4','F#4'], fing:'x24432'} ] },
+    { name:'7th',   chords:[ {n:'G7', notes:['G3','B3','D4','F4'], fing:'320001'}, {n:'C7', notes:['C4','E4','G4','Bb4'], fing:'x32310'}, {n:'D7', notes:['D4','F#4','A4','C5'], fing:'xx0212'}, {n:'E7', notes:['E3','G#3','B3','D4'], fing:'020100'} ] },
+    { name:'Power', chords:[ {n:'C5', notes:['C3','G3','C4'], fing:'x355xx'}, {n:'F5', notes:['F3','C4','F4'], fing:'133xxx'}, {n:'A5', notes:['A2','E3','A3'], fing:'x022xx'}, {n:'E5', notes:['E2','B2','E3'], fing:'022xxx'} ] }
+  ];
+  const NOTE_FREQ = { 'Bb3':233,'C3':131,'C4':262,'C5':523,'D4':294,'D5':587,'E3':165,'E4':330,'F4':349,'F#4':370,'G3':196,'G4':392,'A2':110,'A3':220,'A4':440,'B2':124,'B3':247,'C#4':277,'Eb4':311,'F3':175,'F#3':185,'G#3':208,'Bb4':466,'D3':147 };
+  let fIdx = 0, cIdx = 0;
+
+  function chord() { return FAMILIES[fIdx].chords[cIdx]; }
+  function render() {
+    const ch = chord();
+    $('fam-badge').textContent = FAMILIES[fIdx].name;
+    $('chord-name').textContent = ch.n;
+    $('notes-line').textContent = 'notes: ' + ch.notes.join(' ');
+    $('diagram').textContent = ch.fing;
+    const g = $('notes-grid'); g.innerHTML = '';
+    ch.notes.forEach((nt) => { const p = document.createElement('div'); p.className = 'note-pill'; p.textContent = nt; g.appendChild(p); });
+  }
+  function freq(nt) { return NOTE_FREQ[nt] || 440; }
+  let ac = null;
+  function ensure() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } return ac; }
+  function playNote(f, delay) {
+    const c = ensure(); if (!c) return;
+    try {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = c.currentTime + delay;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + 0.55);
+    } catch(e){}
+  }
+  function arpeggiate() {
+    const ch = chord();
+    ch.notes.forEach((nt, i) => playNote(freq(nt), i * 0.1));
+    R1.setLED('blue'); setTimeout(() => R1.setLED('off'), 600);
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript('C major'), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('Name a chord, like C major.'); return; }
+    askLLMChord(txt);
+  }
+  async function askLLMChord(name) {
+    R1.setLED('blue');
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'User asked for guitar chord: "' + name + '". Respond with ONE line: "NAME=|notes=A B C|fingering=x32010" using scientific pitch names (C4, E4, etc.) and a 6-char guitar tab string.', wantsR1Response:false, systemPrompt: 'You are a music theory assistant. Output only the requested line.' });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    const m = resp.match(/notes=([^|]+)\|fingering=(\S+)/i);
+    if (m) {
+      const notes = m[1].trim().split(/\s+/).slice(0,5);
+      const custom = { n: name, notes: notes, fing: (m[2] || '------').slice(0,6) };
+      FAMILIES[fIdx].chords[cIdx] = custom;
+      render(); arpeggiate();
+    } else { R1.speak('Could not parse that chord.'); }
+  }
+
+  window.addEventListener('scrollUp', () => { fIdx = (fIdx - 1 + FAMILIES.length) % FAMILIES.length; cIdx = 0; render(); });
+  window.addEventListener('scrollDown', () => { fIdx = (fIdx + 1) % FAMILIES.length; cIdx = 0; render(); });
+  window.addEventListener('sideClick', () => { cIdx = (cIdx + 1) % FAMILIES[fIdx].chords.length; render(); arpeggiate(); });
+  window.addEventListener('longPressStart', () => { startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+  let lastClick = 0;
+  window.addEventListener('doubleSideClick', () => { arpeggiate(); });
+
+  function init(){ render(); setTimeout(() => R1.speak('Chord Machine. Scroll to browse, press to play, hold to speak a chord name.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

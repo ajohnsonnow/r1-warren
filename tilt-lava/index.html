@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<title>Tilt Lava</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+		canvas { display: block; width: 100%; height: 100%; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appName: 'tilt-lava',
+	features: ['tilt', 'led', 'sensor_art']
+};
+
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 240;
+canvas.height = 282;
+
+let blobs = [
+	{ x: 60, y: 70, vx: 0, vy: 0, r: 25, hue: 0 },
+	{ x: 180, y: 100, vx: 0, vy: 0, r: 20, hue: 30 },
+	{ x: 120, y: 180, vx: 0, vy: 0, r: 22, hue: 10 }
+];
+
+let accelX = 0, accelY = 0;
+let lastLED = { r: 255, g: 0, b: 0 };
+
+function hslToRgb(h, s, l) {
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const hp = h / 60;
+	const x = c * (1 - Math.abs((hp % 2) - 1));
+	let r, g, b;
+	if (hp < 1) { r = c; g = x; b = 0; }
+	else if (hp < 2) { r = x; g = c; b = 0; }
+	else if (hp < 3) { r = 0; g = c; b = x; }
+	else if (hp < 4) { r = 0; g = x; b = c; }
+	else if (hp < 5) { r = x; g = 0; b = c; }
+	else { r = c; g = 0; b = x; }
+	const m = l - c / 2;
+	return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function drawBlob(blob) {
+	const grad = ctx.createRadialGradient(blob.x, blob.y, 0, blob.x, blob.y, blob.r);
+	const [r, g, b] = hslToRgb(blob.hue, 0.8, 0.5);
+	grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.8)`);
+	grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+	ctx.save();
+	ctx.beginPath();
+	ctx.arc(blob.x, blob.y, blob.r, 0, Math.PI * 2);
+	ctx.fillStyle = grad;
+	ctx.fill();
+	ctx.restore();
+}
+
+function update() {
+	const gravity = 0.15;
+	blobs.forEach(blob => {
+		blob.vx += accelX * gravity;
+		blob.vy += accelY * gravity;
+		blob.vx *= 0.96;
+		blob.vy *= 0.96;
+		blob.x += blob.vx;
+		blob.y += blob.vy;
+
+		if (blob.x - blob.r < 0) { blob.x = blob.r; blob.vx *= -0.6; }
+		if (blob.x + blob.r > 240) { blob.x = 240 - blob.r; blob.vx *= -0.6; }
+		if (blob.y - blob.r < 0) { blob.y = blob.r; blob.vy *= -0.6; }
+		if (blob.y + blob.r > 282) { blob.y = 282 - blob.r; blob.vy *= -0.6; }
+	});
+}
+
+function render() {
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, 240, 282);
+	blobs.forEach(drawBlob);
+}
+
+function animate() {
+	update();
+	render();
+	const dominant = blobs[0];
+	const [r, g, b] = hslToRgb(dominant.hue, 0.8, 0.5);
+	R1.blinkLED(r, g, b, 50);
+	requestAnimationFrame(animate);
+}
+
+function handleMotion(e) {
+	accelX = e.accelerationIncludingGravity?.x ?? 0;
+	accelY = e.accelerationIncludingGravity?.y ?? 0;
+}
+
+function handleSideClick() {
+	if (blobs.length < 8) {
+		const angle = Math.random() * Math.PI * 2;
+		const dist = 80 + Math.random() * 40;
+		const x = 120 + Math.cos(angle) * dist;
+		const y = 141 + Math.sin(angle) * dist;
+		blobs.push({
+			x: x,
+			y: y,
+			vx: (Math.random() - 0.5) * 2,
+			vy: (Math.random() - 0.5) * 2,
+			r: 15 + Math.random() * 15,
+			hue: Math.random() * 360
+		});
+	}
+}
+
+function handleLongPress() {
+	if (blobs.length > 1) {
+		blobs.pop();
+	}
+}
+
+function init() {
+	window.addEventListener('devicemotion', handleMotion);
+	window.onPluginMessage = function(msg) {
+		if (msg.event === 'sideClick') handleSideClick();
+		if (msg.event === 'longPressStart') handleLongPress();
+	};
+	animate();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

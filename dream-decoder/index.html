@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dream Decoder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #06040e; color: #e0d8f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      user-select: none; -webkit-user-select: none;
+    }
+
+    #top-bar {
+      width: 240px; height: 28px; background: #040210;
+      border-bottom: 1px solid #1a1030;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px; flex-shrink: 0;
+    }
+    #top-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+      text-transform: uppercase; color: #6a4a9a;
+    }
+    #dream-count-badge {
+      font-size: 9px; padding: 1px 6px; border-radius: 8px;
+      background: #100828; color: #8a5ac8; font-weight: 600;
+    }
+
+    #main {
+      flex: 1; width: 240px;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: flex-start; padding: 8px 14px 4px;
+      gap: 5px; overflow: hidden;
+    }
+
+    #state-icon {
+      font-size: 28px; line-height: 1; margin-top: 2px;
+    }
+
+    #date-line {
+      font-size: 9px; color: #6a5a8a; letter-spacing: 0.06em;
+    }
+
+    #main-text {
+      font-size: 13px; font-weight: 600; color: #c8b0f0;
+      text-align: center; max-width: 210px;
+      word-wrap: break-word; line-height: 1.3; min-height: 18px;
+    }
+
+    #symbol-area {
+      width: 210px; margin-top: 2px;
+    }
+
+    #symbol-title {
+      font-size: 8px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #5a4a7a; text-align: center;
+      margin-bottom: 4px;
+    }
+
+    #symbol-list {
+      display: flex; flex-direction: column; gap: 3px;
+      width: 100%;
+    }
+
+    .symbol-chip {
+      background: #100828; border: 1px solid #2a1a4a;
+      border-radius: 6px; padding: 3px 8px;
+      font-size: 10px; color: #b0a0d8;
+      text-align: center;
+    }
+
+    #interp-text {
+      font-size: 10px; color: #8a7aaa; text-align: center;
+      line-height: 1.4; max-width: 210px;
+      word-wrap: break-word; margin-top: 2px;
+    }
+
+    #status-msg {
+      font-size: 9px; color: #6a5a8a; text-align: center;
+      min-height: 12px;
+    }
+
+    #browse-info {
+      font-size: 10px; color: #9a8ab8; text-align: center;
+    }
+
+    #bottom-hint {
+      width: 240px; height: 24px; background: #040210;
+      border-top: 1px solid #1a1030; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #hint-text {
+      font-size: 8px; color: #4a3a6a; letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div id="top-bar">
+    <div id="top-label">✨ Dream Decoder</div>
+    <div id="dream-count-badge">0 dreams</div>
+  </div>
+
+  <div id="main">
+    <div id="state-icon">🌙</div>
+    <div id="date-line"></div>
+    <div id="main-text">Loading…</div>
+    <div id="symbol-area">
+      <div id="symbol-title" style="display:none">Symbols</div>
+      <div id="symbol-list"></div>
+    </div>
+    <div id="interp-text"></div>
+    <div id="status-msg"></div>
+    <div id="browse-info" style="display:none"></div>
+  </div>
+
+  <div id="bottom-hint"><div id="hint-text">PTT = record dream</div></div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'dream-decoder', appName: 'Dream Decoder', version: '1.0.0', category: 'Wellness', author: 'Anth' };
+  (function() { "use strict";
+
+    // ─── STATE MACHINE ────────────────────────────────────────────────────────
+    const STATE = {
+      IDLE: 'idle',
+      LISTENING: 'listening',
+      INTERPRETING: 'interpreting',
+      RESULT: 'result',
+      BROWSE: 'browse'
+    };
+
+    let state = STATE.IDLE;
+    let dreams = [];       // [{date, raw, symbols:[str,str,str], interpretation, ts}]
+    let browseIdx = 0;
+    let ledCleanup = null;
+
+    // ─── DOM REFS ─────────────────────────────────────────────────────────────
+    const $badge    = document.getElementById('dream-count-badge');
+    const $icon     = document.getElementById('state-icon');
+    const $dateLine = document.getElementById('date-line');
+    const $mainText = document.getElementById('main-text');
+    const $symTitle = document.getElementById('symbol-title');
+    const $symList  = document.getElementById('symbol-list');
+    const $interp   = document.getElementById('interp-text');
+    const $status   = document.getElementById('status-msg');
+    const $browse   = document.getElementById('browse-info');
+    const $hint     = document.getElementById('hint-text');
+
+    // ─── UTILS ────────────────────────────────────────────────────────────────
+    function todayStr() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function todayFmt() {
+      return new Date().toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function stopLED() {
+      if (ledCleanup) { try { ledCleanup(); } catch (_) {} ledCleanup = null; }
+    }
+
+    function updateBadge() {
+      $badge.textContent = dreams.length + (dreams.length === 1 ? ' dream' : ' dreams');
+    }
+
+    function showSymbols(symbols, interp) {
+      $symList.innerHTML = '';
+      if (symbols && symbols.length > 0) {
+        $symTitle.style.display = 'block';
+        symbols.forEach(s => {
+          const chip = document.createElement('div');
+          chip.className = 'symbol-chip';
+          chip.textContent = s;
+          $symList.appendChild(chip);
+        });
+      } else {
+        $symTitle.style.display = 'none';
+      }
+      $interp.textContent = interp || '';
+    }
+
+    function hideBrowse() {
+      $browse.style.display = 'none';
+      $browse.textContent = '';
+    }
+
+    // ─── STORAGE ──────────────────────────────────────────────────────────────
+    async function loadDreams() {
+      dreams = await R1.storageGet('dream-decoder-v1') || [];
+    }
+
+    async function saveDreams() {
+      await R1.storageSet('dream-decoder-v1', dreams);
+    }
+
+    // ─── TRANSITIONS ──────────────────────────────────────────────────────────
+    function goIdle() {
+      state = STATE.IDLE;
+      stopLED();
+
+      // Dim purple LED
+      R1.setLED('off');
+      try { R1.setLED('purple'); } catch (_) {}
+      document.body.style.borderColor = '#4a2a7a';
+
+      $dateLine.textContent = todayFmt();
+
+      const last = dreams.length > 0 ? dreams[dreams.length - 1] : null;
+
+      if (last && last.symbols && last.symbols.length > 0) {
+        $icon.textContent = '🌙';
+        $mainText.textContent = 'Today\'s symbols:';
+        showSymbols(last.symbols, last.interpretation || '');
+        $status.textContent = '';
+        $hint.textContent = 'PTT = new dream · 2×PTT = recap · scroll = browse';
+      } else {
+        $icon.textContent = '🌙';
+        $mainText.textContent = dreams.length === 0
+          ? 'Quick — before it fades.'
+          : 'What did you dream?';
+        showSymbols([], '');
+        $status.textContent = dreams.length === 0 ? 'No dreams yet' : dreams.length + ' dream' + (dreams.length === 1 ? '' : 's') + ' stored';
+        $hint.textContent = 'PTT = record dream · scroll = browse';
+      }
+
+      hideBrowse();
+    }
+
+    function goListening() {
+      state = STATE.LISTENING;
+      stopLED();
+      ledCleanup = R1.blinkLED('blue', { intervalMs: 350, count: 30 });
+      $icon.textContent = '🎤';
+      $mainText.textContent = 'Listening…';
+      $dateLine.textContent = todayFmt();
+      showSymbols([], '');
+      $status.textContent = 'Speak your dream fragments';
+      $hint.textContent = 'Speak now…';
+      hideBrowse();
+      try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+    }
+
+    function goInterpreting() {
+      state = STATE.INTERPRETING;
+      stopLED();
+      // Use border-color animation for the purple pulse effect
+      document.body.style.borderColor = '#4a2a7a';
+      let interpOn = true;
+      const interpTimer = setInterval(() => {
+        interpOn = !interpOn;
+        document.body.style.borderColor = interpOn ? '#6a3aaa' : '#2a1050';
+      }, 600);
+      ledCleanup = () => {
+        clearInterval(interpTimer);
+        document.body.style.borderColor = '#2a1050';
+      };
+      $icon.textContent = '✨';
+      $mainText.textContent = 'Decoding…';
+      $dateLine.textContent = todayFmt();
+      showSymbols([], '');
+      $status.textContent = 'Finding symbols…';
+      $hint.textContent = '';
+      hideBrowse();
+    }
+
+    function goResult(dream) {
+      state = STATE.RESULT;
+      stopLED();
+      document.body.style.borderColor = '#4a2a7a';
+
+      $icon.textContent = '🔮';
+      $dateLine.textContent = todayFmt();
+      $mainText.textContent = dream.symbols && dream.symbols.length > 0
+        ? 'Dream decoded:'
+        : 'Dream recorded';
+      showSymbols(dream.symbols || [], dream.interpretation || '');
+      $status.textContent = '';
+      $hint.textContent = '2×PTT = recap · PTT = new · scroll = browse';
+      hideBrowse();
+
+      updateBadge();
+    }
+
+    function goBrowse(idx) {
+      state = STATE.BROWSE;
+      stopLED();
+      document.body.style.borderColor = '#2a1050';
+
+      if (dreams.length === 0) {
+        $icon.textContent = '🌙';
+        $mainText.textContent = 'No dreams stored yet.';
+        showSymbols([], '');
+        $status.textContent = '';
+        $browse.style.display = 'block';
+        $browse.textContent = 'PTT = back';
+        $hint.textContent = 'PTT = back';
+        return;
+      }
+
+      browseIdx = ((idx % dreams.length) + dreams.length) % dreams.length;
+      const dream = dreams[dreams.length - 1 - browseIdx]; // most recent first
+
+      const dDate = dream.date || '?';
+      $icon.textContent = '📖';
+      $dateLine.textContent = dDate;
+      $mainText.textContent = 'Dream #' + (dreams.length - browseIdx);
+      showSymbols(dream.symbols || [], dream.interpretation || '');
+      $status.textContent = dream.raw ? ('"' + dream.raw.slice(0, 50) + (dream.raw.length > 50 ? '…' : '') + '"') : '';
+      $browse.style.display = 'block';
+      $browse.textContent = (browseIdx + 1) + ' of ' + dreams.length;
+      $hint.textContent = 'scroll = next · PTT = back';
+
+      // TTS read this dream
+      const spokenSymbols = (dream.symbols || []).join(', ');
+      const text = 'Dream ' + (dreams.length - browseIdx) + ' from ' + dDate + '. '
+        + (spokenSymbols ? 'Symbols: ' + spokenSymbols + '. ' : '')
+        + (dream.interpretation || '');
+      R1.speak(text);
+    }
+
+    // ─── LLM: INTERPRET DREAM ─────────────────────────────────────────────────
+    async function interpretDream(rawText) {
+      goInterpreting();
+
+      const prompt = 'The user just woke up and described their dream: "' + rawText + '". Extract exactly 3 key dream symbols as short noun phrases (e.g. "falling tower", "red door", "familiar stranger"). Then write ONE sentence of Jungian interpretation connecting the symbols to psychological meaning. Respond in this exact format:\nSYMBOL1 | SYMBOL2 | SYMBOL3\nINTERPRETATION: <one sentence>';
+
+      let symbols = [];
+      let interpretation = '';
+
+      try {
+        const result = await R1.sendToLLM(prompt, { speak: false });
+        const lines = (result || '').trim().split('\n').map(l => l.trim()).filter(Boolean);
+
+        if (lines.length >= 1) {
+          const parts = lines[0].split('|').map(p => p.trim()).filter(Boolean);
+          symbols = parts.slice(0, 3);
+        }
+        if (lines.length >= 2) {
+          const interpLine = lines[1];
+          interpretation = interpLine.replace(/^INTERPRETATION:\s*/i, '').trim();
+        }
+        if (symbols.length === 0) {
+          symbols = ['mystery', 'transformation', 'journey'];
+        }
+      } catch (_) {
+        symbols = ['mystery', 'transformation', 'journey'];
+        interpretation = 'Your dream holds hidden meaning waiting to surface.';
+      }
+
+      const dream = {
+        date: todayStr(),
+        ts: Date.now(),
+        raw: rawText.slice(0, 200),
+        symbols: symbols,
+        interpretation: interpretation
+      };
+
+      dreams.push(dream);
+      // Keep last 100 dreams
+      if (dreams.length > 100) dreams = dreams.slice(-100);
+      await saveDreams();
+
+      goResult(dream);
+
+      // LED flicker effect on interpretation complete
+      stopLED();
+      document.body.style.borderColor = '#4a2a7a';
+      let flickers = 0;
+      const flickerTimer = setInterval(() => {
+        document.body.style.borderColor = flickers % 2 === 0 ? '#8a4aff' : '#2a1050';
+        if (++flickers >= 6) {
+          clearInterval(flickerTimer);
+          document.body.style.borderColor = '#4a2a7a';
+        }
+      }, 100);
+
+      // TTS
+      const spoken = (symbols.length > 0 ? 'Symbols: ' + symbols.join(', ') + '. ' : '')
+        + (interpretation || 'Dream decoded.');
+      await R1.speak(spoken);
+
+      // Recurring patterns milestone
+      if (dreams.length >= 30) {
+        $status.textContent = '30 dreams! Double-click for patterns.';
+      }
+    }
+
+    // ─── LLM: RECURRING PATTERNS ─────────────────────────────────────────────
+    async function findPatterns() {
+      if (dreams.length < 30) {
+        await R1.speak('You need 30 dreams to find patterns. You have ' + dreams.length + '.');
+        return;
+      }
+
+      stopLED();
+      ledCleanup = R1.blinkLED('blue', { intervalMs: 500, count: 20 });
+      $icon.textContent = '🔭';
+      $mainText.textContent = 'Finding patterns…';
+      $status.textContent = 'Across ' + dreams.length + ' dreams';
+
+      const allSymbols = dreams.flatMap(d => d.symbols || []).join(', ');
+      const prompt = 'Here are all dream symbols from ' + dreams.length + ' dreams: ' + allSymbols + '. Identify the 3 most recurring symbolic themes and explain in ONE sentence what they reveal about the dreamer\'s psyche. Format:\nTHEME1 | THEME2 | THEME3\nINSIGHT: <one sentence>';
+
+      try {
+        const result = await R1.sendToLLM(prompt, { speak: false });
+        const lines = (result || '').trim().split('\n').map(l => l.trim()).filter(Boolean);
+        let themes = [];
+        let insight = '';
+
+        if (lines.length >= 1) {
+          themes = lines[0].split('|').map(p => p.trim()).filter(Boolean).slice(0, 3);
+        }
+        if (lines.length >= 2) {
+          insight = lines[1].replace(/^INSIGHT:\s*/i, '').trim();
+        }
+
+        stopLED();
+        document.body.style.borderColor = '#6a3aaa';
+        $icon.textContent = '🌌';
+        $mainText.textContent = 'Recurring themes:';
+        showSymbols(themes, insight);
+        $status.textContent = 'From ' + dreams.length + ' dreams';
+        $hint.textContent = 'PTT = back';
+
+        const spoken = 'Your three recurring themes are: ' + themes.join(', ') + '. ' + insight;
+        await R1.speak(spoken);
+      } catch (_) {
+        stopLED();
+        await R1.speak('Could not analyze patterns right now. Try again.');
+        goIdle();
+      }
+    }
+
+    // ─── PLUGIN MESSAGE DISPATCHER ────────────────────────────────────────────
+    window.onPluginMessage = function(msg) {
+      if (!msg) return;
+
+      // STT result
+      if (msg.type === 'sttEnded') {
+        if (state === STATE.LISTENING) {
+          const text = (msg.transcript || '').trim();
+          if (text.length > 0) {
+            interpretDream(text);
+          } else {
+            stopLED();
+            document.body.style.borderColor = '#2a1050';
+            $mainText.textContent = 'Didn\'t catch that.';
+            $status.textContent = 'Try again';
+            state = STATE.IDLE;
+            $hint.textContent = 'PTT = try again';
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'sideClick') {
+        if (state === STATE.IDLE) {
+          goListening();
+        } else if (state === STATE.LISTENING) {
+          try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+        } else if (state === STATE.RESULT) {
+          goIdle();
+        } else if (state === STATE.BROWSE) {
+          goIdle();
+        }
+        return;
+      }
+
+      if (msg.type === 'doubleSideClick') {
+        if (state === STATE.IDLE || state === STATE.RESULT) {
+          if (dreams.length >= 30) {
+            findPatterns();
+          } else if (dreams.length > 0) {
+            const last = dreams[dreams.length - 1];
+            const spoken = (last.symbols || []).length > 0
+              ? 'Last dream symbols: ' + (last.symbols || []).join(', ') + '. ' + (last.interpretation || '')
+              : 'Last dream from ' + (last.date || 'unknown') + '. ' + (last.interpretation || '');
+            R1.speak(spoken);
+          } else {
+            R1.speak('No dreams recorded yet.');
+          }
+        } else if (state === STATE.BROWSE) {
+          if (dreams.length >= 30) {
+            findPatterns();
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'scrollDown') {
+        if (state === STATE.IDLE || state === STATE.RESULT) {
+          goBrowse(0);
+        } else if (state === STATE.BROWSE) {
+          goBrowse(browseIdx + 1);
+        }
+        return;
+      }
+
+      if (msg.type === 'scrollUp') {
+        if (state === STATE.BROWSE) {
+          goBrowse(browseIdx - 1);
+        } else if (state === STATE.IDLE || state === STATE.RESULT) {
+          goBrowse(0);
+        }
+        return;
+      }
+
+      if (msg.type === 'longPressStart') {
+        if (state !== STATE.LISTENING && state !== STATE.INTERPRETING) {
+          goIdle();
+        }
+        return;
+      }
+    };
+
+    // ─── INIT ─────────────────────────────────────────────────────────────────
+    async function init() {
+      await loadDreams();
+      updateBadge();
+
+      document.body.style.borderColor = '#2a1050';
+
+      await R1.speak('Quick — before it fades. What did you dream?');
+      goIdle();
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>

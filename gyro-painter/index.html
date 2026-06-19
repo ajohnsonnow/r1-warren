@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gyro Painter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 5px; background: #000; border: 1px solid #333; cursor: crosshair; }
+    #controls { width: 240px; padding: 5px; text-align: center; font-size: 11px; display: flex; justify-content: space-around; }
+    button { padding: 5px 10px; background: #2a2a2a; border: 1px solid #444; color: #f0f0f0; cursor: pointer; font-size: 11px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="240"></canvas>
+  <div id="controls">
+    <button id="btnClear">Clear</button>
+    <button id="btnSize">Size</button>
+    <button id="btnSave">Save</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'gyro-painter', appName: 'Gyro Painter', version: '1.0.0', category: 'Creative', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const btnClear = document.getElementById('btnClear');
+    const btnSize = document.getElementById('btnSize');
+    const btnSave = document.getElementById('btnSave');
+
+    let x = 120;
+    let y = 141;
+    let brushSize = 3;
+    let lastX = x;
+    let lastY = y;
+
+    function getHue(magnitude) {
+      // Map magnitude (0-30) to hue (0-360)
+      const hue = Math.min((magnitude / 30) * 360, 360);
+      return hue;
+    }
+
+    function drawLine(fromX, fromY, toX, toY, magnitude) {
+      const hue = getHue(magnitude);
+      ctx.strokeStyle = 'hsl(' + hue + ', 100%, 50%)';
+      ctx.lineWidth = brushSize;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+    }
+
+    function animate() {
+      // Draw canvas background (do not clear to preserve painting)
+      // Just update the brush position indicator
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      // Initialize canvas with black background
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 240, 240);
+
+      // Draw initial dot
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      window.addEventListener('devicemotion', function(e) {
+        const accelX = e.accelerationIncludingGravity?.x ?? 0;
+        const accelY = e.accelerationIncludingGravity?.y ?? 0;
+
+        lastX = x;
+        lastY = y;
+
+        // Move dot by acceleration
+        x += accelX * 2;
+        y += accelY * 2;
+
+        // Constrain to canvas
+        x = Math.max(0, Math.min(240, x));
+        y = Math.max(0, Math.min(240, y));
+
+        // Calculate magnitude for color
+        const magnitude = Math.sqrt(accelX*accelX + accelY*accelY);
+
+        // Draw trail
+        drawLine(lastX, lastY, x, y, magnitude);
+      });
+
+      btnClear.addEventListener('click', function() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 240, 240);
+        x = 120;
+        y = 141;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      btnSize.addEventListener('click', function() {
+        brushSize = brushSize === 3 ? 5 : (brushSize === 5 ? 8 : 3);
+      });
+
+      btnSave.addEventListener('click', function() {
+        speak('Masterpiece saved!');
+        canvas.toDataURL(); // Could be stored if needed
+      });
+
+      document.addEventListener('sideClick', function() {
+        brushSize = brushSize === 3 ? 5 : (brushSize === 5 ? 8 : 3);
+      });
+
+      document.addEventListener('longPressStart', function() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 240, 240);
+        x = 120;
+        y = 141;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      document.addEventListener('doubleSideClick', function() {
+        speak('Masterpiece saved!');
+      });
+
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>What-If Machine</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #1a0033;
+			color: #e0d5ff;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #ff6b9d;
+		}
+		.scenario {
+			font-size: 12px;
+			line-height: 1.5;
+			margin-bottom: 8px;
+			color: #d0c5ff;
+		}
+		.ripple-label {
+			font-size: 10px;
+			color: #b080ff;
+			margin-top: 6px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>What-If Machine</h1>
+		<div class="scenario" id="scenario"></div>
+		<div class="ripple-label">Ripple Effect: <span id="ripples"></span></div>
+		<div class="button-hint">Press side button to imagine</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "what-if-machine",
+	category: "Learning",
+	features: ["counterfactual", "history", "imagination"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+const scenarios = [
+	{ text: "What if the Library of Alexandria had never burned?", categories: ["knowledge", "technology", "culture"] },
+	{ text: "What if the Black Death had killed 90% instead of 30-50%?", categories: ["society", "economy", "technology"] },
+	{ text: "What if the printing press was never invented?", categories: ["knowledge", "culture", "society"] },
+	{ text: "What if Napoleon won at Waterloo?", categories: ["politics", "culture", "technology"] },
+	{ text: "What if the Titanic didn't sink?", categories: ["maritime", "technology", "society"] },
+	{ text: "What if antibiotics were never discovered?", categories: ["medicine", "society", "population"] },
+	{ text: "What if the internet was never invented?", categories: ["technology", "society", "culture"] },
+	{ text: "What if the moon landing never happened?", categories: ["science", "politics", "technology"] }
+];
+
+let currentIndex = 0;
+let exploredScenarios = [];
+
+function loadScenarios() {
+	const stored = R1.storageGet("whatIfExplored");
+	if (stored) {
+		try {
+			exploredScenarios = JSON.parse(stored);
+		} catch {
+			exploredScenarios = [];
+		}
+	}
+}
+
+function display() {
+	const scenario = scenarios[currentIndex];
+	document.getElementById("scenario").textContent = scenario.text;
+	document.getElementById("ripples").textContent = scenario.categories.join(", ");
+	document.getElementById("status").textContent = `Scenario ${currentIndex + 1}/${scenarios.length}`;
+}
+
+async function explore() {
+	const scenario = scenarios[currentIndex];
+	R1.textToSpeech(scenario.text);
+
+	setTimeout(() => {
+		const prompt = `This is a counterfactual history question: "${scenario.text}"
+
+Reason through the cascading consequences in 3 paragraphs:
+1. Immediate consequences (first 10-50 years)
+2. Medium-term effects (50-200 years)
+3. Long-term civilizational impact
+
+Be thoughtful and specific. Consider technology, society, culture, and religion. Make it vivid.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(response);
+				R1.blinkLED({ color: "purple", duration: 3000 });
+			}
+		});
+	}, 1500);
+}
+
+function next() {
+	currentIndex = (currentIndex + 1) % scenarios.length;
+	display();
+}
+
+function prev() {
+	currentIndex = (currentIndex - 1 + scenarios.length) % scenarios.length;
+	display();
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		explore();
+	} else if (e.type === "scrollDown") {
+		next();
+	} else if (e.type === "scrollUp") {
+		prev();
+	} else if (e.type === "doubleSideClick") {
+		const prompt = `Based on the counterfactual: "${scenarios[currentIndex].text}", what is the single most likely alternate timeline outcome? Describe it in 1-2 vivid sentences.`;
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(`Most likely alternate timeline: ${response}`);
+			}
+		});
+	}
+};
+
+function init() {
+	loadScenarios();
+	display();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

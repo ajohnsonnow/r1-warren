@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pocket Translator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #langName { font-size: 16px; font-weight: bold; text-align: center; margin: 10px 0; }
+    #input { font-size: 12px; color: #aaa; text-align: center; margin: 8px 0; min-height: 30px; }
+    #translation { font-size: 14px; text-align: center; margin: 10px 0; }
+    #phonetic { font-size: 11px; color: #888; text-align: center; }
+    .hint { font-size: 11px; color: #555; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div id="langName">Spanish</div>
+  <div id="input">Scroll to select language, press side button to speak English</div>
+  <div id="translation">-</div>
+  <div id="phonetic">-</div>
+  <div class="hint">Languages: Spanish, French, Japanese, German, Portuguese, Italian, Arabic</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'pocket-translator',
+    appName: 'Pocket Translator',
+    version: '1.0.0',
+    category: 'Tools',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    const languages = ['Spanish', 'French', 'Japanese', 'German', 'Portuguese', 'Italian', 'Arabic', 'Korean', 'Hindi', 'Mandarin'];
+    let currentLangIndex = 0;
+    let waiting = false;
+
+    const langNameEl = document.getElementById('langName');
+    const inputEl = document.getElementById('input');
+    const translationEl = document.getElementById('translation');
+    const phoneticEl = document.getElementById('phonetic');
+
+    function updateLangDisplay() {
+      langNameEl.textContent = languages[currentLangIndex];
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waiting) {
+        waiting = false;
+        const transcript = data.transcript || '';
+        if (!transcript) {
+          speak('No input heard');
+          return;
+        }
+
+        inputEl.textContent = 'Translating...';
+        window.creation.sendMessage({
+          message: 'Translate this English phrase to ' + languages[currentLangIndex] + ': "' + transcript + '". Provide: (1) the translation in the target language (2) phonetic pronunciation of the translation. Format clearly.',
+          wantsR1Response: false
+        });
+      }
+    };
+
+    document.addEventListener('scrollUp', function() {
+      currentLangIndex = (currentLangIndex - 1 + languages.length) % languages.length;
+      updateLangDisplay();
+      translationEl.textContent = '-';
+      phoneticEl.textContent = '-';
+    });
+
+    document.addEventListener('scrollDown', function() {
+      currentLangIndex = (currentLangIndex + 1) % languages.length;
+      updateLangDisplay();
+      translationEl.textContent = '-';
+      phoneticEl.textContent = '-';
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (!waiting) {
+        waiting = true;
+        inputEl.textContent = 'Listening...';
+        speak('Speak an English phrase');
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    function init() {
+      updateLangDisplay();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

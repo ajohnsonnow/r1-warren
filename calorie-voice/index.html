@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Calorie Voice</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0c; color:#e0e0e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#8a7a4a; flex-shrink:0; }
+.hdr b { color:#c0a040; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; gap:6px; }
+#cal-big { font-size:48px; font-weight:900; color:#c0a040; text-align:center; line-height:1; font-variant-numeric:tabular-nums; }
+#cal-label { font-size:10px; color:#6a6a3a; text-align:center; text-transform:uppercase; letter-spacing:0.1em; }
+#macros { display:flex; gap:6px; justify-content:center; }
+.macro { font-size:10px; padding:3px 6px; border-radius:6px; background:#15140a; color:#9a8a40; }
+#last-card { background:#0e0e10; border:1px solid #1a1a1a; border-radius:5px; padding:6px 8px; font-size:11px; color:#a0a0a0; min-height:40px; }
+#last-card b { color:#c0a040; }
+#items-list { flex:1; overflow-y:auto; scrollbar-width:none; font-size:11px; color:#8a8a8a; }
+#items-list::-webkit-scrollbar { display:none; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; }
+#listen { display:none; position:absolute; top:28px; right:8px; width:9px; height:9px; border-radius:50%; background:#c0a040; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Calorie Voice</span><b id="today">today</b></div>
+<div class="body">
+  <div id="cal-big">0</div>
+  <div id="cal-label">kcal today</div>
+  <div id="macros">
+    <span class="macro" id="m-p">P 0g</span>
+    <span class="macro" id="m-c">C 0g</span>
+    <span class="macro" id="m-f">F 0g</span>
+  </div>
+  <div id="last-card"><b>last:</b> nothing logged yet</div>
+  <div id="items-list"></div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=speak food &middot; double=read total</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Calorie Voice', appIcon:'🍔', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let day = { items:[] };
+
+  function dateKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }
+  async function load() {
+    try { const log = (await R1.storageGet('calorie-log')) || {}; day = log[dateKey()] || { items:[] }; if(!day.items) day = { items:[] }; } catch(e){}
+    render();
+  }
+  async function save() { try { const log = (await R1.storageGet('calorie-log')) || {}; log[dateKey()] = day; await R1.storageSet('calorie-log', log); } catch(e){} }
+
+  function totals() {
+    let cal=0,p=0,c=0,f=0;
+    day.items.forEach((it) => { cal += it.cal||0; p += it.p||0; c += it.c||0; f += it.f||0; });
+    return { cal, p:Math.round(p), c:Math.round(c), f:Math.round(f) };
+  }
+  function render() {
+    const t = totals();
+    $('cal-big').textContent = t.cal;
+    $('m-p').textContent = 'P ' + t.p + 'g';
+    $('m-c').textContent = 'C ' + t.c + 'g';
+    $('m-f').textContent = 'F ' + t.f + 'g';
+    const last = day.items[day.items.length - 1];
+    $('last-card').innerHTML = '<b>last:</b> ' + (last ? (last.name + ' (' + last.cal + ' kcal)') : 'nothing logged yet');
+    const list = $('items-list'); list.innerHTML = '';
+    day.items.slice(-20).reverse().forEach((it) => { const d = document.createElement('div'); d.textContent = '\u2022 ' + it.name + ' - ' + it.cal + ' kcal'; list.appendChild(d); });
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript('a banana'), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  async function onTranscript(t) {
+    const food = (t || '').trim();
+    if (!food) { R1.speak('Tell me what you ate.'); return; }
+    R1.setLED('blue');
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'Estimate nutrition for: "' + food + '". Reply ONE line: "CAL=<int>|P=<g>|C=<g>|F=<g>|NAME=<short name>". Typical serving.', wantsR1Response:false, systemPrompt: 'You are a nutrition estimator. Output only the requested line.' });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    const m = resp.match(/CAL=(\d+)\|P=([\d.]+)\|C=([\d.]+)\|F=([\d.]+)\|NAME=(.+)/i);
+    if (m) {
+      day.items.push({ name: (m[5] || food).trim().slice(0,30), cal: parseInt(m[1],10), p: parseFloat(m[2]), c: parseFloat(m[3]), f: parseFloat(m[4]) });
+      save(); render();
+      R1.speak('Logged. ' + (m[5] || food) + ', ' + m[1] + ' calories.');
+    } else {
+      R1.speak('Could not estimate that. Try again.');
+    }
+  }
+  function readTotal() {
+    const t = totals();
+    const top = day.items.slice().sort((a,b) => (b.cal)-(a.cal)).slice(0,3).map((i) => i.name);
+    R1.speak('Today: ' + t.cal + ' calories. Top items: ' + (top.join(', ') || 'none') + '.');
+  }
+
+  window.addEventListener('sideClick', startSTT);
+  window.addEventListener('longPressStart', startSTT);
+  window.addEventListener('longPressEnd', stopSTT);
+  window.addEventListener('doubleSideClick', readTotal);
+
+  function init(){ load(); setTimeout(() => R1.speak('Calorie Voice. Press and tell me what you ate.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Astro Daily</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0a0020 0%, #1a003d 100%);
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #sunSign {
+      font-size: 18px;
+      font-weight: bold;
+      color: #ffd700;
+      margin: 6px 0;
+    }
+    #details {
+      font-size: 11px;
+      color: #aaa;
+      margin: 4px 0;
+    }
+    #reading {
+      font-size: 12px;
+      color: #ddd;
+      margin: 6px 0;
+      line-height: 1.4;
+    }
+    #instruction {
+      font-size: 10px;
+      color: #666;
+      margin-top: 6px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="sunSign">♈ Aries</div>
+    <div id="details">Sun sign • March 21 - April 19</div>
+    <div id="reading">Today brings new opportunities. Your natural courage will serve you well.</div>
+    <div id="instruction">Press for full reading, scroll for element</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "astro-daily",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["readings_generated"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const ZODIAC = {
+    Aries: { symbol: "♈", dates: "March 21 - April 19", element: "Fire", ruling: "Mars", color: "#ff0000" },
+    Taurus: { symbol: "♉", dates: "April 20 - May 20", element: "Earth", ruling: "Venus", color: "#00aa00" },
+    Gemini: { symbol: "♊", dates: "May 21 - June 20", element: "Air", ruling: "Mercury", color: "#ffff00" },
+    Cancer: { symbol: "♋", dates: "June 21 - July 22", element: "Water", ruling: "Moon", color: "#0099ff" },
+    Leo: { symbol: "♌", dates: "July 23 - August 22", element: "Fire", ruling: "Sun", color: "#ff9900" },
+    Virgo: { symbol: "♍", dates: "August 23 - September 22", element: "Earth", ruling: "Mercury", color: "#99cc99" },
+    Libra: { symbol: "♎", dates: "September 23 - October 22", element: "Air", ruling: "Venus", color: "#99ccff" },
+    Scorpio: { symbol: "♏", dates: "October 23 - November 21", element: "Water", ruling: "Pluto", color: "#990000" },
+    Sagittarius: { symbol: "♐", dates: "November 22 - December 21", element: "Fire", ruling: "Jupiter", color: "#cc6600" },
+    Capricorn: { symbol: "♑", dates: "December 22 - January 19", element: "Earth", ruling: "Saturn", color: "#333333" },
+    Aquarius: { symbol: "♒", dates: "January 20 - February 18", element: "Air", ruling: "Uranus", color: "#3366ff" },
+    Pisces: { symbol: "♓", dates: "February 19 - March 20", element: "Water", ruling: "Neptune", color: "#00ccff" }
+  };
+
+  let userBirthDate = null;
+  let userSunSign = null;
+  let showingElement = false;
+
+  function getSunSignFromDate(month, day) {
+    const dates = [
+      { sign: "Capricorn", start: [12, 22], end: [1, 19] },
+      { sign: "Aquarius", start: [1, 20], end: [2, 18] },
+      { sign: "Pisces", start: [2, 19], end: [3, 20] },
+      { sign: "Aries", start: [3, 21], end: [4, 19] },
+      { sign: "Taurus", start: [4, 20], end: [5, 20] },
+      { sign: "Gemini", start: [5, 21], end: [6, 20] },
+      { sign: "Cancer", start: [6, 21], end: [7, 22] },
+      { sign: "Leo", start: [7, 23], end: [8, 22] },
+      { sign: "Virgo", start: [8, 23], end: [9, 22] },
+      { sign: "Libra", start: [9, 23], end: [10, 22] },
+      { sign: "Scorpio", start: [10, 23], end: [11, 21] },
+      { sign: "Sagittarius", start: [11, 22], end: [12, 21] }
+    ];
+
+    for (let z of dates) {
+      const [sm, sd] = z.start;
+      const [em, ed] = z.end;
+      if ((month === sm && day >= sd) || (month === em && day <= ed)) {
+        return z.sign;
+      }
+    }
+    return "Aries";
+  }
+
+  function displayReading() {
+    if (!userSunSign) {
+      userSunSign = "Aries";
+    }
+
+    const sign = ZODIAC[userSunSign];
+    const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+    const readingIndex = dayOfYear % 365;
+
+    document.getElementById('sunSign').textContent = `${sign.symbol} ${userSunSign}`;
+    document.getElementById('details').textContent = `Sun sign • ${sign.element} • ${sign.dates}`;
+
+    const reading = generateDailyReading(userSunSign, sign.element, readingIndex);
+    document.getElementById('reading').textContent = reading;
+    document.getElementById('instruction').textContent = 'Press for full reading, scroll for element';
+
+    playLEDFeedback(sign.color);
+    readReading(userSunSign, reading);
+    R1.stats?.increment('readings_generated');
+  }
+
+  function generateDailyReading(sign, element, seed) {
+    const fireReadings = [
+      "Your natural courage shines today. Trust your instincts and move boldly forward.",
+      "Energy flows abundantly. Channel it into creative pursuits.",
+      "The universe supports your ambitions. Act decisively.",
+      "Your passion is magnetic today. Others are drawn to your energy.",
+      "Innovation calls. Break free from limitations."
+    ];
+
+    const earthReadings = [
+      "Groundedness serves you well today. Build something lasting.",
+      "Practical matters move forward. Tend to details with care.",
+      "Stability is within reach. Plant seeds for future growth.",
+      "Your reliability is valued. Trust your solid judgment.",
+      "Material abundance flows when you remain steady."
+    ];
+
+    const airReadings = [
+      "Communication flows easily. Share your truth with clarity.",
+      "Intellectual pursuits flourish. Your mind is sharp today.",
+      "New connections bring fresh perspectives. Stay curious.",
+      "Your words have power today. Use them wisely.",
+      "Ideas proliferate. Sort through options with intention."
+    ];
+
+    const waterReadings = [
+      "Your intuition is heightened. Trust your emotional wisdom.",
+      "Compassion opens doors today. Lead with your heart.",
+      "Deep feelings surface. Explore them with curiosity.",
+      "Connection deepens. Nurture meaningful relationships.",
+      "Emotional tides shift. Swim with the current, not against it."
+    ];
+
+    const readingMap = { Fire: fireReadings, Earth: earthReadings, Air: airReadings, Water: waterReadings };
+    const readings = readingMap[element] || fireReadings;
+    return readings[seed % readings.length];
+  }
+
+  function playLEDFeedback(color) {
+    R1.blinkLED?.({ color: color, duration: 2000, frequency: 0.5 });
+  }
+
+  function readReading(sign, reading) {
+    const text = `Your astrological reading for ${sign}. ${reading}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    if (!userBirthDate) {
+      R1.input?.startSTT?.((text) => {
+        if (text) {
+          const dateMatch = text.match(/([a-z]+)\s+(\d{1,2})\s+(\d{4})/i);
+          if (dateMatch) {
+            const monthMap = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+            const month = monthMap[dateMatch[1].toLowerCase()] || 1;
+            const day = parseInt(dateMatch[2]);
+            userSunSign = getSunSignFromDate(month, day);
+            userBirthDate = { month, day };
+            displayReading();
+            R1.tts?.speak?.(`Your sun sign is ${userSunSign}. Your personalized reading:`);
+          } else {
+            R1.tts?.speak?.("Please say your birthdate like May 15 1990.");
+          }
+        }
+      });
+    } else {
+      const sign = ZODIAC[userSunSign];
+      const reading = generateDailyReading(userSunSign, sign.element, new Date().getDate());
+      const prompt = `As an astrologer, provide a deeper personalized reading for someone with ${userSunSign} sun sign, ${sign.element} element. Today's insight: ${reading}. Expand with guidance for the day ahead.`;
+      if (R1.backend?.generateText) {
+        R1.backend.generateText(prompt, (text) => {
+          R1.tts?.speak?.(text);
+        });
+      }
+    }
+  }
+
+  function handleScrollDown() {
+    if (userSunSign) {
+      showingElement = !showingElement;
+      if (showingElement) {
+        const sign = ZODIAC[userSunSign];
+        document.getElementById('reading').textContent = `Element: ${sign.element} • Ruling Planet: ${sign.ruling} • Element brings ${sign.element.toLowerCase()} energy.`;
+        document.getElementById('instruction').textContent = 'Scroll to return to daily reading';
+        R1.tts?.speak?.(`${userSunSign} is a ${sign.element} sign, ruled by ${sign.ruling}.`);
+      } else {
+        displayReading();
+      }
+    }
+  }
+
+  function init() {
+    R1.stats?.init?.(R1StatsConfig);
+    displayReading();
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('scrollDown', handleScrollDown);
+
+    R1.tts?.speak?.("Welcome to Astro Daily. Say your birthdate to get a personalized astrology reading.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

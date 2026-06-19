@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+  <title>Zombie DM</title>
+  <script src="../tools/shared/r1-sdk-helpers.js"></script>
+  <script src="../tools/shared/r1-stats-engine.js"></script>
+  <script src="../tools/shared/r1-backend-client.js"></script>
+  <script src="../tools/shared/r1-tipjar.js"></script>
+  <script src="../tools/shared/r1-gamification.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 240px; height: 282px; overflow: hidden; background: #0a0f0a; color: #c0d8c0; font-family: sans-serif; }
+
+    #scene-img { display: block; width: 240px; height: 200px; object-fit: cover; background: #000; filter: contrast(1.05) saturate(0.7); }
+
+    #scene-label {
+      position: absolute; top: 170px; left: 0; right: 0;
+      text-align: center; font-size: 11px; font-weight: bold;
+      color: #b0d8b0; text-shadow: 0 1px 3px #000;
+      padding: 2px 4px;
+    }
+
+    #status-bar {
+      position: absolute; top: 200px; left: 0; right: 0; height: 32px;
+      background: rgba(6,12,6,0.88);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 11px;
+      border-bottom: 1px solid #4a7c59;
+    }
+    #hp-text { color: #ff7060; }
+    #gold-text { color: #c0d8a0; }
+    #mor-text { color: #4a9c59; }
+
+    #choices {
+      position: absolute; top: 232px; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; background: #0c130c;
+    }
+    .choice-btn {
+      display: block; width: 100%; min-height: 44px; padding: 10px 8px;
+      background: #101810; border: none; border-bottom: 1px solid #1c2c1c;
+      color: #c0d8c0; font-size: 11px; text-align: left; cursor: pointer;
+    }
+    .choice-btn.active { background: #1c3a24; color: #80e090; }
+    .choice-btn:active { background: #244a2c; }
+
+    #sheet-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(4,8,4,0.96); padding: 12px; overflow-y: auto;
+      font-size: 11px; line-height: 1.6; z-index: 10;
+    }
+    #sheet-overlay h2 { font-size: 13px; margin-bottom: 8px; color: #4a7c59; }
+    #sheet-close {
+      display: block; width: 100%; min-height: 44px; margin-top: 12px;
+      background: #4a7c59; border: none; color: #0a0f0a; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+
+    #loading {
+      display: none; position: absolute; inset: 0;
+      background: rgba(0,0,0,0.7); align-items: center; justify-content: center;
+      font-size: 12px; color: #4a7c59; z-index: 5;
+    }
+    #loading.show { display: flex; }
+  </style>
+</head>
+<body>
+
+  <img id="scene-img" src="" alt="scene" width="240" height="200">
+  <div id="scene-label">Zombie DM</div>
+
+  <div id="status-bar">
+    <span id="hp-text">HP:20/20</span>
+    <span id="mor-text">MOR:50</span>
+    <span id="gold-text">S:0</span>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="sheet-overlay">
+    <h2>Survivor Roster</h2>
+    <div id="sheet-content"></div>
+    <button id="sheet-close">Close</button>
+  </div>
+
+  <div id="loading">Listening for biters...</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const R1StatsConfig = {
+    appId: 'zombie-dm-r1',
+    appName: 'Zombie DM',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+
+  const THEME = 'zombie apocalypse survival - scavenging supplies, building a base, managing survivor morale, zombie horde encounters, tough moral choices';
+  const IMAGE_STYLE = 'zombie apocalypse dramatic dark abandoned city survivors barricades desperate';
+  const STARTING_LOCATION = 'Day 1: A shopping mall in suburban Ohio';
+
+  const DEFAULT_STATE = {
+    hp: 20, maxHp: 20, gold: 0, level: 1, xp: 0, morale: 50, hordeNearby: false,
+    location: STARTING_LOCATION,
+    inventory: [], questFlags: {}, log: [],
+    characterClass: 'survivor'
+  };
+
+  let state = loadState();
+  let lastNarration = '';
+  let selectedChoice = 0;
+  let choices = [];
+  let imageCache = {};
+  let sheetOpen = false;
+  let moanTimer = null;
+
+  function loadState() {
+    const raw = R1.storageGet('state_' + R1StatsConfig.appId);
+    if (!raw) return Object.assign({}, DEFAULT_STATE);
+    try { return JSON.parse(raw); } catch (e) { return Object.assign({}, DEFAULT_STATE); }
+  }
+
+  function saveState() {
+    R1.storageSet('state_' + R1StatsConfig.appId, JSON.stringify(state));
+  }
+
+  function scheduleMoan() {
+    const delay = 15000 + Math.floor(Math.random() * 30000);
+    moanTimer = setTimeout(function() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(80, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 2);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 2);
+      } catch (e) {}
+      scheduleMoan();
+    }, delay);
+  }
+
+  function playSFX(type) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const sfxMap = {
+        sword:      { type: 'sawtooth', startFreq: 800,  endFreq: 100,  dur: 0.3, g: 0.3  },
+        footstep:   { type: 'sine',     startFreq: 80,   endFreq: 80,   dur: 0.1, g: 0.12 },
+        magic:      { type: 'sine',     startFreq: 2000, endFreq: 4000, dur: 0.5, g: 0.18 },
+        door_creak: { type: 'sawtooth', startFreq: 200,  endFreq: 60,   dur: 1.0, g: 0.2  },
+        victory:    { type: 'sine',     startFreq: 523,  endFreq: 784,  dur: 0.6, g: 0.22 },
+        hurt:       { type: 'sawtooth', startFreq: 300,  endFreq: 80,   dur: 0.2, g: 0.3  },
+        gold:       { type: 'sine',     startFreq: 1046, endFreq: 1046, dur: 0.15, g: 0.18 },
+        gunshot:    { type: 'square',   startFreq: 700,  endFreq: 80,   dur: 0.2, g: 0.3  },
+        groan:      { type: 'sawtooth', startFreq: 110,  endFreq: 55,   dur: 1.4, g: 0.16 }
+      };
+      const s = sfxMap[type] || sfxMap.footstep;
+      osc.type = s.type;
+      osc.frequency.setValueAtTime(s.startFreq, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(s.endFreq, 1), ctx.currentTime + s.dur);
+      gain.gain.setValueAtTime(s.g, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + s.dur);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + s.dur);
+    } catch (e) {}
+  }
+
+  function updateLED() {
+    if (state.hordeNearby) { R1.blinkLED('red', { interval: 200 }); return; }
+    const pct = state.hp / state.maxHp;
+    if (state.hp <= 0)     { R1.setLED('off'); }
+    else if (pct >= 0.75)  { R1.setLED('green'); }
+    else if (pct >= 0.40)  { R1.setLED('yellow'); }
+    else if (pct >= 0.15)  { R1.blinkLED('red', { interval: 1000 }); }
+    else                   { R1.blinkLED('red', { interval: 300 }); }
+  }
+
+  function buildImageUrl(prompt, seed) {
+    const encoded = encodeURIComponent(prompt + ', ' + IMAGE_STYLE);
+    return 'https://image.pollinations.ai/prompt/' + encoded + '?width=240&height=200&nologo=true&seed=' + seed;
+  }
+
+  function setSceneImage(prompt) {
+    if (!prompt) return;
+    let url = imageCache[prompt];
+    if (!url) {
+      url = buildImageUrl(prompt, Math.floor(Math.random() * 9999));
+      imageCache[prompt] = url;
+    }
+    document.getElementById('scene-img').src = url;
+  }
+
+  function preloadImages(prompts) {
+    (prompts || []).forEach(function(p, i) {
+      if (p && !imageCache[p]) {
+        const img = new Image();
+        const url = buildImageUrl(p, Date.now() + i);
+        img.src = url;
+        imageCache[p] = url;
+      }
+    });
+  }
+
+  function updateStatus() {
+    document.getElementById('hp-text').textContent = 'HP:' + state.hp + '/' + state.maxHp;
+    document.getElementById('gold-text').textContent = 'S:' + state.gold;
+    document.getElementById('mor-text').textContent = 'MOR:' + state.morale;
+  }
+
+  function renderChoices(list) {
+    choices = (list && list.length) ? list.slice(0, 4) : ['Continue'];
+    selectedChoice = 0;
+    const container = document.getElementById('choices');
+    container.innerHTML = '';
+    choices.forEach(function(text, i) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = text;
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('pointerdown', function() { selectChoice(i); });
+      container.appendChild(btn);
+    });
+  }
+
+  function highlightChoice(idx) {
+    selectedChoice = Math.max(0, Math.min(choices.length - 1, idx));
+    const btns = document.querySelectorAll('.choice-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === selectedChoice);
+    }
+  }
+
+  function selectChoice(idx) {
+    if (idx < 0 || idx >= choices.length) return;
+    playSFX('footstep');
+    sendToLLM(choices[idx]);
+  }
+
+  function showLoading(on) {
+    document.getElementById('loading').classList.toggle('show', on);
+  }
+
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    const overlay = document.getElementById('sheet-overlay');
+    overlay.style.display = sheetOpen ? 'block' : 'none';
+    if (sheetOpen) {
+      document.getElementById('sheet-content').innerHTML =
+        '<b>Role:</b> ' + state.characterClass + '<br>' +
+        '<b>HP:</b> ' + state.hp + '/' + state.maxHp + '<br>' +
+        '<b>Supplies:</b> ' + state.gold + '<br>' +
+        '<b>Morale:</b> ' + state.morale + '/100<br>' +
+        '<b>Horde nearby:</b> ' + (state.hordeNearby ? 'YES' : 'no') + '<br>' +
+        '<b>Location:</b> ' + state.location + '<br>' +
+        '<b>Bag:</b> ' + (state.inventory.length ? state.inventory.join(', ') : 'empty');
+    }
+  }
+
+  function buildSystemPrompt(playerAction) {
+    return 'You are the narrator of a ' + THEME + ' survival story.\n' +
+      'The survivor: HP=' + state.hp + '/' + state.maxHp +
+      ', Supplies=' + state.gold + ', Morale=' + state.morale + '/100, Location=' + state.location + '.\n' +
+      'Recent events: ' + state.log.slice(-3).join(' | ') + '\n' +
+      'Player action: ' + playerAction + '\n\n' +
+      'Respond ONLY as valid JSON:\n' +
+      '{"narration":"string","sfx":"string|null","imagePrompt":"string","nextImagePrompts":["string","string"],"choices":["string","string","string"],"hp":number,"gold":number,"morale":number,"hordeNearby":boolean}\n\n' +
+      'morale: 0-100, falls with hunger, loss, and horror; rises with food, rest, and hope. At 0, the camp abandons the survivor.\n' +
+      'hordeNearby: true when a zombie horde is close enough to be a threat.\n' +
+      'sfx: one of sword/footstep/magic/door_creak/victory/hurt/gold/gunshot/groan or null.\n' +
+      'imagePrompt: vivid desperate scene (style: ' + IMAGE_STYLE + ').\n' +
+      'nextImagePrompts: 2 prompts for likely next scenes.\n' +
+      'choices: 2-3 options max 30 chars each.\n' +
+      'Narration under 120 words, tense survival voice. Maintain continuity.';
+  }
+
+  function parseResponse(raw) {
+    try {
+      const json = JSON.parse(raw);
+      return {
+        narration: typeof json.narration === 'string' ? json.narration : raw,
+        sfx: json.sfx == null ? null : json.sfx,
+        imagePrompt: typeof json.imagePrompt === 'string' ? json.imagePrompt : '',
+        nextImagePrompts: Array.isArray(json.nextImagePrompts) ? json.nextImagePrompts : [],
+        choices: (Array.isArray(json.choices) && json.choices.length) ? json.choices : ['Continue'],
+        hp: typeof json.hp === 'number' ? json.hp : state.hp,
+        gold: typeof json.gold === 'number' ? json.gold : state.gold,
+        morale: typeof json.morale === 'number' ? json.morale : state.morale,
+        hordeNearby: typeof json.hordeNearby === 'boolean' ? json.hordeNearby : state.hordeNearby
+      };
+    } catch (e) {
+      return { narration: raw, sfx: null, imagePrompt: '', nextImagePrompts: [], choices: ['Continue'], hp: state.hp, gold: state.gold, morale: state.morale, hordeNearby: state.hordeNearby };
+    }
+  }
+
+  function sendToLLM(playerAction) {
+    showLoading(true);
+    renderChoices([]);
+    const prompt = buildSystemPrompt(playerAction);
+    try {
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+    } catch (e) {
+      showLoading(false);
+      lastNarration = 'The walkie is dead. Just static and distant groans. Try again.';
+      speak(lastNarration);
+      renderChoices(['Barricade', 'Scavenge', 'Listen']);
+    }
+  }
+
+  function resetToAbandoned() {
+    state = Object.assign({}, DEFAULT_STATE);
+    saveState();
+    lastNarration = 'Morale hits zero. By dawn the camp is empty. You wander on alone, a ghost among the dead, until you find new survivors and start again.';
+    speak(lastNarration);
+    setSceneImage('abandoned camp empty dawn fog zombie apocalypse survivor alone');
+    updateStatus();
+    updateLED();
+    renderChoices(['Search for survivors']);
+  }
+
+  function handleLLMResponse(raw) {
+    showLoading(false);
+    const r = parseResponse(raw);
+
+    state.hp = Math.max(0, Math.min(r.hp, state.maxHp));
+    state.gold = Math.max(0, r.gold);
+    state.morale = Math.max(0, Math.min(100, r.morale));
+    state.hordeNearby = !!r.hordeNearby;
+    state.log.push(r.narration.slice(0, 80));
+    if (state.log.length > 5) state.log.shift();
+    saveState();
+
+    if (state.morale <= 0) {
+      updateStatus();
+      updateLED();
+      resetToAbandoned();
+      return;
+    }
+
+    updateStatus();
+    updateLED();
+    lastNarration = r.narration;
+    document.getElementById('scene-label').textContent = state.location;
+
+    if (r.imagePrompt) setSceneImage(r.imagePrompt);
+    if (r.sfx) playSFX(r.sfx);
+    speak(r.narration);
+
+    preloadImages(r.nextImagePrompts);
+    renderChoices(r.choices);
+  }
+
+  window.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const text = (data.text || '').trim();
+      if (text) sendToLLM(text);
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      if (typeof data.text === 'string') handleLLMResponse(data.text);
+      else if (typeof data.content === 'string') handleLLMResponse(data.content);
+    }
+  };
+
+  window.addEventListener('message', function(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d === 'string') return;
+    if (d.type === 'llmResponse' || d.type === 'message') {
+      const txt = typeof d.text === 'string' ? d.text : (typeof d.content === 'string' ? d.content : '');
+      if (txt) handleLLMResponse(txt);
+    }
+  });
+
+  document.addEventListener('longPressStart', function() {
+    try { CreationVoiceHandler.postMessage('start'); } catch (e) {}
+  });
+  document.addEventListener('longPressEnd', function() {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (e) {}
+  });
+  document.addEventListener('sideClick', function() {
+    if (lastNarration) speak(lastNarration);
+  });
+  document.addEventListener('doubleSideClick', function() {
+    toggleSheet();
+  });
+  document.addEventListener('scrollUp', function() {
+    highlightChoice(selectedChoice - 1);
+  });
+  document.addEventListener('scrollDown', function() {
+    highlightChoice(selectedChoice + 1);
+  });
+
+  document.getElementById('sheet-close').addEventListener('pointerdown', toggleSheet);
+
+  window.addEventListener('devicemotion', function(e) {
+    const x = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x) ?? 0;
+    const y = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.y) ?? 0;
+    const z = (e.accelerationIncludingGravity && e.accelerationIncludingGravity.z) ?? 0;
+    if ((Math.abs(x) + Math.abs(y) + Math.abs(z)) > 28 && !sheetOpen) {
+      playSFX('groan');
+    }
+  });
+
+  function init() {
+    updateStatus();
+    updateLED();
+    scheduleMoan();
+    setSceneImage('abandoned shopping mall zombie apocalypse dark daylight ohio survivors');
+    speak('Zombie DM. Day one. Long press to speak. Side click repeats. Double click for the survivor roster.');
+    sendToLLM('Begin the outbreak. The survivor is at ' + state.location + '. Set the terrifying first-day scene.');
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

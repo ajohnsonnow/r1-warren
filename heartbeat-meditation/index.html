@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Heartbeat Meditation</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+    #title { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: #888; margin-top: 6px; margin-bottom: 2px; }
+    #canvas-wrap { position: relative; width: 200px; height: 200px; }
+    canvas { display: block; }
+    #info { display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+    #bpm-display { font-size: 15px; font-weight: bold; color: #e87070; letter-spacing: 1px; }
+    #phase-text { font-size: 12px; color: #b0a0d0; margin-top: 1px; min-height: 16px; }
+    #hint { font-size: 9px; color: #444; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div id="title">Heartbeat Meditation</div>
+  <div id="canvas-wrap"><canvas id="c" width="200" height="200"></canvas></div>
+  <div id="info">
+    <div id="bpm-display">♥ -- BPM</div>
+    <div id="phase-text">Tap your heartbeat</div>
+    <div id="hint">Long press: restart</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'heartbeat-meditation', appName: 'Heartbeat Meditation', version: '1.0.0', category: 'Health', author: 'Anth' };
+  (function(){"use strict";
+
+    const STATES = { CALIBRATING: 'CALIBRATING', MEDITATING: 'MEDITATING' };
+    const TOTAL_TAPS = 10;
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const bpmEl = document.getElementById('bpm-display');
+    const phaseEl = document.getElementById('phase-text');
+
+    let state = STATES.CALIBRATING;
+    let taps = [];
+    let bpm = 0;
+    let beatInterval = 0;
+
+    let beatCount = 0;
+    let beatTimer = null;
+    let ledStop = null;
+    let rafId = null;
+
+    let beatPhase = 0;
+    let lastBeatTime = 0;
+    let currentPhaseLabel = '';
+
+    function playBeat(freq) {
+      const actx = new AudioContext();
+      const osc = actx.createOscillator();
+      const gain = actx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.connect(actx.destination);
+      gain.gain.setValueAtTime(0.15, actx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.3);
+      osc.start();
+      osc.stop(actx.currentTime + 0.3);
+    }
+
+    function drawCalibrating() {
+      ctx.clearRect(0, 0, 200, 200);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 200, 200);
+
+      const cx = 100, cy = 100;
+      const count = taps.length;
+      const radius = 50;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3a2020';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#e87070';
+      ctx.font = 'bold 28px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(count + '/' + TOTAL_TAPS, cx, cy);
+
+      ctx.fillStyle = '#888';
+      ctx.font = '11px system-ui';
+      ctx.fillText('Tap your heartbeat', cx, cy + 38);
+    }
+
+    function drawMeditating() {
+      if (rafId === null) return;
+
+      ctx.clearRect(0, 0, 200, 200);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, 200, 200);
+
+      const cx = 100, cy = 100;
+      const now = Date.now();
+      const elapsed = now - lastBeatTime;
+      const t = Math.min(elapsed / beatInterval, 1.0);
+
+      const isInhale = beatPhase < 4;
+      const ease = 0.5 - 0.5 * Math.cos(Math.PI * t);
+
+      let radius;
+      if (isInhale) {
+        radius = 40 + 30 * (((beatPhase) + ease) / 4);
+      } else {
+        radius = 70 - 30 * (((beatPhase - 4) + ease) / 4);
+      }
+      radius = Math.max(40, Math.min(70, radius));
+
+      const outerRadius = radius + 18;
+      const outerGrad = ctx.createRadialGradient(cx, cy, radius, cx, cy, outerRadius);
+      if (isInhale) {
+        outerGrad.addColorStop(0, 'rgba(220,60,80,0.18)');
+        outerGrad.addColorStop(1, 'rgba(220,60,80,0)');
+      } else {
+        outerGrad.addColorStop(0, 'rgba(100,80,200,0.18)');
+        outerGrad.addColorStop(1, 'rgba(100,80,200,0)');
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerRadius, 0, Math.PI * 2);
+      ctx.fillStyle = outerGrad;
+      ctx.fill();
+
+      const grad = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, 0, cx, cy, radius);
+      if (isInhale) {
+        grad.addColorStop(0, '#ff9090');
+        grad.addColorStop(0.5, '#e03060');
+        grad.addColorStop(1, '#801030');
+      } else {
+        grad.addColorStop(0, '#b0a0f0');
+        grad.addColorStop(0.5, '#7050c0');
+        grad.addColorStop(1, '#2a1060');
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = isInhale ? 'rgba(255,140,140,0.5)' : 'rgba(160,140,255,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const shimX = cx - radius * 0.38;
+      const shimY = cy - radius * 0.38;
+      ctx.beginPath();
+      ctx.arc(shimX, shimY, radius * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = 'bold 13px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isInhale ? 'Inhale...' : 'Exhale...', cx, cy);
+
+      ctx.font = '10px system-ui';
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText('beat ' + (beatPhase + 1) + '/8', cx, cy + 18);
+
+      rafId = requestAnimationFrame(drawMeditating);
+    }
+
+    function onBeat() {
+      const isInhale = beatPhase < 4;
+      const freq = isInhale ? 220 : 180;
+      playBeat(freq);
+
+      lastBeatTime = Date.now();
+
+      currentPhaseLabel = isInhale ? 'Inhale...' : 'Exhale...';
+      phaseEl.textContent = currentPhaseLabel;
+      phaseEl.style.color = isInhale ? '#e87070' : '#b0a0d0';
+
+      beatPhase = (beatPhase + 1) % 8;
+      beatCount++;
+    }
+
+    function startMeditating() {
+      beatPhase = 0;
+      beatCount = 0;
+      lastBeatTime = Date.now();
+      currentPhaseLabel = 'Inhale...';
+      phaseEl.textContent = currentPhaseLabel;
+      phaseEl.style.color = '#e87070';
+      bpmEl.textContent = '♥ ' + Math.round(bpm) + ' BPM';
+
+      if (ledStop) { ledStop(); ledStop = null; }
+      const onMs = 200;
+      const offMs = Math.max(50, beatInterval - 200);
+      ledStop = R1.blinkLED(220, 60, 60, onMs, offMs);
+
+      if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+      beatTimer = setInterval(onBeat, beatInterval);
+
+      if (rafId) { cancelAnimationFrame(rafId); }
+      rafId = requestAnimationFrame(drawMeditating);
+    }
+
+    function resetToCalibrating() {
+      state = STATES.CALIBRATING;
+      taps = [];
+
+      if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+      if (ledStop) { ledStop(); ledStop = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
+      R1.setLED(0, 0, 0);
+      bpmEl.textContent = '♥ -- BPM';
+      phaseEl.textContent = 'Tap your heartbeat';
+      phaseEl.style.color = '#b0a0d0';
+
+      drawCalibrating();
+    }
+
+    document.addEventListener('sideClick', function() {
+      if (state === STATES.CALIBRATING) {
+        const now = Date.now();
+        taps.push(now);
+
+        const count = taps.length;
+        phaseEl.textContent = count < TOTAL_TAPS
+          ? 'Keep tapping... (' + count + '/' + TOTAL_TAPS + ')'
+          : 'Calculating...';
+
+        drawCalibrating();
+
+        if (count >= TOTAL_TAPS) {
+          const intervals = [];
+          for (let i = 1; i < taps.length; i++) {
+            intervals.push(taps[i] - taps[i - 1]);
+          }
+          const avgInterval = intervals.reduce(function(a, b) { return a + b; }, 0) / intervals.length;
+          bpm = Math.round(60000 / avgInterval);
+          bpm = Math.max(40, Math.min(180, bpm));
+          beatInterval = 60000 / bpm;
+
+          state = STATES.MEDITATING;
+          speak('Your heart rate is ' + bpm + ' beats per minute. Begin breathing with me.');
+          setTimeout(startMeditating, 800);
+        }
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      resetToCalibrating();
+    });
+
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.content) {
+        speak(msg.content);
+      }
+    };
+
+    function init() {
+      drawCalibrating();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

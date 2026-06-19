@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Time Traveler R1</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a14; color:#e0e0e8;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a30;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050510; border-bottom:1px solid #1a1a30; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a7aaa; flex-shrink:0; }
+#era-card { flex-shrink:0; padding:8px 10px; background:#08081a; border-bottom:1px solid #1a1a30; text-align:center; }
+#era-name { font-size:16px; font-weight:800; color:#c0c0e0; }
+#era-years { font-size:10px; color:#7a7aaa; margin-top:2px; letter-spacing:0.05em; }
+#text-area { flex:1; overflow-y:auto; padding:7px 9px; scrollbar-width:none; font-size:12.5px; line-height:1.5; color:#d0d0e0; }
+#text-area::-webkit-scrollbar { display:none; }
+#text-area .you { color:#a0c0e0; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a80; background:#050510; border-top:1px solid #1a1a30; flex-shrink:0; }
+#listen { display:none; position:absolute; top:30px; right:8px; width:9px; height:9px; border-radius:50%; background:#a0a0e0; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Time Traveler</span><span id="badge">Era 1/6</span></div>
+<div id="era-card">
+  <div id="era-name">Ancient Egypt</div>
+  <div id="era-years">3100 BC - 30 BC</div>
+</div>
+<div id="text-area"></div>
+<div id="listen"></div>
+<div class="hint">scroll=pick era &middot; PTT=speak to figures</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Time Traveler R1', appIcon:'⏳', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const ERAS = [
+    { name:'Ancient Egypt', years:'3100 BC - 30 BC', wiki:'Ancient_Egypt' },
+    { name:'Medieval Europe', years:'500 - 1500 AD', wiki:'Middle_Ages' },
+    { name:'Renaissance', years:'1300 - 1600 AD', wiki:'Renaissance' },
+    { name:'Wild West', years:'1850 - 1900 AD', wiki:'American_frontier' },
+    { name:'1960s Space Race', years:'1957 - 1969 AD', wiki:'Space_Race' },
+    { name:'Far Future', years:'2200+ AD', wiki:'Future' }
+  ];
+  let st = { idx:0, wikiFact:{}, log:[], busy:false };
+
+  async function fetchEra(i) {
+    if (st.wikiFact[i]) return st.wikiFact[i];
+    let fact = 'An era of change and consequence.';
+    try {
+      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + ERAS[i].wiki);
+      const j = await r.json();
+      if (j && j.extract) fact = j.extract.split('.').slice(0,2).join('.').trim();
+    } catch(e){}
+    st.wikiFact[i] = fact;
+    return fact;
+  }
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function renderEra() {
+    const e = ERAS[st.idx];
+    $('era-name').textContent = e.name;
+    $('era-years').textContent = e.years;
+    $('badge').textContent = 'Era ' + (st.idx + 1) + '/6';
+  }
+  function render() {
+    renderEra();
+    const ta = $('text-area');
+    ta.innerHTML = st.log.slice(-30).map((l) => {
+      if (l.k === 'you') return '<div class="you">&gt; ' + esc(l.t) + '</div>';
+      return '<div>' + esc(l.t) + '</div>';
+    }).join('');
+    ta.scrollTop = ta.scrollHeight;
+  }
+
+  async function arrive(i) {
+    st.idx = i;
+    renderEra();
+    const fact = await fetchEra(i);
+    const e = ERAS[i];
+    st.log.push({ k:'narr', t:'You arrive in ' + e.name + '. ' + fact });
+    render();
+    await R1.speak('You arrive in ' + e.name + '. ' + fact + ' Press the button to speak with the figures you meet.');
+  }
+
+  async function interact(action) {
+    if (st.busy) return;
+    st.busy = true;
+    st.log.push({ k:'you', t:action });
+    render();
+    R1.setLED('blue');
+    const e = ERAS[st.idx];
+    const fact = st.wikiFact[st.idx] || '';
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'Setting: ' + e.name + ' (' + e.years + '). Real history: ' + fact + '\nThe traveler does or says: "' + action + '". Respond as a historical figure or narrator of this era (2-3 sentences). Stay period-appropriate.', wantsR1Response:false, systemPrompt: 'You are a vivid time-travel narrator. Ground responses in real history. Bring historical figures to life.' });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+    } catch(e){ resp=''; }
+    R1.setLED('off');
+    if (!resp) resp = 'The figures of this era regard you curiously, then continue their affairs.';
+    st.log.push({ k:'narr', t: resp.slice(0, 320) });
+    st.busy = false; render();
+    await R1.speak(resp.slice(0, 260));
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript(''), 1200); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  function onTranscript(t) {
+    const txt = (t || '').trim();
+    if (!txt) { R1.speak('Speak to the figures of this era.'); return; }
+    interact(txt);
+  }
+
+  window.addEventListener('scrollUp', () => { if(!st.busy){ st.idx = (st.idx - 1 + ERAS.length) % ERAS.length; arrive(st.idx); } });
+  window.addEventListener('scrollDown', () => { if(!st.busy){ st.idx = (st.idx + 1) % ERAS.length; arrive(st.idx); } });
+  window.addEventListener('sideClick', () => { if(!st.busy) startSTT(); });
+  window.addEventListener('longPressStart', () => { if(!st.busy) startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+
+  function init(){ arrive(0); }
+  init();
+})();
+</script>
+</body>
+</html>

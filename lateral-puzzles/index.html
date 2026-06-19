@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Lateral Puzzles</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		html, body {
+			width: 240px;
+			height: 282px;
+			overflow: hidden;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			background: #0d1f2d;
+			color: #cfe8f3;
+		}
+		#screen {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			padding: 12px;
+			overflow-y: auto;
+		}
+		h1 {
+			font-size: 18px;
+			margin-bottom: 8px;
+			color: #4facfe;
+		}
+		.puzzle-text {
+			font-size: 12px;
+			line-height: 1.5;
+			margin-bottom: 8px;
+			color: #b8e0f0;
+			font-style: italic;
+		}
+		.questions {
+			font-size: 11px;
+			color: #7ac5f0;
+			margin-bottom: 4px;
+		}
+		.button-hint {
+			font-size: 10px;
+			color: #666;
+			margin-top: 4px;
+		}
+		.status {
+			font-size: 11px;
+			color: #888;
+			margin-top: auto;
+		}
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>Lateral Puzzles</h1>
+		<div class="puzzle-text" id="puzzleText"></div>
+		<div class="questions" id="questions">Ask yes/no questions</div>
+		<div class="button-hint">Press side button to ask</div>
+		<div class="status" id="status"></div>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+const R1StatsConfig = {
+	appId: "lateral-puzzles",
+	category: "Games",
+	features: ["mystery", "questions", "reasoning"]
+};
+	</script>
+
+	<script>
+(function(){"use strict";
+
+const puzzles = [
+	"A man walks into a restaurant and orders albatross soup. After one sip, he goes home and kills himself. Why?",
+	"A woman shoots her husband, then holds him underwater for 5 minutes. Right after, they go out to eat. How?",
+	"A man is found in a locked room with a puddle of water and a stool. He's dead. How did he die?",
+	"A man leaves his house, makes three left turns, and returns home to find two masked men waiting for him. What happened?",
+	"A woman had two sons who were born at the same hour on the same day of the same year, but they were not twins. How?",
+	"A man walks into a bar and asks for a drink. The bartender points a gun at him. He thanks the bartender and walks out happy. Why?",
+	"A woman shoots a man, then runs away. She comes back and shoots him again. Then she goes home. Why?",
+	"A man is lying dead in a field with an unopened package next to him. How did he die?",
+	"There's a one-story house where everything is yellow. Yellow walls, yellow furniture, yellow food. The family is yellow, the cat is yellow, the fish are yellow. What color are the stairs?",
+	"A man walks into a room and dies. There are no weapons, no poison, nothing dangerous. What happened?"
+];
+
+let currentPuzzleIndex = 0;
+let questionCount = 0;
+let conversationHistory = [];
+let solvedPuzzles = [];
+
+function loadProgress() {
+	const stored = R1.storageGet("lateralProgress");
+	if (stored) {
+		try {
+			solvedPuzzles = JSON.parse(stored);
+		} catch {
+			solvedPuzzles = [];
+		}
+	}
+}
+
+function displayPuzzle() {
+	const puzzle = puzzles[currentPuzzleIndex];
+	document.getElementById("puzzleText").textContent = puzzle;
+	document.getElementById("questions").textContent = "Ask yes/no questions to solve";
+	document.getElementById("status").textContent = `Puzzle ${currentPuzzleIndex + 1}/${puzzles.length} | Q: ${questionCount}`;
+	questionCount = 0;
+	conversationHistory = [];
+
+	R1.textToSpeech(puzzle);
+}
+
+async function askQuestion() {
+	R1.startVoiceInput();
+	setTimeout(() => {
+		const puzzle = puzzles[currentPuzzleIndex];
+		const history = conversationHistory.map(h => `${h.role}: ${h.text}`).join("\n");
+
+		const prompt = `You are playing a lateral thinking puzzle game. The puzzle is: "${puzzle}"
+
+The player is trying to solve it by asking you yes/no questions. You should:
+1. Answer truthfully with "Yes," "No," or "Irrelevant" (if the question doesn't matter for solving it)
+2. Be helpful but not give away the answer
+3. Guide them toward the solution through their questions
+
+Previous questions and answers:
+${history}
+
+Important: Answer only with "Yes", "No", or "Irrelevant" followed by a brief explanation (1 sentence max).`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				questionCount++;
+				conversationHistory.push({ role: "Assistant", text: response });
+				document.getElementById("status").textContent = `Puzzle ${currentPuzzleIndex + 1}/${puzzles.length} | Q: ${questionCount}`;
+				R1.textToSpeech(response);
+				R1.blinkLED({ color: "blue", duration: 800 });
+			}
+		});
+	}, 4000);
+}
+
+function guess() {
+	R1.textToSpeech("Tell me your guess for how the person died or what happened.");
+	R1.startVoiceInput();
+	setTimeout(() => {
+		const puzzle = puzzles[currentPuzzleIndex];
+		const prompt = `The puzzle was: "${puzzle}"
+
+The player has made their guess based on asking yes/no questions. Evaluate their reasoning. Are they on the right track? What did they miss? Give a brief response (2 sentences max) that helps them understand the solution better without being dismissive.`;
+
+		R1.callLLM({
+			prompt,
+			onSuccess: (response) => {
+				R1.textToSpeech(response);
+				setTimeout(() => {
+					currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+					displayPuzzle();
+				}, 3000);
+			}
+		});
+	}, 4000);
+}
+
+function next() {
+	currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+	displayPuzzle();
+}
+
+window.onPluginMessage = function(e) {
+	if (e.type === "sideClick") {
+		askQuestion();
+	} else if (e.type === "longPressStart") {
+		guess();
+	} else if (e.type === "scrollDown") {
+		next();
+	}
+};
+
+function init() {
+	loadProgress();
+	displayPuzzle();
+}
+
+init();
+
+})();
+	</script>
+</body>
+</html>

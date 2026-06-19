@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Price Detective</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
+		h1 { font-size: 15px; font-weight: 600; color: #fbbf24; margin-bottom: 8px; }
+		#comparison { font-size: 12px; background: #2a2a4e; padding: 8px; border-radius: 4px; margin: 6px 0; line-height: 1.6; color: #e0e0e0; min-height: 100px; }
+		#recommendation { font-size: 11px; color: #4ade80; font-weight: 600; margin-top: 6px; padding: 4px; background: #1a2e1a; border-radius: 3px; }
+		.price-row { font-size: 10px; color: #aaa; padding: 2px; }
+		button { background: #2a2a4e; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 3px; padding: 4px 8px; font-size: 11px; margin-top: 6px; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<div id="screen">
+		<h1>🔍 Price Detective</h1>
+		<div id="comparison">Say: 12 ounces for $3.49 or 20 ounces for $5.79</div>
+		<div id="recommendation"></div>
+		<button id="compareBtn">Compare Prices</button>
+	</div>
+
+	<script src="../../shared/r1-sdk-helpers.js"></script>
+	<script src="r1-stats-engine.js"></script>
+	<script src="r1-backend-client.js"></script>
+	<script src="r1-tipjar.js"></script>
+	<script src="r1-gamification.js"></script>
+
+	<script>
+		const R1StatsConfig = {
+			appId: "price-detective",
+			sessionId: Date.now(),
+			events: []
+		};
+
+		(function() {
+			"use strict";
+
+			function parsePrices(text) {
+				const pattern = /(\d+(?:\.\d+)?)\s*(?:oz|ounce|oz\.)|(\d+)\s*(?:oz|ounce|oz\.)/gi;
+				const pricePattern = /\$?([\d.]+)/g;
+
+				const sizes = [];
+				for (const match of text.matchAll(pattern)) {
+					sizes.push(parseFloat(match[1] || match[2]));
+				}
+
+				const prices = [];
+				for (const match of text.matchAll(pricePattern)) {
+					prices.push(parseFloat(match[1]));
+				}
+
+				if (sizes.length >= 2 && prices.length >= 2) {
+					const option1 = { size: sizes[0], price: prices[0] };
+					const option2 = { size: sizes[1], price: prices[1] };
+
+					const unitPrice1 = option1.price / option1.size;
+					const unitPrice2 = option2.price / option2.size;
+
+					const better = unitPrice1 < unitPrice2 ? 1 : 2;
+					const savings = Math.abs(unitPrice1 - unitPrice2) * 100;
+					const percent = ((Math.abs(unitPrice1 - unitPrice2) / Math.max(unitPrice1, unitPrice2)) * 100).toFixed(1);
+
+					const compDiv = document.getElementById('comparison');
+					compDiv.innerHTML = `
+						<div class="price-row">Option 1: ${option1.size}oz @ $${unitPrice1.toFixed(4)}/oz = $${option1.price}</div>
+						<div class="price-row">Option 2: ${option2.size}oz @ $${unitPrice2.toFixed(4)}/oz = $${option2.price}</div>
+					`;
+
+					const recDiv = document.getElementById('recommendation');
+					const rec = better === 1 ? `Option 1: ${percent}% cheaper per oz. Save $${savings.toFixed(2)}/use` :
+						`Option 2: ${percent}% cheaper per oz. Save $${savings.toFixed(2)}/use`;
+					recDiv.textContent = rec;
+
+					const voiceMsg = `The ${better === 1 ? 'larger' : 'smaller'} size is ${percent}% cheaper per unit, saving you $${savings.toFixed(2)} per use.`;
+					R1.speechSynthesize(voiceMsg);
+					R1.blinkLED('yellow', 400);
+				}
+			}
+
+			function init() {
+				document.getElementById('compareBtn').addEventListener('click', () => {
+					R1.speechRecognize((text) => {
+						parsePrices(text);
+					});
+				});
+
+				window.onPluginMessage = (e) => {
+					const msg = e.detail?.message || '';
+					if (msg.includes('sideClick')) {
+						R1.speechRecognize((text) => parsePrices(text));
+					}
+				};
+
+				R1.speechSynthesize('Say the sizes and prices, like: 12 ounces for 3.49 or 20 ounces for 5.79');
+			}
+
+			init();
+		})();
+	</script>
+</body>
+</html>

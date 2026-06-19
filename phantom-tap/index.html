@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Phantom Tap</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 240px;
+            height: 282px;
+            overflow: hidden;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #1a1a1a;
+        }
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 14px;
+            z-index: 10;
+        }
+        #score {
+            font-weight: bold;
+            color: #0f0;
+        }
+        #timer {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+        <div id="score">Score: 0</div>
+        <div id="timer">Time: 30s</div>
+    </div>
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="r1-stats-engine.js"></script>
+    <script src="r1-backend-client.js"></script>
+    <script src="r1-tipjar.js"></script>
+    <script src="r1-gamification.js"></script>
+    <script>
+        const R1StatsConfig = {
+            appId: "phantom-tap",
+            category: "games",
+            events: ["button_found", "perfect_tap", "round_complete"]
+        };
+    </script>
+    <script>
+        (function() {
+            "use strict";
+
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const scoreEl = document.getElementById('score');
+            const timerEl = document.getElementById('timer');
+
+            canvas.width = 240;
+            canvas.height = 282;
+
+            let gameState = {
+                score: 0,
+                round: 1,
+                timeLeft: 30,
+                buttons: [],
+                gameActive: true,
+                startTime: Date.now()
+            };
+
+            function generateButtons() {
+                gameState.buttons = [];
+                for (let i = 0; i < 5; i++) {
+                    gameState.buttons.push({
+                        x: Math.random() * (canvas.width - 40) + 20,
+                        y: Math.random() * (canvas.height - 40) + 20,
+                        radius: 15,
+                        found: false
+                    });
+                }
+            }
+
+            function playProximityTone(pointerX, pointerY) {
+                const button = gameState.buttons.find(b => !b.found);
+                if (!button) return;
+
+                const dist = Math.sqrt(
+                    Math.pow(pointerX - button.x, 2) +
+                    Math.pow(pointerY - button.y, 2)
+                );
+                const proximity = Math.max(0, 1 - (dist / 150));
+                const freq = 200 + proximity * 400;
+
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0.08 * proximity, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.05);
+                } catch(e) {}
+            }
+
+            function checkTap(pointerX, pointerY) {
+                for (let button of gameState.buttons) {
+                    if (!button.found) {
+                        const dist = Math.sqrt(
+                            Math.pow(pointerX - button.x, 2) +
+                            Math.pow(pointerY - button.y, 2)
+                        );
+
+                        if (dist < button.radius) {
+                            button.found = true;
+                            gameState.score += 10;
+                            R1.blinkLED('yellow');
+
+                            const allFound = gameState.buttons.every(b => b.found);
+                            if (allFound) {
+                                gameState.round++;
+                                generateButtons();
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+
+            function draw() {
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Draw buttons (hidden)
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+                for (let button of gameState.buttons) {
+                    if (!button.found) {
+                        ctx.beginPath();
+                        ctx.arc(button.x, button.y, button.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Draw found button count
+                const foundCount = gameState.buttons.filter(b => b.found).length;
+                ctx.fillStyle = '#888';
+                ctx.font = '12px Arial';
+                ctx.fillText(`Found: ${foundCount}/5`, 10, canvas.height - 10);
+            }
+
+            function updateGameState() {
+                const elapsed = Math.floor((Date.now() - gameState.startTime) / 1000);
+                gameState.timeLeft = Math.max(0, 30 - elapsed);
+
+                if (gameState.timeLeft <= 0) {
+                    gameState.gameActive = false;
+                }
+
+                timerEl.textContent = `Time: ${gameState.timeLeft}s`;
+                scoreEl.textContent = `Score: ${gameState.score}`;
+            }
+
+            function init() {
+                generateButtons();
+
+                window.onPluginMessage = (msg) => {
+                    if (!gameState.gameActive) return;
+
+                    if (msg.type === 'pointermove') {
+                        const touch = msg.touches?.[0];
+                        if (touch) {
+                            const rect = canvas.getBoundingClientRect();
+                            const x = touch.clientX - rect.left;
+                            const y = touch.clientY - rect.top;
+                            playProximityTone(x, y);
+                        }
+                    } else if (msg.type === 'pointerdown') {
+                        const touch = msg.touches?.[0];
+                        if (touch) {
+                            const rect = canvas.getBoundingClientRect();
+                            const x = touch.clientX - rect.left;
+                            const y = touch.clientY - rect.top;
+                            checkTap(x, y);
+                        }
+                    }
+                };
+
+                function animate() {
+                    updateGameState();
+                    draw();
+
+                    if (!gameState.gameActive) {
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.fillStyle = '#fff';
+                        ctx.font = 'bold 16px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('Game Over!', canvas.width / 2, canvas.height / 2 - 20);
+                        ctx.font = '14px Arial';
+                        ctx.fillText(`Final Score: ${gameState.score}`, canvas.width / 2, canvas.height / 2 + 10);
+                        if (window.R1TipJar) window.R1TipJar.recordWin();
+                    }
+
+                    requestAnimationFrame(animate);
+                };
+                animate();
+
+                R1.blinkLED('blue');
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Etymology Hunter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column;
+    }
+    #header {
+      padding: 10px; text-align: center; border-bottom: 1px solid #333;
+      background: #0d0d0d; font-size: 13px; color: #999;
+    }
+    #main {
+      flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px;
+    }
+    #word-display {
+      font-size: 18px; font-weight: bold; color: #4d9fff; text-align: center;
+    }
+    #etymology-text {
+      font-size: 12px; line-height: 1.4; color: #ddd;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    #controls {
+      padding: 10px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #0d0d0d;
+    }
+    button {
+      min-height: 44px; padding: 8px; background: #2ed573; color: white;
+      border: none; border-radius: 4px; font-size: 12px; cursor: pointer;
+    }
+    button:active { background: #1ab759; }
+    #tip {
+      font-size: 10px; color: #666; text-align: center; padding: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">ETYMOLOGY HUNTER</div>
+  <div id="main">
+    <div id="word-display">Tap side button to start</div>
+    <div id="etymology-text"></div>
+  </div>
+  <div id="controls">
+    <button id="browse-btn">Browse Featured Word</button>
+  </div>
+  <div id="tip">← Side button: speak a word</div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'etymology-hunter',
+    appName: 'Etymology Hunter',
+    version: '1.0.0',
+    category: 'Learning',
+    author: 'Anth'
+  };
+
+  const featuredWords = [
+    'serendipity', 'wanderlust', 'petrichor', 'nostalgia', 'ephemeral',
+    'eloquent', 'ambiguous', 'ubiquitous', 'paradigm', 'algorithm',
+    'metaphor', 'rhetoric', 'paradox', 'irony', 'sarcasm'
+  ];
+
+  (function(){"use strict";
+    let currentWord = '';
+    let currentEtymology = '';
+    let favorites = JSON.parse(R1.storageGet('etymology-favorites') || '[]');
+    let featuredIndex = 0;
+
+    const wordDisplayEl = document.getElementById('word-display');
+    const etymologyTextEl = document.getElementById('etymology-text');
+    const browseBtn = document.getElementById('browse-btn');
+
+    function displayWord(word, etymology) {
+      currentWord = word;
+      currentEtymology = etymology;
+      wordDisplayEl.textContent = word.toUpperCase();
+      etymologyTextEl.textContent = etymology;
+    }
+
+    function speakEtymology() {
+      speak(currentWord + '. ' + currentEtymology);
+    }
+
+    function handleSTTWord(word) {
+      const prompt = `Provide a brief etymology for the word "${word}". Include: root language, original meaning, evolution through history, and one related word in another language. Keep it under 100 words.`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          displayWord(word, data.text);
+          speakEtymology();
+          R1.blinkLED('cyan', { pattern: 'pulse' });
+        }
+      };
+    }
+
+    function showFeaturedWord() {
+      const word = featuredWords[featuredIndex % featuredWords.length];
+      featuredIndex++;
+      const prompt = `Provide a brief etymology for the word "${word}". Include: root language, original meaning, evolution through history, and one related word in another language. Keep it under 100 words.`;
+      window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+      window.onPluginMessage = (data) => {
+        if (data.type === 'llmResponse') {
+          displayWord(word, data.text);
+          speakEtymology();
+        }
+      };
+    }
+
+    function init() {
+      browseBtn.addEventListener('click', showFeaturedWord);
+
+      window.onPluginMessage = (data) => {
+        if (data.type === 'sttEnded' && data.transcript) {
+          handleSTTWord(data.transcript.trim().split(' ')[0].toLowerCase());
+        }
+      };
+
+      document.addEventListener('sideClick', () => {
+        speak('Speak a word');
+        CreationVoiceHandler.postMessage('start');
+      });
+
+      displayWord('Etymology Hunter', 'Click "Browse Featured Word" or tap the side button to speak any English word and discover its origins.');
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

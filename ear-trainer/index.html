@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ear Trainer</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0a0c; color:#e0e0e0;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a1a1a;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050505; border-bottom:1px solid #222; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#7a7a7a; flex-shrink:0; }
+.body { flex:1; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+#prompt { font-size:12px; color:#a0a0a0; text-align:center; margin-bottom:8px; }
+#interval-big { font-size:42px; font-weight:900; color:#c0a040; text-align:center; line-height:1; }
+#result-line { font-size:13px; color:#c0c0c0; text-align:center; margin-top:8px; min-height:18px; }
+#score-line { display:flex; gap:14px; justify-content:center; margin-top:10px; }
+.score-cell { text-align:center; }
+.score-cell .v { font-size:22px; font-weight:800; color:#40b0e0; }
+.score-cell .l { font-size:9px; color:#6a6a6a; text-transform:uppercase; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a5a5a; background:#050505; border-top:1px solid #1a1a1a; flex-shrink:0; }
+#listen { display:none; position:absolute; top:28px; right:8px; width:9px; height:9px; border-radius:50%; background:#c0a040; }
+#listen.on { display:block; animation:p 0.7s infinite; }
+@keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Ear Trainer</span><span id="round">Round 1</span></div>
+<div class="body">
+  <div id="prompt">Press PTT to hear an interval</div>
+  <div id="interval-big">--</div>
+  <div id="result-line"></div>
+  <div id="score-line">
+    <div class="score-cell"><div class="v" id="sc">0</div><div class="l">Score</div></div>
+    <div class="score-cell"><div class="v" id="st">0</div><div class="l">Streak</div></div>
+  </div>
+</div>
+<div id="listen"></div>
+<div class="hint">PTT=play/answer &middot; hold=speak answer</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Ear Trainer', appIcon:'👂', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  const INTERVALS = [ {n:'m2',s:1},{n:'M2',s:2},{n:'m3',s:3},{n:'M3',s:4},{n:'P4',s:5},{n:'TT',s:6},{n:'P5',s:7},{n:'m6',s:8},{n:'M6',s:9},{n:'m7',s:10},{n:'M7',s:11},{n:'P8',s:12} ];
+  let cur = null, score = 0, streak = 0, round = 1, answered = false;
+
+  let ac = null;
+  function ensure() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } return ac; }
+  function playNote(semi, delay) {
+    const c = ensure(); if (!c) return;
+    try {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.type = 'sine'; o.frequency.value = 261.63 * Math.pow(2, semi / 12);
+      const t = c.currentTime + delay;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + 0.6);
+    } catch(e){}
+  }
+  function playInterval() {
+    if (!cur) newRound();
+    playNote(0, 0); playNote(cur.s, 0.55);
+    R1.setLED('blue'); setTimeout(() => R1.setLED('off'), 1100);
+  }
+  function newRound() {
+    cur = INTERVALS[Math.floor(Math.random() * INTERVALS.length)];
+    answered = false;
+    $('interval-big').textContent = '?';
+    $('prompt').textContent = 'Listen... what interval?';
+    $('result-line').textContent = '';
+    $('round').textContent = 'Round ' + round;
+  }
+
+  function startSTT() {
+    $('listen').classList.add('on');
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){ setTimeout(() => onTranscript('fifth'), 1500); }
+  }
+  function stopSTT() { $('listen').classList.remove('on'); try { CreationVoiceHandler.postMessage('stop'); } catch(e){} }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded') { $('listen').classList.remove('on'); onTranscript(data.transcript || ''); }
+  };
+  async function onTranscript(t) {
+    const guess = (t || '').trim();
+    if (!guess) { R1.speak('Speak the interval name.'); return; }
+    let correct = false;
+    let resp = '';
+    try {
+      const r = await window.creation.sendMessage({ message: 'User guessed: "' + guess + '". Correct answer: ' + cur.n + ' (a ' + nameOf(cur.n) + '). Reply ONE short sentence: correct or wrong, naming the interval. Accept fuzzy ("fifth" = P5, "tritone" = TT, "octave" = P8).', wantsR1Response:false, systemPrompt: 'You are a music theory quiz grader. Be brief.' });
+      resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+      correct = /correct|right|yes|exactly/i.test(resp) && !/wrong|incorrect|not correct|no,/i.test(resp);
+    } catch(e){}
+    answered = true;
+    $('interval-big').textContent = cur.n;
+    $('result-line').textContent = resp || ('Answer: ' + cur.n);
+    if (correct) { score++; streak++; R1.setLED('green'); } else { streak = 0; R1.setLED('red'); }
+    setTimeout(() => R1.setLED('off'), 800);
+    $('sc').textContent = score; $('st').textContent = streak;
+    round++;
+    R1.speak(resp || ('That was a ' + nameOf(cur.n) + '.'));
+    setTimeout(() => { newRound(); }, 3500);
+  }
+  function nameOf(n) {
+    const map = { 'm2':'minor second','M2':'major second','m3':'minor third','M3':'major third','P4':'perfect fourth','TT':'tritone','P5':'perfect fifth','m6':'minor sixth','M6':'major sixth','m7':'minor seventh','M7':'major seventh','P8':'octave' };
+    return map[n] || n;
+  }
+
+  window.addEventListener('sideClick', () => { if (answered || !cur) { newRound(); playInterval(); } else playInterval(); });
+  window.addEventListener('longPressStart', () => { startSTT(); });
+  window.addEventListener('longPressEnd', () => { stopSTT(); });
+
+  function init(){ newRound(); setTimeout(() => R1.speak('Ear Trainer. Press the button to hear an interval.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

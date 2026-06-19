@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Posture Timer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a1a; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    #screen { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+    #score { font-size: 44px; font-weight: bold; color: #00ff00; margin: 15px 0; }
+    .stat { font-size: 13px; margin: 6px 0; }
+    .label { color: #888; font-size: 11px; }
+    .value { color: #00ff00; font-weight: bold; }
+    #status { font-size: 12px; margin-top: 10px; min-height: 20px; }
+    .good { color: #00ff00; }
+    .bad { color: #ff3333; }
+    #timer { font-size: 11px; color: #666; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<div id="screen">
+  <div style="font-size: 18px; font-weight: bold;">Posture Timer</div>
+  <div id="score">-</div>
+  <div class="stat"><span class="label">Baseline:</span> <span class="value" id="baseline">Not set</span></div>
+  <div class="stat"><span class="label">Check Interval:</span> <span class="value">4 min</span></div>
+  <div id="status"></div>
+  <div id="timer">Press side button to set baseline</div>
+</div>
+
+<script>
+const R1StatsConfig = {
+  app: 'posture-timer',
+  category: 'Health',
+  metrics: ['posture_score', 'drift_degrees', 'session_duration', 'corrections_needed'],
+  dataRetention: 30
+};
+
+(function() {
+  "use strict";
+
+  const CHECK_INTERVAL = 4 * 60 * 1000;
+  const DRIFT_THRESHOLD = 10;
+
+  let state = {
+    monitoring: false,
+    baselineX: null,
+    baselineY: null,
+    lastCheckTime: null,
+    currentDrift: 0,
+    sessionStart: null,
+    postureScore: 0,
+    corrections: 0
+  };
+
+  function init() {
+    window.onPluginMessage = function(msg) {
+      if (msg && msg.type === 'sideClick') {
+        setBaseline();
+      } else if (msg && msg.type === 'doubleSideClick') {
+        showWeeklyReport();
+      }
+    };
+
+    R1.storageGet('posture-baseline', function(baseline) {
+      if (baseline && typeof baseline === 'string') {
+        try {
+          const b = JSON.parse(baseline);
+          state.baselineX = b.x;
+          state.baselineY = b.y;
+          startMonitoring();
+        } catch (e) {}
+      }
+      render();
+    });
+
+    window.addEventListener('devicemotion', function(e) {
+      if (state.monitoring && state.baselineX !== null) {
+        const x = e.accelerationIncludingGravity?.x ?? 0;
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+
+        const driftX = Math.abs(x - state.baselineX);
+        const driftY = Math.abs(y - state.baselineY);
+        state.currentDrift = Math.round(Math.sqrt(driftX * driftX + driftY * driftY));
+
+        render();
+      }
+    });
+  }
+
+  function setBaseline() {
+    navigator.deviceMotion = undefined;
+    let baselineX, baselineY;
+
+    const readingCount = 10;
+    let readings = 0;
+    let sumX = 0, sumY = 0;
+
+    const handler = function(e) {
+      const x = e.accelerationIncludingGravity?.x ?? 0;
+      const y = e.accelerationIncludingGravity?.y ?? 0;
+      sumX += x;
+      sumY += y;
+      readings++;
+
+      if (readings >= readingCount) {
+        window.removeEventListener('devicemotion', handler);
+        baselineX = sumX / readingCount;
+        baselineY = sumY / readingCount;
+
+        state.baselineX = baselineX;
+        state.baselineY = baselineY;
+
+        R1.storageSet('posture-baseline', JSON.stringify({ x: baselineX, y: baselineY }));
+        startMonitoring();
+        R1.tts('Baseline set. Monitoring your posture.');
+        R1.blinkLED('#0099ff', 200);
+        render();
+      }
+    };
+
+    window.addEventListener('devicemotion', handler);
+    R1.tts('Hold your upright position steady for 5 seconds.');
+  }
+
+  function startMonitoring() {
+    state.monitoring = true;
+    state.sessionStart = Date.now();
+    state.lastCheckTime = Date.now();
+    state.corrections = 0;
+    R1.tts('Posture monitoring started. I will check every 4 minutes.');
+    render();
+
+    const checkInterval = setInterval(function() {
+      if (!state.monitoring) {
+        clearInterval(checkInterval);
+        return;
+      }
+
+      if (state.currentDrift > DRIFT_THRESHOLD) {
+        R1.tts('Adjust your posture.');
+        R1.blinkLED('#ff3333', 300);
+        state.corrections++;
+      } else {
+        R1.blinkLED('#00ff00', 100);
+      }
+
+      render();
+    }, CHECK_INTERVAL);
+  }
+
+  function showWeeklyReport() {
+    R1.storageGet('posture-history', function(history) {
+      if (history && typeof history === 'string') {
+        try {
+          const data = JSON.parse(history);
+          const thisWeek = data.filter(d => {
+            const date = new Date(d.date);
+            const now = new Date();
+            const diff = (now - date) / (1000 * 60 * 60 * 24);
+            return diff < 7;
+          });
+
+          const avgScore = thisWeek.length > 0
+            ? Math.round(thisWeek.reduce((sum, d) => sum + d.score, 0) / thisWeek.length)
+            : 0;
+
+          R1.tts('This week your posture score averaged ' + avgScore + ' out of 100. ' +
+                  (avgScore > 80 ? 'Excellent posture.' : 'Keep working on maintaining alignment.'));
+        } catch (e) {}
+      }
+    });
+  }
+
+  function render() {
+    const score = document.getElementById('score');
+    const baseline = document.getElementById('baseline');
+    const status = document.getElementById('status');
+    const timer = document.getElementById('timer');
+
+    if (state.baselineX === null) {
+      score.textContent = '-';
+      baseline.textContent = 'Not set';
+      timer.textContent = 'Press side button to set baseline';
+      return;
+    }
+
+    const postureScore = Math.max(0, Math.round(100 - (state.currentDrift * 5)));
+    state.postureScore = postureScore;
+    score.textContent = postureScore;
+
+    baseline.textContent = 'Set';
+    timer.textContent = 'Monitoring';
+
+    if (state.currentDrift <= DRIFT_THRESHOLD) {
+      status.innerHTML = '<span class="good">✓ Good posture</span>';
+      score.style.color = '#00ff00';
+    } else {
+      status.innerHTML = '<span class="bad">⚠ Adjust posture</span>';
+      score.style.color = '#ff3333';
+    }
+
+    if (state.monitoring) {
+      const elapsed = Date.now() - state.sessionStart;
+      const hours = Math.floor(elapsed / (1000 * 60 * 60));
+      const mins = Math.floor((elapsed % (1000 * 60 * 60)) / (1000 * 60));
+      timer.textContent = 'Session: ' + hours + 'h ' + mins + 'm';
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

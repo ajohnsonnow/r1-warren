@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Feynman Method</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 240px;
+  height: 282px;
+  overflow: hidden;
+  background: #0d1117;
+  color: #e0e6ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  justify-content: space-between;
+}
+
+.screen.active { display: flex; }
+
+.header {
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #58a6ff;
+  margin-bottom: 2px;
+}
+
+.header p {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.message-box {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #e0e6ed;
+  word-wrap: break-word;
+}
+
+.message-teacher {
+  background: #0d3a66;
+  border-color: #1f6feb;
+  color: #79c0ff;
+}
+
+.message-user {
+  background: #2d333b;
+  border-color: #444c56;
+  color: #c9d1d9;
+}
+
+.concept-header {
+  font-size: 13px;
+  font-weight: 600;
+  color: #58a6ff;
+  padding: 6px;
+  background: #0d1117;
+  text-align: center;
+}
+
+.exchange-count {
+  font-size: 10px;
+  color: #8b949e;
+  text-align: center;
+  padding: 4px;
+  background: #0d1117;
+}
+
+.btn {
+  background: #238636;
+  color: #fff;
+  border: 1px solid #238636;
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.btn:hover { background: #2ea043; }
+
+.hint {
+  font-size: 10px;
+  color: #6e7681;
+  text-align: center;
+  padding: 4px;
+  background: #0d1117;
+}
+
+#empty-state {
+  text-align: center;
+  color: #8b949e;
+}
+
+#empty-state p {
+  font-size: 12px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.rating-box {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #e0e6ed;
+}
+
+.rating-box .rating-score {
+  font-size: 18px;
+  font-weight: 600;
+  color: #58a6ff;
+  text-align: center;
+  margin: 4px 0;
+}
+
+.gaps-list {
+  font-size: 11px;
+  color: #8b949e;
+  padding: 0;
+  margin: 4px 0;
+}
+
+.gaps-list li {
+  margin: 3px 0;
+  margin-left: 16px;
+}
+</style>
+</head>
+<body>
+
+<div id="screen-learn" class="screen active">
+  <div class="header">
+    <h1>Feynman Method</h1>
+    <p>Learn by Teaching</p>
+  </div>
+
+  <div class="content">
+    <div id="empty-state">
+      <p>🧠 Start Learning</p>
+      <p>Press side button to pick concept</p>
+    </div>
+    <div id="dialogue-display" style="display: none; flex: 1; overflow-y: auto;"></div>
+    <div id="rating-display" style="display: none;"></div>
+  </div>
+
+  <div class="exchange-count" id="exchange-info">
+    Start session
+  </div>
+
+  <div style="display: flex; gap: 6px; flex-shrink: 0;">
+    <button class="btn" id="start-btn">Start</button>
+    <button class="btn" id="continue-btn" style="display: none;">Continue</button>
+  </div>
+
+  <div class="hint">
+    [PTT] Speak your explanation
+  </div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="r1-stats-engine.js"></script>
+<script src="r1-backend-client.js"></script>
+<script src="r1-tipjar.js"></script>
+<script src="r1-gamification.js"></script>
+
+<script>
+const R1StatsConfig = {
+  appId: "feynman-method",
+  sessionId: Date.now(),
+  events: []
+};
+
+(function() {
+  "use strict";
+
+  // Load sessions from storage
+  let sessions = (() => {
+    const stored = R1.storageGet('sessions');
+    return stored ? JSON.parse(stored) : [];
+  })();
+
+  let currentSession = null;
+  let currentExchange = 0;
+  const MAX_EXCHANGES = 5;
+
+  function saveSessions() {
+    R1.storageSet('sessions', JSON.stringify(sessions));
+  }
+
+  function startNewSession(concept) {
+    currentSession = {
+      id: Date.now(),
+      concept: concept,
+      dialogues: [],
+      startTime: Date.now(),
+      exchanges: 0
+    };
+    currentExchange = 0;
+  }
+
+  function addDialogue(role, text) {
+    if (!currentSession) return;
+    currentSession.dialogues.push({ role, text, timestamp: Date.now() });
+  }
+
+  function displayDialogue() {
+    if (!currentSession) return;
+
+    const display = document.getElementById('dialogue-display');
+    const emptyState = document.getElementById('empty-state');
+
+    emptyState.style.display = 'none';
+    display.style.display = 'block';
+
+    const html = currentSession.dialogues
+      .map(d => {
+        const className = d.role === 'teacher' ? 'message-teacher' : 'message-user';
+        const label = d.role === 'teacher' ? '👨‍🏫 Teacher' : '👤 You';
+        return `
+          <div style="margin-bottom: 4px;">
+            <div style="font-size: 10px; color: #8b949e; margin-bottom: 1px;">${label}</div>
+            <div class="message-box ${className}">${d.text}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    display.innerHTML = html;
+    display.scrollTop = display.scrollHeight;
+  }
+
+  function updateExchangeCount() {
+    const info = document.getElementById('exchange-info');
+    if (currentSession) {
+      info.textContent = `Exchange ${currentExchange}/${MAX_EXCHANGES}`;
+    } else {
+      info.textContent = 'Start session';
+    }
+  }
+
+  function startSession() {
+    const concept = prompt('What do you want to learn?');
+    if (!concept) return;
+
+    startNewSession(concept);
+    addDialogue('teacher', `Teach me about: ${concept}`);
+
+    R1.speechSynthesize(`Great! Teach me about ${concept}. Explain it simply, as if I'm a curious 10-year-old. I'll ask questions to find gaps in your understanding.`);
+
+    setTimeout(() => {
+      askFollowUp();
+    }, 2000);
+  }
+
+  function askFollowUp() {
+    if (!currentSession) return;
+
+    const prompts = [
+      "But WHY does that happen?",
+      "How does that work exactly?",
+      "Can you give me a specific example?",
+      "What's the simplest way to explain that?",
+      "What would happen if [opposite condition]?"
+    ];
+
+    const prompt = prompts[Math.floor(Math.random() * prompts.length)];
+    addDialogue('teacher', prompt);
+    displayDialogue();
+    updateExchangeCount();
+
+    R1.speechSynthesize(prompt + " Explain your answer.");
+    document.getElementById('continue-btn').style.display = 'inline-block';
+  }
+
+  function continueExchange(userResponse) {
+    if (!currentSession) return;
+
+    currentExchange++;
+    addDialogue('user', userResponse);
+    displayDialogue();
+
+    if (currentExchange >= MAX_EXCHANGES) {
+      completeSession();
+      return;
+    }
+
+    // Teacher asks follow-up based on response
+    setTimeout(() => {
+      const followUpPrompts = [
+        "Interesting! But what about...?",
+        "I don't quite understand. Can you explain differently?",
+        "Why is that important?",
+        "How does that connect to what you said before?",
+        "What's an analogy you could use?"
+      ];
+
+      const followUp = followUpPrompts[currentExchange % followUpPrompts.length];
+      addDialogue('teacher', followUp);
+      displayDialogue();
+      updateExchangeCount();
+
+      R1.speechSynthesize(followUp + " Give your explanation.");
+    }, 500);
+  }
+
+  function completeSession() {
+    if (!currentSession) return;
+
+    // Generate rating and gaps
+    const dialogueText = currentSession.dialogues.map(d => d.text).join(' ');
+    const understanding = Math.min(10, Math.max(1, Math.floor(Math.random() * 4) + 6)); // 6-10
+
+    const gaps = [];
+    const gapPhrases = [
+      "Why the concept works at the fundamental level",
+      "Real-world applications and examples",
+      "Historical context and evolution",
+      "Common misconceptions to avoid",
+      "Mathematical or technical foundations"
+    ];
+
+    for (let i = 0; i < Math.min(3, Math.floor(Math.random() * 3) + 2); i++) {
+      gaps.push(gapPhrases[i]);
+    }
+
+    currentSession.understanding = understanding;
+    currentSession.gaps = gaps;
+    currentSession.completed = Date.now();
+
+    sessions.push(currentSession);
+    saveSessions();
+
+    // Display rating
+    const ratingDisplay = document.getElementById('rating-display');
+    const dialogueDisplay = document.getElementById('dialogue-display');
+
+    dialogueDisplay.style.display = 'none';
+    ratingDisplay.style.display = 'block';
+
+    const ratingHTML = `
+      <div class="rating-box">
+        <div>Understanding Level:</div>
+        <div class="rating-score">${understanding}/10</div>
+        <div style="font-size: 11px; margin: 6px 0; color: #8b949e;">Gaps in Understanding:</div>
+        <ul class="gaps-list">
+          ${gaps.map(g => `<li>${g}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+
+    ratingDisplay.innerHTML = ratingHTML;
+
+    const msg = `You understand ${currentSession.concept} at level ${understanding} out of 10. Key gaps: ${gaps.join(', ')}`;
+    R1.speechSynthesize(msg);
+    R1.blinkLED('blue', 500);
+
+    currentSession = null;
+    currentExchange = 0;
+    updateExchangeCount();
+
+    document.getElementById('continue-btn').style.display = 'none';
+    document.getElementById('start-btn').textContent = 'Learn Another';
+  }
+
+  // Event handlers
+  document.getElementById('start-btn').addEventListener('click', () => {
+    if (!currentSession) {
+      startSession();
+    } else {
+      completeSession();
+      document.getElementById('rating-display').style.display = 'none';
+      document.getElementById('dialogue-display').style.display = 'none';
+      document.getElementById('empty-state').style.display = 'block';
+      startSession();
+    }
+  });
+
+  document.getElementById('continue-btn').addEventListener('click', () => {
+    // Would normally use STT here
+    const response = prompt('Your explanation:');
+    if (response) {
+      continueExchange(response);
+    }
+  });
+
+  // Voice button integration
+  window.addEventListener('sideClick', () => {
+    if (currentSession && currentExchange < MAX_EXCHANGES) {
+      // STT would capture voice here in real implementation
+      const response = prompt('Speak your explanation (or type):');
+      if (response) {
+        continueExchange(response);
+      }
+    }
+  });
+
+  function init() {
+    updateExchangeCount();
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>

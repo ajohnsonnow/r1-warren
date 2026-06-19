@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LED Memory</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100vh; overflow: hidden;
+  background: #070707; color: #e8e8e8;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px; line-height: 1.4;
+  border: 5px solid #2a2a2a;
+  user-select: none; -webkit-user-select: none;
+}
+
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; width: 100%; height: 100%; }
+.screen.active { display: flex; }
+
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 10px 3px; background: #020202; border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0; height: 26px;
+}
+.hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #888; }
+.hdr-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: #141414; color: #888; font-weight: 600; }
+
+.hint { font-size: 9px; color: #5a5a5a; text-align: center; padding: 3px 8px; border-top: 1px solid #141414; flex-shrink: 0; letter-spacing: 0.03em; background: #020202; }
+
+/* HOME */
+#screen-home { align-items: center; justify-content: center; }
+#home-content { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 16px; }
+#home-icon { font-size: 44px; animation: glow 2.4s ease-in-out infinite; }
+@keyframes glow { 0%,100% { filter: drop-shadow(0 0 4px #444); } 50% { filter: drop-shadow(0 0 14px #888); } }
+#home-title { font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: #c8c8c8; text-transform: uppercase; }
+#home-sub { font-size: 10px; color: #7a7a7a; letter-spacing: 0.04em; line-height: 1.5; max-width: 200px; }
+#home-best { font-size: 10px; color: #c8c8c8; font-weight: 700; }
+#home-eyes { font-size: 9px; color: #5a8a5a; letter-spacing: 0.08em; margin-top: 2px; }
+
+/* PLAY */
+#screen-play { align-items: center; justify-content: center; }
+#play-content { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 10px; width: 100%; }
+#round-info { font-size: 9px; color: #7a7a7a; letter-spacing: 0.12em; text-transform: uppercase; }
+#status { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #e8e8e8; text-align: center; min-height: 22px; }
+#status.watch { color: #f0c14f; }
+#status.enter { color: #74d66a; }
+#status.wrong { color: #ef6f7e; }
+#status.right { color: #74d66a; }
+
+#seq-dots { display: flex; gap: 6px; min-height: 16px; flex-wrap: wrap; justify-content: center; max-width: 200px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: #1a1a1a; border: 1px solid #333; transition: background 0.1s; }
+.dot.red { background: #E24B4A; box-shadow: 0 0 6px #E24B4A; }
+.dot.green { background: #639922; box-shadow: 0 0 6px #639922; }
+.dot.blue { background: #378ADD; box-shadow: 0 0 6px #378ADD; }
+.dot.amber { background: #EF9F27; box-shadow: 0 0 6px #EF9F27; }
+.dot.filled { opacity: 1; }
+.dot.empty { opacity: 0.3; }
+
+#selector-box {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: #0e0e0e; border: 1px solid #222; border-radius: 10px; padding: 10px 18px;
+}
+#selector-swatch { width: 44px; height: 44px; border-radius: 50%; background: #1a1a1a; border: 2px solid #333; transition: background 0.1s, box-shadow 0.1s; }
+#selector-name { font-size: 11px; color: #aaa; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+#entry-progress { font-size: 9px; color: #5a5a5a; letter-spacing: 0.06em; }
+
+#play-hint { font-size: 9px; color: #5a5a5a; text-align: center; max-width: 200px; line-height: 1.5; }
+
+/* GAMEOVER */
+#screen-gameover { align-items: center; justify-content: center; }
+#gameover-content { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+#go-title { font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #ef6f7e; text-transform: uppercase; }
+#go-round { font-size: 30px; font-weight: 900; color: #e8e8e8; font-variant-numeric: tabular-nums; }
+#go-best { font-size: 10px; color: #7a7a7a; }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+  <div class="hdr"><div class="hdr-title">LED Memory</div><div class="hdr-badge">v1</div></div>
+  <div id="home-content">
+    <div id="home-icon">💡</div>
+    <div id="home-title">LED Memory</div>
+    <div id="home-sub">Watch the border LED and listen to the tones. Then scroll to the colors and press PTT to lock in each one in order.</div>
+    <div id="home-eyes">Playable eyes-closed</div>
+    <div id="home-best">Best round: 0</div>
+  </div>
+  <div class="hint">PTT = start · scroll = pick · PTT = lock</div>
+</div>
+
+<div id="screen-play" class="screen">
+  <div class="hdr"><div class="hdr-title">LED Memory</div><div class="hdr-badge" id="badge-round">Round 1</div></div>
+  <div id="play-content">
+    <div id="round-info">Sequence length 3</div>
+    <div id="status" class="watch">Get ready…</div>
+    <div id="seq-dots"></div>
+    <div id="selector-box">
+      <div id="selector-swatch"></div>
+      <div id="selector-name">—</div>
+      <div id="entry-progress">0 / 0</div>
+    </div>
+    <div id="play-hint">Scroll to hear each color · PTT to lock it in</div>
+  </div>
+  <div class="hint">scroll = pick · PTT = lock · hold = replay</div>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <div class="hdr"><div class="hdr-title">Sequence Broken</div><div class="hdr-badge">end</div></div>
+  <div id="gameover-content">
+    <div id="go-title">Reached Round</div>
+    <div id="go-round">0</div>
+    <div id="go-best">Best round: 0</div>
+    <div style="margin-top:8px;font-size:10px;color:#7a7a7a;letter-spacing:0.05em;">PTT to try again</div>
+  </div>
+  <div class="hint">PTT = again · scroll = home</div>
+</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName: 'LED Memory', appIcon: '💡' };
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const COLORS = [
+    { id: 'red',   tone: 262, label: 'Red' },
+    { id: 'green', tone: 330, label: 'Green' },
+    { id: 'blue',  tone: 392, label: 'Blue' },
+    { id: 'amber', tone: 466, label: 'Amber' },
+  ];
+
+  const S = {
+    screen: 'home',
+    best: 0,
+    round: 0,
+    sequence: [],
+    inputIdx: 0,
+    selector: 0,
+    phase: 'idle',   // idle | watch | enter | over
+    playToken: 0,
+  };
+
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    $(`screen-${name}`).classList.add('active');
+    S.screen = name;
+  }
+
+  function flashLED(color, durMs) {
+    try { window.R1.setLED(color); } catch (_) {}
+    setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, durMs);
+  }
+
+  function playTone(freq, durMs, vol) {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.connect(g); g.connect(c.destination);
+      osc.frequency.value = freq; osc.type = 'triangle';
+      g.gain.value = vol || 0.08;
+      osc.start();
+      setTimeout(() => { try { osc.stop(); c.close(); } catch (_) {} }, durMs);
+    } catch (_) {}
+  }
+
+  function playColor(colorIdx, durMs) {
+    const col = COLORS[colorIdx];
+    flashLED(col.id, durMs);
+    playTone(col.tone, durMs);
+  }
+
+  function renderSeqDots(highlightIdx) {
+    const wrap = $('seq-dots');
+    wrap.innerHTML = '';
+    for (let i = 0; i < S.sequence.length; i++) {
+      const d = document.createElement('div');
+      const filled = (highlightIdx != null && i < highlightIdx) || (S.phase === 'enter' && i < S.inputIdx);
+      d.className = 'dot ' + COLORS[S.sequence[i]].id + (filled ? ' filled' : ' empty');
+      wrap.appendChild(d);
+    }
+  }
+
+  function renderSelector() {
+    const col = COLORS[S.selector];
+    const map = { red: '#E24B4A', green: '#639922', blue: '#378ADD', amber: '#EF9F27' };
+    const sw = $('selector-swatch');
+    sw.style.background = map[col.id];
+    sw.style.boxShadow = `0 0 12px ${map[col.id]}`;
+    $('selector-name').textContent = col.label;
+  }
+
+  function renderEntryProgress() {
+    $('entry-progress').textContent = `${S.inputIdx} / ${S.sequence.length}`;
+  }
+
+  // ── round flow ──
+  function buildSequence(len) {
+    const seq = [];
+    for (let i = 0; i < len; i++) seq.push(Math.floor(Math.random() * 4));
+    return seq;
+  }
+
+  function startRound() {
+    S.round += 1;
+    const len = S.round + 2; // round1 -> 3
+    S.sequence = buildSequence(len);
+    S.inputIdx = 0;
+    S.selector = 0;
+    $('badge-round').textContent = `Round ${S.round}`;
+    $('round-info').textContent = `Sequence length ${len}`;
+    renderSelector();
+    renderEntryProgress();
+    renderSeqDots(0);
+    playSequence();
+  }
+
+  function playSequence() {
+    S.phase = 'watch';
+    S.playToken += 1;
+    const token = S.playToken;
+    const status = $('status');
+    status.textContent = 'Watch & listen…';
+    status.className = 'watch';
+    renderSeqDots(0);
+    let i = 0;
+    const step = () => {
+      if (token !== S.playToken) return;
+      if (i >= S.sequence.length) {
+        // begin entry
+        S.phase = 'enter';
+        status.textContent = 'Your turn';
+        status.className = 'enter';
+        renderSeqDots(0);
+        renderEntryProgress();
+        // preview current selector
+        playColor(S.selector, 200);
+        return;
+      }
+      playColor(S.sequence[i], 420);
+      renderSeqDots(i + 1);
+      i += 1;
+      setTimeout(step, 640);
+    };
+    setTimeout(step, 600);
+  }
+
+  function beginEntry() {
+    S.phase = 'enter';
+    S.inputIdx = 0;
+    $('status').textContent = 'Your turn';
+    $('status').className = 'enter';
+    renderSeqDots(0);
+    renderEntryProgress();
+    playColor(S.selector, 200);
+  }
+
+  function lockIn() {
+    if (S.phase !== 'enter') return;
+    const picked = S.selector;
+    const expected = S.sequence[S.inputIdx];
+    if (picked === expected) {
+      S.inputIdx += 1;
+      renderSeqDots(S.inputIdx);
+      renderEntryProgress();
+      if (S.inputIdx >= S.sequence.length) {
+        // round cleared
+        S.phase = 'idle';
+        $('status').textContent = 'Perfect! Next…';
+        $('status').className = 'right';
+        playTone(660, 100); setTimeout(() => playTone(880, 100), 100); setTimeout(() => playTone(1100, 140), 200);
+        try { window.R1.setLED('green'); } catch (_) {}
+        setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 500);
+        if (window.R1StatsIntegration) window.R1StatsIntegration.recordAction('round');
+        if (S.round > S.best) {
+          S.best = S.round;
+          try { window.R1.storageSet('ledmem-best', S.best); } catch (_) {}
+        }
+        setTimeout(startRound, 1200);
+      } else {
+        playTone(COLORS[picked].tone, 120, 0.06);
+      }
+    } else {
+      // wrong
+      S.phase = 'over';
+      S.playToken += 1; // cancel any pending
+      $('status').textContent = `Wrong! It was ${COLORS[expected].label}`;
+      $('status').className = 'wrong';
+      playTone(160, 360, 0.09);
+      try { window.R1.setLED('red'); } catch (_) {}
+      setTimeout(() => { try { window.R1.setLED('off'); } catch (_) {} }, 700);
+      setTimeout(() => {
+        if (S.round - 1 > S.best) {
+          S.best = S.round - 1;
+          try { window.R1.storageSet('ledmem-best', S.best); } catch (_) {}
+        }
+        $('go-round').textContent = String(S.round);
+        $('go-best').textContent = `Best round: ${S.best}`;
+        showScreen('gameover');
+        try { window.R1.speak(`Sequence broken at round ${S.round}. Press PTT to retry.`); } catch (_) {}
+      }, 1300);
+    }
+  }
+
+  function startGame() {
+    S.round = 0;
+    showScreen('play');
+    startRound();
+    try { window.R1.speak('Memorize the colors. Scroll to pick, press to lock in.'); } catch (_) {}
+  }
+
+  // ── input ──
+  window.addEventListener('sideClick', () => {
+    if (S.screen === 'home') { startGame(); return; }
+    if (S.screen === 'gameover') { startGame(); return; }
+    if (S.screen === 'play') {
+      if (S.phase === 'enter') lockIn();
+      else if (S.phase === 'watch') { /* ignore during playback */ }
+    }
+  });
+
+  window.addEventListener('longPressStart', () => {
+    if (S.screen === 'play' && (S.phase === 'enter' || S.phase === 'idle')) {
+      // replay sequence
+      playSequence();
+    }
+  });
+
+  function cycleSelector(dir) {
+    if (S.screen !== 'play') return;
+    if (S.phase !== 'enter') return;
+    S.selector = (S.selector + dir + 4) % 4;
+    renderSelector();
+    playColor(S.selector, 180);
+  }
+  window.addEventListener('scrollUp',   () => { if (S.screen === 'gameover') showScreen('home'); else cycleSelector(-1); });
+  window.addEventListener('scrollDown', () => { if (S.screen === 'gameover') showScreen('home'); else cycleSelector(1); });
+
+  async function init() {
+    const b = await window.R1.storageGet('ledmem-best');
+    if (typeof b === 'number') S.best = b;
+    $('home-best').textContent = `Best round: ${S.best}`;
+    showScreen('home');
+    try { window.R1.speak('LED Memory. Press PTT to begin.'); } catch (_) {}
+  }
+  init();
+})();
+</script>
+</body>
+</html>

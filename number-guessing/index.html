@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Number Guessing</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+    }
+    #header { background: #1a3a1a; padding: 8px; width: 100%; text-align: center; }
+    #instruction { font-size: 12px; }
+    #guessDisplay { font-size: 32px; font-weight: bold; margin: 12px; }
+    #feedback { font-size: 14px; margin: 8px; text-align: center; min-height: 20px; }
+    #progress { width: 220px; height: 20px; background: #333; border: 1px solid #666; margin: 8px; border-radius: 2px; display: flex; align-items: center; }
+    #bar { height: 100%; background: linear-gradient(90deg, #ff3333, #ffff33, #33ff33); width: 0%; transition: width 0.3s; }
+    #stats { font-size: 11px; width: 100%; text-align: center; margin: 8px; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="instruction">Think of a number (1-100)</div>
+  </div>
+  <div id="guessDisplay">50</div>
+  <div id="feedback">Listening...</div>
+  <div id="progress">
+    <div id="bar"></div>
+  </div>
+  <div id="stats">
+    <div>Guesses: <span id="guesses">0</span></div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'number-guessing',
+    appName: 'Number Guessing',
+    version: '1.0.0',
+    category: 'Games',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+
+    let secretNumber = null;
+    let currentGuess = 50;
+    let low = 1;
+    let high = 100;
+    let guesses = 0;
+    let waitingForSTT = false;
+    let gameWon = false;
+
+    function updateDisplay() {
+      document.getElementById('guessDisplay').textContent = currentGuess;
+      document.getElementById('guesses').textContent = guesses;
+      const progress = (currentGuess - 1) / 99;
+      document.getElementById('bar').style.width = (progress * 100) + '%';
+      const distance = Math.abs(currentGuess - secretNumber);
+      if (distance <= 10) {
+        R1.setLED('green');
+      } else if (distance <= 25) {
+        R1.setLED('white');
+      } else {
+        R1.setLED('red');
+      }
+    }
+
+    function pickSecret() {
+      secretNumber = Math.floor(Math.random() * 100) + 1;
+      currentGuess = 50;
+      low = 1;
+      high = 100;
+      guesses = 0;
+      gameWon = false;
+      speak('I am thinking of a number between 1 and 100. Start guessing!');
+      updateDisplay();
+    }
+
+    window.onPluginMessage = function(data) {
+      if (data.type === 'sttEnded' && waitingForSTT) {
+        waitingForSTT = false;
+        const transcript = data.transcript || '';
+        const num = parseInt(transcript.match(/\d+/)?.[0]);
+        if (num && num >= 1 && num <= 100) {
+          currentGuess = num;
+          guesses++;
+          updateDisplay();
+
+          if (currentGuess === secretNumber) {
+            gameWon = true;
+            speak(`Correct! The number was ${secretNumber}. You got it in ${guesses} guesses!`);
+            setTimeout(() => pickSecret(), 2000);
+          } else if (currentGuess < secretNumber) {
+            speak(`Too low. Try a higher number.`);
+          } else {
+            speak(`Too high. Try a lower number.`);
+          }
+        }
+      }
+    };
+
+    document.addEventListener('scrollUp', function() {
+      if (!waitingForSTT) {
+        currentGuess = Math.min(100, currentGuess + 5);
+        updateDisplay();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (!waitingForSTT) {
+        currentGuess = Math.max(1, currentGuess - 5);
+        updateDisplay();
+      }
+    });
+
+    document.addEventListener('sideClick', function() {
+      if (!waitingForSTT && !gameWon) {
+        waitingForSTT = true;
+        document.getElementById('feedback').textContent = 'Listening...';
+        CreationVoiceHandler.postMessage('start');
+      }
+    });
+
+    function init() {
+      pickSecret();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

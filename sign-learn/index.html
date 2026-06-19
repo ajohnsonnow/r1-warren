@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sign Learn</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a1414; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #8fd6c0; margin-top: 12px; }
+#letter { font-size: 90px; font-weight: 800; color: #e8d090; line-height: 1; margin-top: 6px; }
+#shape { font-size: 12px; color: #cfe8d8; padding: 8px 14px; text-align: center; min-height: 60px; line-height: 1.4; }
+#mode { font-size: 11px; color: #9fb0c0; margin-top: 4px; min-height: 16px; text-align: center; padding: 0 14px; }
+#score { font-size: 11px; color: #6a7484; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="label">ASL Fingerspelling</div>
+<div id="letter">A</div>
+<div id="shape">Closed fist, thumb to the side.</div>
+<div id="mode">browse mode</div>
+<div id="score">streak 0</div>
+<div id="hint">scroll = next/prev · PTT = quiz</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'sign-learn', appName: 'Sign Learn', appIcon: '🤟' };
+(function(){"use strict";
+  const $letter=document.getElementById('letter'), $shape=document.getElementById('shape'),
+    $mode=document.getElementById('mode'), $score=document.getElementById('score');
+  const SHAPES = {
+    A:'Closed fist, thumb to the side.',B:'Flat palm, thumb tucked across, fingers up.',C:'Curved hand like the letter C.',
+    D:'Index up, other fingers touch thumb in a circle.',E:'Fingers curled into fist, thumb across.',F:'Thumb and index touch (OK sign), others up.',
+    G:'Index points sideways, thumb under.',H:'Index and middle point sideways together.',I:'Pinky up, fist closed.',
+    J:'Pinky up, draw a J.',K:'Index and middle form a V, thumb between.',L:'Index up, thumb out — an L shape.',
+    M:'Three fingers over the thumb.',N:'Two fingers over the thumb.',O:'Fingertips meet thumb in a circle.',
+    P:'Like K but pointing down.',Q:'Index and middle point down, thumb behind.',R:'Crossed index and middle fingers.',
+    S:'Closed fist, thumb across the front.',T:'Thumb tucked between index and middle.',U:'Index and middle up together.',
+    V:'Index and middle up in a V — peace sign.',W:'Three fingers up in a W.',X:'Bent index hook, others closed.',
+    Y:'Thumb and pinky out, others closed.',Z:'Index draws a Z in the air.'};
+  const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let idx=0, quizMode=false, target='', streak=0, listening=false, busy=false;
+  function render(){
+    const l=LETTERS[idx]; $letter.textContent=l; $shape.textContent=SHAPES[l];
+    if (quizMode){ $mode.textContent='quiz: what letter is this shape?'; }
+    else { $mode.textContent='browse mode'; }
+  }
+  function startQuiz(){
+    quizMode=true; target=LETTERS[idx]; $mode.textContent='speak the letter shown by this shape';
+    listening=true; try{ CreationVoiceHandler.postMessage('start'); }catch(e){}
+  }
+  async function check(answer){
+    busy=true; const u=(answer||'').toUpperCase().trim();
+    const ok = u.includes(target);
+    if (ok){ streak++; setLED('green'); $mode.textContent='✓ Correct!'; }
+    else { streak=0; setLED('red'); $mode.textContent='✗ It was '+target+'.'; }
+    $score.textContent='streak '+streak;
+    speak($mode.textContent);
+    setTimeout(function(){ setLED('off'); busy=false; quizMode=false; render(); }, 1500);
+  }
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type==='sttEnded' && quizMode && listening){ listening=false; const t=(data.transcript||'').trim(); if (t) check(t); else { listening=true; try{ CreationVoiceHandler.postMessage('start'); }catch(e){} } }
+  };
+  document.addEventListener('sideClick', function(){ if(!busy) startQuiz(); });
+  document.addEventListener('scrollUp', function(){ if(!busy){ idx=(idx+LETTERS.length-1)%LETTERS.length; render(); } });
+  document.addEventListener('scrollDown', function(){ if(!busy){ idx=(idx+1)%LETTERS.length; render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

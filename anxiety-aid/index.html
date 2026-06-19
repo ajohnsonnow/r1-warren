@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Anxiety Aid</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 240px; height: 282px; overflow: hidden;
+      background: #0a0a0a; color: #f0f0f0;
+      font-family: system-ui, sans-serif; font-size: 14px;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px; justify-content: center;
+    }
+    .container {
+      width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 8px;
+    }
+    .title {
+      font-size: 16px; font-weight: bold; text-align: center;
+    }
+    .technique {
+      font-size: 12px; color: #aaa; text-align: center; padding: 8px;
+    }
+    .box-breathing {
+      width: 120px; height: 120px; border: 2px solid #2196F3;
+      border-radius: 4px; margin: 12px auto;
+    }
+    .start-btn {
+      background: #2196F3; border: none;
+      color: white; padding: 10px 20px; border-radius: 4px;
+      cursor: pointer; min-width: 100px; min-height: 44px;
+      font-size: 14px; font-weight: bold;
+    }
+    .progress {
+      font-size: 12px; color: #aaa; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="title" id="tech-title">5-4-3-2-1 Grounding</div>
+    <div class="technique" id="tech-desc">Name things you can see</div>
+    <div id="content"></div>
+    <button class="start-btn" id="start-btn">Start</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = {
+    appId: 'anxiety-aid',
+    appName: 'Anxiety Aid',
+    version: '1.0.0',
+    category: 'Health',
+    author: 'Anth'
+  };
+  (function(){"use strict";
+    let currentTech = 0;
+    let isRunning = false;
+    const techniques = [
+      { name: '5-4-3-2-1 Grounding', desc: 'Engage your senses' },
+      { name: 'Box Breathing', desc: '4-4-4-4 pattern' },
+      { name: 'Cold Water Trick', desc: 'Vagal nerve technique' }
+    ];
+
+    function setTechnique(idx) {
+      currentTech = idx;
+      const tech = techniques[idx];
+      document.getElementById('tech-title').textContent = tech.name;
+      document.getElementById('tech-desc').textContent = tech.desc;
+      document.getElementById('content').innerHTML = '';
+    }
+
+    function startGrounding() {
+      const prompts = [
+        '5 things you see',
+        '4 things you touch',
+        '3 things you hear',
+        '2 things you smell',
+        '1 thing you taste'
+      ];
+      let step = 0;
+      speak(prompts[0]);
+      const nextStep = () => {
+        step++;
+        if (step < prompts.length) {
+          speak(prompts[step]);
+          setTimeout(nextStep, 8000);
+        } else {
+          speak('Grounding complete');
+          isRunning = false;
+        }
+      };
+      setTimeout(nextStep, 8000);
+    }
+
+    function startBoxBreathing() {
+      const phases = ['Inhale 4', 'Hold 4', 'Exhale 4', 'Hold 4'];
+      const canvas = document.createElement('canvas');
+      canvas.width = 120;
+      canvas.height = 120;
+      const ctx = canvas.getContext('2d');
+      document.getElementById('content').appendChild(canvas);
+
+      let phase = 0;
+      let time = 0;
+      let size = 20;
+      R1.setLED('blue');
+
+      const animate = () => {
+        ctx.clearRect(0, 0, 120, 120);
+        ctx.strokeStyle = '#2196F3';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(60 - size, 60 - size, size * 2, size * 2);
+        time++;
+        if (phase === 0) { size = Math.min(size + 1, 50); if (time >= 40) { phase = 1; time = 0; R1.setLED('white'); } }
+        else if (phase === 1) { if (time >= 40) { phase = 2; time = 0; R1.setLED('green'); } }
+        else if (phase === 2) { size = Math.max(size - 1, 20); if (time >= 40) { phase = 3; time = 0; R1.setLED('off'); } }
+        else if (phase === 3) { if (time >= 40) { phase = 0; time = 0; R1.setLED('blue'); } }
+        if (phase < 4) requestAnimationFrame(animate);
+        else isRunning = false;
+      };
+      speak('Begin box breathing');
+      animate();
+    }
+
+    function startColdWater() {
+      speak('Fill a bowl with cold water. Splash your face or hold your breath and dunk your face for 20 seconds. This activates your vagal nerve and calms your nervous system.');
+      isRunning = false;
+    }
+
+    document.getElementById('start-btn').addEventListener('pointerdown', function() {
+      if (!isRunning) {
+        isRunning = true;
+        if (currentTech === 0) startGrounding();
+        else if (currentTech === 1) startBoxBreathing();
+        else startColdWater();
+      }
+    });
+
+    document.addEventListener('scrollDown', function() {
+      if (!isRunning) {
+        currentTech = (currentTech + 1) % techniques.length;
+        setTechnique(currentTech);
+      }
+    });
+
+    document.addEventListener('scrollUp', function() {
+      if (!isRunning) {
+        currentTech = (currentTech - 1 + techniques.length) % techniques.length;
+        setTechnique(currentTech);
+      }
+    });
+
+    document.addEventListener('longPressStart', function() {
+      if (isRunning) {
+        isRunning = false;
+        R1.setLED('off');
+        speak('Stopped');
+      }
+    });
+
+    function init() {
+      setTechnique(0);
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

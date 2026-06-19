@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pendulum Physics</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 240px; height: 282px; overflow: hidden; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+    #canvas { display: block; margin-top: 20px; background: #1a1a1a; border: 1px solid #333; }
+    #status { width: 240px; padding: 10px; text-align: center; font-size: 12px; }
+    .button { width: 100px; height: 40px; margin-top: 5px; padding: 8px; background: #2a2a2a; border: 1px solid #444; color: #f0f0f0; border-radius: 4px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="240" height="140"></canvas>
+  <div id="status">
+    <div>Target Freq: <span id="target">1.2</span> Hz</div>
+    <div>Current Freq: <span id="current">0.0</span> Hz</div>
+    <div>Score: <span id="score">0</span></div>
+    <button class="button" id="btnStart">Start</button>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="../../shared/r1-stats-engine.js"></script>
+  <script src="../../shared/r1-backend-client.js"></script>
+  <script src="../../shared/r1-tipjar.js"></script>
+  <script src="../../shared/r1-gamification.js"></script>
+  <script>
+  const R1StatsConfig = { appId: 'pendulum-physics', appName: 'Pendulum Physics', version: '1.0.0', category: 'Games', author: 'Anth' };
+  (function(){"use strict";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const targetEl = document.getElementById('target');
+    const currentEl = document.getElementById('current');
+    const scoreEl = document.getElementById('score');
+    const btnStart = document.getElementById('btnStart');
+
+    let targetFreq = 1.2;
+    let angle = 0;
+    let angleVelocity = 0;
+    let isRunning = false;
+    let score = 0;
+    let oscillationHistory = [];
+    let lastPeakTime = 0;
+    let frequencies = [];
+
+    function drawPendulum() {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(0, 0, 240, 140);
+
+      const pivotX = 120;
+      const pivotY = 20;
+      const length = 80;
+
+      // Draw pivot
+      ctx.fillStyle = '#666';
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw pendulum rod and bob
+      const bobX = pivotX + Math.sin(angle) * length;
+      const bobY = pivotY + Math.cos(angle) * length;
+
+      ctx.strokeStyle = '#888';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.lineTo(bobX, bobY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#44ff44';
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw frequency indicator
+      ctx.fillStyle = '#aaa';
+      ctx.font = '11px system-ui';
+      ctx.fillText('Angle: ' + angle.toFixed(2) + ' rad', 10, 130);
+    }
+
+    function updatePendulum(tiltY) {
+      // Simple pendulum physics: angle driven by tilt, damping applied
+      const gravity = -tiltY * 0.01; // Use tilt as gravity
+      angleVelocity += gravity;
+      angleVelocity *= 0.99; // Damping
+      angle += angleVelocity;
+
+      // Track oscillations for frequency calculation
+      oscillationHistory.push(Math.abs(angleVelocity));
+
+      // Detect peak (zero crossing in velocity)
+      if (angleVelocity < 0.01 && angleVelocity > -0.01 && oscillationHistory.length > 5) {
+        const now = Date.now();
+        if (lastPeakTime > 0) {
+          const period = (now - lastPeakTime) / 1000; // Period in seconds
+          if (period > 0.2 && period < 5) {
+            const freq = 1 / period;
+            frequencies.push(freq);
+            if (frequencies.length > 20) frequencies.shift();
+          }
+        }
+        lastPeakTime = now;
+      }
+
+      // Calculate average frequency
+      if (frequencies.length > 0) {
+        const avgFreq = frequencies.reduce((a, b) => a + b, 0) / frequencies.length;
+        currentEl.textContent = avgFreq.toFixed(2);
+
+        // Score based on match to target frequency
+        const error = Math.abs(avgFreq - targetFreq);
+        if (error < 0.1) {
+          score = Math.max(score, Math.round((10 - error * 100)));
+          scoreEl.textContent = score;
+        }
+      }
+    }
+
+    function animate() {
+      drawPendulum();
+      requestAnimationFrame(animate);
+    }
+
+    function init() {
+      btnStart.addEventListener('click', function() {
+        if (!isRunning) {
+          isRunning = true;
+          btnStart.textContent = 'Running...';
+          targetFreq = (Math.random() * 0.8 + 0.8).toFixed(1); // 0.8-1.6 Hz
+          targetEl.textContent = targetFreq;
+          score = 0;
+          frequencies = [];
+          oscillationHistory = [];
+
+          const duration = 10000; // 10 seconds
+          setTimeout(() => {
+            isRunning = false;
+            btnStart.textContent = 'Start';
+            speak('Score: ' + score);
+          }, duration);
+        }
+      });
+
+      window.addEventListener('devicemotion', function(e) {
+        const y = e.accelerationIncludingGravity?.y ?? 0;
+        if (isRunning) {
+          updatePendulum(y);
+        }
+      });
+
+      animate();
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

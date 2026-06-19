@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Walk Pace</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:240px; height:282px; overflow:hidden;
+  background:#0a0c10; color:#e0e4ea;
+  font-family: system-ui, sans-serif; font-size:13px;
+  border:5px solid #1a2030;
+  user-select:none; -webkit-user-select:none;
+}
+body { display:flex; flex-direction:column; }
+.hdr { height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 8px; background:#050608; border-bottom:1px solid #1a2030; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:#5a6a80; flex-shrink:0; }
+.hdr b { color:#40b0e0; }
+.body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; gap:8px; }
+#target-big { font-size:50px; font-weight:900; color:#40b0e0; line-height:1; font-variant-numeric:tabular-nums; }
+#target-label { font-size:10px; color:#6a809a; text-transform:uppercase; letter-spacing:0.1em; }
+.rows { width:200px; display:flex; flex-direction:column; gap:5px; margin-top:6px; }
+.row-line { display:flex; justify-content:space-between; font-size:12px; padding:5px 8px; background:#0e1218; border:1px solid #1a2030; border-radius:5px; }
+.row-line .l { color:#7a8aaa; }
+.row-line .v { color:#c0d0e0; font-weight:700; }
+.row-line .v.good { color:#60c060; }
+.row-line .v.bad { color:#e07070; }
+.hint { height:16px; display:flex; align-items:center; justify-content:center; font-size:8px; color:#5a6a7a; background:#050608; border-top:1px solid #1a2030; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="hdr"><span>Walk Pace</span><b id="armed">STOPPED</b></div>
+<div class="body">
+  <div id="target-big">100</div>
+  <div id="target-label">target steps / min</div>
+  <div class="rows">
+    <div class="row-line"><span class="l">detected</span><span class="v" id="detected">0 spm</span></div>
+    <div class="row-line"><span class="l">sync</span><span class="v" id="sync">--</span></div>
+  </div>
+</div>
+<div class="hint">scroll=target &middot; PTT=start/stop</div>
+
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appName:'Walk Pace', appIcon:'🚶', version:'1.0.0' };
+(function(){"use strict";
+  const $ = (id) => document.getElementById(id);
+  let target = 100, running = false, stepTimes = [], lastStep = 0, metTimer = null;
+
+  let ac = null;
+  function ensure() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } return ac; }
+  function click() {
+    const c = ensure(); if (!c) return;
+    try { const o = c.createOscillator(); const g = c.createGain(); o.type='sine'; o.frequency.value=880; g.gain.setValueAtTime(0.15,c.currentTime); g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.05); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.06); } catch(e){}
+  }
+
+  function detectedSPM() {
+    const now = Date.now();
+    const recent = stepTimes.filter((t) => now - t < 8000);
+    if (recent.length < 2) return 0;
+    const span = (recent[recent.length-1] - recent[0]) / 1000;
+    return Math.round((recent.length - 1) / span * 60);
+  }
+  function render() {
+    $('target-big').textContent = target;
+    const d = detectedSPM();
+    $('detected').textContent = d + ' spm';
+    if (!running || d === 0) { $('sync').textContent = '--'; $('sync').className = 'v'; return; }
+    const drift = Math.abs(d - target) / target;
+    if (drift < 0.1) { $('sync').textContent = 'on pace'; $('sync').className = 'v good'; }
+    else if (d > target) { $('sync').textContent = 'too fast'; $('sync').className = 'v bad'; }
+    else { $('sync').textContent = 'too slow'; $('sync').className = 'v bad'; }
+  }
+  function start() {
+    if (running) { stop(); return; }
+    running = true; stepTimes = []; lastStep = 0;
+    $('armed').textContent = 'WALKING';
+    R1.speak('Walk pace on. Match the click.');
+    if (metTimer) clearInterval(metTimer);
+    metTimer = setInterval(click, 60000 / target);
+  }
+  function stop() { running = false; if (metTimer) { clearInterval(metTimer); metTimer = null; } $('armed').textContent = 'STOPPED'; R1.setLED('off'); }
+
+  window.addEventListener('devicemotion', (e) => {
+    if (!running) return;
+    const a = e.accelerationIncludingGravity || {};
+    const mag = Math.abs(a.y ?? 0);
+    const now = Date.now();
+    if (mag > 13 && now - lastStep > 300) {
+      lastStep = now; stepTimes.push(now);
+      stepTimes = stepTimes.filter((t) => now - t < 8000);
+      render();
+      const d = detectedSPM();
+      if (d > 0 && Math.abs(d - target) / target > 0.1 && stepTimes.length % 8 === 0) {
+        R1.speak(d > target ? 'Slow down.' : 'Speed up.');
+      }
+    }
+  });
+
+  window.addEventListener('scrollUp', () => { target = Math.min(120, target + 5); if (running && metTimer) { clearInterval(metTimer); metTimer = setInterval(click, 60000 / target); } render(); });
+  window.addEventListener('scrollDown', () => { target = Math.max(60, target - 5); if (running && metTimer) { clearInterval(metTimer); metTimer = setInterval(click, 60000 / target); } render(); });
+  window.addEventListener('sideClick', start);
+
+  function init(){ render(); setInterval(render, 1000); setTimeout(() => R1.speak('Walk Pace. Set a target and walk in rhythm.'), 400); }
+  init();
+})();
+</script>
+</body>
+</html>

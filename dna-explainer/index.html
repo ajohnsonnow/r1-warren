@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DNA Explainer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0b1018; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 30px; margin-top: 12px; }
+#title { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #8fd6c0; margin-top: 2px; }
+#term { font-size: 18px; font-weight: 800; color: #cfe0ec; text-align: center; padding: 8px 16px 0; line-height: 1.2; min-height: 30px; }
+#explain { font-size: 12px; line-height: 1.45; color: #cfd6e4; padding: 4px 16px; min-height: 90px; }
+#idx { font-size: 10px; color: #5a6474; margin-top: auto; margin-bottom: 4px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🧬</div>
+<div id="title">DNA Explainer</div>
+<div id="term">Press PTT to ask</div>
+<div id="explain">Ask about any gene, trait, or biology concept. Or scroll to browse the glossary.</div>
+<div id="idx"></div>
+<div id="hint">PTT = ask · scroll = glossary</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'dna-explainer', appName: 'DNA Explainer', appIcon: '🧬' };
+(function(){"use strict";
+  const $term = document.getElementById('term');
+  const $explain = document.getElementById('explain');
+  const $idx = document.getElementById('idx');
+  const GLOSS = [
+    ['DNA','The molecule that stores genetic instructions as a code of four bases: A, T, G, C.'],
+    ['Gene','A section of DNA that codes for a specific protein or trait.'],
+    ['Chromosome','A tightly packed thread of DNA. Humans have 23 pairs.'],
+    ['Mutation','A change in the DNA sequence; can be harmless, helpful, or harmful.'],
+    ['Allele','A variant form of a gene, like eye-color versions.'],
+    ['Genome','All of an organism genetic material, its complete DNA.'],
+    ['RNA','A messenger molecule that carries DNA instructions out to build proteins.'],
+    ['Protein','A molecule built from amino acids that does most cell work.'],
+    ['Mitosis','Cell division that makes two identical copies.'],
+    ['Meiosis','Cell division that makes sperm or egg with half the DNA.'],
+    ['Dominant','An allele that shows even with one copy.'],
+    ['Recessive','An allele that only shows with two copies.'],
+    ['Heterozygous','Having two different alleles for a gene.'],
+    ['Homozygous','Having two identical alleles for a gene.'],
+    ['Genotype','The genetic makeup, the letters.'],
+    ['Phenotype','The observable trait, what you see.'],
+    ['Codon','Three DNA letters that code for one amino acid.'],
+    ['Ribosome','The cell machine that builds proteins from RNA.'],
+    ['Transcription','Copying DNA into RNA.'],
+    ['Translation','Reading RNA to build a protein.'],
+    ['Epigenetics','Changes in gene activity without changing the DNA code.'],
+    ['Telomere','Protective cap at chromosome ends; shortens with age.'],
+    ['Stem cell','A cell that can become many other cell types.'],
+    ['CRISPR','A gene-editing tool that can cut and change DNA precisely.'],
+    ['BRCA1','A gene that repairs DNA; some variants raise cancer risk.'],
+    ['X chromosome','One of the sex chromosomes; females have two.'],
+    ['Y chromosome','The male sex chromosome.'],
+    ['Mitochondria','Cell power plants with their own tiny DNA.'],
+    ['Nucleotide','A single DNA letter unit: base plus sugar plus phosphate.'],
+    ['Heredity','The passing of traits from parents to children.']
+  ];
+  let gi = -1, listening = false, busy = false;
+
+  function showGloss(i){
+    gi = i;
+    $term.textContent = GLOSS[i][0];
+    $explain.textContent = GLOSS[i][1];
+    $idx.textContent = (i+1) + ' / ' + GLOSS.length;
+  }
+
+  async function askAbout(text){
+    if (busy) return; busy = true;
+    $term.textContent = '"' + text.slice(0,40) + '"';
+    $explain.textContent = 'Explaining...';
+    try {
+      const out = await R1.sendToLLM('Explain in plain language for a curious beginner, no jargon, under 55 words: ' + text + '. Plain text, no markdown.', { speak:false });
+      $explain.textContent = (out || 'Sorry, I could not explain that.').slice(0, 360);
+      speak($explain.textContent);
+    } catch(e){ $explain.textContent = 'Could not reach the explainer.'; }
+    busy = false;
+  }
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t = (data.transcript || '').trim();
+      if (t) askAbout(t); else speak('I did not catch that.');
+    }
+  };
+
+  document.addEventListener('sideClick', function(){
+    if (listening || busy) return;
+    if (gi >= 0) {
+      speak(GLOSS[gi][0] + '. ' + GLOSS[gi][1]);
+      return;
+    }
+    listening = true; $explain.textContent = 'Listening...';
+    try { CreationVoiceHandler.postMessage('start'); } catch(e){}
+  });
+  document.addEventListener('scrollUp',   function(){ showGloss((gi + GLOSS.length - 1) % GLOSS.length); });
+  document.addEventListener('scrollDown', function(){ showGloss((gi + 1) % GLOSS.length); });
+
+  showGloss(0);
+})();
+</script>
+</body>
+</html>

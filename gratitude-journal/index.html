@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gratitude Journal</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0c1410; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#icon { font-size: 30px; margin-top: 12px; }
+#title { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #6fbf8f; margin-top: 2px; }
+#q { font-size: 13px; line-height: 1.4; color: #cfe8d8; text-align: center; padding: 10px 18px; min-height: 70px; font-style: italic; }
+#answer { font-size: 12px; line-height: 1.4; color: #9fb0a0; padding: 0 18px; text-align: center; min-height: 30px; }
+#count { font-size: 10px; color: #5a7060; margin-top: auto; margin-bottom: 6px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a5a50; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="icon">🙏</div>
+<div id="title">Gratitude</div>
+<div id="q">What are you grateful for today?</div>
+<div id="answer"></div>
+<div id="count"></div>
+<div id="hint">PTT = speak · scroll = past · 2-tap = insight</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'gratitude-journal', appName: 'Gratitude Journal', appIcon: '🙏' };
+(function(){"use strict";
+  const $q = document.getElementById('q');
+  const $answer = document.getElementById('answer');
+  const $count = document.getElementById('count');
+  let entries = [], viewIdx = -1, listening = false, awaitingFollowup = false;
+
+  function dayKey(d){ return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+
+  async function load(){
+    entries = await R1.storageGet('gratitude-log') || [];
+    render();
+    if (entries.length === 0) setTimeout(function(){ speak('What are you grateful for today? Press and hold to speak.'); }, 400);
+  }
+  async function save(){ await R1.storageSet('gratitude-log', entries.slice(-40)); }
+
+  function render(){
+    $count.textContent = entries.length ? (entries.length + ' entries saved') : '';
+    if (viewIdx >= 0 && entries[viewIdx]) {
+      const e = entries[viewIdx];
+      $q.textContent = e.q || 'Grateful for...';
+      $answer.textContent = '“' + e.a + '”  — ' + new Date(e.ts).toLocaleDateString();
+    } else if (entries.length) {
+      $q.textContent = 'Latest entry below. Scroll to browse.';
+      const last = entries[entries.length-1];
+      $answer.textContent = '“' + last.a + '”';
+    }
+  }
+
+  window.onPluginMessage = function(data){
+    if (!data) return;
+    if (data.type === 'sttEnded' && listening) {
+      listening = false;
+      const t = (data.transcript || '').trim();
+      if (!t) { speak('I did not catch that.'); return; }
+      handleAnswer(t);
+    }
+  };
+  function startSTT(){ listening = true; try { CreationVoiceHandler.postMessage('start'); } catch(e){} }
+
+  async function handleAnswer(text){
+    if (!awaitingFollowup) {
+      $answer.textContent = '“' + text + '”';
+      viewIdx = -1;
+      try {
+        const fq = await R1.sendToLLM('Someone said they are grateful for: "' + text + '". Ask ONE warm, short follow-up question (under 16 words) that deepens reflection. Plain text, no quotes.', { speak: false });
+        $q.textContent = (fq || 'Why does that matter to you?').slice(0, 160);
+        awaitingFollowup = true;
+        speak($q.textContent);
+      } catch(e) {
+        entries.push({ day: dayKey(new Date()), ts: Date.now(), q:'', a: text });
+        save(); render(); awaitingFollowup = false;
+      }
+    } else {
+      entries.push({ day: dayKey(new Date()), ts: Date.now(), q: $q.textContent, a: text });
+      awaitingFollowup = false; viewIdx = -1;
+      save(); render();
+      speak('Saved. Thank you for reflecting.');
+      const stop = blinkLED('green', { intervalMs: 400, count: 3 }); setTimeout(stop, 2400);
+    }
+  }
+
+  async function weeklyInsight(){
+    if (entries.length < 2) { speak('Not enough entries yet for an insight.'); return; }
+    const recent = entries.slice(-7).map(function(e){ return e.a; }).join(' | ');
+    $q.textContent = 'Reflecting...';
+    try {
+      const out = await R1.sendToLLM('Here are gratitude entries: ' + recent + '. In one warm sentence, note a recurring theme or gentle insight. Plain text.', { speak: false });
+      $q.textContent = (out || 'Gratitude threads through your days.').slice(0, 200);
+      speak($q.textContent);
+    } catch(e){ $q.textContent = 'Could not generate insight right now.'; }
+  }
+
+  document.addEventListener('sideClick', function(){
+    if (entries.length && viewIdx >= 0) { viewIdx = -1; render(); speak('Today.'); return; }
+    startSTT();
+  });
+  document.addEventListener('scrollUp',   function(){ if(!entries.length) return;
+viewIdx = viewIdx<=0 ? entries.length-1 : viewIdx-1;
+awaitingFollowup=false;
+render();
+speak(new Date(entries[viewIdx].ts).toLocaleDateString()); });
+  document.addEventListener('scrollDown', function(){ if(!entries.length) return;
+viewIdx = viewIdx>=entries.length-1 ? 0 : viewIdx+1;
+awaitingFollowup=false;
+render();
+speak(new Date(entries[viewIdx].ts).toLocaleDateString()); });
+  document.addEventListener('doubleSideClick', weeklyInsight);
+
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Typing Tuner</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 240px; height: 282px; overflow: hidden; background: #0a1410; color: #f0f0f0;
+  font-family: system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; align-items: center; }
+#label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #8fd0a8; margin-top: 10px; }
+#target { font-size: 40px; font-weight: 800; color: #e8d090; margin-top: 6px; }
+#entered { font-size: 22px; font-weight: 700; color: #cfe8d8; margin-top: 8px; letter-spacing: 0.1em; min-height: 28px; font-family: monospace; }
+#status { font-size: 12px; color: #9fb0c0; margin-top: 6px; min-height: 18px; text-align: center; padding: 0 14px; }
+#streak { font-size: 12px; color: #8fd6c0; margin-top: 8px; }
+#hint { position: absolute; bottom: 4px; font-size: 10px; color: #4a545f; width: 240px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="label">Morse Trainer</div>
+<div id="target">—</div>
+<div id="entered"></div>
+<div id="status">PTT = dot · hold = dash · long hold = submit</div>
+<div id="streak">streak 0</div>
+<div id="hint">scroll = skip</div>
+<script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-tipjar-integration.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-stats-integration.js"></script>
+<script>
+window.R1StatsConfig = { appId: 'typing-tuner', appName: 'Typing Tuner', appIcon: '⌨️' };
+(function(){"use strict";
+  const $target=document.getElementById('target'), $entered=document.getElementById('entered'),
+    $status=document.getElementById('status'), $streak=document.getElementById('streak');
+  const MORSE = {A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',
+    K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',
+    V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..'};
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let target = '', entered = '', streak = 0, pressAt = 0, current = '';
+  function newLetter(){ target = LETTERS[Math.floor(Math.random()*26)]; entered=''; current=''; $target.textContent=target; $entered.textContent=''; $status.textContent='Send '+target+' in morse.'; }
+  function render(){ $entered.textContent = current || '·'; }
+  function submit(){
+    if (!current) return;
+    let matched = '';
+    for (const k in MORSE){ if (MORSE[k] === current){ matched = k; break; } }
+    if (matched === target){
+      streak++; setLED('green'); $status.textContent='✓ '+target+' is '+current;
+    } else {
+      streak = 0; setLED('red'); $status.textContent='✗ '+current+' = '+(matched||'nothing')+' (target '+target+' = '+MORSE[target]+')';
+    }
+    $streak.textContent='streak '+streak;
+    speak($status.textContent);
+    setTimeout(function(){ setLED('off'); }, 900);
+    setTimeout(newLetter, 1900);
+    current='';
+  }
+  document.addEventListener('sideClick', function(){
+    pressAt = Date.now();
+    current += '.';
+    render();
+  });
+  document.addEventListener('longPressStart', function(){
+    const held = Date.now() - pressAt;
+    if (held > 800){ submit(); return; }
+    current += '-';
+    render();
+    pressAt = Date.now() + 9999;
+  });
+  document.addEventListener('longPressEnd', function(){
+    if (Date.now() < pressAt + 5000) return;
+  });
+  document.addEventListener('scrollDown', function(){ streak=0; $streak.textContent='streak 0'; newLetter(); });
+  newLetter();
+})();
+</script>
+</body>
+</html>

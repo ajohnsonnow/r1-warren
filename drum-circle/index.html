@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Drum Circle</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #bf5700 0%, #ff6b6b 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+    }
+    #canvas {
+      flex: 1;
+      display: block;
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      margin: 8px;
+    }
+    #info {
+      padding: 8px;
+      font-size: 12px;
+      text-align: center;
+      background: rgba(0,0,0,0.4);
+      border-radius: 4px;
+      margin: 0 8px 8px 8px;
+    }
+    .tradition {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 2px 0;
+    }
+    .detail {
+      font-size: 10px;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="info">
+    <div class="tradition">West African</div>
+    <div class="detail">Pattern 1 • Learn & Practice</div>
+  </div>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  appName: "drum-circle",
+  version: "1.0",
+  metricsEnabled: true
+};
+  </script>
+
+  <script>
+(function(){"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const infoDiv = document.getElementById('info');
+
+const traditions = [
+  {
+    name: 'West African',
+    patterns: [
+      { name: 'Djembe', beats: [0, 0.25, 0.75, 1.5], freqs: [100, 120, 100, 120] },
+      { name: 'Talking Drum', beats: [0, 0.5, 1, 1.5], freqs: [150, 140, 150, 140] },
+      { name: 'Kora Pattern', beats: [0, 0.33, 0.66, 1], freqs: [110, 130, 110, 130] }
+    ],
+    color: '#ff6b6b'
+  },
+  {
+    name: 'Brazilian Samba',
+    patterns: [
+      { name: 'Samba Beat', beats: [0, 0.33, 0.66, 1], freqs: [120, 110, 120, 110] },
+      { name: 'Surdo', beats: [0, 1, 1.5], freqs: [80, 90, 80] },
+      { name: 'Tamborim', beats: [0, 0.25, 0.5, 0.75, 1], freqs: [200, 210, 200, 210, 200] }
+    ],
+    color: '#ffd700'
+  },
+  {
+    name: 'Cuban Clave',
+    patterns: [
+      { name: 'Son Clave', beats: [0, 0.5, 1, 1.5, 2], freqs: [160, 170, 160, 170, 160] },
+      { name: 'Rumba Clave', beats: [0, 0.6, 1.2, 1.8], freqs: [150, 160, 150, 160] },
+      { name: 'Cascara', beats: [0, 0.3, 0.6, 1, 1.3], freqs: [180, 170, 180, 170, 180] }
+    ],
+    color: '#ff8c42'
+  },
+  {
+    name: 'Indian Tabla',
+    patterns: [
+      { name: 'Theka', beats: [0, 0.4, 0.8, 1.2], freqs: [200, 150, 200, 150] },
+      { name: 'Kaida', beats: [0, 0.25, 0.5, 0.75, 1], freqs: [180, 160, 180, 160, 180] },
+      { name: 'Rela', beats: [0, 0.2, 0.4, 0.6, 0.8, 1], freqs: [190, 170, 190, 170, 190, 170] }
+    ],
+    color: '#ffa500'
+  },
+  {
+    name: 'New Orleans Second Line',
+    patterns: [
+      { name: 'Snare Pattern', beats: [0, 0.5, 1, 1.5], freqs: [200, 210, 200, 210] },
+      { name: 'Bass Drum', beats: [0, 1, 1.5], freqs: [80, 85, 80] },
+      { name: 'Cymbal Crash', beats: [0, 1.5], freqs: [300, 320] }
+    ],
+    color: '#ff6b9d'
+  }
+];
+
+let currentTraditionIdx = 0;
+let currentPatternIdx = 0;
+let isPracticeMode = false;
+let nextBeatTime = 0;
+let practiceScore = 0;
+
+function drawCanvas() {
+  const w = canvas.width, h = canvas.height;
+  const tradition = traditions[currentTraditionIdx];
+  const pattern = tradition.patterns[currentPatternIdx];
+
+  ctx.fillStyle = tradition.color + '30';
+  ctx.fillRect(0, 0, w, h);
+
+  // Draw pattern visualization
+  const beatsPerMeasure = 2;
+  const beatWidth = (w - 20) / beatsPerMeasure;
+
+  pattern.beats.forEach((beatTime, i) => {
+    const x = 10 + (beatTime / 2) * beatWidth;
+    const y = h / 2;
+
+    ctx.fillStyle = tradition.color;
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 8px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), x, y);
+  });
+
+  // Mode indicator
+  if (isPracticeMode) {
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PRACTICE MODE', w / 2, 15);
+    ctx.fillText(`Score: ${practiceScore}%`, w / 2, h - 10);
+  }
+}
+
+function updateInfo() {
+  const tradition = traditions[currentTraditionIdx];
+  const pattern = tradition.patterns[currentPatternIdx];
+  infoDiv.innerHTML = `
+    <div class="tradition">${tradition.name}</div>
+    <div class="detail">${pattern.name} • Learn & Practice</div>
+  `;
+}
+
+async function explainPattern() {
+  const tradition = traditions[currentTraditionIdx];
+  const pattern = tradition.patterns[currentPatternIdx];
+
+  const response = await fetch('/api/llm', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      prompt: `Explain the ${pattern.name} rhythm pattern from ${tradition.name} tradition. What is its cultural significance and how is it used? Keep to 2 sentences.`,
+      maxTokens: 100
+    })
+  });
+  const data = await response.json();
+  R1.speak({text: data.response, speed: 1.0});
+}
+
+function playPattern() {
+  const tradition = traditions[currentTraditionIdx];
+  const pattern = tradition.patterns[currentPatternIdx];
+
+  // Play the pattern twice
+  let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  let playCount = 0;
+
+  function playBeat(beatIdx) {
+    if (beatIdx >= pattern.beats.length) {
+      playCount++;
+      if (playCount < 2) {
+        setTimeout(() => playBeat(0), 500);
+      } else {
+        R1.blinkLED({color: tradition.color, duration: 100});
+      }
+      return;
+    }
+
+    const beatTime = pattern.beats[beatIdx];
+    const freq = pattern.freqs[beatIdx];
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.05, audioCtx.currentTime + 0.15);
+
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.15);
+
+    const delay = beatTime * 1000;
+    setTimeout(() => playBeat(beatIdx + 1), delay);
+  }
+
+  playBeat(0);
+}
+
+function enterPracticeMode() {
+  isPracticeMode = true;
+  practiceScore = 0;
+  const tradition = traditions[currentTraditionIdx];
+  const pattern = tradition.patterns[currentPatternIdx];
+
+  R1.speak({text: `Practice mode. Tap when you hear each beat. Pattern has ${pattern.beats.length} beats.`});
+
+  playPattern();
+  setTimeout(() => {
+    // Wait for user input
+    nextBeatTime = Date.now();
+  }, 2000);
+}
+
+window.onPluginMessage = function(data) {
+  if (data.type === 'scrollUp') {
+    currentPatternIdx = (currentPatternIdx - 1 + traditions[currentTraditionIdx].patterns.length) % traditions[currentTraditionIdx].patterns.length;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'scrollDown') {
+    currentTraditionIdx = (currentTraditionIdx + 1) % traditions.length;
+    currentPatternIdx = 0;
+    updateInfo();
+    drawCanvas();
+  } else if (data.type === 'sideClick') {
+    if (isPracticeMode) {
+      const timeSinceLastBeat = Date.now() - nextBeatTime;
+      if (Math.abs(timeSinceLastBeat - 300) < 50) {
+        practiceScore += 20;
+      }
+      nextBeatTime = Date.now();
+      drawCanvas();
+    } else {
+      explainPattern();
+    }
+  } else if (data.type === 'longPressStart') {
+    enterPracticeMode();
+  } else if (data.type === 'doubleSideClick') {
+    playPattern();
+  }
+};
+
+function init() {
+  canvas.width = 224;
+  canvas.height = 200;
+  drawCanvas();
+  updateInfo();
+  R1.blinkLED({color: '#ff6b6b', duration: 300});
+}
+
+init();
+
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Zen Koan</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #1a1a1a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #koganTitle {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+    #koanText {
+      font-size: 13px;
+      font-style: italic;
+      color: #fff;
+      margin: 8px 0;
+      line-height: 1.5;
+    }
+    #instruction {
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 6px;
+    }
+    #status {
+      font-size: 10px;
+      color: #666;
+      margin-top: 4px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="koganTitle">Zen Koan Meditation</div>
+    <div id="koanText">What is the sound of one hand clapping?</div>
+    <div id="instruction">Press to meditate (3 min)</div>
+    <div id="status">Ready to practice</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "zen-koan",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["koans_meditated", "insights_recorded"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const KOANS = [
+    { title: "One Hand Clapping", text: "What is the sound of one hand clapping?" },
+    { title: "Gateless Gate", text: "There is a gateless gate. Those who pass through it are free. What is the gate?" },
+    { title: "Empty Cup", text: "A student came to a master with a full cup of knowledge. The master poured tea anyway. What did the student learn?" },
+    { title: "The Frog", text: "A frog jumps into an old pond. What is the splash?" },
+    { title: "Two Monks", text: "Two monks are watching a flag blow in the wind. One says, 'The flag moves.' The other says, 'The wind moves.' What moves?" },
+    { title: "Nothing", text: "What did you have before you were born? What will you have after you die? What do you have now?" },
+    { title: "The Rope", text: "At night, mistaking a rope for a snake, a man is afraid. In the morning light, he sees it is a rope. What freed him?" },
+    { title: "Water and Salt", text: "A student asks the master, 'How can I understand Zen?' The master says, 'Have you eaten your rice gruel?' 'Yes,' says the student. The master replies, 'Then wash out your bowl.' What did he mean?" },
+    { title: "The Falling Leaf", text: "A leaf falls in the forest. A sound is made. Is there a hearer?" },
+    { title: "To Kill Time", text: "What is the difference between killing time and time killing you?" }
+  ];
+
+  let currentKoanIndex = 0;
+  let meditationActive = false;
+  let meditationTime = 0;
+  let timerInterval = null;
+
+  function selectRandomKoan() {
+    currentKoanIndex = Math.floor(Math.random() * KOANS.length);
+    displayKoan();
+  }
+
+  function displayKoan() {
+    const koan = KOANS[currentKoanIndex];
+    document.getElementById('koganTitle').textContent = koan.title.toUpperCase();
+    document.getElementById('koanText').textContent = `"${koan.text}"`;
+    document.getElementById('instruction').textContent = 'Press to meditate (3 min)';
+    document.getElementById('status').textContent = 'Ready to practice';
+  }
+
+  function startMeditation() {
+    meditationActive = true;
+    meditationTime = 180; // 3 minutes
+    document.getElementById('instruction').textContent = 'Meditating...';
+
+    playMeditationBell();
+    R1.stats?.increment('koans_meditated');
+
+    timerInterval = setInterval(() => {
+      meditationTime--;
+      const mins = Math.floor(meditationTime / 60);
+      const secs = meditationTime % 60;
+      document.getElementById('status').textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+
+      if (meditationTime === 0) {
+        clearInterval(timerInterval);
+        completeMeditation();
+      }
+    }, 1000);
+  }
+
+  function playMeditationBell() {
+    try {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.frequency.value = 528; // Love frequency / healing frequency
+      osc.type = 'sine';
+
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 4);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(audioCtx.currentTime);
+      osc.stop(audioCtx.currentTime + 4);
+    } catch (e) {
+      console.log('Audio not available');
+    }
+  }
+
+  function completeMeditation() {
+    meditationActive = false;
+    document.getElementById('instruction').textContent = 'Meditation complete';
+    document.getElementById('status').textContent = 'Long-press to respond';
+    playMeditationBell();
+    R1.tts?.speak?.("Your meditation is complete. Long press to share your insight.");
+  }
+
+  function handleSideClick() {
+    if (!meditationActive) {
+      startMeditation();
+    }
+  }
+
+  function handleLongPress() {
+    if (meditationActive) {
+      clearInterval(timerInterval);
+      completeMeditation();
+    } else {
+      // Record insight
+      R1.input?.startSTT?.((text) => {
+        if (text && text.trim()) {
+          recordInsight(text);
+        }
+      });
+    }
+  }
+
+  function recordInsight(text) {
+    const koan = KOANS[currentKoanIndex];
+    const prompt = `A student meditating on the koan "${koan.text}" responded with: "${text}". As a Zen master, respond with a cryptic follow-up question that probes deeper (one sentence only).`;
+
+    if (R1.backend?.generateText) {
+      R1.backend.generateText(prompt, (response) => {
+        R1.tts?.speak?.(response);
+        document.getElementById('instruction').textContent = 'Master\'s question:';
+        document.getElementById('status').textContent = response.substring(0, 40) + '...';
+        R1.stats?.increment('insights_recorded');
+      });
+    }
+  }
+
+  function handleScrollDown() {
+    currentKoanIndex = (currentKoanIndex + 1) % KOANS.length;
+    displayKoan();
+  }
+
+  function handleScrollUp() {
+    currentKoanIndex = (currentKoanIndex - 1 + KOANS.length) % KOANS.length;
+    displayKoan();
+  }
+
+  function init() {
+    R1.stats?.init?.(R1StatsConfig);
+    selectRandomKoan();
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('longPressStart', handleLongPress);
+    R1.input?.on?.('longPressEnd', () => {
+      // Handle long press end if needed
+    });
+    R1.input?.on?.('scrollDown', handleScrollDown);
+    R1.input?.on?.('scrollUp', handleScrollUp);
+
+    R1.tts?.speak?.("Welcome to Zen Koan meditation. Press to begin a three-minute contemplation practice.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>

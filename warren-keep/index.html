@@ -980,6 +980,7 @@ function attack() {
       return;
     }
   }
+  speak('Swing!');
 }
 
 function getEnemyAlertRange(enemy, type, depth) {
@@ -1375,6 +1376,18 @@ function startNewGame() {
   saveMetaProgress();
   $('screen-title').classList.remove('active');
   $('screen-game').classList.add('active');
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = 240 / GRID_W;
+  const scaleY = rect.height / GRID_H;
+  S.scale = Math.min(scaleX, scaleY);
+  if (S.scale > 0) {
+    canvas.width = Math.floor(GRID_W * S.scale);
+    canvas.height = Math.floor(GRID_H * S.scale);
+    canvas.style.width = '100%';
+    canvas.style.height = Math.floor(rect.height) + 'px';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(S.scale, S.scale);
+  }
   initDepth(1);
 }
 
@@ -1486,16 +1499,11 @@ function winGame() {
   setTimeout(() => showTitle(), 4000);
 }
 
+let canvas, ctx;
+
 async function init() {
-  const canvas = $('game-canvas');
-  const ctx = canvas.getContext('2d');
-  const rect = canvas.getBoundingClientRect();
-  const scaleX = 240 / GRID_W;
-  const scaleY = (rect.height - 26) / GRID_H;
-  S.scale = Math.min(scaleX, scaleY);
-  canvas.width = Math.floor(GRID_W * S.scale);
-  canvas.height = Math.floor(GRID_H * S.scale);
-  ctx.scale(S.scale, S.scale);
+  canvas = $('game-canvas');
+  ctx = canvas.getContext('2d');
 
   await loadMetaProgress();
   initAudio();
@@ -1504,23 +1512,28 @@ async function init() {
   let holdStart = 0;
 
   window.addEventListener('sideClick', () => {
+    if ($('screen-title').classList.contains('active')) { startNewGame(); return; }
     if (!S.inShop && !S.gameOver) attack();
   });
 
   window.addEventListener('scrollUp', () => {
     if (!S.inShop && !S.gameOver) {
-      S.heroDir = (S.heroDir - 1 + 4) % 4;
+      const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      const [dx, dy] = dirs[S.heroDir];
+      moveHero(dx * 0.5, dy * 0.5);
     }
   });
 
   window.addEventListener('scrollDown', () => {
     if (!S.inShop && !S.gameOver) {
       S.heroDir = (S.heroDir + 1) % 4;
+      const dirNames = ['North', 'East', 'South', 'West'];
+      speak(dirNames[S.heroDir]);
     }
   });
 
   window.addEventListener('longPressStart', () => {
-    if (!S.inShop && !S.gameOver) holdStart = Date.now();
+    if (!S.inShop && !S.gameOver) { holdStart = Date.now(); speak('Hold.'); }
   });
 
   window.addEventListener('longPressEnd', () => {

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Character Creator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a2a4a; color: #fff; overflow: hidden; }
+        #container { width: 240px; height: 432px; display: flex; flex-direction: column; }
+        #title { padding: 8px; text-align: center; font-size: 18px; font-weight: bold; background: #2a4a6a; }
+        #display { flex: 1; padding: 8px; overflow-y: auto; font-size: 12px; line-height: 1.5; }
+        #options { color: #0ff; margin: 8px 0; }
+        #selected { color: #0f0; margin: 4px 0; font-weight: bold; }
+        #character { color: #ffa500; margin-top: 8px; }
+        #status { padding: 8px; text-align: center; font-size: 11px; color: #888; background: #0a1a2a; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">⚔️ CHARACTER CREATOR</div>
+        <div id="display"></div>
+        <div id="status">Scroll to select, click to confirm</div>
+    </div>
+
+    <script src="../../shared/r1-sdk-helpers.js"></script>
+    <script src="../../shared/r1-stats-engine.js"></script>
+    <script src="../../shared/r1-backend-client.js"></script>
+    <script src="../../shared/r1-tipjar.js"></script>
+    <script src="../../shared/r1-gamification.js"></script>
+
+    <script>
+        (function(){"use strict";
+
+        let state = {
+            races: ['Human', 'Elf', 'Dwarf', 'Orc', 'Tiefling', 'Halfling'],
+            classes: ['Warrior', 'Rogue', 'Mage', 'Paladin', 'Ranger', 'Bard'],
+            alignments: ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Neutral', 'Lawful Evil', 'Chaotic Evil'],
+            selectedRace: 0,
+            selectedClass: 0,
+            selectedAlignment: 0,
+            step: 0,
+            character: null,
+            phase: 'race'
+        };
+
+        const display = document.getElementById('display');
+        const status = document.getElementById('status');
+
+        function updateDisplay() {
+            let html = '';
+            const steps = ['Race', 'Class', 'Alignment'];
+            html += `<div style="color:#888; font-size:10px;">Step ${state.step + 1}/3</div>`;
+
+            if (state.step === 0) {
+                html += '<div id="options"><strong>Select Race:</strong></div>';
+                state.races.forEach((r, i) => {
+                    const c = i === state.selectedRace ? 'color:#0f0;' : '';
+                    html += `<div id="selected" style="${c}">${i === state.selectedRace ? '► ' : '  '}${r}</div>`;
+                });
+            } else if (state.step === 1) {
+                html += '<div id="options"><strong>Select Class:</strong></div>';
+                html += `<div style="color:#888; font-size:10px;">${state.races[state.selectedRace]}</div>`;
+                state.classes.forEach((c, i) => {
+                    const col = i === state.selectedClass ? 'color:#0f0;' : '';
+                    html += `<div id="selected" style="${col}">${i === state.selectedClass ? '► ' : '  '}${c}</div>`;
+                });
+            } else if (state.step === 2) {
+                html += '<div id="options"><strong>Select Alignment:</strong></div>';
+                html += `<div style="color:#888; font-size:10px;">${state.races[state.selectedRace]} ${state.classes[state.selectedClass]}</div>`;
+                state.alignments.forEach((a, i) => {
+                    const col = i === state.selectedAlignment ? 'color:#0f0;' : '';
+                    html += `<div id="selected" style="${col}">${i === state.selectedAlignment ? '► ' : '  '}${a}</div>`;
+                });
+            } else {
+                html += '<div id="character">' + state.character + '</div>';
+            }
+
+            display.innerHTML = html;
+        }
+
+        function scroll(dir) {
+            if (state.step === 0) {
+                state.selectedRace = (state.selectedRace + dir + state.races.length) % state.races.length;
+            } else if (state.step === 1) {
+                state.selectedClass = (state.selectedClass + dir + state.classes.length) % state.classes.length;
+            } else if (state.step === 2) {
+                state.selectedAlignment = (state.selectedAlignment + dir + state.alignments.length) % state.alignments.length;
+            }
+            updateDisplay();
+        }
+
+        function confirm() {
+            if (state.step < 2) {
+                state.step++;
+                updateDisplay();
+            } else {
+                state.phase = 'generating';
+                updateStatus('Creating character...');
+                generateCharacter();
+            }
+        }
+
+        function generateCharacter() {
+            try {
+                const race = state.races[state.selectedRace];
+                const cls = state.classes[state.selectedClass];
+                const align = state.alignments[state.selectedAlignment];
+                const prompt = `Create a D&D character: ${race} ${cls} with ${align} alignment. Generate: name, backstory (2 sentences), personality trait, character flaw, and motivation. Format clearly.`;
+
+                if (window.creation) {
+                    window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+                    const timer = setTimeout(() => finishCharacter('Character generation timeout'), 8000);
+                    window.onPluginMessage = (msg) => {
+                        if (msg.llmResponse) {
+                            clearTimeout(timer);
+                            finishCharacter(msg.llmResponse.substring(0, 400));
+                        }
+                    };
+                } else {
+                    const name = ['Thorgrim', 'Elara', 'Grok', 'Aria'][Math.floor(Math.random() * 4)];
+                    finishCharacter(`${name} the ${race} ${cls}\n\nBackstory: A wanderer seeking redemption.\n\nPersonality: Bold and witty.\nFlaw: Impulsive\nMotivation: Seek treasure and glory`);
+                }
+            } catch (e) {
+                finishCharacter('Error creating character');
+            }
+        }
+
+        function finishCharacter(text) {
+            state.character = text;
+            state.step = 3;
+            updateDisplay();
+            updateStatus('Character ready!');
+            speakCharacter();
+        }
+
+        function speakCharacter() {
+            const utterance = new SpeechSynthesisUtterance(state.character);
+            utterance.rate = 0.95;
+            speechSynthesis.speak(utterance);
+        }
+
+        function updateStatus(msg) {
+            status.textContent = msg;
+        }
+
+        function init() {
+            R1.sideClick.scrollUp = () => scroll(-1);
+            R1.sideClick.scrollDown = () => scroll(1);
+            R1.sideClick = confirm;
+            updateDisplay();
+            updateStatus('Scroll to select');
+        }
+
+        init();
+        })();
+    </script>
+</body>
+</html>

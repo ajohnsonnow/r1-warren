@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>I Ching</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 240px;
+      height: 282px;
+      overflow: hidden;
+      background: #1a1a2e;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    #hexagram {
+      font-size: 20px;
+      font-weight: bold;
+      margin: 8px 0;
+      font-family: monospace;
+      letter-spacing: 2px;
+    }
+    #hexTitle {
+      font-size: 16px;
+      color: #ffd700;
+      margin: 6px 0;
+    }
+    #judgment {
+      font-size: 11px;
+      color: #bbb;
+      margin: 4px 0;
+      line-height: 1.3;
+    }
+    #shakes {
+      font-size: 12px;
+      color: #999;
+      margin-top: 6px;
+    }
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <div id="shakes">Shake 6 times...</div>
+    <div id="hexagram"></div>
+    <div id="hexTitle"></div>
+    <div id="judgment"></div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script src="../../shared/r1-sdk-helpers.js"></script>
+  <script src="r1-stats-engine.js"></script>
+  <script src="r1-backend-client.js"></script>
+  <script src="r1-tipjar.js"></script>
+  <script src="r1-gamification.js"></script>
+
+  <script>
+const R1StatsConfig = {
+  app: "i-ching",
+  version: "1.0.0",
+  category: "Wellness",
+  metrics: ["consultations_count"]
+};
+  </script>
+
+  <script>
+(function() {
+  "use strict";
+
+  const HEXAGRAMS = {
+    "111111": { name: "Qián", title: "The Creative", judgment: "The Creative works through persistence and strength. In heaven, it is constant motion. In humans, it is righteousness. Seek balance in all undertakings." },
+    "000000": { name: "Kūn", title: "The Receptive", judgment: "The Receptive finds power through openness and support. Like the earth below, it provides foundation. Yield to circumstances and serve with grace." },
+    "100010": { name: "Túnun", title: "Difficulty at the Beginning", judgment: "New beginnings are clouded. Like a seed beneath the soil, potential exists in darkness. Patience and small steps bring gradual light." },
+    "010001": { name: "Méng", title: "Youthful Folly", judgment: "Learning requires humility. A student must seek wisdom with respect. When confusion arises, find a teacher. Understanding deepens through care." },
+    "111010": { name: "Xū", title: "Waiting", judgment: "Timing is not yet ripe. Do not rush forward. Like the clouds gathering before rain, preparation happens in patience. Trust the natural order." },
+    "010111": { name: "Sòng", title: "Conflict", judgment: "Opposition has arisen. Clarity is needed. Seek mediation and fair judgment. Victory through confrontation is hollow—seek resolution with honor." },
+    "000010": { name: "Shī", title: "The Army", judgment: "Discipline and order bring strength. A leader must command respect through justice, not cruelty. Strategy and preparation win, not recklessness." },
+    "010000": { name: "Bǐ", title: "Union", judgment: "Harmony is possible through genuine connection. Like streams joining a river, unity strengthens all. Seek honest partnership and true understanding." },
+    "111011": { name: "Xiǎo Chù", title: "Taming the Small", judgment: "Progress comes through small, consistent efforts. Do not underestimate gentleness. Restraint and patience accumulate to great results." },
+    "110111": { name: "Lǚ", title: "Treading", judgment: "Walk carefully in delicate circumstances. Respect boundaries and hierarchies. Though you tread on the tiger's tail, caution keeps you safe." },
+    "111000": { name: "Tài", title: "Peace", judgment: "Heaven and earth are in harmony. This is a time of balance and blessing. Remain humble—seasons change. Use this peace to prepare for challenge." },
+    "000111": { name: "Pǐ", title: "Standstill", judgment: "Heaven and earth are separated. This is not evil, but a time of waiting. Small matters succeed; great plans wait. Withdraw with grace." },
+    "101111": { name: "Tóng Rén", title: "Fellowship", judgment: "Connection binds hearts together. Look beyond surface differences to shared purpose. When people unite in truth, nothing is impossible." },
+    "111101": { name: "Dà Yǒu", title: "Great Possession", judgment: "Resources flow abundantly. Yet great possession requires great responsibility. Share generously, and abundance continues. Greed brings loss." },
+    "001000": { name: "Qiān", title: "Modesty", judgment: "True strength is hidden. The wise do not boast of their gifts. Modesty allows growth. Mountains are highest when they accept rivers." },
+    "000100": { name: "Yù", title: "Enthusiasm", judgment: "Inspire others through genuine passion. Like a drum that moves the dancer, enthusiasm awakens response. Move others, and they move mountains." },
+    "100110": { name: "Suì", title: "Following", judgment: "This is a time to follow, not lead. What appears as submission may be true wisdom. Let circumstances guide you. The wise follow when the moment calls." },
+    "011001": { name: "Gǔ", title: "Work on Decay", judgment: "Corruption has set in. This requires patient restoration. Like repairing a vessel, gentle work rebuilds what was broken. Begin now." },
+    "110000": { name: "Lín", title: "Approach", judgment: "Good things draw near. Like spring approaching, potential awakens. Remain alert and prepare. Opportunity knocks—answer with readiness." },
+    "011000": { name: "Guān", title: "Viewing", judgment: "Observe before acting. A sage watches the world to understand it. From higher vantage, patterns emerge. Reflection precedes wise action." },
+    "100101": { name: "Shì Kè", title: "Biting Through", judgment: "Obstacles block the way. They must be removed, but carefully. Like chewing, firm pressure breaks resistance. Persevere without harshness." },
+    "101001": { name: "Bì", title: "Grace", judgment: "Beauty adorns but does not define. Like flowers that fade, outer elegance is fleeting. Inner grace endures. Seek substance beneath the surface." },
+    "000001": { name: "Bō", title: "Splitting Apart", judgment: "Dissolution is occurring. What is built on weak foundation crumbles. Rather than resist, rebuild on solid ground. Allow old forms to fall away." },
+    "100000": { name: "Fù", title: "Return", judgment: "After dissolution, return is possible. The seed returns to the earth to grow again. This is natural rhythm. Prepare for renewal through rest." },
+    "100111": { name: "Wú Wàng", title: "The Unexpected", judgment: "Innocence and sincerity attract good fortune. When motives are pure, results flow naturally. Do not scheme—let truth guide you." },
+    "111001": { name: "Dà Chù", title: "Taming the Great", judgment: "Great forces must be mastered with wisdom. Like a master trainer, knowledge and patience train the wild. Accumulate strength through learning." },
+    "100001": { name: "Yí", title: "The Corners of the Mouth", judgment: "Nourishment sustains life. Watch what you consume—physical food and mental food alike. Provide for others wisely. Nature provides for all." },
+    "011110": { name: "Dà Guò", title: "Great Excess", judgment: "Extremes cannot last. Like a beam overburdened, what bends too far may break. Seek the middle path. Moderation preserves what excess destroys." },
+    "010010": { name: "Kǎn", title: "The Abysmal", judgment: "Danger fills the way. But danger tests character and deepens wisdom. Like water that finds its path, meet danger with flexible strength. Truth sustains." },
+    "101101": { name: "Lí", title: "The Clinging", judgment: "Clarity illuminates. Cling to what is true and your vision brightens. Seek understanding and inner light. Beauty and brilliance follow clarity." },
+    "011100": { name: "Héng", title: "Duration", judgment: "Constancy brings success. What endures must be rooted in truth. Flexibility adapts but principles remain. Through duration, greatness is achieved." },
+    "110110": { name: "Duì", title: "The Joyous", judgment: "Joyfulness inspires. Like a lake that reflects the sky, joy purifies and clarifies. Share happiness—it multiplies. Yet guard against hollow pleasures." },
+    "010011": { name: "Huàn", title: "Dissolution", judgment: "Things must dissolve to reform. Like ice melting into water, rigidity gives way to flow. Accept change. In dissolution, new forms emerge." },
+    "110010": { name: "Jié", title: "Limitation", judgment: "Boundaries create harmony. Too much of anything becomes poison. Set limits wisely. Structure allows freedom—without banks, rivers flood." },
+    "110011": { name: "Zhōng Fú", title: "Inner Truth", judgment: "Sincerity moves others. When your heart is honest, it resonates deeply. Truth connects all beings. Speak from the center of your being." },
+    "001100": { name: "Xiǎo Guò", title: "Small Excess", judgment: "Small excursions are allowed. Deviations from the path work if minor. Flexibility in details preserves the way. Know when to bend slightly." },
+    "101010": { name: "Jì Jì", title: "After Completion", judgment: "Success brings new challenges. After ordering comes the work of maintaining. Remain vigilant. Completion is but a way station on the path." },
+    "010101": { name: "Wèi Jì", title: "Before Completion", judgment: "Not yet complete—almost there. Small steps finish what was begun. The fox crossing ice must focus on each footfall. Almost is not yet." }
+  };
+
+  let shakeCount = 0;
+  let lastShakeTime = 0;
+  let currentLines = [];
+
+  function detectShake(e) {
+    const acc = e.accelerationIncludingGravity;
+    const total = Math.abs(acc?.x ?? 0) + Math.abs(acc?.y ?? 0) + Math.abs(acc?.z ?? 0);
+
+    if (total > 15 && Date.now() - lastShakeTime > 400) {
+      lastShakeTime = Date.now();
+      addLine();
+    }
+  }
+
+  function addLine() {
+    if (shakeCount < 6) {
+      shakeCount++;
+      const line = Math.random() > 0.5 ? "1" : "0";
+      currentLines.push(line);
+      updateDisplay();
+
+      if (shakeCount === 6) {
+        generateHexagram();
+      }
+    }
+  }
+
+  function updateDisplay() {
+    const shakesEl = document.getElementById('shakes');
+    shakesEl.textContent = `Shakes: ${shakeCount}/6`;
+
+    let display = '';
+    for (let i = 0; i < currentLines.length; i++) {
+      display += currentLines[i] === "1" ? "━━━\n" : "━ ━\n";
+    }
+    document.getElementById('hexagram').textContent = display || "Press to begin";
+  }
+
+  function generateHexagram() {
+    const hexCode = currentLines.join("");
+    const hex = HEXAGRAMS[hexCode] || { name: "Unknown", title: "Mystery", judgment: "The oracle is silent. Meditate on emptiness." };
+
+    document.getElementById('hexTitle').textContent = `${hex.name} — ${hex.title}`;
+    document.getElementById('judgment').textContent = hex.judgment;
+    document.getElementById('shakes').textContent = "Reading complete";
+
+    playLEDFeedback();
+    readHexagram(hex);
+    R1.stats?.increment('consultations_count');
+  }
+
+  function playLEDFeedback() {
+    R1.blinkLED?.({ frequency: 0.3, duration: 3000, color: '#ffffff' });
+  }
+
+  function readHexagram(hex) {
+    const text = `${hex.name}. ${hex.title}. ${hex.judgment}`;
+    if (R1.tts?.speak) {
+      R1.tts.speak(text);
+    }
+  }
+
+  function handleSideClick() {
+    if (currentLines.length < 6) {
+      addLine();
+    } else {
+      const hexCode = currentLines.join("");
+      const hex = HEXAGRAMS[hexCode];
+      if (hex) {
+        const prompt = `The I Ching hexagram "${hex.name}" has the judgment: "${hex.judgment}". Provide a modern, personal interpretation of this reading in 2-3 sentences.`;
+        if (R1.backend?.generateText) {
+          R1.backend.generateText(prompt, (text) => {
+            R1.tts?.speak?.(text);
+          });
+        }
+      }
+    }
+  }
+
+  function handleDoubleClick() {
+    shakeCount = 0;
+    currentLines = [];
+    updateDisplay();
+    document.getElementById('hexTitle').textContent = '';
+    document.getElementById('judgment').textContent = '';
+  }
+
+  function init() {
+    window.addEventListener('devicemotion', detectShake);
+
+    R1.input?.on?.('sideClick', handleSideClick);
+    R1.input?.on?.('doubleSideClick', handleDoubleClick);
+
+    R1.stats?.init?.(R1StatsConfig);
+    R1.tts?.speak?.("Welcome to I Ching. Shake your device six times to build a hexagram.");
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>
