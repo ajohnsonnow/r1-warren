@@ -33,6 +33,15 @@ export function domLint(html) {
         issues.push({ rule: 'GEBI-HASH', line: i + 1, msg: `'${name}' (= getElementById) called with a '#'-prefixed id — returns null` });
     });
   }
+
+  // 3) VIEWPORT-FIXED: a `width=240` viewport pins the layout to a fixed 240 CSS px, but the real
+  //    R1 WebView render area is inset by OS chrome (< 240). The page then overflows and the
+  //    html/body border is clipped at the screen edge. Use the fluid pattern from app-template:
+  //    <meta ... content="width=device-width, initial-scale=1, viewport-fit=cover"> + width:100%/height:100vh.
+  lines.forEach((ln, i) => {
+    if (/<meta\b[^>]*\bname=["']viewport["'][^>]*\bwidth\s*=\s*240\b/i.test(ln))
+      issues.push({ rule: 'VIEWPORT-FIXED', line: i + 1, msg: "viewport width=240 clips the frame on the inset device area — use width=device-width, initial-scale=1, viewport-fit=cover" });
+  });
   return issues;
 }
 

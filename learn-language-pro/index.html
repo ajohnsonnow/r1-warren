@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Learn Language Pro</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  width: 240px;
-  height: 282px;
+  width: 100%;
+  height: 100vh;
   overflow: hidden;
   background: #0d1117;
   color: #e0e6ed;
@@ -272,6 +272,8 @@ const R1StatsConfig = {
   let currentLanguage = null;
   let currentLesson = null;
   let isLessonActive = false;
+  let _pendingSTTAction = null;
+  let _pendingLLMAction = null;
 
   const languageList = [
     'Spanish', 'French', 'German', 'Italian', 'Portuguese',
@@ -279,7 +281,7 @@ const R1StatsConfig = {
   ];
 
   function getStreak() {
-    const streakData = R1.storageGet('streak') || JSON.stringify({ count: 0, lastDate: null });
+    const streakData = localStorage.getItem('streak') || JSON.stringify({ count: 0, lastDate: null });
     return JSON.parse(streakData);
   }
 
@@ -288,28 +290,18 @@ const R1StatsConfig = {
     const today = new Date().toDateString();
 
     if (streak.lastDate === today) {
-      // Already practiced today
       return streak.count;
     } else if (streak.lastDate) {
       const lastDate = new Date(streak.lastDate);
       const todayDate = new Date();
-      const diffTime = todayDate - lastDate;
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-      if (diffDays === 1) {
-        // Consecutive day - increment streak
-        streak.count += 1;
-      } else {
-        // Streak broken - reset
-        streak.count = 1;
-      }
+      const diffDays = Math.floor((todayDate - lastDate) / (1000 * 60 * 60 * 24));
+      streak.count = diffDays === 1 ? streak.count + 1 : 1;
     } else {
-      // First time
       streak.count = 1;
     }
 
     streak.lastDate = today;
-    R1.storageSet('streak', JSON.stringify(streak));
+    localStorage.setItem('streak', JSON.stringify(streak));
     return streak.count;
   }
 
@@ -325,7 +317,8 @@ const R1StatsConfig = {
   }
 
   function generateLesson(language) {
-    const systemPrompt = `You are a language education expert using research-backed pedagogy (Task-Based Learning, Comprehensible Input, Spaced Repetition).
+    return new Promise((resolve) => {
+      const prompt = `You are a language education expert using research-backed pedagogy (Task-Based Learning, Comprehensible Input, Spaced Repetition).
 
 Generate a 5-minute immersive lesson in ${language} as JSON with this structure:
 {
@@ -343,11 +336,10 @@ Generate a 5-minute immersive lesson in ${language} as JSON with this structure:
       "topic": "Grammar concept (e.g., present tense)",
       "explanation": "Clear, simple explanation with example",
       "pattern": "Pattern or rule (e.g., subject + verb + object)"
-    },
-    { ... }
+    }
   ],
   "culturalNote": "Interesting cultural insight about ${language} or its speakers",
-  "reviewVocab": ["List of 3-5 words from yesterday's lesson if available, or empty"]
+  "reviewVocab": []
 }
 
 Guidelines:
@@ -356,24 +348,19 @@ Guidelines:
 - Vocabulary should be concrete, high-frequency, useful immediately
 - Grammar should be comprehensible (relate to English patterns where possible)
 - Cultural note should be engaging and memorable
-- Ensure pronunciation guides are learner-friendly`;
+- Ensure pronunciation guides are learner-friendly
 
-    return R1.llmGenerate({
-      systemPrompt,
-      messages: [
-        {
-          role: 'user',
-          content: `Create a 5-minute immersive lesson for learning ${language}. Include vocabulary, grammar, cultural context, and pronunciation guides.`
+Create a 5-minute immersive lesson for learning ${language}. Include vocabulary, grammar, cultural context, and pronunciation guides.`;
+
+      _pendingLLMAction = (responseText) => {
+        try {
+          resolve(JSON.parse(responseText));
+        } catch (e) {
+          console.error('JSON parse error:', e);
+          resolve(null);
         }
-      ],
-      format: 'json'
-    }).then(response => {
-      try {
-        return JSON.parse(response);
-      } catch (e) {
-        console.error('JSON parse error:', e);
-        return null;
-      }
+      };
+      window.creation.sendMessage({ type: 'llm', content: prompt });
     });
   }
 
@@ -420,80 +407,65 @@ Guidelines:
 
     content.innerHTML = html;
 
-    // Begin audio teaching
-    const vocab = lesson.vocabulary;
-    let idx = 0;
-
-    function teachVocab() {
-      if (idx >= vocab.length) {
-        R1.speechSynthesize('Now repeat each word after me.');
-        setTimeout(() => practiceRepetition(), 1000);
-        return;
-      }
-
-      const v = vocab[idx];
-      const msg = `The word ${v.word} means ${v.translation}. Pronounced: ${v.pronunciation}. Example: ${v.exampleSentence}`;
-      R1.speechSynthesize(msg);
-      idx++;
-      setTimeout(() => teachVocab(), 3000);
-    }
-
-    function practiceRepetition() {
-      if (idx - vocab.length >= vocab.length) {
-        R1.speechSynthesize('Excellent practice. Grammar time.');
-        setTimeout(() => teachGrammar(), 1000);
-        return;
-      }
-
-      const v = vocab[idx - vocab.length];
-      R1.speechSynthesize(`Repeat: ${v.word}`);
-
-      setTimeout(() => {
-        R1.speechRecognize({
-          language: currentLanguage === 'Mandarin' ? 'zh-CN' : currentLanguage === 'Japanese' ? 'ja-JP' : 'en-US',
-          maxDuration: 3
-        }).then(response => {
-          if (response && response.length > 0) {
-            R1.speechSynthesize(`Good. Let me score: You said ${response}. The target is ${v.word}. Keep practicing.`);
-          } else {
-            R1.speechSynthesize(`Could not detect. Try again: ${v.word}`);
-          }
-          idx++;
-          setTimeout(() => practiceRepetition(), 1500);
-        }).catch(() => {
-          idx++;
-          setTimeout(() => practiceRepetition(), 1500);
-        });
-      }, 500);
-    }
-
-    function teachGrammar() {
-      const grams = lesson.grammarPoints;
-      for (let i = 0; i < grams.length; i++) {
-        setTimeout(() => {
-          R1.speechSynthesize(`Grammar point ${i + 1}: ${grams[i].topic}. ${grams[i].explanation}`);
-        }, i * 3000);
-      }
-
-      setTimeout(() => {
-        R1.speechSynthesize(`Lesson complete! You learned ${vocab.length} words and important grammar. Great job!`);
-        updateStreak();
-        displayStreak();
-        document.getElementById('status-info').textContent = 'Lesson complete';
-        R1.blinkLED('green', 300);
-        isLessonActive = false;
-      }, grams.length * 3000 + 1000);
-    }
+    ls.vocab = lesson.vocabulary;
+    ls.grams = lesson.grammarPoints;
+    ls.idx = 0;
 
     setTimeout(() => {
-      R1.speechSynthesize(`Starting your ${currentLanguage} lesson. Let me teach you five essential words.`);
-      setTimeout(() => teachVocab(), 1500);
+      speak(`Starting your ${currentLanguage} lesson. Let me teach you five essential words.`);
+      setTimeout(teachVocab, 1500);
     }, 500);
+  }
+
+  const ls = { vocab: [], grams: [], idx: 0 };
+
+  function teachVocab() {
+    if (ls.idx >= ls.vocab.length) {
+      speak('Now repeat each word after me.');
+      setTimeout(practiceRepetition, 1000);
+      return;
+    }
+    const v = ls.vocab[ls.idx];
+    speak(`The word ${v.word} means ${v.translation}. Pronounced: ${v.pronunciation}. Example: ${v.exampleSentence}`);
+    ls.idx++;
+    setTimeout(teachVocab, 3000);
+  }
+
+  function practiceRepetition() {
+    const repIdx = ls.idx - ls.vocab.length;
+    if (repIdx >= ls.vocab.length) {
+      speak('Excellent practice. Grammar time.');
+      setTimeout(teachGrammar, 1000);
+      return;
+    }
+    const v = ls.vocab[repIdx];
+    speak(`Repeat: ${v.word}`);
+    _pendingSTTAction = (response) => {
+      speak(response && response.length > 0
+        ? `Good. You said ${response}. The target is ${v.word}. Keep practicing.`
+        : `Could not detect. Try again: ${v.word}`);
+      ls.idx++;
+      setTimeout(practiceRepetition, 1500);
+    };
+    CreationVoiceHandler.postMessage('start');
+  }
+
+  function teachGrammar() {
+    ls.grams.forEach((g, i) => {
+      setTimeout(() => speak(`Grammar point ${i + 1}: ${g.topic}. ${g.explanation}`), i * 3000);
+    });
+    setTimeout(() => {
+      speak(`Lesson complete! You learned ${ls.vocab.length} words and important grammar. Great job!`);
+      updateStreak();
+      displayStreak();
+      document.getElementById('status-info').textContent = 'Lesson complete';
+      isLessonActive = false;
+    }, ls.grams.length * 3000 + 1000);
   }
 
   function startLesson() {
     if (!currentLanguage) {
-      R1.speechSynthesize('Please select a language first.');
+      speak('Please select a language first.');
       return;
     }
 
@@ -512,32 +484,31 @@ Guidelines:
         displayLesson(lesson);
       } else {
         statusInfo.textContent = 'Generation failed';
-        R1.speechSynthesize('Could not generate lesson. Try again.');
+        speak('Could not generate lesson. Try again.');
         content.innerHTML = '<div class="empty-state"><p>Error occurred</p><p>Try again</p></div>';
-        R1.blinkLED('red', 300);
         isLessonActive = false;
       }
-    }).catch(err => {
-      console.error('Error:', err);
-      statusInfo.textContent = 'Error';
-      content.innerHTML = '<div class="empty-state"><p>Error occurred</p><p>Try again</p></div>';
-      R1.blinkLED('red', 300);
-      isLessonActive = false;
     });
   }
 
-  // Event handlers
   const languageSelect = document.getElementById('language-select');
   languageSelect.addEventListener('change', (e) => {
     currentLanguage = e.target.value || null;
     if (currentLanguage) {
-      R1.speechSynthesize(`Selected ${currentLanguage}. Press side button to start.`);
+      speak(`Selected ${currentLanguage}. Press side button to start.`);
       document.getElementById('status-info').textContent = `${currentLanguage} selected`;
     }
   });
 
-  window.onPluginMessage = function(e) {
-    if (e.type === 'sideClick') {
+  globalThis.onPluginMessage = function(data) {
+    if (!data) return;
+    if (data.type === 'sttEnded') {
+      const transcript = (data.transcript || '').trim();
+      if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
+    } else if (data.type === 'llmResponse' || data.type === 'message') {
+      const text = data.text || data.content || '';
+      if (text && _pendingLLMAction) { _pendingLLMAction(text); _pendingLLMAction = null; }
+    } else if (data.type === 'sideClick') {
       startLesson();
     }
   };

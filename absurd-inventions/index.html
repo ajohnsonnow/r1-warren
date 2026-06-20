@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Absurd Inventions</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #2d1b1b;
@@ -72,6 +72,7 @@ const R1StatsConfig = {
 
 let inventionCount = 0;
 let savedInventions = [];
+let _pendingLLMAction = null;
 
 // Load saved from storage
 function loadSaved() {
@@ -89,7 +90,12 @@ function saveSaved() {
 	R1.storageSet("absurdInventions", JSON.stringify(savedInventions));
 }
 
-async function generateInvention() {
+function sendLLM(prompt, action) {
+	_pendingLLMAction = action;
+	globalThis.creation.sendMessage({ type: 'llm', content: prompt });
+}
+
+function generateInvention() {
 	const prompt = `Create one absolutely ridiculous but technically plausible invention. Format your response exactly as:
 
 NAME: [creative absurd name]
@@ -99,31 +105,12 @@ FATAL FLAW: [why it would never actually work, described matter-of-factly]
 
 Be clever, witty, and deadpan in your descriptions. The absurdity should come from the seriousness of tone applied to something ridiculous. For example, don't make a joke about it - just describe a genuinely absurd thing as if it's a serious patent proposal.`;
 
-	R1.callLLM({
-		prompt,
-		onSuccess: (response) => {
-			inventionCount++;
-			document.getElementById("status").textContent = `Invention ${inventionCount}`;
-			document.getElementById("invention").textContent = response;
-			R1.textToSpeech(response);
-			R1.blinkLED({ color: "yellow", duration: 2000 });
-		}
-	});
-}
-
-async function rateAndAnalyze() {
-	R1.startVoiceInput();
-	const prompt = `The user will rate the absurdity and feasibility of the previous invention on a scale of 1-10. Ask them: "How absurd is this invention on a scale of 1-10, and would you actually patent it?" Wait briefly for voice input.`;
-
-	R1.callLLM({
-		prompt,
-		onSuccess: (response) => {
-			R1.textToSpeech(response);
-			setTimeout(() => {
-				// This would capture their voice response in practice
-				R1.startVoiceInput();
-			}, 2000);
-		}
+	sendLLM(prompt, (response) => {
+		inventionCount++;
+		document.getElementById("status").textContent = `Invention ${inventionCount}`;
+		document.getElementById("invention").textContent = response;
+		speak(response);
+		R1.blinkLED({ color: "yellow", duration: 2000 });
 	});
 }
 
@@ -135,7 +122,7 @@ function save() {
 			date: new Date().toISOString()
 		});
 		saveSaved();
-		R1.textToSpeech("Invention saved to Patent Pending list!");
+		speak("Invention saved to Patent Pending list!");
 		R1.blinkLED({ color: "green", duration: 2000 });
 	}
 }
@@ -143,34 +130,38 @@ function save() {
 function viewCollection() {
 	loadSaved();
 	if (savedInventions.length === 0) {
-		R1.textToSpeech("No saved inventions yet. Create and save some first!");
+		speak("No saved inventions yet. Create and save some first!");
 		return;
 	}
 
 	const prompt = `Format this collection of inventions as a dramatic product lineup. Keep it to 3-4 sentences, reading like a luxury brand catalog: ${JSON.stringify(savedInventions.map(i => i.text).slice(-5))}`;
 
-	R1.callLLM({
-		prompt,
-		onSuccess: (response) => {
-			R1.textToSpeech(`Your Patent Pending collection: ${response}`);
-		}
+	sendLLM(prompt, (response) => {
+		speak(`Your Patent Pending collection: ${response}`);
 	});
 }
 
-window.onPluginMessage = function(e) {
+globalThis.onPluginMessage = function(e) {
 	if (e.type === "sideClick") {
 		generateInvention();
 	} else if (e.type === "longPressStart") {
 		save();
 	} else if (e.type === "doubleSideClick") {
 		viewCollection();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const text = e.text || e.content || '';
+		if (_pendingLLMAction) {
+			const action = _pendingLLMAction;
+			_pendingLLMAction = null;
+			action(text);
+		}
 	}
 };
 
 function init() {
 	loadSaved();
 	document.getElementById("status").textContent = "Ready";
-	R1.textToSpeech("Welcome to Absurd Inventions! Press the side button to generate ridiculous but somehow plausible inventions.");
+	speak("Welcome to Absurd Inventions! Press the side button to generate ridiculous but somehow plausible inventions.");
 }
 
 init();

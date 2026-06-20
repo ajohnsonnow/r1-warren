@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Vitamin Reminder</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      width: 240px; height: 282px; overflow: hidden;
+      width: 100%; height: 100vh; overflow: hidden;
       background: #0a0a0a; color: #f0f0f0;
       font-family: system-ui, sans-serif; font-size: 14px;
       display: flex; flex-direction: column; align-items: center;
@@ -68,26 +68,14 @@
       return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
     }
 
-    function loadSupplements() {
-      const stored = R1.storageGet('vitamin-list');
-      if (stored) {
-        supplements = JSON.parse(stored);
-      } else {
-        supplements = [];
-      }
+    async function loadSupplements() {
+      const stored = await R1.storageGet('vitamin-list');
+      supplements = stored || [];
       const todayKey = 'vitamin-taken-' + getToday();
-      const takenStored = R1.storageGet(todayKey);
-      if (takenStored) {
-        todaysTaken = JSON.parse(takenStored);
-      } else {
-        todaysTaken = [];
-      }
-      const streakStored = R1.storageGet('vitamin-streak');
-      if (streakStored) {
-        streak = parseInt(streakStored);
-      } else {
-        streak = 0;
-      }
+      const takenStored = await R1.storageGet(todayKey);
+      todaysTaken = takenStored || [];
+      const streakStored = await R1.storageGet('vitamin-streak');
+      streak = streakStored || 0;
       render();
     }
 
@@ -98,7 +86,7 @@
 
     function addSupplements(names) {
       supplements = names.map(name => ({ name: name, added: new Date() }));
-      R1.storageSet('vitamin-list', JSON.stringify(supplements));
+      R1.storageSet('vitamin-list', supplements);
       render();
       speak('Added ' + names.length + ' supplements');
     }
@@ -108,11 +96,11 @@
       if (!todaysTaken.includes(supplement.name)) {
         todaysTaken.push(supplement.name);
         const todayKey = 'vitamin-taken-' + getToday();
-        R1.storageSet(todayKey, JSON.stringify(todaysTaken));
+        R1.storageSet(todayKey, todaysTaken);
         render();
         if (todaysTaken.length === supplements.length) {
           streak++;
-          R1.storageSet('vitamin-streak', String(streak));
+          R1.storageSet('vitamin-streak', streak);
           speak('All supplements taken. Streak: ' + streak);
           R1.setLED('green');
           setTimeout(() => R1.setLED('off'), 2000);
@@ -175,8 +163,8 @@
       }
     }
 
-    function init() {
-      loadSupplements();
+    async function init() {
+      await loadSupplements();
       setInterval(checkMorningReminder, 3600000);
     }
 

@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Price Detective</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
 		h1 { font-size: 15px; font-weight: 600; color: #fbbf24; margin-bottom: 8px; }
 		#comparison { font-size: 12px; background: #2a2a4e; padding: 8px; border-radius: 4px; margin: 6px 0; line-height: 1.6; color: #e0e0e0; min-height: 100px; }
@@ -76,26 +76,33 @@
 					recDiv.textContent = rec;
 
 					const voiceMsg = `The ${better === 1 ? 'larger' : 'smaller'} size is ${percent}% cheaper per unit, saving you $${savings.toFixed(2)} per use.`;
-					R1.speechSynthesize(voiceMsg);
-					R1.blinkLED('yellow', 400);
+					speak(voiceMsg);
 				}
+			}
+
+			let _pendingSTTAction = null;
+
+			function startSTT(onText) {
+				_pendingSTTAction = onText;
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function init() {
 				document.getElementById('compareBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						parsePrices(text);
-					});
+					startSTT((text) => parsePrices(text));
 				});
 
-				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
-					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => parsePrices(text));
+				globalThis.onPluginMessage = function(data) {
+					if (!data) return;
+					if (data.type === 'sttEnded') {
+						const transcript = (data.transcript || '').trim();
+						if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
+					} else if (data.type === 'sideClick') {
+						startSTT((text) => parsePrices(text));
 					}
 				};
 
-				R1.speechSynthesize('Say the sizes and prices, like: 12 ounces for 3.49 or 20 ounces for 5.79');
+				speak('Say the sizes and prices, like: 12 ounces for 3.49 or 20 ounces for 5.79');
 			}
 
 			init();

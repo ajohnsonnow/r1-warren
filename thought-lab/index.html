@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Thought Lab</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #1a0f2e;
@@ -77,6 +77,13 @@ const R1StatsConfig = {
 	<script>
 (function(){"use strict";
 
+let _pendingLLMAction = null;
+
+function sendLLM(prompt, action) {
+	_pendingLLMAction = action;
+	globalThis.creation.sendMessage({ type: 'llm', content: prompt });
+}
+
 const experiments = [
 	{
 		name: "Trolley Problem",
@@ -141,12 +148,38 @@ function display() {
 	document.getElementById("philosopher").textContent = `— ${exp.name}`;
 	document.getElementById("status").textContent = `Experiment ${currentIndex + 1}/${experiments.length}`;
 	exchangeCount = 0;
-	R1.textToSpeech(exp.text);
+	speak(exp.text);
 }
 
-async function engage() {
+function concludeExperiment(summaryResponse) {
+	speak(summaryResponse);
+	R1.blinkLED({ color: "cyan", duration: 2000 });
+	setTimeout(() => {
+		currentIndex = (currentIndex + 1) % experiments.length;
+		display();
+	}, 2000);
+}
+
+function triggerSummary() {
 	const exp = experiments[currentIndex];
-	R1.startVoiceInput();
+	const summaryPrompt = `The thought experiment was: "${exp.name}: ${exp.text}"
+
+After probing their thinking, reveal the philosophical implications. What position are they taking (if any)? What does this reveal about their values or assumptions? Name any relevant philosophical school (utilitarianism, deontology, virtue ethics, existentialism, etc.). Keep to 3 sentences.`;
+
+	sendLLM(summaryPrompt, concludeExperiment);
+}
+
+function onProbeResponse(response) {
+	exchangeCount++;
+	speak(response);
+	if (exchangeCount >= 3) {
+		setTimeout(triggerSummary, 2500);
+	}
+}
+
+function engage() {
+	const exp = experiments[currentIndex];
+	CreationVoiceHandler.postMessage('start');
 	setTimeout(() => {
 		const prompt = `The thought experiment is: "${exp.name}: ${exp.text}"
 
@@ -157,33 +190,7 @@ The person has just stated their position or reaction. Your job is to:
 
 Keep to 2-3 sentences. Be conversational.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				exchangeCount++;
-				R1.textToSpeech(response);
-
-				if (exchangeCount >= 3) {
-					setTimeout(() => {
-						const summaryPrompt = `The thought experiment was: "${exp.name}: ${exp.text}"
-
-After probing their thinking, reveal the philosophical implications. What position are they taking (if any)? What does this reveal about their values or assumptions? Name any relevant philosophical school (utilitarianism, deontology, virtue ethics, existentialism, etc.). Keep to 3 sentences.`;
-
-						R1.callLLM({
-							prompt: summaryPrompt,
-							onSuccess: (summaryResponse) => {
-								R1.textToSpeech(summaryResponse);
-								R1.blinkLED({ color: "cyan", duration: 2000 });
-								setTimeout(() => {
-									currentIndex = (currentIndex + 1) % experiments.length;
-									display();
-								}, 2000);
-							}
-						});
-					}, 2500);
-				}
-			}
-		});
+		sendLLM(prompt, onProbeResponse);
 	}, 4500);
 }
 
@@ -192,11 +199,18 @@ function next() {
 	display();
 }
 
-window.onPluginMessage = function(e) {
+globalThis.onPluginMessage = function(e) {
 	if (e.type === "sideClick") {
 		engage();
 	} else if (e.type === "scrollDown") {
 		next();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const text = e.text || e.content || '';
+		if (_pendingLLMAction) {
+			const action = _pendingLLMAction;
+			_pendingLLMAction = null;
+			action(text);
+		}
 	}
 };
 

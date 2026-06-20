@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Book Club</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  width: 240px;
-  height: 282px;
+  width: 100%;
+  height: 100vh;
   overflow: hidden;
   background: #0d1117;
   color: #e0e6ed;
@@ -225,10 +225,7 @@ const R1StatsConfig = {
   "use strict";
 
   // Book club discussion state
-  let discussion = (() => {
-    const stored = R1.storageGet('bookclub:discussion');
-    return stored ? JSON.parse(stored) : null;
-  })();
+  let discussion = null;
 
   let state = 'selectBook'; // selectBook, discussing, finished
   let currentQuestion = 0;
@@ -245,9 +242,9 @@ const R1StatsConfig = {
     "What message or lesson do you think the author wanted to convey?"
   ];
 
-  function saveSessions() {
+  async function saveSessions() {
     if (discussion) {
-      R1.storageSet('bookclub:discussion', JSON.stringify(discussion));
+      await R1.storageSet('bookclub:discussion', discussion);
     }
   }
 
@@ -273,10 +270,10 @@ const R1StatsConfig = {
 
   function captureBook() {
     R1.blinkLED('blue', 300);
-    R1.speechSynthesize('Tell me the book title and author');
+    speak('Tell me the book title and author');
 
     window.onPluginMessage = function(message) {
-      if (message.type === 'voiceResult') {
+      if (message.type === 'sttEnded') {
         const text = message.text || message.transcript || '';
         if (text) {
           discussion.bookTitle = text.substring(0, 50);
@@ -289,7 +286,7 @@ const R1StatsConfig = {
             bookAuthor = discussion.bookAuthor;
           }
 
-          R1.speechSynthesize(`Starting discussion about ${discussion.bookTitle}`);
+          speak(`Starting discussion about ${discussion.bookTitle}`);
           state = 'discussing';
           currentQuestion = 0;
           displayScreen();
@@ -312,7 +309,7 @@ const R1StatsConfig = {
     discussion.questions.push(question);
 
     R1.blinkLED('white', 300);
-    R1.speechSynthesize(question);
+    speak(question);
     questionAwaitingAnswer = true;
     displayScreen();
   }
@@ -321,10 +318,10 @@ const R1StatsConfig = {
     if (!questionAwaitingAnswer) return;
 
     R1.blinkLED('green', 300);
-    R1.speechSynthesize('Go ahead');
+    speak('Go ahead');
 
     window.onPluginMessage = function(message) {
-      if (message.type === 'voiceResult') {
+      if (message.type === 'sttEnded') {
         const answer = message.text || message.transcript || '';
         if (answer) {
           answers.push(answer);
@@ -341,7 +338,7 @@ const R1StatsConfig = {
 
   async function generateResponse(answer) {
     R1.blinkLED('amber', 500);
-    R1.speechSynthesize('Thinking...');
+    speak('Thinking...');
 
     try {
       const question = DISCUSSION_QUESTIONS[currentQuestion];
@@ -352,7 +349,7 @@ const R1StatsConfig = {
           const response = message.response || message.text || '';
           if (response) {
             discussion.responses.push(response);
-            R1.speechSynthesize(response);
+            speak(response);
             R1.blinkLED('green', 200);
 
             // Move to next question after a pause
@@ -374,7 +371,7 @@ const R1StatsConfig = {
         wantsR1Response: true
       });
     } catch (error) {
-      R1.speechSynthesize('Unable to process response');
+      speak('Unable to process response');
       R1.blinkLED('red', 300);
       currentQuestion++;
       setTimeout(() => askQuestion(), 1000);
@@ -383,7 +380,7 @@ const R1StatsConfig = {
 
   async function finishDiscussion() {
     R1.blinkLED('white', 500);
-    R1.speechSynthesize('Analyzing your engagement');
+    speak('Analyzing your engagement');
 
     try {
       const answersText = discussion.answers.join(' ');
@@ -398,7 +395,7 @@ const R1StatsConfig = {
             discussion.engagement = response;
             state = 'finished';
             displayScreen();
-            R1.speechSynthesize(response);
+            speak(response);
             R1.blinkLED('green', 400);
             saveSessions();
           }
@@ -411,7 +408,7 @@ const R1StatsConfig = {
         wantsR1Response: true
       });
     } catch (error) {
-      R1.speechSynthesize('Discussion complete');
+      speak('Discussion complete');
       state = 'finished';
       displayScreen();
       R1.blinkLED('amber', 300);
@@ -525,7 +522,8 @@ const R1StatsConfig = {
   });
 
   // Initialize
-  function init() {
+  async function init() {
+    discussion = await R1.storageGet('bookclub:discussion');
     if (!discussion) {
       startNewDiscussion();
     } else {

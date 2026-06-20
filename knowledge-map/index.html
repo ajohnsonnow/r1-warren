@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Knowledge Map</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  width: 240px;
-  height: 282px;
+  width: 100%;
+  height: 100vh;
   overflow: hidden;
   background: #0d1117;
   color: #e0e6ed;
@@ -240,10 +240,9 @@ const R1StatsConfig = {
     { pair: ['code', 'algorithm'], suggest: ['logic', 'efficiency'] }
   ];
 
-  function loadSession() {
-    const stored = R1.storageGet('knowledge-map-session');
-    if (stored) {
-      const data = JSON.parse(stored);
+  async function loadSession() {
+    const data = await R1.storageGet('knowledge-map-session');
+    if (data) {
       nodes = data.nodes || [];
       edges = data.edges || [];
       connectionCount = edges.length;
@@ -251,13 +250,13 @@ const R1StatsConfig = {
     }
   }
 
-  function saveSession() {
-    R1.storageSet('knowledge-map-session', JSON.stringify({
+  async function saveSession() {
+    await R1.storageSet('knowledge-map-session', {
       nodes,
       edges,
       sessionActive,
       timestamp: Date.now()
-    }));
+    });
   }
 
   function nodeId(concept) {
@@ -381,7 +380,7 @@ const R1StatsConfig = {
     edges = [];
     connectionCount = 0;
 
-    R1.speechSynthesize('Build a visual knowledge map by voice. Say: Connect concept A to concept B because reason.');
+    speak('Build a visual knowledge map by voice. Say: Connect concept A to concept B because reason.');
 
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('complete-btn').style.display = 'inline-block';
@@ -427,14 +426,14 @@ const R1StatsConfig = {
     updateUI();
     saveSession();
 
-    R1.speechSynthesize(`Connected ${connection.from} to ${connection.to}. Reason: ${connection.reason}`);
+    speak(`Connected ${connection.from} to ${connection.to}. Reason: ${connection.reason}`);
 
     if (connectionCount >= MAX_CONNECTIONS) {
       setTimeout(() => completeSession(), 1500);
     } else {
       const suggestions = suggestNewConcepts();
       if (suggestions.length > 0) {
-        R1.speechSynthesize(`Consider connecting ${suggestions[0]}`);
+        speak(`Consider connecting ${suggestions[0]}`);
       }
     }
   }
@@ -465,7 +464,7 @@ const R1StatsConfig = {
       ? `Your knowledge map has ${nodes.length} concepts connected by ${edges.length} relationships. Central concept: ${hub.label}. Key gaps: ${gaps.join(', ')}.`
       : `You mapped ${nodes.length} concepts with ${edges.length} connections.`;
 
-    R1.speechSynthesize(msg);
+    speak(msg);
     R1.blinkLED('blue', 500);
 
     const sessions = JSON.parse(R1.storageGet('knowledge-map-sessions') || '[]');
@@ -481,7 +480,7 @@ const R1StatsConfig = {
   }
 
   window.onPluginMessage = function(msg) {
-    if (msg.type === 'speech' && msg.transcript) {
+    if (msg.type === 'sttEnded' && msg.transcript) {
       const text = msg.transcript.trim();
       if (!text) return;
 
@@ -492,7 +491,7 @@ const R1StatsConfig = {
         if (connection) {
           addConnection(connection);
         } else {
-          R1.speechSynthesize('Say: Connect A to B because reason');
+          speak('Say: Connect A to B because reason');
         }
       }
     }
@@ -510,12 +509,12 @@ const R1StatsConfig = {
 
   document.addEventListener('sideClick', () => {
     if (sessionActive) {
-      R1.speechSynthesize('Speaking.');
+      speak('Speaking.');
     }
   });
 
-  function init() {
-    loadSession();
+  async function init() {
+    await loadSession();
     if (nodes.length > 0) {
       drawGraph();
       updateUI();

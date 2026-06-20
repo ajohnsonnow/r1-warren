@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Savings Milestone</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
 		h1 { font-size: 16px; font-weight: 600; color: #4ade80; margin-bottom: 8px; }
 		#goal { font-size: 14px; color: #aaa; margin: 6px 0; }
@@ -42,7 +42,8 @@
 		(function() {
 			"use strict";
 
-			let goal = JSON.parse(R1.storageGet('goal') || '{"amount":0,"name":"","daysLeft":0,"current":0}');
+			let goal = { amount: 0, name: "", daysLeft: 0, current: 0 };
+			let _pendingSTTAction = null;
 
 			function parseGoalVoice(text) {
 				const amountMatch = text.match(/\$?([\d,]+)/);
@@ -58,25 +59,25 @@
 				const name = nameMatch ? nameMatch[1].trim() : 'Savings';
 
 				goal = { amount, name, daysLeft, current: 0, startDate: Date.now() };
-				R1.storageSet('goal', JSON.stringify(goal));
+				R1.storageSet('goal', goal);
 
 				const needed = (amount / (daysLeft / 7)).toFixed(2);
-				R1.speechSynthesize(`Goal: $${amount} for ${name} in ${Math.ceil(daysLeft / 30)} months. Save $${needed} per week.`);
+				speak(`Goal: $${amount} for ${name} in ${Math.ceil(daysLeft / 30)} months. Save $${needed} per week.`);
 			}
 
 			function parseLogVoice(text) {
 				const amountMatch = text.match(/\$?([\d.]+)/);
 				if (amountMatch && goal.amount) {
 					goal.current += parseFloat(amountMatch[1]);
-					R1.storageSet('goal', JSON.stringify(goal));
+					R1.storageSet('goal', goal);
 					updateDisplay();
 
 					const percent = (goal.current / goal.amount) * 100;
 					if (percent === 25 || percent === 50 || percent === 75) {
-						R1.speechSynthesize(`Great! You're ${Math.round(percent)}% there!`);
+						speak(`Great! You're ${Math.round(percent)}% there!`);
 						R1.blinkLED('green', 300);
 					} else if (percent === 100) {
-						R1.speechSynthesize('Congratulations! Goal achieved!');
+						speak('Congratulations! Goal achieved!');
 						R1.blinkLED('green', 1000);
 					}
 				}
@@ -103,24 +104,40 @@
 				barDiv.style.width = percent + '%';
 			}
 
-			function init() {
+			function startSTT(action) {
+				_pendingSTTAction = action;
+				CreationVoiceHandler.postMessage('start');
+			}
+
+			async function init() {
+				const stored = await R1.storageGet('goal');
+				if (stored) goal = stored;
+
 				document.getElementById('setBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
+					startSTT((text) => {
 						parseGoalVoice(text);
 						updateDisplay();
 					});
 				});
 
 				document.getElementById('logBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						parseLogVoice(text);
-					});
+					startSTT((text) => parseLogVoice(text));
 				});
 
 				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
+					const data = e.detail || {};
+					const msg = data.message || '';
+
+					if (data.type === 'sttEnded') {
+						if (_pendingSTTAction) {
+							_pendingSTTAction(data.transcript || '');
+							_pendingSTTAction = null;
+						}
+						return;
+					}
+
 					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => parseLogVoice(text));
+						startSTT((text) => parseLogVoice(text));
 					}
 				};
 

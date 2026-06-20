@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Paradox Explorer</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #0a0e27;
@@ -134,7 +134,7 @@ function displayParadox() {
 	updateStatus();
 
 	const txt = `${paradox.title}. ${paradox.text}`;
-	R1.textToSpeech(txt);
+	speak(txt);
 }
 
 function updateStatus() {
@@ -142,9 +142,9 @@ function updateStatus() {
 	document.getElementById("status").textContent = `Paradox ${num}/${paradoxes.length}`;
 }
 
-async function handleResponse() {
+function handleResponse() {
 	const paradox = paradoxes[currentParadoxIndex];
-	R1.startVoiceInput();
+	CreationVoiceHandler.postMessage('start');
 	setTimeout(() => {
 		const prompt = `A user is thinking about this paradox: "${paradox.title}: ${paradox.text}"
 
@@ -155,17 +155,7 @@ They may have just tried to resolve it. Engage philosophically. Don't give "the 
 4. Keep them thinking - the paradox is the point, not the solution
 
 Be conversational and Socratic. Keep response to 2-3 sentences for TTS.`;
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				R1.textToSpeech(response);
-				R1.blinkLED({ color: "cyan", duration: 2000 });
-				setTimeout(() => {
-					currentParadoxIndex = (currentParadoxIndex + 1) % paradoxes.length;
-					displayParadox();
-				}, 2000);
-			}
-		});
+		window.creation.sendMessage({ type: 'llm', content: prompt });
 	}, 5000);
 }
 
@@ -182,6 +172,16 @@ window.onPluginMessage = function(e) {
 		}
 	} else if (e.type === "scrollDown") {
 		nextParadox();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const response = e.data ? (e.data.text || e.data.content || '') : (e.text || e.content || '');
+		if (!response) return;
+		speak(response);
+		R1.blinkLED({ color: "cyan", duration: 2000 });
+		setTimeout(() => {
+			currentParadoxIndex = (currentParadoxIndex + 1) % paradoxes.length;
+			state = "reading";
+			displayParadox();
+		}, 2000);
 	}
 };
 

@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Compound Magic</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
 		h1 { font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #4ade80; }
 		#result { font-size: 14px; line-height: 1.5; color: #e0e0e0; margin: 8px 0; }
@@ -41,6 +41,7 @@
 			"use strict";
 
 			let monthlyAmount = 0, rate = 7, years = 0;
+			let _pendingSTTAction = null;
 
 			function parseVoiceInput(text) {
 				const monthlyMatch = text.match(/\$?([\d,]+).*month/i);
@@ -110,15 +111,30 @@
 			function showRule72() {
 				const years72 = calculateRule72();
 				const voiceText = `At ${rate}% annual return, your money doubles every ${years72} years.`;
-				R1.speechSynthesize(voiceText);
+				speak(voiceText);
 				alert(`Rule of 72: Money doubles in ~${years72} years at ${rate}%`);
+			}
+
+			function startSTT(action) {
+				_pendingSTTAction = action;
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function init() {
 				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
+					const data = e.detail || {};
+					const msg = data.message || '';
+
+					if (data.type === 'sttEnded') {
+						if (_pendingSTTAction) {
+							_pendingSTTAction(data.transcript || '');
+							_pendingSTTAction = null;
+						}
+						return;
+					}
+
 					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => {
+						startSTT((text) => {
 							parseVoiceInput(text);
 							updateDisplay();
 						});
@@ -129,7 +145,7 @@
 
 				document.getElementById('shareBtn').addEventListener('click', showRule72);
 				updateDisplay();
-				R1.speechSynthesize('Say something like: invest 200 dollars per month at 7 percent for 30 years');
+				speak('Say something like: invest 200 dollars per month at 7 percent for 30 years');
 			}
 
 			init();

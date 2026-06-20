@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Subscription Audit</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; }
 		h1 { font-size: 15px; font-weight: 600; color: #06b6d4; margin-bottom: 6px; }
 		#subs { font-size: 10px; color: #ddd; max-height: 100px; overflow-y: auto; margin: 6px 0; }
@@ -42,7 +42,7 @@
 		(function() {
 			"use strict";
 
-			let subscriptions = JSON.parse(R1.storageGet('subscriptions') || '[]');
+			let subscriptions = JSON.parse(localStorage.getItem('subscriptions') || '[]');
 
 			function addSubscription(text) {
 				const nameMatch = text.match(/([a-z\s]+?)\s*[,$]/i);
@@ -55,9 +55,9 @@
 						id: Date.now()
 					};
 					subscriptions.push(sub);
-					R1.storageSet('subscriptions', JSON.stringify(subscriptions));
+					localStorage.setItem('subscriptions', JSON.stringify(subscriptions));
 					updateDisplay();
-					R1.speechSynthesize(`Added ${sub.name}, $${sub.cost} per month`);
+					speak(`Added ${sub.name}, $${sub.cost} per month`);
 				}
 			}
 
@@ -76,7 +76,6 @@
 				const warningDiv = document.getElementById('warning');
 				if (monthly > 100) {
 					warningDiv.textContent = `⚠️ Over $100/month! That's ${Math.round(annual)} per year.`;
-					R1.blinkLED('red', 300);
 				} else if (monthly > 50) {
 					warningDiv.textContent = 'Consider which ones you actually use.';
 				} else {
@@ -86,40 +85,47 @@
 
 			function analyze() {
 				if (subscriptions.length === 0) {
-					R1.speechSynthesize('Add subscriptions first');
+					speak('Add subscriptions first');
 					return;
 				}
 
 				const total = subscriptions.reduce((sum, s) => sum + s.cost, 0);
 				const topUnused = subscriptions.length > 0 ? subscriptions[Math.floor(Math.random() * subscriptions.length)] : null;
 
-				R1.speechSynthesize(
+				speak(
 					`You spend $${total.toFixed(2)} monthly on ${subscriptions.length} subscriptions. ` +
 					`That's $${(total * 12).toFixed(0)} per year. Do you really use ${topUnused.name}?`
 				);
-				R1.blinkLED('cyan', 500);
+			}
+
+			let _pendingSTTAction = null;
+
+			function startSTT(onText) {
+				_pendingSTTAction = onText;
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function init() {
 				document.getElementById('addBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						addSubscription(text);
-					});
+					startSTT((text) => addSubscription(text));
 				});
 
 				document.getElementById('analyzeBtn').addEventListener('click', analyze);
 
-				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
-					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => addSubscription(text));
-					} else if (msg.includes('doubleSideClick')) {
+				globalThis.onPluginMessage = function(data) {
+					if (!data) return;
+					if (data.type === 'sttEnded') {
+						const transcript = (data.transcript || '').trim();
+						if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
+					} else if (data.type === 'sideClick') {
+						startSTT((text) => addSubscription(text));
+					} else if (data.type === 'doubleSideClick') {
 						analyze();
 					}
 				};
 
 				updateDisplay();
-				R1.speechSynthesize('Say subscription name and cost. For example: Netflix, 15.99 per month');
+				speak('Say subscription name and cost. For example: Netflix, 15.99 per month');
 			}
 
 			init();

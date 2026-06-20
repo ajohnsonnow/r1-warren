@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cornell Notetaker</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  width: 240px;
-  height: 282px;
+  width: 100%;
+  height: 100vh;
   overflow: hidden;
   background: #0d1117;
   color: #e0e6ed;
@@ -250,10 +250,7 @@ const R1StatsConfig = {
   "use strict";
 
   // Cornell note-taking state
-  let sessions = (() => {
-    const stored = R1.storageGet('cornell:sessions');
-    return stored ? JSON.parse(stored) : [];
-  })();
+  let sessions = [];
 
   let currentSessionIndex = -1;
   let isRecording = false;
@@ -273,8 +270,8 @@ const R1StatsConfig = {
     };
   }
 
-  function saveSessions() {
-    R1.storageSet('cornell:sessions', JSON.stringify(sessions));
+  async function saveSessions() {
+    await R1.storageSet('cornell:sessions', sessions);
   }
 
   function getCurrentSession() {
@@ -330,7 +327,7 @@ const R1StatsConfig = {
 
     // Read out notes via TTS
     if (session.notes) {
-      R1.speechSynthesize(session.notes.substring(0, 500));
+      speak(session.notes.substring(0, 500));
     }
   }
 
@@ -341,13 +338,13 @@ const R1StatsConfig = {
     saveSessions();
     displaySession();
     R1.blinkLED('blue', 200);
-    R1.speechSynthesize('New session started');
+    speak('New session started');
   }
 
   function recordNotes() {
     isRecording = true;
     R1.blinkLED('white', 500);
-    R1.speechSynthesize('Recording notes');
+    speak('Recording notes');
 
     const session = getCurrentSession() || (() => {
       startNewSession();
@@ -356,13 +353,13 @@ const R1StatsConfig = {
 
     // Use CreationVoiceHandler for continuous STT
     window.onPluginMessage = function(message) {
-      if (message.type === 'voiceResult') {
+      if (message.type === 'sttEnded') {
         const text = message.text || message.transcript || '';
         if (text) {
           session.notes = (session.notes ? session.notes + ' ' : '') + text;
           saveSessions();
           displaySession();
-          R1.speechSynthesize('Note recorded');
+          speak('Note recorded');
         }
       }
     };
@@ -385,16 +382,16 @@ const R1StatsConfig = {
     })();
 
     R1.blinkLED('cyan', 300);
-    R1.speechSynthesize('Recording cue keyword');
+    speak('Recording cue keyword');
 
     window.onPluginMessage = function(message) {
-      if (message.type === 'voiceResult') {
+      if (message.type === 'sttEnded') {
         const cue = message.text || message.transcript || '';
         if (cue) {
           session.cues.push(cue);
           saveSessions();
           displaySession();
-          R1.speechSynthesize('Cue added');
+          speak('Cue added');
         }
       }
     };
@@ -406,12 +403,12 @@ const R1StatsConfig = {
   async function generateSummary() {
     const session = getCurrentSession();
     if (!session || !session.notes) {
-      R1.speechSynthesize('No notes to summarize');
+      speak('No notes to summarize');
       return;
     }
 
     R1.blinkLED('amber', 500);
-    R1.speechSynthesize('Generating summary');
+    speak('Generating summary');
 
     try {
       // Send to LLM for summarization
@@ -424,7 +421,7 @@ const R1StatsConfig = {
             session.summary = summary;
             saveSessions();
             displaySession();
-            R1.speechSynthesize('Summary generated: ' + summary);
+            speak('Summary generated: ' + summary);
             R1.blinkLED('green', 300);
           }
         }
@@ -436,7 +433,7 @@ const R1StatsConfig = {
         wantsR1Response: true
       });
     } catch (error) {
-      R1.speechSynthesize('Summary generation failed');
+      speak('Summary generation failed');
       R1.blinkLED('red', 300);
     }
   }
@@ -513,7 +510,9 @@ const R1StatsConfig = {
   });
 
   // Initialize
-  function init() {
+  async function init() {
+    const stored = await R1.storageGet('cornell:sessions');
+    sessions = stored || [];
     if (sessions.length === 0) {
       startNewSession();
     } else {

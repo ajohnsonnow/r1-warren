@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Interview Ace</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
 		h1 { font-size: 14px; font-weight: 600; color: #7c3aed; margin-bottom: 6px; }
 		#question { font-size: 11px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 4px 0; color: #e0e0e0; min-height: 30px; }
@@ -67,7 +67,7 @@
 
 			let currentType = 'Behavioral';
 			let currentQuestion = '';
-			let isRecording = false;
+			let _pendingSTTAction = null;
 
 			function selectQuestion() {
 				const bank = questionBanks[currentType];
@@ -75,22 +75,21 @@
 				document.getElementById('question').textContent = currentQuestion;
 				document.getElementById('type').textContent = currentType;
 				document.getElementById('feedback').textContent = '';
-				R1.speechSynthesize(currentQuestion);
-				R1.blinkLED('purple', 400);
+				speak(currentQuestion);
 			}
 
 			function recordAnswer() {
 				if (!currentQuestion) {
-					R1.speechSynthesize('Ask a question first');
+					speak('Ask a question first');
 					return;
 				}
 
 				isRecording = true;
-				document.getElementById('feedback').textContent = 'Recording... (hold down to record, release to stop)';
+				document.getElementById('feedback').textContent = 'Recording...';
 
-				R1.speechRecognize((text) => {
+				_pendingSTTAction = (text) => {
 					if (text.length < 20) {
-						R1.speechSynthesize('Answer was too short. Aim for 60 to 90 seconds.');
+						speak('Answer was too short. Aim for 60 to 90 seconds.');
 						return;
 					}
 
@@ -102,7 +101,6 @@
 					if (wordCount > 40) score += 20;
 					if (starCount > 2) score += 10;
 					if (fillers < 3) score += 10;
-
 					score = Math.min(100, score);
 
 					const feedbackMsg = fillers > 5 ?
@@ -111,14 +109,14 @@
 						'Good start. Add more specific examples next time.';
 
 					document.getElementById('feedback').textContent = `Score: ${score}/100. ${feedbackMsg}`;
-					R1.speechSynthesize(feedbackMsg);
-					R1.blinkLED('green', 400);
-				});
+					speak(feedbackMsg);
+				};
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function showHint() {
 				if (!currentQuestion) {
-					R1.speechSynthesize('Ask a question first');
+					speak('Ask a question first');
 					return;
 				}
 				const hints = {
@@ -127,7 +125,7 @@
 					Situational: 'Show how you handle pressure and solve problems.',
 					Motivation: 'Connect your goals to the company. Be specific and genuine.'
 				};
-				R1.speechSynthesize(hints[currentType]);
+				speak(hints[currentType]);
 			}
 
 			function cycleQuestionType() {
@@ -142,16 +140,19 @@
 				document.getElementById('recordBtn').addEventListener('click', recordAnswer);
 				document.getElementById('hintBtn').addEventListener('click', showHint);
 
-				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
-					if (msg.includes('scrollDown')) {
+				globalThis.onPluginMessage = function(data) {
+					if (!data) return;
+					if (data.type === 'sttEnded') {
+						const transcript = (data.transcript || '').trim();
+						if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
+					} else if (data.type === 'scrollDown') {
 						cycleQuestionType();
-					} else if (msg.includes('doubleSideClick')) {
+					} else if (data.type === 'doubleSideClick') {
 						showHint();
 					}
 				};
 
-				R1.speechSynthesize('Choose a question type and get ready to interview');
+				speak('Choose a question type and get ready to interview');
 			}
 
 			init();
