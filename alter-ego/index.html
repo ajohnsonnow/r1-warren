@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Alter Ego</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #2d0a4a;
@@ -79,6 +79,7 @@ const R1StatsConfig = {
 
 let characterDescription = "";
 let characterName = "";
+let _pendingLLMAction = null;
 
 function loadCharacter() {
 	const stored = R1.storageGet("alterEgoCharacter");
@@ -114,9 +115,14 @@ function updateDisplay() {
 	}
 }
 
-async function createCharacter() {
-	R1.startVoiceInput();
-	R1.textToSpeech("Describe your ideal alter ego. What's their name, personality, and what makes them handle challenges differently than you?");
+function sendLLM(prompt, action) {
+	_pendingLLMAction = action;
+	globalThis.creation.sendMessage({ type: 'llm', content: prompt });
+}
+
+function createCharacter() {
+	CreationVoiceHandler.postMessage('start');
+	speak("Describe your ideal alter ego. What's their name, personality, and what makes them handle challenges differently than you?");
 
 	setTimeout(() => {
 		const prompt = `The user just described their ideal alter ego. Extract and create a vivid character profile with:
@@ -127,30 +133,27 @@ async function createCharacter() {
 
 Respond with a memorable character profile (3-4 sentences) that captures their essence.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				const lines = response.split('\n');
-				characterName = lines[0].includes(':') ? lines[0].split(':')[1].trim() : "Alter Ego";
-				characterDescription = response;
-				saveCharacter();
-				updateDisplay();
+		sendLLM(prompt, (response) => {
+			const lines = response.split('\n');
+			characterName = lines[0].includes(':') ? lines[0].split(':')[1].trim() : "Alter Ego";
+			characterDescription = response;
+			saveCharacter();
+			updateDisplay();
 
-				R1.textToSpeech(`${characterName} has been created! They're now your guide. Press side button to get their perspective on your challenges.`);
-				R1.blinkLED({ color: "magenta", duration: 2000 });
-			}
+			speak(`${characterName} has been created! They're now your guide. Press side button to get their perspective on your challenges.`);
+			R1.blinkLED({ color: "magenta", duration: 2000 });
 		});
 	}, 4500);
 }
 
-async function presentChallenge() {
+function presentChallenge() {
 	if (!characterName) {
-		R1.textToSpeech("Create your alter ego first.");
+		speak("Create your alter ego first.");
 		return;
 	}
 
-	R1.startVoiceInput();
-	R1.textToSpeech("What challenge are you facing right now?");
+	CreationVoiceHandler.postMessage('start');
+	speak("What challenge are you facing right now?");
 
 	setTimeout(() => {
 		const prompt = `You are ${characterName}. Character profile: ${characterDescription}
@@ -159,12 +162,9 @@ The user just described a challenge. Respond as this character would - in their 
 
 Stay in character. Be encouraging but authentic. 2-3 sentences.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				R1.textToSpeech(response);
-				R1.blinkLED({ color: "purple", duration: 2000 });
-			}
+		sendLLM(prompt, (response) => {
+			speak(response);
+			R1.blinkLED({ color: "purple", duration: 2000 });
 		});
 	}, 4500);
 }
@@ -175,58 +175,59 @@ function editCharacter() {
 		return;
 	}
 
-	R1.startVoiceInput();
-	R1.textToSpeech(`Tell me how to update ${characterName}`);
+	CreationVoiceHandler.postMessage('start');
+	speak(`Tell me how to update ${characterName}`);
 
 	setTimeout(() => {
 		const prompt = `Update the character profile based on new input. Original: ${characterDescription}
 
 Create an enhanced character profile that incorporates the update. Keep it vivid. 3-4 sentences.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				characterDescription = response;
-				saveCharacter();
-				updateDisplay();
+		sendLLM(prompt, (response) => {
+			characterDescription = response;
+			saveCharacter();
+			updateDisplay();
 
-				R1.textToSpeech(`${characterName} has evolved!`);
-				R1.blinkLED({ color: "cyan", duration: 2000 });
-			}
+			speak(`${characterName} has evolved!`);
+			R1.blinkLED({ color: "cyan", duration: 2000 });
 		});
 	}, 4500);
 }
 
-async function quickQuestion() {
+function quickQuestion() {
 	if (!characterName) {
 		createCharacter();
 		return;
 	}
 
-	R1.startVoiceInput();
-	R1.textToSpeech("Ask your alter ego a quick question.");
+	CreationVoiceHandler.postMessage('start');
+	speak("Ask your alter ego a quick question.");
 
 	setTimeout(() => {
 		const prompt = `You are ${characterName}. Character: ${characterDescription}
 
 The user asked a question. Answer as this character would - brief, direct, in their voice. One sentence.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				R1.textToSpeech(response);
-			}
+		sendLLM(prompt, (response) => {
+			speak(response);
 		});
 	}, 4500);
 }
 
-window.onPluginMessage = function(e) {
+globalThis.onPluginMessage = function(e) {
 	if (e.type === "sideClick") {
 		presentChallenge();
 	} else if (e.type === "longPressStart") {
 		editCharacter();
 	} else if (e.type === "scrollDown") {
 		quickQuestion();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const text = e.text || e.content || '';
+		if (_pendingLLMAction) {
+			const action = _pendingLLMAction;
+			_pendingLLMAction = null;
+			action(text);
+		}
 	}
 };
 
@@ -234,7 +235,7 @@ function init() {
 	loadCharacter();
 	updateDisplay();
 	if (!characterName) {
-		R1.textToSpeech("Alter Ego: Create an ideal version of yourself who handles challenges differently. Press side button to get started.");
+		speak("Alter Ego: Create an ideal version of yourself who handles challenges differently. Press side button to get started.");
 	}
 }
 

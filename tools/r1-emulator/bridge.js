@@ -8,7 +8,7 @@
   if (window.__r1emu) return;
 
   var emu = {
-    config: { llmMode: "auto", autoDelayMs: 350 },
+    config: { llmMode: "auto", autoDelayMs: 350, liveEndpoint: "/__r1emu/llm" },
     responder: null,
     orientation: 0,            // 0,1,2,3 = 0/90/180/270 degrees
     _accel: new Set(),
@@ -230,6 +230,24 @@
           toHost("llm-pending", { payload: payload });
         });
       }
+      if (emu.config.llmMode === "live") {
+        var body = { prompt: payload.message || payload.prompt || "" };
+        if (payload.system) body.system = payload.system;
+        if (payload.image)  body.image  = payload.image;
+        return _fetch(emu.config.liveEndpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          var text = d.result || ("[LLM error] " + (d.error || "unknown"));
+          deliverPluginMessage(text);
+          return { content: text, text: text };
+        }).catch(function (err) {
+          var text = "[LLM unreachable] " + err.message;
+          deliverPluginMessage(text);
+          return { content: text, text: text };
+        });
+      }
       return new Promise(function (resolve) {
         setTimeout(function () {
           var text = emu.responder ? emu.responder(payload) : autoReply(payload);
@@ -304,6 +322,7 @@
 
   /* ---- host control surface ---- */
   emu.replyLLM = function (text) { var f = emu._pendingLLM.shift(); if (f) f(text); };
+  emu.setLiveEndpoint = function (url) { emu.config.liveEndpoint = url || "/__r1emu/llm"; };
   emu.setTranscript = function (t) { emu._sttTranscript = t == null ? "" : t; };
   emu.fireSTT = function (t) {
     if (t != null) emu._sttTranscript = t;

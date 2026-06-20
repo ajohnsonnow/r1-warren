@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Lateral Puzzles</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #0d1f2d;
@@ -94,6 +94,7 @@ let currentPuzzleIndex = 0;
 let questionCount = 0;
 let conversationHistory = [];
 let solvedPuzzles = [];
+let _pendingLLMAction = null;
 
 function loadProgress() {
 	const stored = R1.storageGet("lateralProgress");
@@ -114,11 +115,11 @@ function displayPuzzle() {
 	questionCount = 0;
 	conversationHistory = [];
 
-	R1.textToSpeech(puzzle);
+	speak(puzzle);
 }
 
-async function askQuestion() {
-	R1.startVoiceInput();
+function askQuestion() {
+	CreationVoiceHandler.postMessage('start');
 	setTimeout(() => {
 		const puzzle = puzzles[currentPuzzleIndex];
 		const history = conversationHistory.map(h => `${h.role}: ${h.text}`).join("\n");
@@ -135,38 +136,22 @@ ${history}
 
 Important: Answer only with "Yes", "No", or "Irrelevant" followed by a brief explanation (1 sentence max).`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				questionCount++;
-				conversationHistory.push({ role: "Assistant", text: response });
-				document.getElementById("status").textContent = `Puzzle ${currentPuzzleIndex + 1}/${puzzles.length} | Q: ${questionCount}`;
-				R1.textToSpeech(response);
-				R1.blinkLED({ color: "blue", duration: 800 });
-			}
-		});
+		_pendingLLMAction = "question";
+		window.creation.sendMessage({ type: 'llm', content: prompt });
 	}, 4000);
 }
 
 function guess() {
-	R1.textToSpeech("Tell me your guess for how the person died or what happened.");
-	R1.startVoiceInput();
+	speak("Tell me your guess for how the person died or what happened.");
+	CreationVoiceHandler.postMessage('start');
 	setTimeout(() => {
 		const puzzle = puzzles[currentPuzzleIndex];
 		const prompt = `The puzzle was: "${puzzle}"
 
 The player has made their guess based on asking yes/no questions. Evaluate their reasoning. Are they on the right track? What did they miss? Give a brief response (2 sentences max) that helps them understand the solution better without being dismissive.`;
 
-		R1.callLLM({
-			prompt,
-			onSuccess: (response) => {
-				R1.textToSpeech(response);
-				setTimeout(() => {
-					currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
-					displayPuzzle();
-				}, 3000);
-			}
-		});
+		_pendingLLMAction = "guess";
+		window.creation.sendMessage({ type: 'llm', content: prompt });
 	}, 4000);
 }
 
@@ -182,6 +167,24 @@ window.onPluginMessage = function(e) {
 		guess();
 	} else if (e.type === "scrollDown") {
 		next();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const response = e.data ? (e.data.text || e.data.content || '') : (e.text || e.content || '');
+		if (!response) return;
+		if (_pendingLLMAction === "question") {
+			_pendingLLMAction = null;
+			questionCount++;
+			conversationHistory.push({ role: "Assistant", text: response });
+			document.getElementById("status").textContent = `Puzzle ${currentPuzzleIndex + 1}/${puzzles.length} | Q: ${questionCount}`;
+			speak(response);
+			R1.blinkLED({ color: "blue", duration: 800 });
+		} else if (_pendingLLMAction === "guess") {
+			_pendingLLMAction = null;
+			speak(response);
+			setTimeout(() => {
+				currentPuzzleIndex = (currentPuzzleIndex + 1) % puzzles.length;
+				displayPuzzle();
+			}, 3000);
+		}
 	}
 };
 

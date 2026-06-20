@@ -63,21 +63,73 @@ async function serveFile(res, fsPath, inject) {
   send(res, 200, MIME[ext] || "application/octet-stream", await readFile(fsPath));
 }
 
+const LLM_URL   = process.env.EMULATOR_LLM_URL      || "http://localhost:11500/v1";
+const LLM_MODEL = process.env.EMULATOR_LLM_MODEL    || process.env.DEFAULT_LLM_MODEL || "qwen3:14b";
+const VIS_MODEL = process.env.EMULATOR_VISION_MODEL || LLM_MODEL;
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", c => { data += c; });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
+}
+
+async function handleLLM(req, res) {
+  res.setHeader("access-control-allow-origin", "*");
+  let payload;
+  try {
+    payload = JSON.parse(await readBody(req));
+  } catch (e) {
+    return send(res, 400, "application/json", JSON.stringify({ error: "bad json: " + e.message }));
+  }
+  const prompt   = payload.prompt || payload.message || "";
+  const model    = payload.image ? VIS_MODEL : LLM_MODEL;
+  const messages = [];
+  if (payload.system) messages.push({ role: "system", content: payload.system });
+  if (payload.image) {
+    messages.push({ role: "user", content: [
+      { type: "text", text: prompt || "What do you see in this image?" },
+      { type: "image_url", image_url: { url: payload.image } },
+    ]});
+  } else {
+    messages.push({ role: "user", content: prompt });
+  }
+  try {
+    const r = await fetch(`${LLM_URL}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model, messages, max_tokens: payload.max_tokens || 500, temperature: 0.7 }),
+    });
+    const data   = await r.json();
+    const result = data.choices?.[0]?.message?.content ?? data.error?.message ?? "(no response)";
+    return send(res, 200, "application/json;charset=utf-8", JSON.stringify({ result }));
+  } catch (err) {
+    return send(res, 503, "application/json", JSON.stringify({ error: String(err.message) }));
+  }
+}
+
+async function handleStatic(res, p) {
+  let fsPath = normalize(join(ROOT, p));
+  if (fsPath !== ROOT && !fsPath.startsWith(ROOT + sep)) return send(res, 403, "text/plain", "forbidden");
+  if (existsSync(fsPath) && (await stat(fsPath)).isDirectory()) fsPath = join(fsPath, "index.html");
+  if (!existsSync(fsPath)) return send(res, 404, "text/plain", "not found: " + p);
+  return serveFile(res, fsPath, fsPath.toLowerCase().endsWith("index.html"));
+}
+
 const server = createServer(async (req, res) => {
   try {
     const p = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-
-    if (p === "/") return serveFile(res, join(HERE, "emulator.html"), false);
+    if (p === "/")                return serveFile(res, join(HERE, "emulator.html"), false);
     if (p === "/__r1emu/bridge.js") return serveFile(res, join(HERE, "bridge.js"), false);
-    if (p === "/__r1emu/apps")
-      return send(res, 200, "application/json;charset=utf-8", JSON.stringify(await listApps()));
-
-    let fsPath = normalize(join(ROOT, p));
-    if (fsPath !== ROOT && !fsPath.startsWith(ROOT + sep)) return send(res, 403, "text/plain", "forbidden");
-    if (existsSync(fsPath) && (await stat(fsPath)).isDirectory()) fsPath = join(fsPath, "index.html");
-    if (!existsSync(fsPath)) return send(res, 404, "text/plain", "not found: " + p);
-
-    return serveFile(res, fsPath, fsPath.toLowerCase().endsWith("index.html"));
+    if (p === "/__r1emu/apps")    return send(res, 200, "application/json;charset=utf-8", JSON.stringify(await listApps()));
+    if (p === "/__r1emu/llm" && req.method === "POST")    return handleLLM(req, res);
+    if (p === "/__r1emu/llm" && req.method === "OPTIONS") {
+      res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" });
+      return res.end();
+    }
+    return handleStatic(res, p);
   } catch (err) {
     send(res, 500, "text/plain", String(err && err.stack ? err.stack : err));
   }

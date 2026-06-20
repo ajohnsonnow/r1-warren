@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Time Value</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
 		h1 { font-size: 15px; font-weight: 600; color: #a78bfa; margin-bottom: 6px; }
 		#hourly { font-size: 12px; background: #2a2a4e; padding: 6px; border-radius: 3px; margin: 4px 0; color: #4ade80; }
@@ -43,6 +43,7 @@
 			"use strict";
 
 			let hourlyRate = parseFloat(R1.storageGet('hourlyRate') || '0');
+			let _pendingSTTAction = null;
 			const scenarios = [
 				{ time: 2, task: 'commuting', savings: 30 },
 				{ time: 4, task: 'laundry', savings: 30 },
@@ -58,14 +59,14 @@
 					R1.storageSet('hourlyRate', hourlyRate.toString());
 					document.getElementById('hourly').innerHTML =
 						`Your time value: <strong>$${hourlyRate.toFixed(2)}/hour</strong>`;
-					R1.speechSynthesize(`Set hourly rate to $${hourlyRate.toFixed(2)}`);
+					speak(`Set hourly rate to $${hourlyRate.toFixed(2)}`);
 					R1.blinkLED('purple', 300);
 				}
 			}
 
 			function analyzeTradeoff(text) {
 				if (hourlyRate === 0) {
-					R1.speechSynthesize('Set your hourly rate first');
+					speak('Set your hourly rate first');
 					return;
 				}
 
@@ -73,7 +74,7 @@
 				const costMatch = text.match(/\$?([\d.]+)/);
 
 				if (!timeMatch || !costMatch) {
-					R1.speechSynthesize('Say: 2 hours cleaning or a 50 dollar cleaning service');
+					speak('Say: 2 hours cleaning or a 50 dollar cleaning service');
 					return;
 				}
 
@@ -93,13 +94,13 @@
 				document.getElementById('tradeoff').innerHTML =
 					`${hours}h of work = $${timeValue.toFixed(2)}<br>Service costs $${cost.toFixed(2)}`;
 				document.getElementById('recommendation').textContent = recommendation;
-				R1.speechSynthesize(recommendation);
+				speak(recommendation);
 				R1.blinkLED('purple', 400);
 			}
 
 			function showScenarios() {
 				if (hourlyRate === 0) {
-					R1.speechSynthesize('Set your hourly rate first');
+					speak('Set your hourly rate first');
 					return;
 				}
 
@@ -109,26 +110,37 @@
 					return `${s.task}: ${shouldHire ? 'hire' : 'do it'}`;
 				}).join('. ');
 
-				R1.speechSynthesize(scenarioList);
+				speak(scenarioList);
+			}
+
+			function startSTT(action) {
+				_pendingSTTAction = action;
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function init() {
 				document.getElementById('setRate').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						parseRate(text);
-					});
+					startSTT((text) => parseRate(text));
 				});
 
 				document.getElementById('analyzeBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						analyzeTradeoff(text);
-					});
+					startSTT((text) => analyzeTradeoff(text));
 				});
 
 				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
+					const data = e.detail || {};
+					const msg = data.message || '';
+
+					if (data.type === 'sttEnded') {
+						if (_pendingSTTAction) {
+							_pendingSTTAction(data.transcript || '');
+							_pendingSTTAction = null;
+						}
+						return;
+					}
+
 					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => parseRate(text));
+						startSTT((text) => parseRate(text));
 					} else if (msg.includes('scrollDown')) {
 						showScenarios();
 					}
@@ -139,7 +151,7 @@
 						`Your time value: <strong>$${hourlyRate.toFixed(2)}/hour</strong>`;
 				}
 
-				R1.speechSynthesize('Say your hourly rate. For example: 50 dollars per hour');
+				speak('Say your hourly rate. For example: 50 dollars per hour');
 			}
 
 			init();

@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Philosophy Duel</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
 		html, body {
-			width: 240px;
-			height: 282px;
+			width: 100%;
+			height: 100vh;
 			overflow: hidden;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			background: #0f0f1f;
@@ -118,6 +118,8 @@ let currentTopic = "existence";
 let selectingPhilosophers = true;
 let selectedCount = 0;
 let debateHistory = [];
+let _pendingLLMAction = null;
+let _pendingThirdName = null;
 
 function loadHistory() {
 	const stored = R1.storageGet("philosophyDuels");
@@ -182,7 +184,7 @@ function selectOrStart() {
 	}
 }
 
-async function startDebate() {
+function startDebate() {
 	const p1 = philosophers[philosopher1Index];
 	const p2 = philosophers[philosopher2Index];
 
@@ -196,19 +198,13 @@ ${p2}: [their response]
 
 And so on.`;
 
-	R1.callLLM({
-		prompt,
-		onSuccess: (response) => {
-			document.getElementById("setup").textContent = response;
-			R1.textToSpeech(response.replace(/\n/g, " "));
-			R1.blinkLED({ color: "purple", duration: 3000 });
-		}
-	});
+	_pendingLLMAction = "debate";
+	window.creation.sendMessage({ type: 'llm', content: prompt });
 }
 
 function commentFromThird() {
 	if (selectingPhilosophers) {
-		R1.textToSpeech("Finish selecting philosophers first.");
+		speak("Finish selecting philosophers first.");
 		return;
 	}
 
@@ -219,12 +215,9 @@ function commentFromThird() {
 
 	const prompt = `${p1} and ${p2} just debated ${currentTopic}. Now ${third} offers a third perspective. What would ${third} say to bridge, challenge, or reframe their debate? Keep it to 2-3 sentences in their philosophical voice.`;
 
-	R1.callLLM({
-		prompt,
-		onSuccess: (response) => {
-			R1.textToSpeech(`${third} says: ${response}`);
-		}
-	});
+	_pendingLLMAction = "third";
+	_pendingThirdName = third;
+	window.creation.sendMessage({ type: 'llm', content: prompt });
 }
 
 window.onPluginMessage = function(e) {
@@ -236,6 +229,20 @@ window.onPluginMessage = function(e) {
 		prevPhilosopher();
 	} else if (e.type === "doubleSideClick") {
 		commentFromThird();
+	} else if (e.type === "llmResponse" || e.type === "message") {
+		const response = e.data ? (e.data.text || e.data.content || '') : (e.text || e.content || '');
+		if (!response) return;
+		if (_pendingLLMAction === "debate") {
+			_pendingLLMAction = null;
+			document.getElementById("setup").textContent = response;
+			speak(response.replaceAll("\n", " "));
+			R1.blinkLED({ color: "purple", duration: 3000 });
+		} else if (_pendingLLMAction === "third") {
+			const name = _pendingThirdName;
+			_pendingLLMAction = null;
+			_pendingThirdName = null;
+			speak(`${name} says: ${response}`);
+		}
 	}
 };
 

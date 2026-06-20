@@ -2,11 +2,11 @@
 <html>
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=240, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Email Master</title>
 	<style>
 		* { margin: 0; padding: 0; box-sizing: border-box; }
-		body { width: 240px; height: 282px; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+		body { width: 100%; height: 100vh; overflow: hidden; background: #1a1a2e; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 		#screen { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center; }
 		h1 { font-size: 15px; font-weight: 600; color: #ec4899; margin-bottom: 6px; }
 		#email { font-size: 10px; background: #2a2a4e; padding: 8px; border-radius: 3px; margin: 6px 0; color: #e0e0e0; max-height: 120px; overflow-y: auto; text-align: left; line-height: 1.3; min-height: 50px; }
@@ -41,7 +41,8 @@
 			"use strict";
 
 			let currentEmail = '';
-			let templates = JSON.parse(R1.storageGet('emailTemplates') || '[]');
+			let templates = JSON.parse(localStorage.getItem('emailTemplates') || '[]');
+			let _pendingSTTAction = null;
 
 			function generateEmail(description) {
 				const prompts = {
@@ -105,13 +106,12 @@ Best regards,
 				currentEmail = templates_data[type];
 				document.getElementById('email').textContent = currentEmail;
 				document.getElementById('status').textContent = 'Full email generated. Edit placeholders.';
-				R1.speechSynthesize('Email drafted. Review and customize the placeholders.');
-				R1.blinkLED('pink', 300);
+				speak('Email drafted. Review and customize the placeholders.');
 			}
 
 			function makeCompact() {
 				if (!currentEmail) {
-					R1.speechSynthesize('Write an email first');
+					speak('Write an email first');
 					return;
 				}
 
@@ -120,13 +120,12 @@ Best regards,
 				currentEmail = compact;
 				document.getElementById('email').textContent = currentEmail;
 				document.getElementById('status').textContent = 'Compact version ready';
-				R1.speechSynthesize('Email condensed to essential points.');
-				R1.blinkLED('pink', 300);
+				speak('Email condensed to essential points.');
 			}
 
 			function saveTemplate() {
 				if (!currentEmail) {
-					R1.speechSynthesize('Create an email first');
+					speak('Create an email first');
 					return;
 				}
 
@@ -136,29 +135,34 @@ Best regards,
 					date: new Date().toLocaleDateString()
 				});
 
-				R1.storageSet('emailTemplates', JSON.stringify(templates));
-				R1.speechSynthesize('Template saved for later use');
-				R1.blinkLED('green', 400);
+				localStorage.setItem('emailTemplates', JSON.stringify(templates));
+				speak('Template saved for later use');
+			}
+
+			function startSTT(onText) {
+				_pendingSTTAction = onText;
+				CreationVoiceHandler.postMessage('start');
 			}
 
 			function init() {
 				document.getElementById('writeBtn').addEventListener('click', () => {
-					R1.speechRecognize((text) => {
-						generateEmail(text);
-					});
+					startSTT((text) => generateEmail(text));
 				});
 
 				document.getElementById('compactBtn').addEventListener('click', makeCompact);
 				document.getElementById('saveBtn').addEventListener('click', saveTemplate);
 
-				window.onPluginMessage = (e) => {
-					const msg = e.detail?.message || '';
-					if (msg.includes('sideClick')) {
-						R1.speechRecognize((text) => generateEmail(text));
+				globalThis.onPluginMessage = function(data) {
+					if (!data) return;
+					if (data.type === 'sttEnded') {
+						const transcript = (data.transcript || '').trim();
+						if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
+					} else if (data.type === 'sideClick') {
+						startSTT((text) => generateEmail(text));
 					}
 				};
 
-				R1.speechSynthesize('Tell me what you need to say. For example: email my boss asking for a raise.');
+				speak('Tell me what you need to say. For example: email my boss asking for a raise.');
 			}
 
 			init();
