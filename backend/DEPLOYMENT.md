@@ -192,7 +192,7 @@ Then start with gunicorn (for production stability):
 
 ```bash
 pip install gunicorn
-gunicorn -w 4 -b 127.0.0.1:7001 main:app --timeout 120 &
+gunicorn -w 1 -b 127.0.0.1:7001 main:app --timeout 120 &  # IMPORTANT: Do not increase. Rate-limiter, replay cache, and job queue are in-memory.
 ```
 
 Start the Cloudflare Tunnel:

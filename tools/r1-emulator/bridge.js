@@ -65,7 +65,7 @@
   patchAEL(document);
 
   // Fidelity guard: the real R1 WebView CRASHES ~3s after preventDefault() on a touch/pointer event
-  // (docs/KNOWLEDGEBASE/BRIDGE-SCHEMAS.md, COMMUNITY-TIPS.md). A desktop browser does NOT — so an app
+  // (docs/KNOWLEDGEBASE/BRIDGE-SCHEMAS.md). A desktop browser does NOT — so an app
   // that does this passes here but dies on-device. Warn loudly the first time.
   var _pd = Event.prototype.preventDefault;
   Event.prototype.preventDefault = function () {

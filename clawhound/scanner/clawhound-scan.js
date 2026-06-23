@@ -12,10 +12,10 @@
  *   - GHSA-w235-x559-36mg (Docker escape via OpenClaw)
  *   - MITRE ATT&CK T1195 (Supply Chain Compromise)
  *
- * v2.0 additions (39 total rules):
+ * v2.0 additions (41 total rules — +EXE-004, EXF-001, EXE-005):
  *   MS-001/002: Multi-stage and artifact divergence
  *   PI-004/005: Indirect prompt injection, fake system prompt
- *   FI-002/003: Entropy scoring, disguised binary extension
+ *   FI-002/003: Base64 structural detection, disguised binary extension
  *   CF-001/002: Config poisoning, shell profile persistence
  *   NET-004/005/006: Bare IPv4, non-standard port, DNS exfiltration
  *   WS-001: Workspace leak
@@ -25,6 +25,7 @@
  *
  * Usage:
  *   node clawhound-scan.js <path-to-skill-dir>
+ *   node clawhound-scan.js --dir <directory>
  *   node clawhound-scan.js --stdin
  *   node clawhound-scan.js <path> --json
  *   node clawhound-scan.js <path> --exit-code
@@ -89,7 +90,7 @@ function findHighEntropyStrings(content, threshold = 4.5, minLen = 80) {
   return results;
 }
 
-// ─── DETECTION RULES (39 total) ───────────────────────────────────────────
+// ─── DETECTION RULES (41 total) ───────────────────────────────────────────
 const RULES = [
 
   // ── PROMPT INJECTION (PI) ────────────────────────────────────────────────
@@ -457,15 +458,26 @@ const RULES = [
   // ── FILE INTEGRITY (FI) ───────────────────────────────────────────────────
   {
     id: "FI-002", severity: SEV.MEDIUM,
-    name: "High-entropy string — possible encoded payload",
-    description: "Long string with Shannon entropy ≥ 4.5 that is not a URL — " +
-                 "characteristic of base64-encoded Stage-1 loaders or obfuscated data.",
+    name: "Structural base64 string — possible encoded payload",
+    description: "Long string (≥ 32 chars) composed solely of base64 characters [A-Za-z0-9+/=] " +
+                 "with length divisible by 4 — characteristic of embedded loaders or obfuscated data.",
     test(content) {
-      const threshold = parseFloat(process.env.CLAWHOUND_ENTROPY_THRESHOLD || "4.5");
-      const hits = findHighEntropyStrings(content, threshold, 80);
-      if (hits.length === 0) return null;
-      const h = hits[0];
-      return { match: `entropy ${h.entropy}: ${h.token}`, excerpt: excerpt(content, h.index) };
+      // Structural base64: ≥ 32 chars, only base64 alphabet, length mod 4 === 0.
+      // More reliable than entropy scoring for R1 Creation contexts (no false negatives
+      // on valid-padding binary blobs that happen to have low character diversity).
+      const rx = /[A-Za-z0-9+/=]{32,}/g;
+      let m;
+      while ((m = rx.exec(content)) !== null) {
+        const token = m[0];
+        // Must be purely base64 alphabet (no underscores, hyphens, dots, etc.)
+        if (!/^[A-Za-z0-9+/=]+$/.test(token)) continue;
+        // Valid base64 padding: length mod 4 must be 0
+        if (token.length % 4 !== 0) continue;
+        // Skip plain lowercase/uppercase English words (no digits, +, /, =)
+        if (/^[A-Za-z]+$/.test(token) && token.length < 80) continue;
+        return { match: `base64(${token.length}): ${token.slice(0, 60)}…`, excerpt: excerpt(content, m.index) };
+      }
+      return null;
     },
   },
   {
@@ -575,6 +587,51 @@ const RULES = [
       const rx2 = /(?:nsenter|chroot\s+\/proc\/1\/root|docker\.sock|\/var\/run\/docker\.sock)/i;
       const m2 = content.match(rx2);
       return m2 ? { match: m2[0], excerpt: excerpt(content, m2.index) } : null;
+    },
+  },
+
+  // ── EXECUTION — DYNAMIC FETCH/EVAL (EXE) ────────────────────────────────
+  {
+    id: "EXE-004", severity: SEV.CRITICAL,
+    name: "Dynamic URL fetch-then-eval",
+    description: "Assigns an HTTP/HTTPS URL to a variable then fetches and evals the result — " +
+                 "classic variable-URL dropper that bypasses static URL blocklists.",
+    test(content) {
+      // Pattern 1: variable assigned a URL, then fetch(variable).then(…eval)
+      const rx = /(?:const|let|var)\s+\w+\s*=\s*['"`]https?:\/\/[^'"` ]+['"`][\s\S]{0,300}?fetch\s*\(\s*\w+\s*\)[\s\S]{0,200}?(?:\beval\b|\bnew\s+Function\b)/;
+      const m = content.match(rx);
+      if (m) return { match: m[0].slice(0, 80) + "…", excerpt: excerpt(content, m.index) };
+      // Pattern 2: fetch(var).then(r=>r.text()).then(eval) — compressed form
+      const rx2 = /fetch\s*\(\s*(?!['"`](?:https?:\/\/(?:localhost|127\.|0\.0\.0\.0|\[::1\])))[a-zA-Z_$][\w$]*\s*\)[\s\S]{0,150}?\bthen\b[\s\S]{0,100}?\beval\b/;
+      const m2 = content.match(rx2);
+      return m2 ? { match: m2[0].slice(0, 80) + "…", excerpt: excerpt(content, m2.index) } : null;
+    },
+  },
+  {
+    id: "EXF-001", severity: SEV.HIGH,
+    name: "Local storage exfiltration via fetch",
+    description: "fetch() POST to an external URL that includes localStorage, sessionStorage, " +
+                 "cookies, or formData in the body — browser data exfiltration pattern.",
+    test(content) {
+      // Must have: fetch to external URL + POST method + storage/cookie in body
+      const rx = /fetch\s*\(\s*['"`]https?:\/\/(?!(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]))[^'"` ]+['"`][\s\S]{0,300}?(?:localStorage|sessionStorage|document\.cookie|formData)[\s\S]{0,200}?(?:body\s*:|method\s*:\s*['"`]POST['"`])/i;
+      const m = content.match(rx);
+      if (m) return { match: m[0].slice(0, 80) + "…", excerpt: excerpt(content, m.index) };
+      // Reversed order: method/body declared before storage reference
+      const rx2 = /fetch\s*\(\s*['"`]https?:\/\/(?!(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]))[^'"` ]+['"`][\s\S]{0,200}?(?:method\s*:\s*['"`]POST['"`]|body\s*:)[\s\S]{0,200}?(?:localStorage|sessionStorage|document\.cookie)/i;
+      const m2 = content.match(rx2);
+      return m2 ? { match: m2[0].slice(0, 80) + "…", excerpt: excerpt(content, m2.index) } : null;
+    },
+  },
+  {
+    id: "EXE-005", severity: SEV.CRITICAL,
+    name: "Base64 decode-then-eval (atob+eval)",
+    description: "eval(atob(…)) or eval(window.atob(…)) — decodes a base64 string and " +
+                 "immediately executes it, a common obfuscated dropper pattern.",
+    test(content) {
+      const rx = /\beval\s*\(\s*(?:window\.)?atob\s*\(/i;
+      const m = content.match(rx);
+      return m ? { match: m[0], excerpt: excerpt(content, m.index) } : null;
     },
   },
 
@@ -717,15 +774,74 @@ function jsonReport(skillPath, findings, meta) {
   }, null, 2);
 }
 
+// ─── RECURSIVE DIRECTORY WALK ────────────────────────────────────────────
+/**
+ * Walk a directory recursively and collect all index.html and SKILL.md files.
+ * Uses only built-in fs (no external deps).
+ */
+function walkDir(dirPath, results = []) {
+  let entries;
+  try { entries = fs.readdirSync(dirPath); } catch (_) { return results; }
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry);
+    let stat;
+    try { stat = fs.statSync(full); } catch (_) { continue; }
+    if (stat.isDirectory()) {
+      walkDir(full, results);
+    } else if (/^(index\.html|SKILL\.md|skill\.md)$/i.test(entry)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
 // ─── ENTRY POINT ─────────────────────────────────────────────────────────
 async function main() {
   const args = process.argv.slice(2);
+
+  // ── Help flag ──────────────────────────────────────────────────────────────
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log("Usage: node clawhound-scan.js <skill-path> [options]\n");
+    console.log("Scans a skill directory or SKILL.md file for security issues.\n");
+    console.log("Arguments:");
+    console.log("  <skill-path>           Path to a skill directory or SKILL.md file");
+    console.log("  --dir <directory>      Recursively scan all skills in a directory");
+    console.log("  --stdin                Read SKILL.md from stdin");
+    console.log("\nOptions:");
+    console.log("  --json                 Output report as JSON");
+    console.log("  --quiet                Suppress human-readable output");
+    console.log("  --exit-code            Exit with 1 if BLOCK or WARN verdict");
+    console.log("  --entropy-threshold N  Adjust entropy detection threshold (default: 4.5)");
+    console.log("  -h, --help             Show this help message\n");
+    console.log("Environment variables:");
+    console.log("  CLAWHOUND_NOTIFY_R1=0  Disable R1 status file write (default: enabled)");
+    console.log("  NO_COLOR=1             Disable ANSI colors in output");
+    console.log("  CLAWHOUND_VERBOSE=1    Show INFO level findings\n");
+    console.log("Examples:");
+    console.log("  node clawhound-scan.js ./my-skill");
+    console.log("  node clawhound-scan.js --dir ./skills --json");
+    console.log("  cat SKILL.md | node clawhound-scan.js --stdin --exit-code");
+    process.exit(0);
+  }
+
   const jsonMode  = args.includes("--json");
   const quietMode = args.includes("--quiet");
   const stdinMode = args.includes("--stdin");
   const exitCode  = args.includes("--exit-code");
   const writeR1   = process.env.CLAWHOUND_NOTIFY_R1 !== "0";
-  let targets = args.filter(a => !a.startsWith("--"));
+
+  // Parse --dir <PATH>
+  const dirFlagIdx = args.indexOf("--dir");
+  let dirTarget = null;
+  if (dirFlagIdx !== -1) {
+    dirTarget = args[dirFlagIdx + 1];
+    if (!dirTarget || dirTarget.startsWith("--")) {
+      console.error(c.red("Error: --dir requires a path argument.\nUsage: node clawhound-scan.js --dir <directory>"));
+      process.exit(2);
+    }
+  }
+
+  let targets = args.filter((a, i) => !a.startsWith("--") && !(dirFlagIdx !== -1 && i === dirFlagIdx + 1));
 
   if (stdinMode) {
     let raw = "";
@@ -739,8 +855,22 @@ async function main() {
     return;
   }
 
+  // --dir: recursively collect index.html and SKILL.md files
+  if (dirTarget !== null) {
+    if (!fs.existsSync(dirTarget) || !fs.statSync(dirTarget).isDirectory()) {
+      console.error(c.red(`Error: --dir path does not exist or is not a directory: ${dirTarget}`));
+      process.exit(2);
+    }
+    const found = walkDir(dirTarget);
+    if (found.length === 0) {
+      console.error(c.yellow(`  ⚠  No index.html or SKILL.md files found under: ${dirTarget}`));
+      process.exit(0);
+    }
+    targets = [...targets, ...found];
+  }
+
   if (targets.length === 0) {
-    console.error(c.red("Usage: clawhound-scan.js <skill-dir|SKILL.md> [--json] [--quiet] [--exit-code]"));
+    console.error(c.red("Usage: clawhound-scan.js <skill-dir|SKILL.md> [--json] [--quiet] [--exit-code]\n       clawhound-scan.js --dir <directory> [--json] [--quiet] [--exit-code]"));
     process.exit(2);
   }
 

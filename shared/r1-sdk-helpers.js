@@ -225,14 +225,32 @@ function onFlatChange(onFlat, onLift, { threshold = 2 } = {}) {
  * @returns Promise<string> - LLM response text
  */
 async function sendToLLM(text, { speak = true, systemPrompt } = {}) {
-  if (!window.creation?.sendMessage) {
-    console.warn("R1 SDK: creation.sendMessage not available");
-    return "";
-  }
-  const payload = { message: text, wantsR1Response: speak };
+  const payload = { message: text, useLLM: true, wantsR1Response: speak };
   if (systemPrompt) payload.systemPrompt = systemPrompt;
-  const response = await window.creation.sendMessage(payload);
-  return response?.content ?? response?.text ?? String(response ?? "");
+
+  if (typeof PluginMessageHandler !== "undefined") {
+    return new Promise((resolve) => {
+      const handler = (evt) => {
+        window.removeEventListener("onPluginMessage", handler);
+        try {
+          const outer = JSON.parse(evt.data ?? "{}");
+          const inner = (typeof outer.data === "string") ? JSON.parse(outer.data) : (outer.data ?? outer);
+          resolve(inner?.message ?? outer?.message ?? "");
+        } catch (e) { console.warn("R1 LLM: response parse error", e); resolve(""); }
+      };
+      window.addEventListener("onPluginMessage", handler);
+      PluginMessageHandler.postMessage(JSON.stringify(payload));
+    });
+  }
+
+  // Emulator fallback
+  if (window.creation?.sendMessage) {
+    const response = await window.creation.sendMessage({ message: text, wantsR1Response: speak, ...(systemPrompt ? { systemPrompt } : {}) });
+    return response?.content ?? response?.text ?? String(response ?? "");
+  }
+
+  console.warn("R1 SDK: no LLM bridge available");
+  return "";
 }
 
 /**
@@ -240,11 +258,12 @@ async function sendToLLM(text, { speak = true, systemPrompt } = {}) {
  * @param {string} text
  */
 async function speak(text) {
-  if (window.creation?.speak) {
-    await window.creation.speak(text);
-  } else {
-    await sendToLLM(`Say exactly: "${text}"`, { speak: true });
+  if (typeof PluginMessageHandler !== "undefined") {
+    PluginMessageHandler.postMessage(JSON.stringify({ message: text, useLLM: false, wantsR1Response: true }));
+    return;
   }
+  if (window.creation?.speak) { await window.creation.speak(text); return; }
+  await window.creation?.sendMessage?.({ message: text, wantsR1Response: true });
 }
 
 // ─── PERSISTENT STORAGE ────────────────────────────────────────────────────
@@ -260,7 +279,7 @@ async function storageGet(key) {
     const raw = await window.creationStorage?.plain?.getItem(key);
     if (!raw) return null;
     return JSON.parse(atob(raw));
-  } catch (_) { return null; }
+  } catch (e) { console.warn("R1 storage: read error", e); return null; }
 }
 
 /**
@@ -306,7 +325,7 @@ async function secureSet(key, value) {
   try {
     await window.creationStorage?.secure?.setItem(key, btoa(JSON.stringify(value)));
     return true;
-  } catch (_) { return false; }
+  } catch (e) { console.warn("R1 storage: secure write error", e); return false; }
 }
 
 // ─── LED / VISUAL FEEDBACK ────────────────────────────────────────────────
@@ -330,7 +349,16 @@ function setLED(color, { pulseMs } = {}) {
   }
 }
 
-/** Blink LED at interval */
+/**
+ * Returns true if the user has requested reduced motion.
+ * Check this before starting rAF loops or CSS animations in JS.
+ * @returns {boolean}
+ */
+function prefersReducedMotion() {
+  return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+/** Blink LED at interval — check prefersReducedMotion() before calling if motion is decorative */
 function blinkLED(color, { intervalMs = 500, count = 4 } = {}) {
   let i = 0;
   const t = setInterval(() => {
@@ -437,7 +465,7 @@ async function ocSend(skill, command, params = {}) {
     command,
     params,
     status:  "pending",
-  }, false);
+  });
 }
 
 /**
@@ -477,9 +505,10 @@ if (typeof module !== "undefined" && module.exports) {
     setLED, blinkLED, LED_COLORS,
     R1_W, R1_H, clamp, formatTime, truncate,
     countdown, ocSend, ocReceive,
+    prefersReducedMotion,
   };
 } else {
-  window.R1 = {
+  globalThis.R1 = {
     onPTT, offPTT, onScroll, offScroll, onDoublePTT, onSwipe,
     onBackHome, onRotate, exitCreation,
     startAccel, stopAccel, onShake, onTilt, onFlatChange,
@@ -489,5 +518,6 @@ if (typeof module !== "undefined" && module.exports) {
     setLED, blinkLED, LED_COLORS,
     R1_W, R1_H, clamp, formatTime, truncate,
     countdown, ocSend, ocReceive,
+    prefersReducedMotion,
   };
 }

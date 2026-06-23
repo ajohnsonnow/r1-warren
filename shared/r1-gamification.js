@@ -13,17 +13,23 @@
     ScoreTracker: class {
       constructor(appId) {
         this.appId = appId;
-        this.scores = R1.storageGet(`${appId}:scores`) ? JSON.parse(R1.storageGet(`${appId}:scores`)) : [];
+        this.scores = [];
       }
 
-      addScore(score, metadata = {}) {
+      async load() {
+        const raw = await R1.storageGet(`${this.appId}:scores`);
+        this.scores = raw ?? [];
+        return this;
+      }
+
+      async addScore(score, metadata = {}) {
         const entry = {
           score,
           timestamp: Date.now(),
           ...metadata
         };
         this.scores.push(entry);
-        R1.storageSet(`${this.appId}:scores`, JSON.stringify(this.scores));
+        await R1.storageSet(`${this.appId}:scores`, this.scores);
         return entry;
       }
 
@@ -78,16 +84,22 @@
     AchievementTracker: class {
       constructor(appId) {
         this.appId = appId;
-        this.achievements = R1.storageGet(`${appId}:achievements`) ? JSON.parse(R1.storageGet(`${appId}:achievements`)) : {};
+        this.achievements = {};
       }
 
-      unlock(achievementId, metadata = {}) {
+      async load() {
+        const raw = await R1.storageGet(`${this.appId}:achievements`);
+        this.achievements = raw ?? {};
+        return this;
+      }
+
+      async unlock(achievementId, metadata = {}) {
         if (!this.achievements[achievementId]) {
           this.achievements[achievementId] = {
             unlockedAt: Date.now(),
             ...metadata
           };
-          R1.storageSet(`${this.appId}:achievements`, JSON.stringify(this.achievements));
+          await R1.storageSet(`${this.appId}:achievements`, this.achievements);
           return true;
         }
         return false;
@@ -108,12 +120,19 @@
     StreakTracker: class {
       constructor(appId) {
         this.appId = appId;
-        const data = R1.storageGet(`${appId}:streak`) ? JSON.parse(R1.storageGet(`${appId}:streak`)) : { count: 0, lastDate: null };
-        this.count = data.count;
-        this.lastDate = data.lastDate;
+        this.count = 0;
+        this.lastDate = null;
       }
 
-      updateStreak() {
+      async load() {
+        const raw = await R1.storageGet(`${this.appId}:streak`);
+        const data = raw ?? { count: 0, lastDate: null };
+        this.count = data.count;
+        this.lastDate = data.lastDate;
+        return this;
+      }
+
+      async updateStreak() {
         const today = new Date().toDateString();
         const last = this.lastDate ? new Date(this.lastDate).toDateString() : null;
 
@@ -131,7 +150,7 @@
         }
 
         this.lastDate = new Date().toISOString();
-        R1.storageSet(`${this.appId}:streak`, JSON.stringify({ count: this.count, lastDate: this.lastDate }));
+        await R1.storageSet(`${this.appId}:streak`, { count: this.count, lastDate: this.lastDate });
         return this.count;
       }
 

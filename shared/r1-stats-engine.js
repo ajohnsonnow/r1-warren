@@ -42,7 +42,6 @@
  *
  * Rarity values: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
  *
- * Attribution footer: structuredforgrowth.com | Built by Anth
  */
 
 "use strict";
@@ -276,8 +275,8 @@ class R1Stats {
       // ── FOOTER ──────────────────────────────────────────────────────────
       `<div style="flex-shrink:0;background:#05060e;border-top:1px solid #0d0f1e;` +
            `padding:4px 10px;display:flex;align-items:center;justify-content:space-between">` +
-        `<span style="font-size:9px;color:#24263a;font-weight:600">structuredforgrowth.com</span>` +
-        `<span style="font-size:9px;color:#24263a">Built by Anth${vStr ? ' · ' + vStr : ''}</span>` +
+        `<span style="font-size:9px;color:#24263a;font-weight:600">r1warren.dev</span>` +
+        `<span style="font-size:9px;color:#24263a">${vStr ? 'v' + vStr : ''}</span>` +
       `</div>`;
   }
 
