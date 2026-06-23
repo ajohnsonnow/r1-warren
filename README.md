@@ -1,6 +1,6 @@
 # r1-warren
 
-**A community warren of 668 Creations for the Rabbit R1 AI handheld — self-contained web apps, games, and tools — plus ClawHound, the first open-source security scanner for the R1 Creations SDK.**
+**A community warren of 1000+ Creations for the Rabbit R1 AI handheld — self-contained web apps, games, and tools — plus ClawHound, the first open-source security scanner for the R1 Creations SDK.** (For the current exact count, see [CATALOG.md](CATALOG.md).)
 
 Every Creation is free to install. Apps are sustained by an optional on-device tip jar and "bring-your-own-compute" personal backends — never per-task pricing. This is the largest known open-source library of R1 Creations.
 
@@ -99,7 +99,7 @@ Creations ship with two shared, zero-config drop-in systems. Both auto-enable th
 
 ## Image Generation Suite
 
-Eight Creations turn the R1 into a voice-driven image studio. Each speaks a prompt to a FLUX-class image model served by your own [Self-Hosted Backend](#self-hosted-backend) (or any compatible endpoint you point it at).
+Eight Creations turn the R1 into a voice-driven image studio. Each speaks a prompt to a FLUX-class image model served by your own [Self-Hosted Backend](#self-hosted-backend) (or any compatible endpoint you point it at). Requires the optional self-hosted GPU backend — see `backend/DEPLOYMENT.md`. These apps show an error message if no backend is configured.
 
 | App | Description |
 |---|---|
@@ -126,14 +126,14 @@ The **Self-Hosted Backend** ([`backend/`](backend/)) is the optional, self-hoste
 
 ## ClawHound — R1 Security Scanner
 
-ClawHound is a static-analysis scanner for R1 Creations and OpenClaw skills. It ships with 39 detection rules, a live IOC feed, and a real-time threat dashboard Creation.
+ClawHound is a static-analysis scanner for R1 Creations and OpenClaw skills. It ships with 41 detection rules, a curated IOC denylist, and a real-time threat dashboard Creation.
 
 ### What it protects against
 
 - **Credential theft** — hardcoded `accountKey`, tokens, base64-encoded secrets, high-entropy strings
 - **Storage abuse** — `localStorage` misuse (shared across Creations on same origin), cross-skill data exfiltration
 - **Supply chain attacks** — fake OpenClaw skill names used by GhostClaw malware, suspicious postinstall hooks
-- **C2 communication** — outbound fetch to known ClawHavoc command-and-control domains (live IOC feed)
+- **C2 communication** — outbound fetch to known ClawHavoc command-and-control domains (curated static IOC denylist)
 - **Privilege escalation** — skills requesting capabilities beyond declared scope, silent permission grants
 - **Data exfiltration** — PII patterns (SSN, card numbers, health data) leaving the device
 - **Obfuscation** — eval, Function constructor, hex/unicode escape sequences hiding payload code
@@ -155,13 +155,13 @@ Verdict levels: **PASS** (no findings above threshold) | **WARN** (review recomm
 
 ### Live threat dashboard
 
-[`clawhound/r1-dashboard/`](clawhound/r1-dashboard/) is itself a Creation — sideload it to see a real-time threat status display on your R1. It polls the IOC feed and surfaces active indicators.
+[`clawhound/r1-dashboard/`](clawhound/r1-dashboard/) is itself a Creation — sideload it to see threat status on your R1 device. It reads the static IOC feed and surfaces known indicators.
 
 ---
 
 ## App Catalog
 
-All **668** Creations are catalogued — with a one-line description each, grouped by category — in **[CATALOG.md](CATALOG.md)**. On the device itself, the **[gallery-index](gallery-index/)** hub lists every app for browsing by category on the R1.
+All Creations are catalogued — with a one-line description each, grouped by category — in **[CATALOG.md](CATALOG.md)**. On the device itself, the **[gallery-index](gallery-index/)** hub lists every app for browsing by category on the R1.
 
 | Category | Count | Category | Count |
 |---|--:|---|--:|
@@ -272,7 +272,7 @@ Full rule reference: [docs/KNOWLEDGEBASE/CLAWHOUND-RULE-GUIDE.md](docs/KNOWLEDGE
 
 ### IOC feed
 
-`clawhound/scanner/ioc-feed.json` contains the ClawHavoc C2 blocklist — domains, IPs, and OpenClaw skill names associated with known R1 malware campaigns. The feed is versioned. Pull requests with new indicators are welcome; include the source attribution and first-seen date.
+`clawhound/scanner/ioc-feed.json` contains a curated denylist of C2 domains, IPs, and OpenClaw skill names associated with known R1 malware campaigns. This is a static, versioned list maintained by the community. Pull requests with new indicators are welcome; include the source attribution and first-seen date.
 
 ### Contributing rules
 
@@ -285,7 +285,7 @@ Rules live in `clawhound/scanner/clawhound-scan.js` as plain JS objects with `{ 
 | Doc | Contents |
 |---|---|
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Sideload guide, SKILL.md format, OpenClaw setup |
-| [CATALOG.md](CATALOG.md) | Complete catalog of all 668 Creations by category |
+| [CATALOG.md](CATALOG.md) | Complete catalog of all 983 Creations by category |
 | [docs/r1-platform/MONETIZATION.md](docs/r1-platform/MONETIZATION.md) | Monetization model, distribution, and launch playbook |
 | [docs/r1-platform/rabbit-r1-official-reference.md](docs/r1-platform/rabbit-r1-official-reference.md) | Official Rabbit SDK / repo reference |
 | [docs/SPRINT-PLAN.md](docs/SPRINT-PLAN.md) | Sprint history and roadmap |

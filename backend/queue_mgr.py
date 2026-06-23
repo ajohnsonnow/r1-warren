@@ -22,6 +22,8 @@ from enum import Enum
 from typing import Any, Callable, Coroutine, Dict, Optional
 
 import structlog
+from fastapi import HTTPException
+from fastapi.responses import JSONResponse
 
 log = structlog.get_logger()
 
@@ -56,10 +58,15 @@ _queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_MAX_DEPTH)
 
 
 async def submit_job(device_id: str, category: str, handler: Callable) -> str:
-    """Enqueue a job. Returns task_id. Raises 503 if queue is full."""
+    """Enqueue a job. Returns task_id. Raises HTTP 503 if queue is full."""
     if _queue.full():
         log.warning("queue_full", device_id=device_id, category=category)
-        raise RuntimeError(f"Job queue full ({QUEUE_MAX_DEPTH} max). Try again in a moment.")
+        exc = HTTPException(
+            status_code=503,
+            detail="Service temporarily unavailable — queue full. Retry-After: 30",
+            headers={"Retry-After": "30"},
+        )
+        raise exc
 
     task_id = str(uuid.uuid4())
     job = Job(task_id=task_id, device_id=device_id, category=category, handler=handler)
@@ -111,10 +118,29 @@ async def _worker(worker_id: int) -> None:
             _queue.task_done()
 
 
+STALE_RUNNING_SECS = 300  # 5 minutes — jobs stuck in RUNNING longer than this are failed
+
+
+def reap_stale_running() -> int:
+    """Mark jobs stuck in RUNNING state for >5 min as ERROR. Returns count reaped."""
+    cutoff = time.time() - STALE_RUNNING_SECS
+    reaped = []
+    for tid, job in _jobs.items():
+        if job.status == JobStatus.RUNNING and job.started_at > 0 and job.started_at < cutoff:
+            job.status  = JobStatus.ERROR
+            job.error   = "Job timed out (stuck in RUNNING >5 min)"
+            job.done_at = time.time()
+            reaped.append(tid)
+    if reaped:
+        log.warning("reaped_stale_running_jobs", count=len(reaped), task_ids=reaped)
+    return len(reaped)
+
+
 async def _pruner() -> None:
-    """Remove old completed jobs from memory every 10 minutes."""
+    """Remove old completed jobs from memory every 10 minutes; reap stale RUNNING jobs."""
     while True:
         await asyncio.sleep(600)
+        reap_stale_running()
         cutoff = time.time() - RESULT_TTL_SECS
         stale  = [tid for tid, j in _jobs.items()
                   if j.status in (JobStatus.DONE, JobStatus.ERROR) and j.done_at < cutoff]
@@ -128,6 +154,7 @@ async def _pruner() -> None:
 _worker_tasks = []
 
 async def start_workers(count: int = 4) -> None:
+    reap_stale_running()  # clear any jobs that were left RUNNING from a previous crash
     for i in range(count):
         t = asyncio.create_task(_worker(i))
         _worker_tasks.append(t)

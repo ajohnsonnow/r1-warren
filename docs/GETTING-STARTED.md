@@ -51,28 +51,32 @@ Create a file called `index.html`:
   <title>My First Creation</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body {
-      width: 240px; height: 282px;
+    html { height: 100dvh; }
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
       background: #111;
       color: #fff;
       font-family: system-ui, sans-serif;
       font-size: 16px;
-      overflow: hidden;
       /* LED ring — change this color to change the LED */
       border: 5px solid #639922;
     }
-    #display {
+    main {
+      flex: 1;
+      overflow-y: auto;
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 100%;
       text-align: center;
       padding: 12px;
     }
   </style>
 </head>
 <body>
-  <div id="display">Press PTT to speak</div>
+  <main id="display">Press PTT to speak</main>
 
   <script>
     const display = document.getElementById('display');
@@ -177,17 +181,29 @@ Or copy it directly into your project (recommended for production — avoids dep
 
 Key helpers available:
 ```javascript
-onPTT(fn)              // fn() called on PTT press
-offPTT(fn)             // remove PTT listener
-onScroll(up, down)     // fn(delta) on scroll
-startAccel(fn, hz)     // start accelerometer at hz (default 60)
-onShake(fn, threshold) // fn() when shake detected
-speak(text)            // TTS via PluginMessageHandler
-sendToLLM(msg, cb)     // send to LLM, cb(response)
-storageGet(key)        // promise → value or null
-storageSet(key, val)   // promise
-setLED(hex)            // set border color (#RRGGBB)
-blinkLED(hex, ms)      // blink for ms milliseconds
+R1.onPTT({ onPress?, onRelease?, onLong? })
+  // Maps: onPress→sideClick, onLong→longPressStart, onRelease→longPressEnd
+R1.offPTT({ onPress?, onRelease?, onLong? })
+  // Remove previously registered PTT handlers
+
+R1.onScroll({ onUp?, onDown? })
+  // Maps: onUp→scrollUp, onDown→scrollDown
+R1.offScroll({ onUp?, onDown? })
+
+R1.startAccel(fn, { frequencyHz? })  // fn({ x, y, z }) at up to 60 Hz
+R1.onShake(fn, { threshold?, cooldownMs? })  // fn(magnitude) on shake
+R1.onSwipe(fn, { threshold?, maxTimeMs? })   // fn('up'|'down'|'left'|'right')
+
+R1.speak(text)              // → Promise<void> — TTS via PluginMessageHandler
+R1.sendToLLM(text, { speak?, systemPrompt? })
+  // → Promise<string> — async; awaitable LLM response text
+
+R1.storageGet(key)          // → Promise<any|null> — returns already-parsed object
+R1.storageSet(key, value)   // → Promise<boolean> — auto-stringifies; do NOT wrap in JSON.stringify
+R1.storageDel(key)          // → Promise<boolean>
+
+R1.setLED(color)            // color: 'red'|'green'|'amber'|'blue'|'teal'|'off'
+R1.blinkLED(color, { intervalMs?, count? })
 ```
 
 ---
@@ -284,6 +300,7 @@ See [ACCESSIBILITY.md](ACCESSIBILITY.md) for full patterns and code examples.
 
 ## 10. Security checklist before publishing
 
+- [ ] No hardcoded viewport dimensions — use `100dvh`/`100vw` or `flex: 1`
 - [ ] No credentials hardcoded in your HTML/JS
 - [ ] No `e.preventDefault()` on touch events (causes WebView crash)
 - [ ] No external script loading (CSP recommendation)
@@ -297,7 +314,7 @@ See [KNOWLEDGEBASE/OPENCLAW-HARDENING.md](KNOWLEDGEBASE/OPENCLAW-HARDENING.md) f
 
 ## 11. Publishing to the official gallery
 
-1. Post in [forum.rabbitcommunity.tech](https://forum.rabbitcommunity.tech) — Creations section
+1. Post in [github.com/r1warren/r1-warren/discussions](https://github.com/r1warren/r1-warren/discussions) — Creations section
 2. Include: what it does, QR install code, screenshots or video, source code link
 3. Tag `@rabbit_hmi` on X/Twitter with a demo video
 4. Submit via the community process — Rabbit curates the gallery manually

@@ -180,7 +180,7 @@ grep -q "r1-tipjar-integration.js" my-new-app/index.html && echo "✓ Integratio
 
 ## Author
 
-Built by Anth · structuredforgrowth.com
+r1warren.dev
 ```
 
 ---
@@ -220,9 +220,10 @@ git push origin main
 ✅ **Tip jar is automatic.** Every app has it built-in.
 
 Users see "☕ Support this creation" when they hold PTT for 800ms. The tip jar shows:
-- PayPal: paypal.me/r1warren
-- Venmo: @ajnow
-- CashApp: $ajnow
+
+- PayPal: paypal.me/YOUR_HANDLE
+- Venmo: @YOUR_HANDLE
+- CashApp: $YOUR_HANDLE
 
 **Update the handles in `shared/r1-tipjar-integration.js` if you want your own accounts someday.**
 

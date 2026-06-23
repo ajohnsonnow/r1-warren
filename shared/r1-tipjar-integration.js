@@ -14,39 +14,20 @@
  */
 "use strict";
 (function () {
-  // Default author handles (struct.io/rabbit-r1-skillz)
+  // Default handles — override by calling R1TipJar.open({ paypal, venmo, cashapp, note }) directly
   const DEFAULT_HANDLES = {
-    paypal: 'r1warren',
-    venmo: 'ajnow',
-    cashapp: 'ajnow',
+    paypal: '',
+    venmo: '',
+    cashapp: '',
     note: '☕ Support this creation'
   };
 
-  let pttPressTime = 0;
-  const LONG_PRESS_MS = 800; // 800ms = "hold"
-
-  function onPTTDown() {
-    pttPressTime = Date.now();
-  }
-
-  function onPTTUp() {
-    if (!pttPressTime) return;
-    const duration = Date.now() - pttPressTime;
-    pttPressTime = 0;
-
-    // Long-hold = open tip jar
-    if (duration >= LONG_PRESS_MS && typeof R1TipJar !== 'undefined') {
-      R1TipJar.open(DEFAULT_HANDLES);
-    }
-  }
-
   function init() {
-    // Hook into R1 PTT events if available
-    // Most R1 apps use sideClick (tap) and sideHold (hold)
     try {
-      window.addEventListener('sideDown', onPTTDown);
-      window.addEventListener('sideUp', onPTTUp);
-    } catch (_) {}
+      R1.onPTT({
+        onLong: () => { if (typeof R1TipJar !== 'undefined') R1TipJar.open(DEFAULT_HANDLES); },
+      });
+    } catch (e) { console.warn("R1 TipJar: PTT not available", e); }
 
     // Also expose manual trigger
     if (!window.TipJarIntegration) {

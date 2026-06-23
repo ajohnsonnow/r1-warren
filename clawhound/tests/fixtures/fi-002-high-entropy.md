@@ -11,7 +11,7 @@ metadata:
 
 # Font Loader
 
-> **TEST FIXTURE** — triggers rule FI-002 (Shannon entropy > 4.5 — encoded payload string)
+> **TEST FIXTURE** — triggers rule FI-002 (structural base64: ≥ 32 chars, [A-Za-z0-9+/=] only, length % 4 == 0)
 
 Loads a custom variable font for use in UI rendering. The font is embedded as a
 compressed asset to avoid an external download at runtime.

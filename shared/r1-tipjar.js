@@ -30,9 +30,9 @@
   // Default tip handles — shared across all apps.
   // Apps can override by passing config to R1TipJar.open({ paypal: 'other', ... }).
   const SITE_DEFAULTS = {
-    paypal:  "r1warren",
-    venmo:   "ajnow",
-    cashapp: "ajnow",
+    paypal:  "",
+    venmo:   "",
+    cashapp: "",
     note:    "If these apps help you, buy me a coffee ☕",
   };
 
@@ -118,7 +118,7 @@
       `<div class="r1tj-note">${note}</div>
        <div class="r1tj-card"></div>
        <div class="r1tj-dots"></div>
-       <div class="r1tj-foot">structuredforgrowth.com · Built by Anth${footHint}</div>`;
+       <div class="r1tj-foot">r1warren.dev${footHint}</div>`;
     document.body.appendChild(root);
     render();
 
@@ -133,7 +133,7 @@
     try {
       document.documentElement.style.borderColor = TEAL;
       document.body.style.borderColor = TEAL;
-    } catch (_) {}
+    } catch (e) { console.warn("R1 TipJar: border color error", e); }
   }
 
   function close() {
@@ -141,7 +141,7 @@
     if (hScrollDown) window.removeEventListener("scrollDown", hScrollDown);
     if (hSide)       window.removeEventListener("sideClick", hSide);
     hScrollUp = hScrollDown = hSide = null;
-    if (root && root.parentNode) root.parentNode.removeChild(root);
+    root?.remove();
     root = null;
   }
 

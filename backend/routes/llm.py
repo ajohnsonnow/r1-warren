@@ -28,6 +28,7 @@ from queue_mgr import submit_job
 from rate_limit import check_rate_limit
 from safe_prompt import (
     build_safe_system_prompt,
+    sanitize_error_message,
     sanitize_llm_output,
     validate_prompt_length,
     validate_user_input,
@@ -37,22 +38,32 @@ from safe_prompt import (
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
-VLLM_URL      = os.getenv("VLLM_PROGRAMMER_URL", "http://localhost:8001/v1")
-DEFAULT_MODEL = os.getenv("DEFAULT_LLM_MODEL", "qwen3:14b")  # used when a client omits the model or sends "default"
-SYNC_MAX_T    = 500   # max tokens for sync endpoint
+VLLM_URL        = os.getenv("VLLM_PROGRAMMER_URL", "http://localhost:8001/v1")
+DEFAULT_MODEL   = os.getenv("DEFAULT_LLM_MODEL", "qwen3:14b")  # used when a client omits the model or sends "default"
+SYNC_MAX_T      = 500    # max tokens for sync endpoint
+DEFAULT_MAX_T   = 2048   # default cap when client omits max_tokens (SEV-47)
+HARD_MAX_T      = 4096   # absolute ceiling — deny-by-default for cost control (SEV-47)
 
 
 class LLMRequest(BaseModel):
     prompt:         str              = Field(..., max_length=2000)
     system_context: Optional[str]   = Field(None, max_length=500)
     model:          str              = "default"
-    max_tokens:     int              = Field(512, ge=1, le=4096)
+    max_tokens:     int              = Field(DEFAULT_MAX_T, ge=1, le=HARD_MAX_T)
     temperature:    float            = Field(0.7, ge=0.0, le=1.0)
 
 
-async def _call_vllm(prompt: str, system_prompt: str, model: str, max_tokens: int, temperature: float) -> str:
+async def _call_vllm(
+    prompt: str,
+    system_prompt: str,
+    model: str,
+    max_tokens: int,
+    temperature: float,
+) -> dict:
+    """Return dict with keys: content (str), truncated (bool)."""
     if not model or model == "default":
         model = DEFAULT_MODEL
+    capped_tokens = min(max_tokens, HARD_MAX_T)  # SEV-47: enforce hard ceiling
     async with httpx.AsyncClient(timeout=120.0) as client:
         resp = await client.post(
             f"{VLLM_URL}/chat/completions",
@@ -62,13 +73,23 @@ async def _call_vllm(prompt: str, system_prompt: str, model: str, max_tokens: in
                     {"role": "system",  "content": system_prompt},
                     {"role": "user",    "content": prompt},
                 ],
-                "max_tokens":  max_tokens,
+                "max_tokens":  capped_tokens,
                 "temperature": temperature,
             },
         )
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"]
+        choice        = data["choices"][0]
+        finish_reason = choice.get("finish_reason")
+        truncated     = finish_reason == "length"
+        if truncated:
+            log.warning(
+                "llm_output_truncated",
+                model=model,
+                max_tokens=capped_tokens,
+                finish_reason=finish_reason,
+            )
+        return {"content": choice["message"]["content"], "truncated": truncated}
 
 
 @router.post("/complete")
@@ -87,8 +108,16 @@ async def llm_complete(body: LLMRequest, device_id: str = Depends(verify_request
     wrapped = wrap_user_content(safe_prompt)
 
     async def handler():
-        raw = await _call_vllm(wrapped, system_prompt, body.model, body.max_tokens, body.temperature)
-        return sanitize_llm_output(raw)
+        try:
+            result = await _call_vllm(wrapped, system_prompt, body.model, body.max_tokens, body.temperature)
+        except httpx.HTTPError as exc:
+            safe_err = sanitize_error_message(str(exc))  # SEV-23: strip internal URLs
+            log.error("vllm_error", device_id=device_id, error=safe_err)
+            raise HTTPException(503, "LLM service temporarily unavailable")
+        response = {"result": sanitize_llm_output(result["content"])}
+        if result["truncated"]:
+            response["truncated"] = True  # SEV-27: surface truncation indicator
+        return response
 
     task_id = await submit_job(device_id, "llm", handler)
     return {"task_id": task_id, "status": "pending"}
@@ -109,8 +138,12 @@ async def llm_sync(body: LLMRequest, device_id: str = Depends(verify_request)):
     wrapped = wrap_user_content(safe_prompt)
 
     try:
-        raw = await _call_vllm(wrapped, system_prompt, body.model, body.max_tokens, body.temperature)
-        return {"result": sanitize_llm_output(raw)}
+        result = await _call_vllm(wrapped, system_prompt, body.model, body.max_tokens, body.temperature)
     except httpx.HTTPError as exc:
-        log.error("vllm_error", device_id=device_id, error=str(exc))
+        safe_err = sanitize_error_message(str(exc))  # SEV-23: strip internal URLs
+        log.error("vllm_error", device_id=device_id, error=safe_err)
         raise HTTPException(503, "LLM service temporarily unavailable")
+    response = {"result": sanitize_llm_output(result["content"])}
+    if result["truncated"]:
+        response["truncated"] = True  # SEV-27: surface truncation indicator
+    return response

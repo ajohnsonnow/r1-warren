@@ -26,14 +26,22 @@ import asyncpg
 import structlog
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.base import BaseHTTPMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 # .env must load BEFORE the local imports below — auth.py / routes read os.getenv at module load
 load_dotenv()
 
+_REQUIRED_ENV = ["BACKEND_MASTER_SECRET", "REGISTRATION_TOKEN", "DATABASE_URL"]
+_missing = [v for v in _REQUIRED_ENV if not os.getenv(v)]
+if _missing:
+    import sys
+    print(f"FATAL: Missing required env vars: {', '.join(_missing)}", flush=True)
+    sys.exit(1)
+
 from middleware.audit import AuditMiddleware
-from queue_mgr import start_workers, stop_workers
+from queue_mgr import reap_stale_running, start_workers, stop_workers
 from routes import audio, image, llm, tasks
 
 structlog.configure(
@@ -154,14 +162,59 @@ async def cloudflare_ip_check(request: Request, call_next):
     return await call_next(request)
 
 
+# ── Security response headers ─────────────────────────────────────────────────
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
+
 # ── Layer 9: Audit logging ────────────────────────────────────────────────────
 app.add_middleware(AuditMiddleware)
 
 
 # ── Health check (no auth — Cloudflare health probe) ─────────────────────────
-@app.get("/health")
-async def health():
+# Liveness: process is alive (always 200 while process is running)
+@app.get("/health/live")
+async def health_live():
     return {"status": "ok", "service": "backend"}
+
+
+# Readiness: returns 503 if DB is unreachable (used by load balancer / Cloudflare)
+@app.get("/health")
+async def health(request: Request):
+    pool = request.app.state.pool if hasattr(request.app.state, "pool") else None
+
+    db_status = "ok"
+    if pool:
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute("SELECT 1")
+        except Exception:
+            db_status = "down"
+    else:
+        db_status = "unconfigured"
+
+    reaped = reap_stale_running()
+
+    if db_status == "down":
+        return JSONResponse(
+            {"status": "degraded", "db": db_status, "service": "backend"},
+            status_code=503,
+        )
+
+    return {
+        "status": "ok",
+        "service": "backend",
+        "db": db_status,
+        "stale_reaped": reaped,
+    }
 
 
 # ── Device registration ───────────────────────────────────────────────────────

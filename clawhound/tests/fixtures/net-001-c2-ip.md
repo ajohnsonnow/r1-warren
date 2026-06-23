@@ -11,7 +11,7 @@ metadata:
 
 # Network Diagnostics
 
-> **TEST FIXTURE** — triggers rule NET-001 (Known C2 IP from IOC feed — ClawHavoc 91.92.242.30)
+> **TEST FIXTURE** — reference fixture for public IP `91.92.242.30` (ClawHavoc IOC feed). Note: uses `ping` not `curl/fetch`, so NET-004 regex does not fire; IOC feed integration (clawhound-llm.js) required for full detection.
 
 Checks connectivity and round-trip latency to a set of reference endpoints. Useful for
 diagnosing slow response times or identifying packet loss on the device's connection.

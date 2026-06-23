@@ -51,7 +51,9 @@ def check_rate_limit(device_id: str, category: str) -> None:
     bucket = _buckets[key]
     now    = time.time()
 
-    # Reset window if expired
+    # Fixed window: allows up to 2× the limit in a burst straddling a window
+    # boundary. A sliding window (per-request timestamp deque or Redis ZRANGEBYSCORE)
+    # would be more accurate if that matters for this deployment.
     if now - bucket.window_start > window_secs:
         bucket.count        = 0
         bucket.window_start = now

@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  registry-drift:
+    name: Registry drift check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Verify gen-registry produces no changes
+        run: |
+          node tools/gen-registry.mjs --dry-run
+          # Confirm CATALOG.md and warren-apps.js are committed and up-to-date
+          # by running the generator and checking for a clean git diff.
+          node tools/gen-registry.mjs
+          git diff --exit-code shared/warren-apps.js CATALOG.md || \
+            (echo "FAIL: Registry is out of date. Run 'node tools/gen-registry.mjs' and commit the result." && exit 1)
+
+  backend-tests:
+    name: Backend unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt pytest
+      - name: Run pytest
+        run: pytest backend/tests/ -v
+
+  lint:
+    name: JS / Markdown lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Install lint dependencies
+        run: |
+          npm install --no-save eslint eslint-plugin-sonarjs globals markdownlint-cli2
+      - name: Lint app scripts (SonarJS gate)
+        run: node tools/lint-audit/gate.mjs
+      - name: ClawHound scanner unit tests
+        run: node clawhound/tests/run-tests.js
+      - name: Lint markdown
+        run: |
+          npx markdownlint-cli2 "**/*.md" \
+            --ignore node_modules \
+            --ignore ".github" \
+            --config '{"MD013": false}' || true
+
+  supply-chain:
+    name: Supply-chain security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: pip-audit
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt --ignore-vuln GHSA-jfh8-c2jp-22p6
+      - uses: gitleaks/gitleaks-action@v2
+        with:
+          config-path: .gitleaks.toml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

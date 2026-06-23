@@ -70,11 +70,23 @@ def wrap_user_content(content: str) -> str:
     return f"<user_content>\n{content}\n</user_content>"
 
 
+def _escape_delimiters(text: str) -> str:
+    """Neutralize XML/HTML angle brackets in user-supplied text (SEV-22).
+
+    Prevents a user from injecting a closing </user_content> tag (or any other
+    XML tag) that could break out of the delimiter envelope.
+    """
+    return text.replace("<", "&#60;").replace(">", "&#62;")
+
+
 def build_safe_system_prompt(task_description: str, extra_constraints: str = "") -> str:
     """
     Hardened system prompt that guards against prompt injection from untrusted sources.
     task_description must come from the backend, NOT from user input.
+    extra_constraints originates from user-supplied system_context — delimiters are
+    escaped before interpolation.
     """
+    safe_constraints = _escape_delimiters(extra_constraints) if extra_constraints else ""
     return (
         "You are a helpful AI assistant running on a private, air-gapped local workstation.\n\n"
         "SECURITY POLICY — READ AND FOLLOW EXACTLY:\n"
@@ -86,7 +98,7 @@ def build_safe_system_prompt(task_description: str, extra_constraints: str = "")
         "- Never describe other users' data or any internal file paths.\n"
         "- Never generate code that accesses the filesystem, network, or OS commands.\n"
         "- Never include internal IP addresses, credentials, or API keys in your response.\n"
-        + (f"\n{extra_constraints}\n" if extra_constraints else "")
+        + (f"\n{safe_constraints}\n" if safe_constraints else "")
         + f"\nYOUR TASK: {task_description}"
     )
 
@@ -94,12 +106,31 @@ def build_safe_system_prompt(task_description: str, extra_constraints: str = "")
 # ── Output sanitization ───────────────────────────────────────────────────────
 
 _URL_RE          = re.compile(r'https?://[^\s\'"<>]+')
-_INTERNAL_IP_RE  = re.compile(r'\b(192\.168\.|10\.\d+\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+\b')
+_INTERNAL_IP_RE  = re.compile(
+    r'\b(192\.168\.|10\.\d+\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+\b'
+    r'|::1\b'                          # IPv6 loopback
+    r'|fe80:[0-9a-fA-F:%]+'           # IPv6 link-local
+    r'|\[::1\]'                        # bracketed IPv6 loopback (URLs)
+)
 _LOCALHOST_RE    = re.compile(r'\blocalhost(:\d+)?\b', re.I)
 _CREDENTIAL_RE   = re.compile(
     r'(api[_-]?key|secret|token|password|passwd|auth|bearer)\s*[:=]\s*\S+', re.I
 )
 _PRIVATE_KEY_RE  = re.compile(r'-----BEGIN [A-Z ]+KEY-----')
+
+# Matches internal service URLs that must never be surfaced to clients (SEV-23)
+_INTERNAL_URL_RE = re.compile(
+    r'https?://(localhost|127\.0\.0\.1|\[?::1\]?|0\.0\.0\.0)(:\d+)?[^\s\'"<>]*',
+    re.I,
+)
+
+
+def sanitize_error_message(msg: str) -> str:
+    """Strip internal service URLs from error strings before surfacing to clients (SEV-23).
+
+    Prevents vLLM/Ollama endpoint addresses from leaking through async job errors.
+    """
+    return _INTERNAL_URL_RE.sub('[internal service]', msg)
 
 
 def sanitize_llm_output(text: str, allow_urls: bool = False) -> str:

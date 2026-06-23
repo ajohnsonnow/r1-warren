@@ -19,6 +19,7 @@ import base64
 import io
 import os
 import uuid
+from functools import partial
 from typing import Annotated, Optional
 
 import httpx
@@ -102,6 +103,11 @@ def _to_jpeg_b64(png_bytes: bytes) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
+async def _to_jpeg_b64_async(png_bytes: bytes) -> str:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, partial(_to_jpeg_b64, png_bytes))
+
+
 class ImageRequest(BaseModel):
     prompt:          str           = Field(..., max_length=500)
     negative_prompt: Optional[str] = Field(None, max_length=200)
@@ -124,7 +130,7 @@ async def generate_image(
     async def handler():
         png = await _run_comfyui(workflow)
         return {
-            "image_b64": _to_jpeg_b64(png),
+            "image_b64": await _to_jpeg_b64_async(png),
             "width":     MAX_DIMENSION,
             "height":    MAX_DIMENSION,
         }

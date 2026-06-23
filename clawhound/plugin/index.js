@@ -32,11 +32,13 @@ function log(msg) {
 function updateR1Status(entry) {
   try {
     mkdirSync(dirname(STATUS_FILE), { recursive: true });
-    let data = { scans: [], lastScan: null, lastVerdict: null };
+    let data = { history: [], lastScan: null, lastVerdict: null };
     if (existsSync(STATUS_FILE)) {
       try { data = JSON.parse(readFileSync(STATUS_FILE, "utf8")); } catch (_) {}
     }
-    data.scans = [entry, ...(data.scans ?? [])].slice(0, 50);
+    // Scanner writes `history`; normalise legacy `scans` key on first read
+    if (!data.history && data.scans) { data.history = data.scans; delete data.scans; }
+    data.history     = [entry, ...(data.history ?? [])].slice(0, 50);
     data.lastScan    = entry.ts;
     data.lastVerdict = entry.verdict;
     writeFileSync(STATUS_FILE, JSON.stringify(data, null, 2));
@@ -45,11 +47,11 @@ function updateR1Status(entry) {
 
 function runScanner(skillPath) {
   if (!existsSync(SCANNER_PATH)) {
-    log(`Scanner not found at ${SCANNER_PATH}`);
-    return { verdict: "SKIP", findings: [], error: "scanner_not_found" };
+    log(`Scanner not found at ${SCANNER_PATH} — failing closed`);
+    return { verdict: "ERROR", findings: [], error: "Scanner not found: " + SCANNER_PATH };
   }
   try {
-    const output = execFileSync("node", [SCANNER_PATH, skillPath, "--json", "--quiet"], { timeout: MAX_SCAN_MS, encoding: "utf8" });
+    const output = execFileSync("node", [SCANNER_PATH, "--dir", skillPath, "--json", "--quiet"], { timeout: MAX_SCAN_MS, encoding: "utf8" });
     const result = JSON.parse(output);
     return { verdict: result.verdict ?? "ERROR", findings: result.findings ?? [], meta: result.meta ?? {} };
   } catch (err) {
@@ -90,6 +92,19 @@ export default definePluginEntry({
 
       log(`Result: slug=${slug} verdict=${verdict} findings=${findings.length}`);
 
+      if (verdict === "ERROR" || verdict === "SKIP") {
+        log(`Scanner returned ${verdict} — blocking install as fail-closed policy`);
+        return {
+          requireApproval: {
+            title:           "ClawHound: Scanner Error",
+            description:     `The ClawHound scanner encountered an error and could not complete the scan.\n\nInstall with unverified skill?`,
+            severity:        "warning",
+            timeoutMs:       120_000,
+            timeoutBehavior: "deny",
+          },
+        };
+      }
+
       if (verdict === "BLOCK") {
         const criticals = findings.filter(f => f.severity === "CRITICAL");
         return {
@@ -121,7 +136,7 @@ export default definePluginEntry({
         };
       }
 
-      return; // PASS / REVIEW / SKIP — proceed
+      return; // PASS / REVIEW — proceed
     }, { priority: 100 });
 
     api.on("gateway_start", async () => {
