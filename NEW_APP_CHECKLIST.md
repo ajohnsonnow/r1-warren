@@ -180,7 +180,7 @@ grep -q "r1-tipjar-integration.js" my-new-app/index.html && echo "✓ Integratio
 
 ## Author
 
-r1warren.dev
+t1warren.dev
 ```
 
 ---
