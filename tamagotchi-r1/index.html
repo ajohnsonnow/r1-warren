@@ -330,9 +330,12 @@ function drawTamagotchi() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('game');
+    drawTamagotchi();
+    updateDisplay();
     speak('Pick a species.');
   } else if (S.screen === 'game') {
-    speak(`Species: ${S.species}`);
+    speak('Say a species: cow, cat, dog, dragon, or frog.');
+    startSTT();
   }
 });
 
@@ -344,6 +347,7 @@ window.addEventListener('scrollUp', () => {
     S.lastAction = 'feed';
     drawTamagotchi();
     updateDisplay();
+    saveTamagotchi();
     speak('Nom nom!');
     led('green');
   }
@@ -358,6 +362,7 @@ window.addEventListener('scrollDown', () => {
     S.lastAction = 'play';
     drawTamagotchi();
     updateDisplay();
+    saveTamagotchi();
     speak('Wheee!');
     led('blue');
   }
@@ -372,6 +377,7 @@ window.addEventListener('longPressStart', () => {
       S.lastAction = 'rest';
       drawTamagotchi();
       updateDisplay();
+      saveTamagotchi();
       speak('Zzz...');
       led('amber');
     } else {
@@ -385,6 +391,7 @@ window.addEventListener('shake', () => {
     S.hunger = Math.max(0, S.hunger - 20);
     S.energy = Math.max(0, S.energy - 10);
     updateDisplay();
+    saveTamagotchi();
     speak('Scolded!');
   }
 });
@@ -398,6 +405,7 @@ window.onPluginMessage = function(data) {
         S.species = speciesMatch[0];
         drawTamagotchi();
         updateDisplay();
+        saveTamagotchi();
         speak(`Species changed to ${S.species}`);
       } else {
         speak('I did not catch the species. Try again.');
@@ -413,6 +421,25 @@ function startSTT() {
 function stopSTT() {
   try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
 }
+
+// Stat decay: every 30 s hunger/happiness/energy drain; every 10 ticks age increments.
+let _decayTick = 0;
+setInterval(() => {
+  if (S.screen !== 'game') return;
+  S.hunger   = Math.min(100, S.hunger   + 3);
+  S.happiness = Math.max(0,  S.happiness - 2);
+  S.energy   = Math.max(0,  S.energy   - 2);
+  if (S.hunger > 80 || S.energy < 20) {
+    S.health = Math.max(0, S.health - 1);
+  }
+  _decayTick++;
+  if (_decayTick % 10 === 0) {
+    S.age++;
+  }
+  drawTamagotchi();
+  updateDisplay();
+  saveTamagotchi();
+}, 30000);
 
 led('off');
 speak('Tamagotchi R1 ready. Press PTT to start.');

@@ -265,19 +265,30 @@ async function loadScore() {
   } catch (_) {}
 }
 
-let audioContext, oscillatorNode, analyserNode, dataArray;
+let audioContext, oscillatorNode, micAnalyser, micStream, dataArray;
 
 function initAudio() {
-  audioContext = new AudioContext();
+  audioContext = new (window.AudioContext || window.webkitAudioContext)();
   oscillatorNode = audioContext.createOscillator();
-  analyserNode = audioContext.createAnalyser();
-
   oscillatorNode.type = 'sine';
   oscillatorNode.frequency.value = S.frequency;
-  oscillatorNode.connect(analyserNode);
-  analyserNode.connect(audioContext.destination);
+  oscillatorNode.connect(audioContext.destination);
+}
 
-  dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+async function initMic() {
+  if (micAnalyser) return true;
+  try {
+    if (!audioContext) initAudio();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = audioContext.createMediaStreamSource(micStream);
+    micAnalyser = audioContext.createAnalyser();
+    micAnalyser.fftSize = 4096;
+    source.connect(micAnalyser);
+    dataArray = new Uint8Array(micAnalyser.frequencyBinCount);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function startTone() {
@@ -289,7 +300,7 @@ function startTone() {
   oscillatorNode = audioContext.createOscillator();
   oscillatorNode.type = 'sine';
   oscillatorNode.frequency.value = S.frequency;
-  oscillatorNode.connect(analyserNode);
+  oscillatorNode.connect(audioContext.destination);
   oscillatorNode.start();
   const badge = document.getElementById('game-badge');
   if (badge) badge.textContent = '▶ Hz';
@@ -306,7 +317,9 @@ function stopTone() {
 }
 
 async function detectPitch() {
-  analyserNode.getByteFrequencyData(dataArray);
+  const ready = await initMic();
+  if (!ready) { speak('Mic access denied'); return; }
+  micAnalyser.getByteFrequencyData(dataArray);
   let maxIndex = -1, maxValue = 0;
   for (let i = 0; i < dataArray.length; i++) {
     if (dataArray[i] > maxValue) {
@@ -314,8 +327,10 @@ async function detectPitch() {
       maxIndex = i;
     }
   }
-  const frequency = audioContext.sampleRate * maxIndex / analyserNode.fftSize;
-  S.accuracy = Math.round(Math.min(1, Math.abs(S.frequency - frequency) / 50)) * 100;
+  if (maxValue < 30 || maxIndex < 1) return; // noise floor / no voice
+  const nyquist = audioContext.sampleRate / 2;
+  const frequency = (maxIndex / dataArray.length) * nyquist;
+  S.accuracy = Math.round((1 - Math.min(1, Math.abs(S.frequency - frequency) / 50)) * 100);
   updateDisplay();
   saveScore();
 }
@@ -334,7 +349,11 @@ window.addEventListener('sideClick', () => {
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
     S.frequency = Math.floor(Math.random() * 10) + 430; // Random frequency between 430 and 439 Hz
-    oscillatorNode.frequency.value = S.frequency;
+    if (oscillatorNode) {
+      oscillatorNode.frequency.value = S.frequency;
+    } else {
+      startTone();
+    }
     updateDisplay();
     speak(`New tone: ${S.frequency} Hz`);
   }

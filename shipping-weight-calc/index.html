@@ -244,7 +244,7 @@ html, body {
     </div>
   </div>
 
-  <div id="shipping-hint">PTT = start · scroll = dimensions/weight/service · hold = clear</div>
+  <div id="shipping-hint">side = field · scroll = adjust · hold PTT = say service</div>
 </div>
 
 </body>
@@ -286,8 +286,14 @@ function speak(text) {
 }
 
 function updateDisplay() {
-  $('dimensions-display').textContent = `${S.length}x${S.width}x${S.height} in`;
-  $('weight-display').textContent = `${S.weight} lbs`;
+  const activeColor = '#c8705a';
+  const inactiveColor = '#c0d0f0';
+  const dimEl = $('dimensions-display');
+  dimEl.textContent = `${S.length}x${S.width}x${S.height} in`;
+  dimEl.style.color = scrollIndex <= 2 ? activeColor : inactiveColor;
+  const wtEl = $('weight-display');
+  wtEl.textContent = `${S.weight} lbs`;
+  wtEl.style.color = scrollIndex === 3 ? activeColor : '#f0f4ff';
   $('service-display').textContent = S.service;
   const cost = calculateCost();
   $('cost-display').textContent = `$${cost.toFixed(2)}`;
@@ -325,18 +331,23 @@ async function loadShipping() {
   } catch (_) {}
 }
 
+const FIELD_NAMES = ['length', 'width', 'height', 'weight'];
+const FIELD_LABELS = ['Length', 'Width', 'Height', 'Weight'];
+let scrollIndex = 0;
+
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('shipping');
-    speak('Set dimensions and weight.');
-    startSTT();
+    scrollIndex = 0;
+    updateDisplay();
+    speak('Set length. Scroll to adjust, side click to switch field, PTT for service.');
   } else if (S.screen === 'shipping') {
-    speak('Set dimensions and weight.');
-    startSTT();
+    scrollIndex = (scrollIndex + 1) % 4;
+    const label = FIELD_LABELS[scrollIndex];
+    speak(`${label}: ${S[FIELD_NAMES[scrollIndex]]}`);
+    updateDisplay();
   }
 });
-
-let scrollIndex = 0;
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'shipping') {
     switch (scrollIndex) {
@@ -350,7 +361,7 @@ window.addEventListener('scrollUp', () => {
         S.height = Math.max(1, S.height - 1);
         break;
       case 3:
-        S.weight = Math.max(0.1, S.weight - 0.1).toFixed(1);
+        S.weight = parseFloat(Math.max(0.1, S.weight - 0.1).toFixed(1));
         break;
     }
     updateDisplay();
@@ -381,13 +392,14 @@ window.addEventListener('scrollDown', () => {
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'shipping') {
-    S.length = 10;
-    S.width = 5;
-    S.height = 2;
-    S.weight = 2;
-    S.service = 'Economy';
-    updateDisplay();
-    speak('Shipping cleared');
+    startSTT();
+    speak('Say a service: priority or overnight.');
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'shipping') {
+    stopSTT();
   }
 });
 

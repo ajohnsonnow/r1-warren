@@ -253,6 +253,7 @@ const S = {
   screen: 'home',
   width: 0,
   height: 0,
+  inputStep: 'width', // 'width' | 'height'
 };
 
 const $ = (id) => document.getElementById(id);
@@ -298,10 +299,12 @@ async function loadMeasure() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('measure');
-    speak('Enter the desired width and height.');
+    S.inputStep = 'width';
+    speak('Say the width in inches.');
     startSTT();
   } else if (S.screen === 'measure') {
-    speak('Enter the desired width and height.');
+    S.inputStep = 'width';
+    speak('Say the width in inches.');
     startSTT();
   }
 });
@@ -331,21 +334,31 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
-window.onPluginMessage = function(data) {
-  if (data && data.type === 'sttEnded') {
-    const transcript = (data.transcript || '').trim().toLowerCase();
-    if (S.screen === 'measure' && transcript) {
-      const match = transcript.match(/\d+\.?\d*/);
-      if (match) {
-        S.width = parseFloat(match[0]);
-        updateDisplay();
-        saveMeasure();
-        speak(`Width is ${S.width.toFixed(2)} inches. Height is ${S.height.toFixed(2)} inches.`);
-      } else {
-        speak('I did not catch the width. Try again.');
-      }
-    }
-  }
+function handleSttWidth(match) {
+  if (!match) { speak('I did not catch the width. Try again.'); startSTT(); return; }
+  S.width = Number.parseFloat(match[0]);
+  updateDisplay();
+  S.inputStep = 'height';
+  speak(`Width set to ${S.width.toFixed(2)} inches. Now say the height.`);
+  startSTT();
+}
+
+function handleSttHeight(match) {
+  if (!match) { speak('I did not catch the height. Try again.'); startSTT(); return; }
+  S.height = Number.parseFloat(match[0]);
+  updateDisplay();
+  saveMeasure();
+  S.inputStep = 'width';
+  speak(`Height set to ${S.height.toFixed(2)} inches. Vinyl size is ${(S.width * S.height / 144).toFixed(2)} square feet.`);
+}
+
+globalThis.onPluginMessage = function(data) {
+  if (!data || data.type !== 'sttEnded') return;
+  const transcript = (data.transcript || '').trim().toLowerCase();
+  if (S.screen !== 'measure' || !transcript) return;
+  const match = transcript.match(/\d+\.?\d*/);
+  if (S.inputStep === 'width') handleSttWidth(match);
+  else if (S.inputStep === 'height') handleSttHeight(match);
 };
 
 function startSTT() {

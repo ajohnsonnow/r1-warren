@@ -267,9 +267,22 @@ async function loadBooks() {
     const booksData = await R1.storageGet('books');
     if (booksData) {
       S.books = JSON.parse(booksData);
+      if (S.books.length > 0 && S.currentBookIndex === -1) {
+        S.currentBookIndex = 0;
+      }
       updateBookDisplay();
     }
   } catch (_) {}
+}
+
+function addBook(title) {
+  const book = { title, pagesRead: 0, totalPages: 300, startDate: new Date().toISOString() };
+  S.books.push(book);
+  S.currentBookIndex = S.books.length - 1;
+  saveBooks();
+  showScreen('book');
+  updateBookDisplay();
+  speak(`Added book ${title}. Say page number to log progress.`);
 }
 
 async function saveBooks() {
@@ -328,21 +341,44 @@ window.addEventListener('longPressStart', () => {
 
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
-    const transcript = (data.transcript || '').trim().toLowerCase();
-    if (S.screen === 'book' && transcript.startsWith('page')) {
-      const match = transcript.match(/page\s+(\d+)/);
-      if (match) {
-        const page = parseInt(match[1], 10);
-        if (S.currentBookIndex !== -1) {
-          S.books[S.currentBookIndex].pagesRead = page;
-          updateBookDisplay();
-          saveBooks();
-          speak(`Logged page ${page} for ${$('book-title-display').textContent}`);
+    const transcript = (data.transcript || '').trim();
+    const lower = transcript.toLowerCase();
+
+    // "new book <title>" works from any screen
+    const newBookMatch = lower.match(/^(?:new book|add book|book)\s+(.+)/);
+    if (newBookMatch) {
+      const title = transcript.slice(transcript.toLowerCase().indexOf(newBookMatch[1])).trim();
+      addBook(title || newBookMatch[1]);
+      return;
+    }
+
+    if (S.screen === 'home') {
+      // Any speech on home screen = name a new book
+      if (transcript) {
+        addBook(transcript);
+      }
+      return;
+    }
+
+    if (S.screen === 'book') {
+      if (lower.startsWith('page')) {
+        const match = lower.match(/page\s+(\d+)/);
+        if (match) {
+          const page = parseInt(match[1], 10);
+          if (S.currentBookIndex !== -1) {
+            S.books[S.currentBookIndex].pagesRead = page;
+            updateBookDisplay();
+            saveBooks();
+            speak(`Logged page ${page} for ${$('book-title-display').textContent}`);
+          } else {
+            speak('No book selected. Say a book title to add one.');
+          }
         } else {
-          speak('No book selected. Please select a book.');
+          speak('I did not catch the page number. Try again.');
         }
-      } else {
-        speak('I did not catch the page number. Try again.');
+      } else if (S.currentBookIndex === -1 && transcript) {
+        // No book yet — treat speech as a new book title
+        addBook(transcript);
       }
     }
   }

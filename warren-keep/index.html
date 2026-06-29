@@ -893,6 +893,10 @@ function checkCollisionCircle(x1, y1, r1, x2, y2, r2) {
   return Math.hypot(dx, dy) < r1 + r2;
 }
 
+function findRoomAt(x, y) {
+  return S.rooms.find(r => r.type === 'room' && checkCollisionRect(x, y, 0.4, r.x, r.y, r.w, r.h));
+}
+
 function moveHero(dx, dy) {
   let speedMult = 1;
   if (META.unlockedSpeed && S.depth >= 4) speedMult = 1.15;
@@ -900,11 +904,43 @@ function moveHero(dx, dy) {
   const adjDy = dy * speedMult;
   const finalX = S.heroX + adjDx;
   const finalY = S.heroY + adjDy;
-  if (checkCollisionRect(finalX, finalY, 0.4, S.currentRoom.x, S.currentRoom.y, S.currentRoom.w, S.currentRoom.h)) {
+  const inCurrent = checkCollisionRect(finalX, finalY, 0.4, S.currentRoom.x, S.currentRoom.y, S.currentRoom.w, S.currentRoom.h);
+  if (inCurrent) {
     S.heroX = finalX;
     S.heroY = finalY;
     updateFOV();
     checkTrapTrigger();
+  } else {
+    // Check if moving into an adjacent room via a corridor
+    const corridor = S.rooms.find(r => r.type === 'corridor' &&
+      checkCollisionRect(finalX, finalY, 0.4, r.x, r.y, r.w, r.h));
+    if (corridor) {
+      S.heroX = finalX;
+      S.heroY = finalY;
+      updateFOV();
+    } else {
+      // Check if stepping directly into another room
+      const nextRoom = findRoomAt(finalX, finalY);
+      if (nextRoom && nextRoom !== S.currentRoom) {
+        S.currentRoom = nextRoom;
+        S.enemies = nextRoom.enemies;
+        S.items = nextRoom.items;
+        S.traps = nextRoom.traps;
+        S.heroX = finalX;
+        S.heroY = finalY;
+        updateFOV();
+        checkTrapTrigger();
+      }
+    }
+  }
+  // After corridor traversal, check if we've arrived in a new room
+  const arrivedRoom = findRoomAt(S.heroX, S.heroY);
+  if (arrivedRoom && arrivedRoom !== S.currentRoom) {
+    S.currentRoom = arrivedRoom;
+    S.enemies = arrivedRoom.enemies;
+    S.items = arrivedRoom.items;
+    S.traps = arrivedRoom.traps;
+    updateFOV();
   }
 }
 
@@ -1073,8 +1109,7 @@ function checkPickups() {
 }
 
 function checkStairs() {
-  const allCleared = S.rooms.every(r => r.type !== 'room' || r.enemies.length === 0);
-  if (allCleared && S.currentRoom.enemies.length === 0 && !S.currentRoom.visited) {
+  if (S.currentRoom.enemies.length === 0 && !S.currentRoom.visited) {
     const stairX = S.currentRoom.x + S.currentRoom.w - 1;
     const stairY = S.currentRoom.y + S.currentRoom.h - 1;
     if (checkCollisionCircle(S.heroX, S.heroY, 0.5, stairX, stairY, 0.4)) {
@@ -1270,8 +1305,7 @@ function drawHero(ctx) {
 }
 
 function drawStairs(ctx) {
-  const allCleared = S.rooms.every(r => r.type !== 'room' || r.enemies.length === 0);
-  if (allCleared && S.currentRoom.enemies.length === 0) {
+  if (S.currentRoom.enemies.length === 0) {
     const sx = S.currentRoom.x + S.currentRoom.w - 1;
     const sy = S.currentRoom.y + S.currentRoom.h - 1;
     if (S.fov.has(`${Math.floor(sx)},${Math.floor(sy)}`)) {

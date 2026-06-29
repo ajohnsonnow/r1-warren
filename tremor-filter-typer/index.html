@@ -127,10 +127,19 @@ html, body {
 }
 
 #input-display {
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 700;
   color: #c0d0f0;
   font-variant-numeric: tabular-nums;
+  min-height: 24px;
+  word-break: break-all;
+}
+
+#keyboard-canvas {
+  width: 208px;
+  height: 150px;
+  flex-shrink: 0;
+  touch-action: none;
 }
 
 #completion-bar {
@@ -186,8 +195,8 @@ html, body {
   </div>
 
   <div id="typing-content">
-    <canvas id="keyboard-canvas" width="240" height="282"></canvas>
     <div id="input-display"></div>
+    <canvas id="keyboard-canvas" width="208" height="150"></canvas>
     <div id="completion-bar"></div>
   </div>
 
@@ -248,12 +257,23 @@ function renderCompletions() {
         item.style.color = '#c8705a';
       }
       item.addEventListener('click', () => {
-        S.inputText = S.completions[i];
-        updateDisplay();
+        acceptCompletion(i);
       });
       bar.appendChild(item);
     }
   }
+}
+
+// Replace the trailing word fragment with the chosen completion, then add a space.
+function acceptCompletion(i) {
+  const word = S.completions[i];
+  if (!word) return;
+  const parts = S.inputText.split(' ');
+  parts[parts.length - 1] = word;
+  S.inputText = parts.join(' ') + ' ';
+  S.completions = [];
+  S.completionIndex = 0;
+  updateDisplay();
 }
 
 async function saveInput() {
@@ -283,19 +303,46 @@ function debounce(func, wait) {
   };
 }
 
-const handleTap = debounce(async (x, y) => {
-  const canvas = $('keyboard-canvas');
-  const keys = [
-    { x: 0, y: 0, width: 80, height: 80, char: 'Q' },
-    { x: 80, y: 0, width: 80, height: 80, char: 'W' },
-    { x: 160, y: 0, width: 80, height: 80, char: 'E' },
-    // Add more keys as needed
-  ];
+// QWERTY layout. Each entry is a row of key labels. '<' = backspace, '_' = space.
+// Large touch targets (tremor-friendly) are derived from the canvas size and row length.
+const KB_ROWS = [
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', '<'],
+  ['_'],
+];
 
-  for (const key of keys) {
+// Build hit-test rectangles in canvas pixel space from the layout above.
+function buildKeyRects() {
+  const canvas = $('keyboard-canvas');
+  const rowH = canvas.height / KB_ROWS.length;
+  const rects = [];
+  for (let r = 0; r < KB_ROWS.length; r++) {
+    const row = KB_ROWS[r];
+    const keyW = canvas.width / row.length;
+    for (let c = 0; c < row.length; c++) {
+      rects.push({ x: c * keyW, y: r * rowH, width: keyW, height: rowH, char: row[c] });
+    }
+  }
+  return rects;
+}
+
+function applyKey(char) {
+  if (char === '<') {
+    S.inputText = S.inputText.slice(0, -1);
+  } else if (char === '_') {
+    S.inputText += ' ';
+  } else {
+    S.inputText += char;
+  }
+  updateCompletions();
+  updateDisplay();
+}
+
+const handleTap = debounce((x, y) => {
+  for (const key of buildKeyRects()) {
     if (x >= key.x && x <= key.x + key.width && y >= key.y && y <= key.y + key.height) {
-      S.inputText += key.char;
-      updateDisplay();
+      applyKey(key.char);
       break;
     }
   }
@@ -339,13 +386,45 @@ function renderKeyboard() {
   const canvas = $('keyboard-canvas');
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  // Draw keys
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const k of buildKeyRects()) {
+    ctx.fillStyle = '#1a0d12';
+    ctx.fillRect(k.x + 1, k.y + 1, k.width - 2, k.height - 2);
+    ctx.strokeStyle = '#3a2128';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(k.x + 1, k.y + 1, k.width - 2, k.height - 2);
+    ctx.fillStyle = '#e8ddd4';
+    let label = k.char;
+    if (k.char === '<') label = '⌫';
+    else if (k.char === '_') label = 'SPACE';
+    ctx.fillText(label, k.x + k.width / 2, k.y + k.height / 2);
+  }
+}
+
+// Static predictive completions: words that start with the current word fragment.
+const WORD_LIST = [
+  'THE', 'AND', 'YOU', 'HELLO', 'HELP', 'YES', 'NO', 'OK', 'PLEASE', 'THANKS',
+  'WHAT', 'WHEN', 'WHERE', 'WHO', 'WHY', 'HOW', 'GOOD', 'BAD', 'STOP', 'GO',
+  'WATER', 'FOOD', 'HOME', 'CALL', 'NOW', 'LATER', 'TODAY', 'TOMORROW', 'NEED', 'WANT',
+];
+
+function updateCompletions() {
+  const frag = (S.inputText.split(' ').pop() || '').toUpperCase();
+  S.completionIndex = 0;
+  if (!frag) { S.completions = []; return; }
+  S.completions = WORD_LIST.filter(w => w.startsWith(frag) && w !== frag).slice(0, 3);
 }
 
 window.addEventListener('pointerdown', (e) => {
-  if (S.screen === 'typing') {
-    handleTap(e.clientX, e.clientY);
-  }
+  if (S.screen !== 'typing') return;
+  const canvas = $('keyboard-canvas');
+  const rect = canvas.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  handleTap(x, y);
 });
 
 renderKeyboard();

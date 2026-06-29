@@ -266,6 +266,7 @@ window.R1StatsConfig = { appName: 'Rogue Cards', appIcon: '🃏' };
 const S = {
   screen: 'home',
   playerHp: 50,
+  block: 0,
   enemyHp: 20,
   floor: 1,
   highFloor: 0,
@@ -291,7 +292,7 @@ function speak(text) {
 }
 
 function updateGameDisplay() {
-  $('player-hp').textContent = `HP: ${S.playerHp}`;
+  $('player-hp').textContent = `HP: ${S.playerHp}` + (S.block > 0 ? ` (🛡${S.block})` : '');
   $('enemy-hp').textContent = `Enemy HP: ${S.enemyHp}`;
   const handEl = $('hand');
   handEl.innerHTML = '';
@@ -356,11 +357,42 @@ async function startNewFloor() {
     S.highFloor = S.floor;
   }
   S.enemyHp = 20 + (S.floor - 1) * 5;
+  S.block = 0;
   S.selectedCardIndex = 0;
   drawHand();
   showScreen('game');
+  $('game-floor').textContent = `#${S.floor}`;
   speak(`Floor ${S.floor}. Enemy HP ${S.enemyHp}.`);
   saveGame();
+}
+
+function enemyAttack() {
+  const dmg = 5 + Math.floor((S.floor - 1) * 1.5);
+  const absorbed = Math.min(S.block, dmg);
+  const taken = dmg - absorbed;
+  S.block = Math.max(0, S.block - dmg);
+  S.playerHp -= taken;
+  if (taken > 0) {
+    speak(`Enemy dealt ${taken} damage!`);
+  } else {
+    speak('Your block absorbed the attack!');
+  }
+  if (S.playerHp <= 0) {
+    S.playerHp = 0;
+    updateGameDisplay();
+    speak('You died! Starting over.');
+    setTimeout(() => {
+      S.playerHp = 50;
+      S.block = 0;
+      S.floor = 0;
+      S.deck = ['Attack', 'Block'];
+      S.selectedCardIndex = 0;
+      showScreen('home');
+      saveGame();
+    }, 2000);
+    return true;
+  }
+  return false;
 }
 
 function playCard() {
@@ -369,13 +401,19 @@ function playCard() {
     S.enemyHp -= 5;
     speak('You attacked the enemy!');
   } else if (card === 'Block') {
-    // Add block logic here
-    speak('You blocked an attack!');
+    S.block += 5;
+    speak('You gained 5 block!');
   }
-  drawHand();
   if (S.enemyHp <= 0) {
+    S.block = 0;
+    updateRewardDisplay();
     showScreen('reward');
     speak(`You defeated floor ${S.floor}! Choose a reward.`);
+    return;
+  }
+  const died = enemyAttack();
+  if (!died) {
+    drawHand();
   }
 }
 
@@ -416,7 +454,8 @@ window.addEventListener('scrollUp', () => {
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'game' || S.screen === 'reward') {
-    S.selectedCardIndex = Math.min(S.hand.length - 1, S.selectedCardIndex + 1);
+    const maxIdx = S.screen === 'reward' ? 3 : S.hand.length - 1;
+    S.selectedCardIndex = Math.min(maxIdx, S.selectedCardIndex + 1);
     updateGameDisplay();
     updateRewardDisplay();
     speak(S.screen === 'game' ? S.hand[S.selectedCardIndex] : ['Str+', 'Blk+', 'Gold', 'Heal'][S.selectedCardIndex]);

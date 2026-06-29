@@ -126,34 +126,36 @@ html, body {
 
 #game-input {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   justify-content: center;
+  flex-wrap: wrap;
+  max-width: 220px;
 }
 
-#game-input input {
-  width: 40px;
-  padding: 5px;
-  text-align: center;
-  font-size: 16px;
-  border: none;
+.digit-slot {
+  width: 32px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   background: #1a0d12;
   color: #c0d0f0;
   border-radius: 8px;
+  border: 2px solid #2a1a20;
+  transition: border-color 0.15s;
 }
 
-#game-input button {
-  width: 40px;
-  padding: 5px;
-  font-size: 16px;
-  border: none;
-  background: #3a4050;
-  color: #c0d0f0;
-  border-radius: 8px;
-  cursor: pointer;
+.digit-slot.active {
+  border-color: #c8705a;
+  background: #2a0d12;
+  color: #fff;
 }
 
-#game-input button:hover {
-  background: #5a6070;
+.digit-slot.filled {
+  border-color: #3a4050;
 }
 </style>
 </head>
@@ -185,12 +187,13 @@ html, body {
     <div class="hdr-badge" id="game-badge"></div>
   </div>
 
-  <div id="game-display">0</div>
+  <div id="game-display">—</div>
 
   <div id="game-input">
-    <input type="text" id="game-answer" disabled />
-    <button id="game-submit-btn">Submit</button>
+    <!-- digit slots rendered by JS -->
   </div>
+
+  <div class="hint" id="game-hint">scroll = change · side = confirm</div>
 </div>
 
 </body>
@@ -201,16 +204,18 @@ html, body {
 <script src="../../shared/r1-stats-engine.js"></script>
 <script src="../../shared/r1-stats-integration.js"></script>
 
-<script>
-"use strict";
-
-window.R1StatsConfig = { appName: 'Number Span', appIcon: '🧠' };
+<script type="module">
+globalThis.R1StatsConfig = { appName: 'Number Span', appIcon: '🧠' };
 
 const S = {
   screen: 'home',
   sequence: [],
   currentSpan: 0,
   maxSpan: 0,
+  // scroll-wheel digit entry
+  answerDigits: [],
+  inputPos: 0,
+  inputPhase: false, // true = user is entering answer
 };
 
 const $ = (id) => document.getElementById(id);
@@ -222,17 +227,17 @@ function showScreen(name) {
 }
 
 function led(color) {
-  try { window.led(color); } catch (_) {}
+  try { globalThis.led(color); } catch (e) { console.warn('led unavailable', e); }
 }
 
 function speak(text) {
-  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
+  try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (e) { console.warn('speak unavailable', e); }
 }
 
 async function saveMaxSpan() {
   try {
     await R1.storageSet('memory_max_span', S.maxSpan);
-  } catch (_) {}
+  } catch (e) { console.warn('storageSet failed', e); }
 }
 
 async function loadMaxSpan() {
@@ -242,7 +247,7 @@ async function loadMaxSpan() {
       S.maxSpan = maxSpan;
       $('game-badge').textContent = `Max Span: ${S.maxSpan}`;
     }
-  } catch (_) {}
+  } catch (e) { console.warn('storageGet failed', e); }
 }
 
 function generateSequence(span) {
@@ -253,66 +258,106 @@ function generateSequence(span) {
   return sequence;
 }
 
+function renderDigitSlots() {
+  const container = $('game-input');
+  container.innerHTML = '';
+  S.answerDigits.forEach((val, i) => {
+    const slot = document.createElement('div');
+    let cls = 'digit-slot';
+    if (S.inputPhase && i === S.inputPos) { cls += ' active'; }
+    else if (i < S.inputPos) { cls += ' filled'; }
+    slot.className = cls;
+    let label = '?';
+    if (S.inputPhase && i <= S.inputPos) { label = String(val); }
+    slot.textContent = label;
+    container.appendChild(slot);
+  });
+}
+
 async function startGame() {
   S.currentSpan++;
   if (S.currentSpan > S.maxSpan) {
     S.maxSpan = S.currentSpan;
     await saveMaxSpan();
-    $('game-badge').textContent = `Max Span: ${S.maxSpan}`;
   }
+  $('game-badge').textContent = `Span ${S.currentSpan} · Best ${S.maxSpan}`;
   S.sequence = generateSequence(S.currentSpan);
+  S.inputPhase = false;
+  S.answerDigits = new Array(S.currentSpan).fill(0);
+  S.inputPos = 0;
   $('game-display').textContent = S.sequence.join(' ');
+  $('game-hint').textContent = 'memorise…';
+  $('game-input').innerHTML = '';
   setTimeout(() => {
-    $('game-display').textContent = '';
-    $('game-answer').value = '';
-    $('game-answer').disabled = false;
-    $('game-submit-btn').focus();
+    $('game-display').textContent = '—';
+    $('game-hint').textContent = 'scroll = change · side = confirm';
+    S.inputPhase = true;
+    S.inputPos = 0;
+    renderDigitSlots();
+    speak('Go');
   }, 2000);
 }
 
-function checkAnswer() {
-  const answer = $('game-answer').value.split('').map(Number);
-  if (JSON.stringify(answer) === JSON.stringify(S.sequence)) {
-    speak('Correct!');
-    startGame();
+function cycleDigit(delta) {
+  if (!S.inputPhase) return;
+  S.answerDigits[S.inputPos] = (S.answerDigits[S.inputPos] + delta + 10) % 10;
+  renderDigitSlots();
+  speak(String(S.answerDigits[S.inputPos]));
+}
+
+function confirmDigit() {
+  if (!S.inputPhase) return;
+  if (S.inputPos < S.sequence.length - 1) {
+    S.inputPos++;
+    renderDigitSlots();
+    speak('next');
   } else {
-    speak('Wrong. Try again.');
-    S.currentSpan = 0;
+    // last digit confirmed — check answer
+    S.inputPhase = false;
+    const correct = S.answerDigits.every((d, i) => d === S.sequence[i]);
+    if (correct) {
+      speak('Correct!');
+      led('green');
+      setTimeout(() => { led('off'); startGame(); }, 1200);
+    } else {
+      speak('Wrong. Span reset.');
+      led('red');
+      S.currentSpan = 0;
+      setTimeout(() => { led('off'); startGame(); }, 1400);
+    }
   }
 }
 
-window.addEventListener('sideClick', () => {
+globalThis.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('game');
     startGame();
   } else if (S.screen === 'game') {
-    speak('Sequence: ' + S.sequence.join(' '));
+    confirmDigit();
   }
 });
 
-window.addEventListener('scrollUp', () => {
+globalThis.addEventListener('scrollUp', () => {
   if (S.screen === 'home') {
     showScreen('game');
     startGame();
   } else if (S.screen === 'game') {
-    speak('Sequence: ' + S.sequence.join(' '));
+    cycleDigit(1);
   }
 });
 
-window.addEventListener('scrollDown', () => {
+globalThis.addEventListener('scrollDown', () => {
   if (S.screen === 'home') {
     showScreen('game');
     startGame();
   } else if (S.screen === 'game') {
-    speak('Span ' + S.currentSpan);
+    cycleDigit(-1);
   }
 });
-
-$('game-submit-btn').addEventListener('click', checkAnswer);
 
 led('off');
 speak('Number Span ready. Scroll to start.');
-loadMaxSpan();
+await loadMaxSpan();
 </script>
 
 </html>

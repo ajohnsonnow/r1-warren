@@ -234,7 +234,7 @@ function drawLetters(ctx, canvas, letters) {
   }
 }
 
-function highlightWord(ctx, word, letters) {
+function highlightWord(ctx, canvas, word, letters) {
   ctx.font = '24px Arial';
   ctx.fillStyle = '#6ea8fe';
   const padding = 10;
@@ -279,12 +279,37 @@ async function endGame() {
   } catch (_) {}
 }
 
-function checkWord(letter) {
-  const index = S.letters.indexOf(letter.toUpperCase());
-  if (index !== -1) {
-    S.score += 10;
-    updateGameInfo();
+function collectWordIndices(word) {
+  const available = S.letters.slice();
+  const used = [];
+  for (const ch of word) {
+    const idx = available.indexOf(ch);
+    if (idx === -1) return null;
+    used.push(idx);
+    available[idx] = null;
   }
+  return used;
+}
+
+function checkWord(transcript, canvas, ctx) {
+  const word = transcript.toUpperCase();
+  if (word.length === 1) {
+    const index = S.letters.indexOf(word);
+    if (index !== -1) { S.score += 10; updateGameInfo(); }
+    return;
+  }
+  if (!S.dictionary || !S.dictionary.has(transcript.toLowerCase())) {
+    speak('Word not in dictionary. Try another!');
+    return;
+  }
+  const used = collectWordIndices(word);
+  if (!used) { speak('Not all letters are on the board. Keep trying!'); return; }
+  for (const idx of used) S.letters[idx] = '';
+  const pts = word.length * 10;
+  S.score += pts;
+  updateGameInfo();
+  if (ctx && canvas) { drawLetters(ctx, canvas, S.letters); highlightWord(ctx, canvas, word, S.letters); }
+  speak(`${transcript}! ${pts} points!`);
 }
 
 window.addEventListener('sideClick', () => {
@@ -315,17 +340,12 @@ window.addEventListener('longPressStart', () => {
 
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
-    const transcript = (data.transcript || '').trim().toLowerCase();
-    if (S.screen === 'game' && transcript) {
-      const match = transcript.match(/[a-z]/);
-      if (match) {
-        const letter = match[0];
-        speak(`You called out ${letter}.`);
-        checkWord(letter);
-      } else {
-        speak('I did not catch the letter. Try again.');
-      }
-    }
+    const transcript = (data.transcript || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+    if (S.screen !== 'game' || !transcript) return;
+    const canvas = $('game-canvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
+    if (transcript.length === 1) speak(`You called out ${transcript}.`);
+    checkWord(transcript, canvas, ctx);
   }
 };
 

@@ -32,11 +32,11 @@
     const levelEl = document.getElementById('level');
     const timeEl = document.getElementById('time');
 
-    // Maze level definitions (wall segments as [x1, y1, x2, y2])
+    // Maze level definitions (wall segments as flat [x1,y1, x2,y2, ...] pairs)
     const levels = [
-      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[60,60],[60,180],[180,60],[180,180]] },
-      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[50,80],[190,80],[50,140],[190,140],[120,100],[120,180]] },
-      { walls: [[20,20],[220,20],[220,220],[20,220],[20,20],[100,50],[100,150],[140,50],[140,150],[80,100],[160,100]] }
+      { walls: [20,20, 220,20, 220,220, 20,220, 20,20, 60,60, 60,180, 180,60, 180,180] },
+      { walls: [20,20, 220,20, 220,220, 20,220, 20,20, 50,80, 190,80, 50,140, 190,140, 120,100, 120,180] },
+      { walls: [20,20, 220,20, 220,220, 20,220, 20,20, 100,50, 100,150, 140,50, 140,150, 80,100, 160,100] }
     ];
 
     let currentLevel = 0;
@@ -73,12 +73,35 @@
       ctx.fill();
     }
 
+    // Project point (px,py) onto segment (ax,ay)→(bx,by); return closest point
+    function closestPointOnSegment(ax, ay, bx, by, px, py) {
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx*dx + dy*dy;
+      if (lenSq === 0) return { x: ax, y: ay };
+      const t = Math.max(0, Math.min(1, ((px-ax)*dx + (py-ay)*dy) / lenSq));
+      return { x: ax + t*dx, y: ay + t*dy };
+    }
+
     function checkCollision(x, y, r) {
-      // Simple boundary check
+      // Outer boundary
       if (x - r < 20) return { x: 20 + r, y };
       if (x + r > 220) return { x: 220 - r, y };
       if (y - r < 20) return { x, y: 20 + r };
       if (y + r > 220) return { x, y: 220 - r };
+
+      // Internal wall segments (consecutive pairs in flat array)
+      const walls = levels[currentLevel].walls;
+      for (let i = 0; i + 3 < walls.length; i += 2) {
+        const ax = walls[i], ay = walls[i+1];
+        const bx = walls[i+2], by = walls[i+3];
+        const cp = closestPointOnSegment(ax, ay, bx, by, x, y);
+        const dxW = x - cp.x, dyW = y - cp.y;
+        const dist = Math.sqrt(dxW*dxW + dyW*dyW);
+        if (dist < r && dist > 0) {
+          const nx = dxW / dist, ny = dyW / dist;
+          return { x: cp.x + nx * r, y: cp.y + ny * r };
+        }
+      }
       return null;
     }
 
@@ -128,7 +151,7 @@
             currentLevel++;
             resetLevel();
           } else {
-            speak('All levels complete!');
+            R1.speak('All levels complete!');
             resetLevel();
           }
         }, 2000);

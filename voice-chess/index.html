@@ -99,10 +99,13 @@
                 'k': '♚', 'q': '♛', 'r': '♜', 'b': '♝', 'n': '♞', 'p': '♟'
             };
 
+            const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
             let gameState = {
-                fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                fen: START_FEN,
                 moveCount: 0,
-                moves: []
+                moves: [],
+                history: [START_FEN]
             };
 
             function fenToBoard(fen) {
@@ -143,18 +146,110 @@
                 }
             }
 
+            function boardToFenPlacement(board) {
+                const rows = [];
+                for (let row = 0; row < 8; row++) {
+                    let line = '';
+                    let empty = 0;
+                    for (let col = 0; col < 8; col++) {
+                        const piece = board[row * 8 + col];
+                        if (!piece) {
+                            empty++;
+                        } else {
+                            if (empty > 0) { line += empty; empty = 0; }
+                            line += piece;
+                        }
+                    }
+                    if (empty > 0) line += empty;
+                    rows.push(line);
+                }
+                return rows.join('/');
+            }
+
+            // 'e2' -> board index (0 = a8, 63 = h1)
+            function algToIndex(sq) {
+                const file = sq.charCodeAt(0) - 97; // a..h -> 0..7
+                const rank = parseInt(sq[1], 10);   // 1..8
+                if (file < 0 || file > 7 || rank < 1 || rank > 8) return -1;
+                const row = 8 - rank;
+                return row * 8 + file;
+            }
+
+            const PIECE_LETTERS = {
+                knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K', pawn: 'P'
+            };
+
+            // Resolve a spoken/typed move to { from, to } board indices, or null.
+            function resolveMove(moveStr, board, whiteToMove) {
+                let t = moveStr.toLowerCase().trim();
+                // Map spoken piece names to letters, strip filler words.
+                for (const [word, letter] of Object.entries(PIECE_LETTERS)) {
+                    t = t.replace(new RegExp('\\b' + word + '\\b', 'g'), letter.toLowerCase());
+                }
+                t = t.replace(/\bto\b|\btakes\b|\bcaptures\b|\bx\b|[+#!?]/g, ' ');
+                t = t.replace(/\s+/g, '');
+
+                const isOwn = (piece) => piece && (whiteToMove ? piece === piece.toUpperCase() : piece === piece.toLowerCase());
+
+                // Coordinate move: e2e4
+                const coord = t.match(/([a-h][1-8])([a-h][1-8])/);
+                if (coord) {
+                    const from = algToIndex(coord[1]);
+                    const to = algToIndex(coord[2]);
+                    if (from >= 0 && to >= 0 && isOwn(board[from])) return { from, to };
+                    return null;
+                }
+
+                // Piece + target: nf3, bd5
+                const pieceTarget = t.match(/^([nbrqk])([a-h][1-8])$/);
+                if (pieceTarget) {
+                    const letter = pieceTarget[1].toUpperCase();
+                    const want = whiteToMove ? letter : letter.toLowerCase();
+                    const to = algToIndex(pieceTarget[2]);
+                    for (let i = 0; i < 64; i++) {
+                        if (board[i] === want) return { from: i, to };
+                    }
+                    return null;
+                }
+
+                // Bare target square (pawn move): e4
+                const target = t.match(/^([a-h][1-8])$/);
+                if (target) {
+                    const to = algToIndex(target[1]);
+                    const file = target[1].charCodeAt(0) - 97;
+                    const pawn = whiteToMove ? 'P' : 'p';
+                    // Search the file for a pawn of the side to move.
+                    for (let row = 0; row < 8; row++) {
+                        const idx = row * 8 + file;
+                        if (board[idx] === pawn) return { from: idx, to };
+                    }
+                    return null;
+                }
+
+                return null;
+            }
+
             function makeMove(moveStr) {
-                // Very basic move parsing - in production would need full chess engine
-                // For now, just accept the move and update FEN
                 if (!moveStr || moveStr.length < 2) return false;
+
+                const board = fenToBoard(gameState.fen);
+                const whiteToMove = isWhiteToMove(gameState.fen);
+                const mv = resolveMove(moveStr, board, whiteToMove);
+                if (!mv || mv.from === mv.to) return false;
+
+                // Apply the move to the board array.
+                board[mv.to] = board[mv.from];
+                board[mv.from] = '';
+
+                // Rebuild FEN placement + toggle the side to move.
+                const parts = gameState.fen.split(' ');
+                parts[0] = boardToFenPlacement(board);
+                parts[1] = whiteToMove ? 'b' : 'w';
+                gameState.fen = parts.join(' ');
 
                 gameState.moves.push(moveStr);
                 gameState.moveCount++;
-
-                // Toggle turn in FEN
-                const parts = gameState.fen.split(' ');
-                parts[1] = parts[1] === 'w' ? 'b' : 'w';
-                gameState.fen = parts.join(' ');
+                gameState.history.push(gameState.fen);
 
                 drawBoard();
                 updateStatus();
@@ -170,31 +265,45 @@
                 drawBoard();
                 updateStatus();
 
-                moveBtn.addEventListener('click', () => {
-                    R1.startSTT((result) => {
-                        if (result && result.length > 0) {
-                            const move = result[0].toLowerCase().trim();
-                            if (makeMove(move)) {
-                                R1.blinkLED('green');
-                            }
-                        }
-                    });
-                });
+                function startVoiceMove() {
+                    statusEl.textContent = 'Listening... say a move (e.g. "e2 e4")';
+                    if (typeof CreationVoiceHandler !== 'undefined') {
+                        CreationVoiceHandler.postMessage('start');
+                    } else {
+                        updateStatus();
+                    }
+                }
+
+                moveBtn.addEventListener('click', startVoiceMove);
 
                 undoBtn.addEventListener('click', () => {
                     if (gameState.moves.length > 0) {
                         gameState.moves.pop();
                         gameState.moveCount--;
-                        // Reset to initial FEN (simplified - would need full move history)
-                        gameState.fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+                        gameState.history.pop();
+                        gameState.fen = gameState.history[gameState.history.length - 1];
                         drawBoard();
                         updateStatus();
                     }
                 });
 
                 window.onPluginMessage = (msg) => {
+                    if (!msg) return;
                     if (msg.type === 'sideClick') {
-                        moveBtn.click();
+                        startVoiceMove();
+                        return;
+                    }
+                    if (msg.type === 'sttEnded' || msg.type === 'stt_ended') {
+                        const transcript = (msg.transcript || '').trim();
+                        if (!transcript) {
+                            updateStatus();
+                            return;
+                        }
+                        if (makeMove(transcript.toLowerCase())) {
+                            R1.blinkLED('green');
+                        } else {
+                            statusEl.textContent = `Could not parse: "${transcript}"\nTry "e2 e4" or "knight f3"`;
+                        }
                     }
                 };
 

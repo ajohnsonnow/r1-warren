@@ -109,6 +109,38 @@ html, body {
   max-width: 240px;
 }
 
+#screen-win {
+  background: #0d0608;
+}
+
+.result-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 20px;
+}
+.result-icon {
+  font-size: 44px;
+}
+.result-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #c8705a;
+  text-transform: uppercase;
+}
+.result-subtitle {
+  font-size: 10px;
+  color: #85757a;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  max-width: 220px;
+}
+
 #screen-game {
   background: #0d0608;
   padding: 0;
@@ -120,8 +152,8 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 15px;
-  gap: 12px;
+  padding: 8px;
+  gap: 8px;
   overflow: hidden;
   text-align: center;
 }
@@ -134,7 +166,7 @@ html, body {
 }
 
 #level-display {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #f0f4ff;
 }
@@ -144,13 +176,30 @@ html, body {
   color: #6a7a9a;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  margin-top: 8px;
 }
 
 #goal-display {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #f0f4ff;
+}
+
+#game-canvas {
+  width: 100px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 100 / 200;
+  background: #0d0608;
+  border: 1px solid #1e1015;
+}
+
+#game-info {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
 }
 
 #game-hint {
@@ -177,9 +226,9 @@ html, body {
     <div id="home-icon">🧱</div>
     <div id="home-title">Block Turn</div>
     <div id="home-subtitle">
-      Rotate blocks with PTT, move them with scroll.
-      Stack without rotating to reach the goal height.
-      5 levels, each harder. Zen-like puzzle game.
+      Rotate blocks with PTT, move them with scroll, hold to drop.
+      Fill rows to clear them and hit each level's line goal.
+      5 levels, each harder.
     </div>
   </div>
 
@@ -190,22 +239,41 @@ html, body {
 <div id="screen-game" class="screen">
   <div class="hdr">
     <div class="hdr-title">Game</div>
-    <div class="hdr-badge" id="level-display">1</div>
+    <div class="hdr-badge" id="level-badge">1</div>
   </div>
 
   <div id="game-content">
-    <div>
-      <div id="level-label">Level</div>
-      <div id="level-display">1</div>
-    </div>
+    <canvas id="game-canvas"></canvas>
 
-    <div>
-      <div id="goal-label">Goal Height</div>
-      <div id="goal-display">5</div>
+    <div id="game-info">
+      <div>
+        <div id="level-label">Level</div>
+        <div id="level-display">1</div>
+      </div>
+      <div>
+        <div id="goal-label">Lines</div>
+        <div id="goal-display">0/5</div>
+      </div>
     </div>
-
-    <div id="game-hint">PTT = rotate block · scroll = move block · hold = restart level</div>
   </div>
+
+  <div id="game-hint">PTT = rotate · scroll = move · hold = drop</div>
+</div>
+
+<!-- LEVEL CLEAR SCREEN -->
+<div id="screen-win" class="screen">
+  <div class="hdr">
+    <div class="hdr-title">Cleared</div>
+    <div class="hdr-badge" id="win-badge">1</div>
+  </div>
+
+  <div class="result-content">
+    <div class="result-icon">✨</div>
+    <div class="result-title" id="win-title">Level Clear</div>
+    <div class="result-subtitle" id="win-msg">Press PTT for the next level.</div>
+  </div>
+
+  <div class="hint">PTT = continue</div>
 </div>
 
 </body>
@@ -221,10 +289,34 @@ html, body {
 
 window.R1StatsConfig = { appName: 'Block Turn', appIcon: '🧱' };
 
+// Board: 6 columns x 12 rows, rendered on a 100x200 canvas.
+const COLS = 6, ROWS = 12;
+const CELL = 100 / COLS; // ~16.6px per cell -> 100x200 canvas
+
+const SHAPES = [
+  [[1, 1, 1, 1]],            // I
+  [[1, 1], [1, 1]],          // O
+  [[0, 1, 0], [1, 1, 1]],    // T
+  [[1, 1, 0], [0, 1, 1]],    // S
+  [[0, 1, 1], [1, 1, 0]],    // Z
+  [[1, 0, 0], [1, 1, 1]],    // J
+  [[0, 0, 1], [1, 1, 1]],    // L
+];
+const COLORS = ['#5aa0c8', '#c8b35a', '#a05ac8', '#5ac87a', '#c85a5a', '#5a6ac8', '#c8905a'];
+
 const S = {
   screen: 'home',
   level: 1,
-  goalHeight: 5,
+  goalLines: 5,
+  linesCleared: 0,
+  canvas: null,
+  ctx: null,
+  grid: [],
+  piece: null,       // 2D array of cell types (0 or color-index+1)
+  pos: { x: 0, y: 0 },
+  dropInterval: 800,
+  loopId: null,
+  playing: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -243,60 +335,228 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-function updateDisplay() {
-  $('level-display').textContent = S.level;
-  $('goal-display').textContent = S.goalHeight;
+function goalForLevel(level) {
+  return 4 + level; // L1=5 lines ... L5=9 lines
+}
+
+function intervalForLevel(level) {
+  return Math.max(250, 900 - (level - 1) * 130);
+}
+
+function emptyGrid() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
 }
 
 async function saveGame() {
   try {
-    await R1.storageSet('block_turn_game', { level: S.level, goalHeight: S.goalHeight });
+    await R1.storageSet('block_turn_game', { level: S.level });
   } catch (_) {}
 }
 
 async function loadGame() {
   try {
     const game = await R1.storageGet('block_turn_game');
-    if (game) {
-      S.level = game.level || 1;
-      S.goalHeight = game.goalHeight || 5;
-      updateDisplay();
+    if (game && game.level) {
+      S.level = Math.min(5, Math.max(1, game.level));
     }
   } catch (_) {}
+  updateInfo();
+}
+
+function updateInfo() {
+  $('level-display').textContent = S.level;
+  $('level-badge').textContent = S.level;
+  $('goal-display').textContent = `${S.linesCleared}/${S.goalLines}`;
+}
+
+function initCanvas() {
+  if (S.ctx) return;
+  S.canvas = $('game-canvas');
+  S.canvas.width = COLS * CELL;
+  S.canvas.height = ROWS * CELL;
+  S.ctx = S.canvas.getContext('2d');
+}
+
+function randomPiece() {
+  const i = Math.floor(Math.random() * SHAPES.length);
+  // Tag each filled cell with its color index (i+1) so the grid keeps color.
+  return SHAPES[i].map(row => row.map(v => (v ? i + 1 : 0)));
+}
+
+function spawnPiece() {
+  S.piece = randomPiece();
+  S.pos = { x: Math.floor((COLS - S.piece[0].length) / 2), y: 0 };
+  if (!valid(S.piece, S.pos)) {
+    // Board full — restart this level.
+    speak('Board full. Restarting level.');
+    led('red');
+    resetLevel();
+  }
+}
+
+function valid(piece, pos) {
+  for (let y = 0; y < piece.length; y++) {
+    for (let x = 0; x < piece[y].length; x++) {
+      if (!piece[y][x]) continue;
+      const nx = pos.x + x, ny = pos.y + y;
+      if (nx < 0 || nx >= COLS || ny >= ROWS) return false;
+      if (ny >= 0 && S.grid[ny][nx]) return false;
+    }
+  }
+  return true;
+}
+
+function rotate(piece) {
+  return piece[0].map((_, i) => piece.map(row => row[i]).reverse());
+}
+
+function lockPiece() {
+  S.piece.forEach((row, y) => {
+    row.forEach((v, x) => {
+      if (v && S.pos.y + y >= 0) S.grid[S.pos.y + y][S.pos.x + x] = v;
+    });
+  });
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let y = ROWS - 1; y >= 0; y--) {
+    if (S.grid[y].every(c => c !== 0)) {
+      S.grid.splice(y, 1);
+      S.grid.unshift(Array(COLS).fill(0));
+      cleared++;
+      y++; // re-check shifted row
+    }
+  }
+  if (cleared > 0) {
+    S.linesCleared += cleared;
+    led('teal');
+    if (S.linesCleared >= S.goalLines) {
+      levelComplete();
+      return;
+    }
+    speak(`${S.linesCleared} of ${S.goalLines} lines.`);
+  }
+  updateInfo();
+}
+
+function step() {
+  if (!S.playing) return;
+  const down = { x: S.pos.x, y: S.pos.y + 1 };
+  if (valid(S.piece, down)) {
+    S.pos = down;
+  } else {
+    lockPiece();
+    clearLines();
+    if (S.playing) spawnPiece();
+  }
+  draw();
+}
+
+function startLoop() {
+  if (S.loopId) clearInterval(S.loopId);
+  S.loopId = setInterval(step, S.dropInterval);
+}
+
+function draw() {
+  if (!S.ctx) return;
+  S.ctx.clearRect(0, 0, S.canvas.width, S.canvas.height);
+  // Settled cells
+  S.grid.forEach((row, y) => row.forEach((v, x) => {
+    if (v) drawCell(x, y, COLORS[v - 1]);
+  }));
+  // Active piece
+  if (S.piece) {
+    S.piece.forEach((row, y) => row.forEach((v, x) => {
+      if (v) drawCell(S.pos.x + x, S.pos.y + y, COLORS[v - 1]);
+    }));
+  }
+}
+
+function drawCell(x, y, color) {
+  if (y < 0) return;
+  S.ctx.fillStyle = color;
+  S.ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+}
+
+function resetLevel() {
+  S.grid = emptyGrid();
+  S.linesCleared = 0;
+  S.goalLines = goalForLevel(S.level);
+  S.dropInterval = intervalForLevel(S.level);
+  S.playing = true;
+  updateInfo();
+  spawnPiece();
+  draw();
+  startLoop();
+}
+
+function startGame() {
+  initCanvas();
+  showScreen('game');
+  led('off');
+  speak(`Level ${S.level}. Clear ${goalForLevel(S.level)} lines.`);
+  resetLevel();
+}
+
+function levelComplete() {
+  S.playing = false;
+  if (S.loopId) { clearInterval(S.loopId); S.loopId = null; }
+  led('teal');
+  if (S.level >= 5) {
+    speak('All levels cleared. Well done!');
+    $('win-title').textContent = 'All Clear';
+    $('win-msg').textContent = 'You cleared all 5 levels. Press PTT to play again from level 1.';
+    $('win-badge').textContent = S.level;
+    S.level = 1;
+  } else {
+    S.level += 1;
+    speak(`Level cleared. Level ${S.level} next.`);
+    $('win-title').textContent = 'Level Clear';
+    $('win-msg').textContent = `Press PTT to start level ${S.level}.`;
+    $('win-badge').textContent = S.level;
+  }
+  saveGame();
+  showScreen('win');
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
-    showScreen('game');
-    speak('Rotate blocks with PTT, move them with scroll.');
-  } else if (S.screen === 'game') {
-    speak('Block rotated.');
+    startGame();
+  } else if (S.screen === 'win') {
+    startGame();
+  } else if (S.screen === 'game' && S.playing) {
+    const r = rotate(S.piece);
+    if (valid(r, S.pos)) { S.piece = r; draw(); }
   }
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'game') {
-    speak('Move block left.');
+  if (S.screen === 'game' && S.playing) {
+    const p = { x: S.pos.x - 1, y: S.pos.y };
+    if (valid(S.piece, p)) { S.pos = p; draw(); }
   }
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'game') {
-    speak('Move block right.');
+  if (S.screen === 'game' && S.playing) {
+    const p = { x: S.pos.x + 1, y: S.pos.y };
+    if (valid(S.piece, p)) { S.pos = p; draw(); }
   }
 });
 
 window.addEventListener('longPressStart', () => {
-  if (S.screen === 'game') {
-    speak('Restarting level.');
-    S.level = 1;
-    updateDisplay();
+  if (S.screen === 'game' && S.playing) {
+    // Hard drop
+    while (valid(S.piece, { x: S.pos.x, y: S.pos.y + 1 })) {
+      S.pos = { x: S.pos.x, y: S.pos.y + 1 };
+    }
+    lockPiece();
+    clearLines();
+    if (S.playing) spawnPiece();
+    draw();
   }
 });
-
-function startGame() {
-  // Implement game start logic here
-}
 
 led('off');
 speak('Block Turn ready. Press PTT to start.');

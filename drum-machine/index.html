@@ -876,6 +876,94 @@ function setStatus(text) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   WEB AUDIO SYNTHESIS FALLBACK
+   Provides audible output when OpenClaw MIDI bridge is unavailable.
+   Synthesizes kick / snare / hihat / perc per drum row.
+═══════════════════════════════════════════════════════════════════════════ */
+
+let _actx = null;
+
+function getACtx() {
+  if (!_actx) {
+    try { _actx = new (globalThis.AudioContext || globalThis.webkitAudioContext)(); }
+    catch (e) { console.warn('AudioContext unavailable', e); return null; }
+  }
+  if (_actx.state === 'suspended') _actx.resume().catch(() => {});
+  return _actx;
+}
+
+function synthDrum(row, velocity) {
+  const ac = getACtx();
+  if (!ac) return;
+  const now = ac.currentTime;
+  const vol = (velocity || 90) / 127;
+
+  if (row === 0) {
+    // Kick: pitch-swept sine oscillator
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.start(now); osc.stop(now + 0.36);
+
+  } else if (row === 1) {
+    // Snare: noise burst + pitched body
+    const bufLen = Math.floor(ac.sampleRate * 0.12);
+    const buf = ac.createBuffer(1, bufLen, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filt = ac.createBiquadFilter();
+    filt.type = 'highpass'; filt.frequency.value = 2200;
+    const gain = ac.createGain();
+    src.connect(filt); filt.connect(gain); gain.connect(ac.destination);
+    gain.gain.setValueAtTime(vol * 0.8, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now); src.stop(now + 0.13);
+    // Body tone
+    const osc = ac.createOscillator();
+    const og = ac.createGain();
+    osc.frequency.value = 180;
+    osc.connect(og); og.connect(ac.destination);
+    og.gain.setValueAtTime(vol * 0.4, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.start(now); osc.stop(now + 0.09);
+
+  } else if (row === 2) {
+    // Hi-hat: short filtered noise
+    const bufLen = Math.floor(ac.sampleRate * 0.08);
+    const buf = ac.createBuffer(1, bufLen, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filt = ac.createBiquadFilter();
+    filt.type = 'bandpass'; filt.frequency.value = 9000; filt.Q.value = 1.2;
+    const gain = ac.createGain();
+    src.connect(filt); filt.connect(gain); gain.connect(ac.destination);
+    gain.gain.setValueAtTime(vol * 0.55, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    src.start(now); src.stop(now + 0.07);
+
+  } else {
+    // Perc: short mid-range tone
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(200, now + 0.12);
+    osc.connect(gain); gain.connect(ac.destination);
+    gain.gain.setValueAtTime(vol * 0.6, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.start(now); osc.stop(now + 0.15);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    SEQUENCER ENGINE
 ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -932,10 +1020,14 @@ function triggerHit(row, stepIdx, isLive) {
   // Screen flash
   flashDisplay(ROW_COLORS[row]);
 
-  // OpenClaw MIDI out — fire and forget
+  // Web Audio synthesis (always fires; works without OpenClaw)
+  const vel = isLive ? 110 : 90;
+  synthDrum(row, vel);
+
+  // OpenClaw MIDI out — fire and forget (enhances audio on device)
   R1.ocSend('drum-machine', 'hit', {
     note:     MIDI_NOTES[row],
-    velocity: isLive ? 110 : 90,
+    velocity: vel,
     row,
     rowName:  ROW_NAMES[row],
   }).catch(() => {});
@@ -948,6 +1040,9 @@ function triggerLiveHit(row, note, label) {
 
   // Flash display
   flashDisplay(ROW_COLORS[row]);
+
+  // Web Audio synthesis (always fires; works without OpenClaw)
+  synthDrum(row, 115);
 
   // MIDI via OpenClaw
   R1.ocSend('drum-machine', 'hit', {

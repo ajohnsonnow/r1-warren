@@ -1269,6 +1269,7 @@ async function pollSpotify() {
 
       if (state.mode !== "synced") {
         state.mode = "synced";
+        stopDemoMode(); // real track arrived — stop demo cycling
         setLED("teal");
         updateSyncPill();
       }
@@ -1729,6 +1730,46 @@ function enterIdleFractal() {
   state.fractal.palette  = buildPalette(9, false, 0.4, 0.5); // A minor, medium
 }
 
+// ── DEMO SIMULATION (offline mode) ────────────────────────────────────────
+
+const DEMO_TRACKS = [
+  { title: "Midnight Drive",   artist: "Demo",  bpm: 124, key: 9,  mode: 0, energy: 0.72, valence: 0.45, loudnessDb: -7  },
+  { title: "Sunrise Protocol", artist: "Demo",  bpm: 140, key: 2,  mode: 1, energy: 0.88, valence: 0.78, loudnessDb: -5  },
+  { title: "Deep Blue",        artist: "Demo",  bpm: 95,  key: 5,  mode: 0, energy: 0.4,  valence: 0.3,  loudnessDb: -14 },
+  { title: "Neon Garden",      artist: "Demo",  bpm: 115, key: 7,  mode: 1, energy: 0.65, valence: 0.6,  loudnessDb: -9  },
+  { title: "Static Storm",     artist: "Demo",  bpm: 160, key: 0,  mode: 0, energy: 0.95, valence: 0.25, loudnessDb: -4  },
+];
+let demoIdx      = 0;
+let demoTimer    = null;
+
+function startDemoMode() {
+  stopDemoMode();
+  applyDemoTrack();
+}
+
+function stopDemoMode() {
+  if (demoTimer !== null) { clearTimeout(demoTimer); demoTimer = null; }
+}
+
+function applyDemoTrack() {
+  const track = DEMO_TRACKS[demoIdx % DEMO_TRACKS.length];
+  demoIdx++;
+
+  state.track = { ...track };
+  audioToFractal(state.track, state.fractal);
+  updateSongUI(state.track);
+  updateSwatches(state.fractal.palette);
+
+  state.beatInterval = Math.round(60000 / track.bpm);
+  startBeatTicker();
+
+  dom.syncPill.textContent = "DEMO";
+  dom.syncPill.classList.remove("paused", "syncing");
+
+  // Cycle to next demo track every ~12 seconds
+  demoTimer = setTimeout(applyDemoTrack, 12000);
+}
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 
 async function init() {
@@ -1783,15 +1824,11 @@ async function init() {
   } else {
     state.mode = "idle";
     setLED("green");
-    dom.syncPill.textContent = "OFFLINE";
-    dom.syncPill.classList.add("paused");
-    speak("FractalDJ ready. OpenClaw not detected. Start the local skill to sync with Spotify.");
+    speak("FractalDJ demo mode. Start the OpenClaw Spotify skill to sync with real music.");
+    startDemoMode();
   }
 
-  // Start beat ticker (will do nothing until track data arrives)
-  startBeatTicker();
-
-  // Begin Spotify polling
+  // Begin Spotify polling (no-ops gracefully when OpenClaw is absent)
   pollSpotify();
 }
 
@@ -1809,6 +1846,7 @@ window.addEventListener("pagehide", () => {
   saveSettings();
   stopPolling();
   stopBeatTicker();
+  stopDemoMode();
   if (state.animFrame) { cancelAnimationFrame(state.animFrame); }
 });
 

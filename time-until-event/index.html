@@ -338,13 +338,78 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
+const MONTHS = {
+  january:0,february:1,march:2,april:3,may:4,june:5,
+  july:6,august:7,september:8,october:9,november:10,december:11,
+  jan:0,feb:1,mar:2,apr:3,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11
+};
+const DAYS = {
+  sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6,
+  sun:0,mon:1,tue:2,wed:3,thu:4,fri:5,sat:6
+};
+
+function makeDate(year, month, day) {
+  const d = new Date(year, month, day);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseDateByMonthDay(t) {
+  // "June 29th 2026" / "June 29 2026" / "June 29th" / "June 29"
+  const m = t.match(/([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?/);
+  if (!m || MONTHS[m[1]] === undefined) return null;
+  const year = m[3] ? Number.parseInt(m[3], 10) : new Date().getFullYear();
+  return makeDate(year, MONTHS[m[1]], Number.parseInt(m[2], 10));
+}
+
+function parseDateByDayMonth(t) {
+  // "29th June 2026" / "29 June 2026"
+  const m = t.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)(?:\s+(\d{4}))?/);
+  if (!m || MONTHS[m[2]] === undefined) return null;
+  const year = m[3] ? Number.parseInt(m[3], 10) : new Date().getFullYear();
+  return makeDate(year, MONTHS[m[2]], Number.parseInt(m[1], 10));
+}
+
+function parseDateRelative(t) {
+  // "next <weekday>"
+  const nextDay = t.match(/next\s+([a-z]+)/);
+  if (nextDay && DAYS[nextDay[1]] !== undefined) {
+    const target = DAYS[nextDay[1]];
+    const now = new Date();
+    const d = new Date(now);
+    d.setDate(now.getDate() + (((target - now.getDay() + 7) % 7) || 7));
+    return d;
+  }
+  if (/next\s+week/.test(t))  { const d = new Date(); d.setDate(d.getDate() + 7);       return d; }
+  if (/next\s+month/.test(t)) { const d = new Date(); d.setMonth(d.getMonth() + 1);     return d; }
+  if (/next\s+year/.test(t))  { const d = new Date(); d.setFullYear(d.getFullYear()+1); return d; }
+
+  // "in N days/weeks/months"
+  const inN = t.match(/in\s+(\d+)\s+(day|week|month)s?/);
+  if (inN) {
+    const n = Number.parseInt(inN[1], 10);
+    const d = new Date();
+    if (inN[2] === 'day')   d.setDate(d.getDate() + n);
+    else if (inN[2] === 'week')  d.setDate(d.getDate() + n * 7);
+    else if (inN[2] === 'month') d.setMonth(d.getMonth() + n);
+    return d;
+  }
+  return null;
+}
+
+function parseSpokenDate(transcript) {
+  const t = transcript.trim().toLowerCase();
+  const iso = t.match(/\d{4}-\d{2}-\d{2}/);
+  if (iso) return new Date(iso[0]);
+  return parseDateByMonthDay(t) || parseDateByDayMonth(t) || parseDateRelative(t);
+}
+
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
     const transcript = (data.transcript || '').trim().toLowerCase();
     if (S.screen === 'countdown' && transcript) {
-      const dateMatch = transcript.match(/\d{4}-\d{2}-\d{2}/);
-      if (dateMatch) {
-        S.eventDate = new Date(dateMatch[0]);
+      const parsed = parseSpokenDate(transcript);
+      if (parsed && !Number.isNaN(parsed.getTime())) {
+        S.eventDate = parsed;
         updateDisplay();
         saveEvent();
         $('event-display').textContent = S.eventDate.toISOString().split('T')[0];

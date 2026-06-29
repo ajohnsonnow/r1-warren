@@ -281,7 +281,9 @@ async function loadStats() {
 }
 
 function rollDice() {
-  return Math.floor(Math.random() * 6) + 1 + Math.floor(Math.random() * 6) + 1;
+  const d1 = Math.floor(Math.random() * 6) + 1;
+  const d2 = Math.floor(Math.random() * 6) + 1;
+  return { total: d1 + d2, isDouble: d1 === d2 };
 }
 
 function determineWinner() {
@@ -317,12 +319,20 @@ function endRound() {
 }
 
 async function startGame() {
-  S.playerHand = rollDice();
-  S.dealerHand = rollDice();
+  const p = rollDice();
+  const d = rollDice();
+  S.playerHand = p.total;
+  S.dealerHand = d.total;
   S.gameOver = false;
   S.winner = null;
   updateDisplay();
-  speak(`You: ${S.playerHand}. Dealer: ${S.dealerHand}. Scroll to hit or stay.`);
+  const bonusNote = p.isDouble ? ' Doubles! Bonus roll granted.' : '';
+  if (p.isDouble) {
+    const bonus = rollDice();
+    S.playerHand += bonus.total;
+    updateDisplay();
+  }
+  speak(`You: ${S.playerHand}. Dealer: ${S.dealerHand}.${bonusNote} Scroll to hit or stay.`);
   showScreen('game');
 }
 
@@ -336,13 +346,20 @@ window.addEventListener('sideClick', () => {
 
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'game' && !S.gameOver) {
-    S.playerHand += rollDice();
+    const roll = rollDice();
+    S.playerHand += roll.total;
+    let bonusMsg = '';
+    if (roll.isDouble && S.playerHand <= 21) {
+      const bonus = rollDice();
+      S.playerHand += bonus.total;
+      bonusMsg = ` Doubles! Bonus roll: ${bonus.total}.`;
+    }
     updateDisplay();
     if (S.playerHand > 21) {
       speak(`You bust at ${S.playerHand}.`);
       endRound();
     } else {
-      speak(`You now have ${S.playerHand}.`);
+      speak(`You now have ${S.playerHand}.${bonusMsg}`);
     }
   }
 });
@@ -351,7 +368,7 @@ window.addEventListener('scrollDown', () => {
   if (S.screen === 'game' && !S.gameOver) {
     speak(`You stay at ${S.playerHand}. Dealer has ${S.dealerHand}.`);
     while (S.dealerHand < 17) {
-      S.dealerHand += rollDice();
+      S.dealerHand += rollDice().total;
     }
     updateDisplay();
     endRound();

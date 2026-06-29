@@ -225,7 +225,7 @@ html, body {
     </div>
   </div>
 
-  <div id="input-hint">PTT = new altitude · scroll = unit · hold = clear</div>
+  <div id="input-hint">PTT = altitude or say "meters"/"feet" · scroll = adjust · hold = clear</div>
 </div>
 
 </body>
@@ -325,7 +325,7 @@ window.addEventListener('scrollUp', () => {
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'input') {
-    S.altitude = Math.min(10000, S.altitude + 10);
+    S.altitude = Math.min(30000, S.altitude + 10);
     updateDisplay();
     speak(S.altitude + ' ' + S.unit);
   }
@@ -340,19 +340,32 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
-window.onPluginMessage = function(data) {
+function handleTranscript(transcript) {
+  const wantsMeters = /\bmeters?\b/.test(transcript);
+  const wantsFeet = /\bfeet\b|\bfoot\b/.test(transcript);
+  if (wantsMeters || wantsFeet) {
+    S.unit = wantsMeters ? 'meters' : 'feet';
+    updateDisplay();
+    saveAltitude();
+    speak(`Unit changed to ${S.unit}. Boiling point is ${$('boiling-display').textContent}`);
+    return;
+  }
+  const match = transcript.match(/\d+\.?\d*/);
+  if (match) {
+    S.altitude = Number.parseFloat(match[0]);
+    updateDisplay();
+    saveAltitude();
+    speak(`Altitude is ${S.altitude} ${S.unit}. Boiling point is ${$('boiling-display').textContent}`);
+  } else {
+    speak('I did not catch the altitude. Try again.');
+  }
+}
+
+globalThis.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
     const transcript = (data.transcript || '').trim().toLowerCase();
     if (S.screen === 'input' && transcript) {
-      const match = transcript.match(/\d+\.?\d*/);
-      if (match) {
-        S.altitude = parseFloat(match[0]);
-        updateDisplay();
-        saveAltitude();
-        speak(`Altitude is ${S.altitude} ${S.unit}. Boiling point is ${$('boiling-display').textContent}`);
-      } else {
-        speak('I did not catch the altitude. Try again.');
-      }
+      handleTranscript(transcript);
     }
   }
 };

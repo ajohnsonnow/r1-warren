@@ -251,6 +251,7 @@ function updateTimersDisplay() {
   S.timers.forEach((timer, index) => {
     const slot = document.createElement('div');
     slot.className = 'timer-slot';
+    slot.dataset.timerIndex = index;
     slot.style.borderBottom = index === S.activeSlot ? '1px solid #639922' : '';
 
     const label = document.createElement('div');
@@ -259,7 +260,12 @@ function updateTimersDisplay() {
 
     const display = document.createElement('div');
     display.className = 'timer-display';
-    display.textContent = timer.duration ? formatTime(timer.duration) : 'Set Duration';
+    if (timer.duration && timer.endTime) {
+      const remaining = Math.max(0, Math.round((timer.endTime - Date.now()) / 1000));
+      display.textContent = remaining > 0 ? formatTime(remaining) : 'Done';
+    } else {
+      display.textContent = timer.duration ? formatTime(timer.duration) : 'Set Duration';
+    }
 
     const progress = document.createElement('div');
     progress.className = 'timer-progress';
@@ -267,7 +273,7 @@ function updateTimersDisplay() {
     progressBar.className = 'timer-progress-bar';
     if (timer.duration && timer.endTime) {
       const remaining = Math.max(0, timer.endTime - Date.now());
-      progressBar.style.width = `${100 * (remaining / timer.duration)}%`;
+      progressBar.style.width = `${100 * (remaining / (timer.duration * 1000))}%`;
     }
     progress.appendChild(progressBar);
 
@@ -276,6 +282,35 @@ function updateTimersDisplay() {
     slot.appendChild(progress);
     timersContent.appendChild(slot);
   });
+}
+
+let _rafId = null;
+function tickTimers() {
+  const now = Date.now();
+  let anyRunning = false;
+  S.timers.forEach((timer, index) => {
+    if (!timer.duration || !timer.endTime) return;
+    const slot = document.querySelector(`[data-timer-index="${index}"]`);
+    if (!slot) return;
+    const remaining = Math.max(0, timer.endTime - now);
+    const remainingSecs = Math.round(remaining / 1000);
+    const display = slot.querySelector('.timer-display');
+    const bar = slot.querySelector('.timer-progress-bar');
+    if (display) display.textContent = remaining > 0 ? formatTime(remainingSecs) : 'Done';
+    if (bar) bar.style.width = `${100 * (remaining / (timer.duration * 1000))}%`;
+    if (remaining > 0) anyRunning = true;
+  });
+  if (anyRunning) {
+    _rafId = requestAnimationFrame(tickTimers);
+  } else {
+    _rafId = null;
+  }
+}
+
+function startTickLoop() {
+  if (!_rafId) {
+    _rafId = requestAnimationFrame(tickTimers);
+  }
 }
 
 function formatTime(seconds) {
@@ -296,6 +331,7 @@ async function loadTimers() {
     if (savedTimers) {
       S.timers = savedTimers;
       updateTimersDisplay();
+      startTickLoop();
     }
   } catch (_) {}
 }
@@ -344,6 +380,7 @@ window.onPluginMessage = function(data) {
         }
         S.timers[S.activeSlot] = { duration, endTime: Date.now() + duration * 1000 };
         updateTimersDisplay();
+        startTickLoop();
         saveTimers();
         speak(`Timer ${S.activeSlot + 1} set to ${formatTime(duration)}`);
       } else {
@@ -359,6 +396,8 @@ function startAllTimers() {
       timer.endTime = Date.now() + timer.duration * 1000;
     }
   });
+  updateTimersDisplay();
+  startTickLoop();
 }
 
 led('off');

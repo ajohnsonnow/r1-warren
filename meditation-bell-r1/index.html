@@ -257,6 +257,8 @@ const S = {
   sessionTime: 0,
   nextBell: 0,
   activeSession: false,
+  sessionStartTime: 0,
+  sessionInterval: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -280,8 +282,9 @@ function updateDisplay() {
   const sessionMinutes = Math.floor(S.sessionTime / 60);
   const sessionSeconds = (S.sessionTime % 60).toString().padStart(2, '0');
   $('session-display').textContent = `${sessionMinutes}:${sessionSeconds}`;
-  const nextBellMinutes = Math.floor(S.nextBell / 60);
-  const nextBellSeconds = (S.nextBell % 60).toString().padStart(2, '0');
+  const secsUntilBell = S.nextBell > 0 ? Math.max(0, Math.floor((S.nextBell - Date.now()) / 1000)) : S.interval * 60;
+  const nextBellMinutes = Math.floor(secsUntilBell / 60);
+  const nextBellSeconds = (secsUntilBell % 60).toString().padStart(2, '0');
   $('bell-display').textContent = `${nextBellMinutes}:${nextBellSeconds}`;
 }
 
@@ -313,11 +316,13 @@ function playBell() {
 
 async function startSession() {
   S.activeSession = true;
+  S.sessionStartTime = Date.now();
+  S.nextBell = Date.now() + S.interval * 60 * 1000;
   led('blue');
   speak('Meditation session started.');
   updateDisplay();
   await saveSettings();
-  tick();
+  S.sessionInterval = setInterval(tick, 1000);
 }
 
 function stopSession() {
@@ -325,18 +330,18 @@ function stopSession() {
   led('off');
   speak('Meditation session stopped.');
   clearInterval(S.sessionInterval);
+  S.sessionInterval = null;
   updateDisplay();
 }
 
-async function tick() {
+function tick() {
   const now = Date.now();
   if (S.nextBell <= now) {
     playBell();
     S.nextBell = now + S.interval * 60 * 1000;
   }
-  S.sessionTime = Math.floor((S.nextBell - now) / 1000);
+  S.sessionTime = Math.floor((now - S.sessionStartTime) / 1000);
   updateDisplay();
-  S.sessionInterval = setInterval(tick, 1000);
 }
 
 window.addEventListener('sideClick', () => {

@@ -207,6 +207,8 @@ const S = {
   maxServes: 10,
   canvas: null,
   ctx: null,
+  tiltX: 0,  // accelerationIncludingGravity.x (-10..10)
+  tiltY: 0,  // accelerationIncludingGravity.y (-10..10)
 };
 
 const $ = (id) => document.getElementById(id);
@@ -237,13 +239,35 @@ function drawCanvas() {
 
   ctx.clearRect(0, 0, width, height);
 
-  // Draw power zone
-  ctx.fillStyle = '#ff6347';
+  // Power zone (top center — high tilt-up = more power)
+  ctx.fillStyle = 'rgba(255,99,71,0.55)';
   ctx.fillRect(width * 0.25, 0, width * 0.5, height * 0.33);
 
-  // Draw accuracy zone
-  ctx.fillStyle = '#3cb371';
+  // Accuracy zone (bottom center — must aim tilt left/right into it)
+  ctx.fillStyle = 'rgba(60,179,113,0.55)';
   ctx.fillRect(width * 0.4, height * 0.67, width * 0.2, height * 0.33);
+
+  // Zone labels
+  ctx.fillStyle = '#ffb0a0';
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('POWER', width * 0.5, height * 0.15);
+  ctx.fillStyle = '#80e0a0';
+  ctx.fillText('AIM', width * 0.5, height * 0.75);
+
+  // Aim indicator ball — position driven by tilt (clamped to canvas)
+  // tiltX ±10 → maps to full canvas width; tiltY ±10 → maps to full canvas height
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const ballX = clamp(width / 2 + (S.tiltX / 10) * (width / 2), 10, width - 10);
+  const ballY = clamp(height / 2 - (S.tiltY / 10) * (height / 2), 10, height - 10);
+
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, 9, 0, Math.PI * 2);
+  ctx.fillStyle = '#f5e040';
+  ctx.fill();
+  ctx.strokeStyle = '#c8a800';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 async function saveScore() {
@@ -276,9 +300,11 @@ window.addEventListener('sideClick', () => {
 
 window.addEventListener('longPressStart', async () => {
   if (S.screen === 'game' && S.score < S.maxServes) {
-    // Simulate serve logic
-    const power = Math.random() * 100; // Random power level
-    const accuracy = Math.random() * 100; // Random accuracy level
+    // Derive power from upward tilt (tiltY negative = tilted back = more power)
+    // Derive accuracy from how centered the ball is in the AIM zone (tiltX ≈ 0)
+    // tiltY range -10..10; power peaks when device is tilted back (tiltY < 0)
+    const power = Math.min(100, Math.max(0, 50 - S.tiltY * 5));   // tiltY=-10 → 100, tiltY=0 → 50
+    const accuracy = Math.min(100, Math.max(0, 100 - Math.abs(S.tiltX) * 10)); // tiltX=0 → 100, ±10 → 0
 
     let result = '';
     if (power > 75 && accuracy > 60) {
@@ -297,6 +323,16 @@ window.addEventListener('longPressStart', async () => {
     // Reset canvas for next serve
     drawCanvas();
   }
+});
+
+// Wire tilt input — update aim indicator on every motion event during game
+globalThis.addEventListener('devicemotion', (e) => {
+  if (S.screen !== 'game') return;
+  const g = e.accelerationIncludingGravity;
+  if (!g) return;
+  S.tiltX = g.x ?? 0;
+  S.tiltY = g.y ?? 0;
+  drawCanvas();
 });
 
 led('off');

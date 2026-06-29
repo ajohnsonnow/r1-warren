@@ -243,12 +243,20 @@ async function saveGlobalHighScore() {
   }
 }
 
+function syncCanvasSize() {
+  const canvas = $('game-canvas');
+  canvas.width = canvas.offsetWidth || 240;
+  canvas.height = canvas.offsetHeight || 256;
+}
+
 function startGame() {
   S.score = 0;
   S.combo = 0;
   S.difficulty = 1;
+  S.lastDifficultyThreshold = 0;
   S.notes = [];
   S.gameActive = true;
+  syncCanvasSize();
   updateScore();
   updateDifficulty();
   showScreen('game');
@@ -266,22 +274,29 @@ async function loadHighScores() {
 function gameLoop(timestamp) {
   if (!S.gameActive) return;
 
-  if (!S.notes.length || S.notes[S.notes.length - 1].y > 280) {
-    addNote();
+  const canvas = $('game-canvas');
+  const cW = canvas.width;
+  const cH = canvas.height;
+  const hitTop = cH - 40;
+  const hitBot = cH - 20;
+
+  if (!S.notes.length || S.notes[S.notes.length - 1].y > hitTop) {
+    addNote(cW);
   }
 
   S.notes.forEach(note => {
     note.y += S.noteSpeed;
-    if (note.y > 240 && note.y < 260 && !note.missed) {
+    if (note.y > hitBot && !note.missed) {
       note.missed = true;
       S.combo = 0;
     }
   });
 
-  S.notes = S.notes.filter(note => note.y < 280);
+  S.notes = S.notes.filter(note => note.y < cH + 30);
 
-  const scoreTarget = S.difficulty * 50;
-  if (S.score >= scoreTarget && S.score % 50 === 0 && S.score > scoreTarget - 50) {
+  const scoreTarget = S.lastDifficultyThreshold + 50;
+  if (S.score >= scoreTarget) {
+    S.lastDifficultyThreshold = scoreTarget;
     S.difficulty++;
     updateDifficulty();
     speak(`Level ${S.difficulty}`);
@@ -291,8 +306,8 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-function addNote() {
-  const x = Math.random() * 240;
+function addNote(cW) {
+  const x = Math.random() * (cW || 240);
   const y = -10;
   S.notes.push({ x, y });
 }
@@ -309,7 +324,9 @@ function draw() {
 }
 
 function scorePoints() {
-  const note = S.notes.find(n => n.y > 240 && n.y < 260 && !n.hit);
+  const canvas = $('game-canvas');
+  const cH = canvas.height;
+  const note = S.notes.find(n => n.y > cH - 40 && n.y < cH - 20 && !n.hit);
   if (!note) {
     S.combo = 0;
     updateScore();

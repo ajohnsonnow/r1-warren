@@ -230,7 +230,7 @@ html, body {
 
     <div>
       <div id="form-label">Form</div>
-      <canvas id="form-canvas"></canvas>
+      <canvas id="form-canvas" width="230" height="100"></canvas>
     </div>
   </div>
 
@@ -337,9 +337,16 @@ window.addEventListener('longPressStart', () => {
 let accelerometerInterval;
 let lastY = null;
 let _acc = null;
+// Phase state: 'idle' | 'down' | 'up'
+// A rep is counted only on the down→up transition (crossed threshold going up after having gone down).
+let _phase = 'idle';
+const REP_THRESHOLD = 2; // m/s² change required for a phase transition
+
 window.addEventListener('devicemotion', (e) => { const a = e.accelerationIncludingGravity || e.acceleration; if (a) _acc = { x: a.x, y: a.y, z: a.z }; });
 
 function startTracking() {
+  _phase = 'idle';
+  lastY = null;
   try { window.accelerometer.start(); } catch (_) {}
   accelerometerInterval = setInterval(checkMovement, 100);
 }
@@ -351,18 +358,26 @@ function stopTracking() {
 
 function checkMovement() {
   const acc = _acc;
-  if (acc && lastY !== null) {
-    const diff = Math.abs(acc.y - lastY);
-    if (diff > 0.5) {
+  if (!acc) return;
+  if (lastY === null) { lastY = acc.y; return; }
+
+  const diff = acc.y - lastY;
+  lastY = acc.y;
+
+  // Phase machine: negative diff = moving down, positive diff = moving up
+  if (_phase === 'idle' || _phase === 'up') {
+    if (diff < -REP_THRESHOLD) _phase = 'down';
+  } else if (_phase === 'down') {
+    if (diff > REP_THRESHOLD) {
+      _phase = 'up';
       S.reps++;
-      updateDisplay();
-      speak('Rep detected!');
+      if (S.reps === S.target) speak('Target reached! ' + S.target + ' reps.');
+      else speak('Rep ' + S.reps);
     }
-    // Simple form quality calculation based on y-axis movement
-    S.formQuality = Math.max(0, Math.min(100, diff * 20));
-    updateDisplay();
   }
-  if (acc) lastY = acc.y;
+
+  S.formQuality = Math.max(0, Math.min(100, Math.abs(diff) * 10));
+  updateDisplay();
 }
 
 window.onPluginMessage = function(data) {

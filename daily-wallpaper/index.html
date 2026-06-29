@@ -40,8 +40,10 @@ html, body { width: 100%; height: 100vh; overflow: hidden; background: #0d0505; 
 #result-title { font-size: 10px; font-weight: 700; color: #d96f6f; text-transform: uppercase; }
 #result-preview { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px;
   background: linear-gradient(135deg, #1a0505, #3a1515); }
-#wallpaper-img { width: 100%; height: 100%; max-width: 240px; max-height: 400px; background: #281515;
-  border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 60px; }
+#wallpaper-img { width: 100%; height: 100%; max-width: 240px; max-height: 220px; background: #281515;
+  border-radius: 6px; display: block; object-fit: cover; }
+#wallpaper-fallback { width: 100%; height: 100%; max-width: 240px; max-height: 220px; background: #281515;
+  border-radius: 6px; display: none; align-items: center; justify-content: center; font-size: 60px; }
 </style>
 </head>
 <body>
@@ -81,7 +83,8 @@ html, body { width: 100%; height: 100vh; overflow: hidden; background: #0d0505; 
     <div id="result-title">Your Wallpaper</div>
   </div>
   <div id="result-preview">
-    <div id="wallpaper-img">🎨</div>
+    <img id="wallpaper-img" alt="Generated wallpaper">
+    <div id="wallpaper-fallback">🎨</div>
   </div>
   <div class="hint">PTT = home · hold = set as wallpaper</div>
 </div>
@@ -127,14 +130,29 @@ async function generateWallpaper() {
   led('blue');
 
   try {
-    await new Promise(r => setTimeout(r, 1500));
+    const seed = Date.now();
+    const prompt = encodeURIComponent(S.mood + ', digital art, vibrant wallpaper, high quality');
+    const url = 'https://image.pollinations.ai/prompt/' + prompt + '?width=240&height=220&nologo=true&seed=' + seed;
 
-    const moods = { calm: '🌊', fiery: '🔥', nature: '🌿', cosmic: '🌌', minimalist: '⬛' };
-    const emoji = Object.values(moods)[Math.floor(Math.random() * Object.values(moods).length)];
+    await new Promise(function(resolve, reject) {
+      const img = $('wallpaper-img');
+      const fallback = $('wallpaper-fallback');
+      img.onload = function() {
+        img.style.display = 'block';
+        fallback.style.display = 'none';
+        resolve();
+      };
+      img.onerror = function() {
+        img.style.display = 'none';
+        fallback.style.display = 'flex';
+        fallback.textContent = '🎨';
+        resolve();
+      };
+      img.src = url;
+    });
 
-    $('wallpaper-img').textContent = emoji;
     showScreen('result');
-    speak('Wallpaper ready. You can save it to your phone.');
+    speak('Wallpaper ready.');
     led('green');
     await R1StatsIntegration.recordAction('wallpapers_created');
   } catch (err) {

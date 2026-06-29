@@ -363,18 +363,46 @@ function updateStats() {
 }
 
 window.addEventListener('sideClick', async () => {
-  if (S.screen === 'home') {
-    showScreen('describe');
-    led('blue');
-    await speak('Describe the person and what they did that you want to recognize.');
-    S.isRecording = true;
-  } else if (S.screen === 'describe' && S.isRecording) {
-    await captureDescription();
-  } else if (S.screen === 'compliments') {
+  if (S.screen === 'compliments') {
     const allCompliments = S.compliments.join(' ');
     await speak(`Here are three compliments: ${allCompliments}`);
   }
 });
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'home') {
+    showScreen('describe');
+    led('blue');
+    speak('Describe the person and what they did that you want to recognize.');
+    S.isRecording = true;
+    try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+  } else if (S.screen === 'describe' && !S.isRecording) {
+    S.isRecording = true;
+    $('describe-hint').textContent = 'Listening...';
+    try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'describe' && S.isRecording) {
+    try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
+  }
+});
+
+window.onPluginMessage = function (data) {
+  if (!data) return;
+  if (data.type === 'sttEnded' && data.transcript) {
+    const heard = data.transcript.trim();
+    if (heard.length > 0 && S.screen === 'describe') {
+      S.personDescription = heard;
+      S.isRecording = false;
+      captureDescription();
+    } else if (S.screen === 'describe') {
+      $('describe-hint').textContent = 'Nothing heard. Hold PTT to try again.';
+      S.isRecording = false;
+    }
+  }
+};
 
 window.addEventListener('scrollDown', async () => {
   if (S.screen === 'compliments') {

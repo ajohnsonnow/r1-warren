@@ -229,6 +229,7 @@ const S = {
   currentRound: 1,
   phase: 'work',
   timerId: null,
+  running: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -247,7 +248,13 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-function updateDisplay() {
+function updateDisplay(remainingTime) {
+  let timeToShow;
+  if (remainingTime === undefined) {
+    timeToShow = S.phase === 'work' ? S.workDuration : S.restDuration;
+  } else {
+    timeToShow = remainingTime;
+  }
   const canvas = $('countdown-canvas');
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -257,7 +264,7 @@ function updateDisplay() {
   ctx.fillText(S.currentRound + '/' + S.rounds, canvas.width / 2, canvas.height / 2);
 
   $('round-display').textContent = S.currentRound;
-  $('countdown-display').textContent = formatTime(S.workDuration);
+  $('countdown-display').textContent = formatTime(timeToShow);
 }
 
 function formatTime(seconds) {
@@ -285,14 +292,16 @@ async function loadTimer() {
 }
 
 function startTimer() {
+  S.running = true;
   let remainingTime = S.phase === 'work' ? S.workDuration : S.restDuration;
+  updateDisplay(remainingTime);
   const intervalId = setInterval(() => {
     if (remainingTime <= 0) {
       clearInterval(intervalId);
       nextPhase();
     } else {
       remainingTime--;
-      updateDisplay();
+      updateDisplay(remainingTime);
     }
   }, 1000);
 
@@ -311,6 +320,7 @@ function nextPhase() {
     S.currentRound++;
     if (S.currentRound > S.rounds) {
       clearInterval(S.timerId);
+      S.running = false;
       speak('DONE');
       showScreen('home');
     } else {
@@ -328,7 +338,7 @@ window.addEventListener('sideClick', () => {
 });
 
 window.addEventListener('scrollUp', () => {
-  if (S.screen === 'timer' && S.phase !== 'work') {
+  if (S.screen === 'timer' && !S.running) {
     S.workDuration = Math.max(5, S.workDuration - 1);
     updateDisplay();
     speak(S.workDuration + ' seconds');
@@ -336,7 +346,7 @@ window.addEventListener('scrollUp', () => {
 });
 
 window.addEventListener('scrollDown', () => {
-  if (S.screen === 'timer' && S.phase !== 'work') {
+  if (S.screen === 'timer' && !S.running) {
     S.workDuration = Math.min(300, S.workDuration + 1);
     updateDisplay();
     speak(S.workDuration + ' seconds');
