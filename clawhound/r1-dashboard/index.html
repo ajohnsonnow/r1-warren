@@ -1127,13 +1127,13 @@ async function pollStatus() {
     const resp = await R1.ocReceive({ timeoutMs: OC_TIMEOUT_MS });
 
     if (resp && resp.data) {
-      applyStatusData(resp.data);
+      await applyStatusData(resp.data);
     }
   } catch (err) {
     // Fallback: try reading from local storage (set by a previous OpenClaw response)
     const cached = await R1.storageGet('clawhound:last-status');
     if (cached) {
-      applyStatusData(cached);
+      await applyStatusData(cached);
     } else {
       // Show empty / error state if no data available at all
       updateBanner('NONE');
@@ -1147,7 +1147,7 @@ async function pollStatus() {
   setStatusLED(state.status);
 }
 
-function applyStatusData(data) {
+async function applyStatusData(data) {
   state.status  = data;
   state.history = data.history || [];
 
@@ -1159,7 +1159,7 @@ function applyStatusData(data) {
   knownSkills = Array.from(skillSet).sort();
 
   // Detect new BLOCK verdicts not yet acknowledged
-  const acked = new Set(JSON.parse(localStorage.getItem('ch:acked') || '[]'));
+  const acked = new Set(await R1.storageGet('ch:acked') ?? []);
   const newBlocks = state.history.filter(e =>
     e.verdict === 'BLOCK' && !acked.has(e.ts)
   );
@@ -1193,10 +1193,10 @@ function triggerAlertMode(entry) {
   }, 1600);
 }
 
-function acknowledgeAlert() {
-  const acked = JSON.parse(localStorage.getItem('ch:acked') || '[]');
+async function acknowledgeAlert() {
+  const acked = await R1.storageGet('ch:acked') ?? [];
   state.pendingAlerts.forEach(e => { if (!acked.includes(e.ts)) acked.push(e.ts); });
-  localStorage.setItem('ch:acked', JSON.stringify(acked.slice(-100)));
+  await R1.storageSet('ch:acked', acked.slice(-100));
   state.pendingAlerts = [];
   R1.setLED('red');  // stays red — BLOCK still in 24h window
   showScreen('home');

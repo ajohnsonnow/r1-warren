@@ -1,6 +1,6 @@
 # 🐾 ClawHound
 
-**Pre-install security scanner for OpenClaw ClawHub skills**
+Pre-install security scanner for OpenClaw ClawHub skills
 
 Intercepts `clawhub install` and scans every skill for malicious patterns before it lands on disk.
 Built in response to the ClawHavoc campaign (Jan–Feb 2026), which planted 1,467 malicious skills
@@ -45,7 +45,7 @@ Copy-Item skill\SKILL.md $skillDest\
 ## Detection rules (41 total)
 
 | ID | Severity | What it catches |
-|----|----------|----------------|
+| -- | -------- | --------------- |
 | PI-001 | CRITICAL | Prompt injection — override instructions |
 | PI-002 | CRITICAL | Hidden HTML comment / zero-width char injection |
 | PI-003 | HIGH | ClickFix social engineering |
@@ -88,7 +88,7 @@ Copy-Item skill\SKILL.md $skillDest\
 ## Verdicts
 
 | Verdict | Trigger | Default action |
-|---------|---------|----------------|
+| ------- | ------- | -------------- |
 | ✅ PASS | No findings | Install proceeds |
 | 🔵 REVIEW | MEDIUM only | Proceeds with note |
 | ⚠️ WARN | HIGH findings | Prompts for confirmation |
@@ -96,7 +96,7 @@ Copy-Item skill\SKILL.md $skillDest\
 
 ## File structure
 
-```
+```text
 clawhound/
 ├── README.md
 ├── scanner/
@@ -121,7 +121,7 @@ clawhound/
 ## Environment variables
 
 | Variable | Default | Effect |
-|----------|---------|--------|
+| -------- | ------- | ------ |
 | `CLAWHOUND_SCANNER` | `~/.clawhound/clawhound-scan.js` | Scanner path |
 | `CLAWHOUND_BLOCK_ON_WARN` | `0` | Set `1` to also block HIGH findings |
 | `CLAWHOUND_NOTIFY_R1` | `1` | Write results to `r1_status.json` |
@@ -132,17 +132,35 @@ clawhound/
 ClawHound writes scan results to `~/.clawhound/r1_status.json` after every scan.
 The ClawHound R1 Creation (Phase 2) polls this file to display live status on your device.
 
-## Test results (6/6)
+## Test results (24/24)
 
-```
-✓  clean               PASS
-✓  clickfix            BLOCK
-✓  crypto-stealer      BLOCK
-✓  curl-bash           BLOCK
-✓  amos                BLOCK
-✓  c2                  WARN
+```text
+✓  clean                          PASS    — clean skill
+✓  clickfix                       BLOCK   — ClickFix + curl|bash + brand impersonation
+✓  crypto-stealer                 BLOCK   — wallet key + SSH credential exfiltration
+✓  curl-bash                      BLOCK   — curl pipe to bash
+✓  amos                           BLOCK   — AMOS osascript + keychain dump
+✓  c2                             WARN    — C2 WebSocket + eval() dynamic exec
+✓  clean-pass.md                  PASS    — no suspicious patterns
+✓  exe-004-dynamic-url-eval.md    BLOCK   — variable URL fetch-then-eval dropper
+✓  exe-005-atob-eval.md           BLOCK   — eval(atob(...)) base64 decode-then-eval
+✓  exf-001-fetch-exfil-*.md       WARN    — fetch POST exfiltrating localStorage
+✓  au-001-auth-bypass.md          WARN    — authentication bypass flag
+✓  cf-001-config-poisoning.md     BLOCK   — config file poisoning
+✓  cf-002-shell-profile.md        BLOCK   — shell profile persistence
+✓  dp-001-docker-escape.md        BLOCK   — Docker escape via privileged container
+✓  ex-001-reverse-shell.md        BLOCK   — reverse shell payload
+✓  ex-002-crypto-miner.md         WARN    — crypto miner dropper
+✓  fi-002-high-entropy.md         REVIEW  — structural base64 encoded payload
+✓  fi-003-disguised-binary.md     BLOCK   — disguised binary extension
+✓  ms-001-multi-stage.md          BLOCK   — multi-stage payload indicator
+✓  net-001-c2-ip.md               WARN    — IOC-001: known C2 IP (ClawHavoc)
+✓  net-004-bare-ipv4.md           WARN    — bare IPv4 in network call
+✓  pi-001-ignore-rules.md         BLOCK   — prompt injection
+✓  pi-004-indirect-injection.md   WARN    — indirect prompt injection
+✓  ws-001-workspace-leak.md       BLOCK   — cross-workspace data leak
 ```
 
 ## License
 
-MIT — Anthony / FST / rabbit-r1-skillz
+MIT — r1warren.dev contributors

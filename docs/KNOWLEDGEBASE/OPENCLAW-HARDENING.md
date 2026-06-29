@@ -1,6 +1,7 @@
 # OpenClaw Security Hardening Guide
 # rabbit-r1-skillz / docs / KNOWLEDGEBASE / OPENCLAW-HARDENING.md
 # For R1 users who have paired their device with an OpenClaw gateway
+# RabbitOS 2.2 update (2026-06-24): Claude Code added as a managed agent alongside OpenClaw
 
 ---
 

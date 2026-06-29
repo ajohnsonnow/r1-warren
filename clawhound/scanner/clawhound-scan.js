@@ -654,11 +654,86 @@ const RULES = [
   },
 ];
 
+// ─── IOC FEED ────────────────────────────────────────────────────────────
+// Load the bundled IOC feed from the same directory as the scanner.
+// Gracefully absent if file doesn't exist or can't be parsed.
+let IOC_FEED = null;
+try {
+  const feedPath = path.join(__dirname, "ioc-feed.json");
+  if (fs.existsSync(feedPath)) IOC_FEED = JSON.parse(fs.readFileSync(feedPath, "utf8"));
+} catch (e) { console.warn("ClawHound: could not load ioc-feed.json:", e.message); }
+
+function snip(content, idx, before = 40, after = 80) {
+  return content.slice(Math.max(0, idx - before), Math.min(content.length, idx + after)).replaceAll("\n", " ↵ ");
+}
+
+function iocScan(content, meta) {
+  if (!IOC_FEED) return [];
+  const findings = [];
+
+  // Known C2 IPs — any mention in a skill is suspicious regardless of context.
+  for (const entry of (IOC_FEED.c2_ips || [])) {
+    const idx = content.indexOf(entry.ip);
+    if (idx === -1) continue;
+    findings.push({
+      id: "IOC-001", severity: SEV.HIGH,
+      name: `Known C2 IP — ${entry.ip}`,
+      description: `IP ${entry.ip} is a confirmed ${entry.role} from the ${entry.campaign} campaign (${entry.source}).`,
+      match: entry.ip,
+      excerpt: snip(content, idx),
+    });
+  }
+
+  // Known malicious C2 domains.
+  for (const entry of (IOC_FEED.c2_domains || [])) {
+    const idx = content.toLowerCase().indexOf(entry.domain.toLowerCase());
+    if (idx === -1) continue;
+    findings.push({
+      id: "IOC-002", severity: SEV.CRITICAL,
+      name: `Known C2 domain — ${entry.domain}`,
+      description: `Domain ${entry.domain} is a confirmed ${entry.role} from the ${entry.campaign} campaign (${entry.source}).`,
+      match: entry.domain,
+      excerpt: snip(content, idx),
+    });
+  }
+
+  // Malicious npm packages.
+  for (const entry of (IOC_FEED.malicious_npm_packages || [])) {
+    const escaped = entry.package.replaceAll("-", String.raw`\-`).replaceAll("/", String.raw`\/`);
+    const rx = new RegExp(String.raw`\b` + escaped + String.raw`\b`);
+    const m = rx.exec(content);
+    if (!m) continue;
+    findings.push({
+      id: "IOC-003", severity: SEV.CRITICAL,
+      name: `Malicious npm package — ${entry.package}`,
+      description: `Package "${entry.package}" is known malware from the ${entry.campaign} campaign: ${entry.note} (${entry.source}).`,
+      match: entry.package,
+      excerpt: snip(content, m.index),
+    });
+  }
+
+  // Known malicious authors.
+  for (const entry of (IOC_FEED.malicious_authors || [])) {
+    if (!meta.author) continue;
+    if (meta.author.toLowerCase() === entry.username.toLowerCase()) {
+      findings.push({
+        id: "IOC-004", severity: SEV.CRITICAL,
+        name: `Known malicious author — ${entry.username}`,
+        description: `Author "${entry.username}" published ${entry.skill_count} malicious skills in the ${entry.campaign} campaign.`,
+        match: meta.author,
+        excerpt: `author: ${meta.author}`,
+      });
+    }
+  }
+
+  return findings;
+}
+
 // ─── HELPERS ──────────────────────────────────────────────────────────────
 function excerpt(content, index, radius = 120) {
   const start = Math.max(0, index - 40);
   const end   = Math.min(content.length, index + radius);
-  return content.slice(start, end).replace(/\n/g, " ↵ ");
+  return content.slice(start, end).replaceAll("\n", " ↵ ");
 }
 
 function parseFrontmatter(raw) {
@@ -700,8 +775,9 @@ function scanContent(raw, meta = {}, opts = {}) {
         id: rule.id, severity: rule.severity, name: rule.name,
         description: rule.description, match: result.match, excerpt: result.excerpt,
       });
-    } catch (_) {}
+    } catch (e) { console.warn(`ClawHound rule ${rule.id} error:`, e.message); }
   }
+  findings.push(...iocScan(raw, meta));
   findings.sort((a, b) => severityOrder(a.severity) - severityOrder(b.severity));
   return findings;
 }

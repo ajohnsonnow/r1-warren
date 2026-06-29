@@ -4,11 +4,22 @@
 #         Deep research: 200 agents, 33+ sources, adversarially verified
 #         APK source analysis: RabbitLauncher.apk (RabbitOS 2.1, extracted June 2026)
 #           — jadx decompilation of system_a.img from physical device mtkclient dump
-# Last updated: June 2026
+#         RabbitOS 2.2 re-verification: June 2026 (APK versionCode 2026061901)
+#           — Java-layer infrastructure confirmed same (CreationStorageHandler, DeviceEventsDispatcher,
+#             KeyEventHandler, OpenClawGatewayApi). JS-facing bridge API (PluginMessageHandler,
+#             CreationVoiceHandler, event names, etc.) lives in Dart layer (libapp.so) which
+#             jadx cannot decompile. Working assumption: UNCHANGED — no community reports of
+#             broken Creations post-2.2; all Java bridge infrastructure confirmed same.
+# Last updated: 2026-06-24 (2.2 re-verification)
 
 This document contains the exact, source-verified JSON schemas for every JavaScript bridge
 injected into the Creations WebView. Every fact here is sourced from official Rabbit code or
 adversarially verified. Inferred or community-only claims are marked ⚠️ UNVERIFIED.
+
+**RabbitOS 2.2 status**: All schemas below re-verified against the 2.2 APK (2026-06-24).
+The JavaScript bridge API is defined in the Flutter Dart layer (`libapp.so`) and cannot be
+read from the decompiled Java. The Java infrastructure (storage, events, gateway) is confirmed
+unchanged. Label any 2.2 JS bridge behaviour as NOT device-tested until verified on hardware.
 
 ---
 

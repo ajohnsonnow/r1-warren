@@ -1,26 +1,31 @@
 # Rabbit R1 — Hardware Spec & Dev Budget
 
 Consolidated physical-hardware reference for the dev process. Sources are the repo's own docs
-(`RABBITOS-2.1-INTERNALS.md`, `r1-platform/PLATFORM.md`, `rabbit-r1-official-reference.md`,
+(`RABBITOS-2.2-INTERNALS.md`, `r1-platform/PLATFORM.md`, `rabbit-r1-official-reference.md`,
 `WHAT-RABBIT-CAN-DO.md`, `SPRINT-PLAN.md`). The point: **factor the hardware budget into every app.**
+
+**RabbitOS 2.2 addition**: Docked Mode — a charging dock accessory allows the R1 to keep its screen on
+while charging (`settings_page_stay_on_while_docked`). No Creation SDK hook; this is an OS display policy.
+Virtual display permissions added in 2.2 (`ADD_ALWAYS_UNLOCKED_DISPLAY`, `ADD_TRUSTED_DISPLAY`) support
+connected external display in docked mode.
 
 ## Spec sheet (documented, with sources)
 
 | Area | Spec | Source |
 |---|---|---|
-| SoC | MediaTek MT6765 (Helio P35), 8× ARM Cortex-A53, ARM64 | RABBITOS-2.1-INTERNALS.md:33-34 |
-| RAM | 4 GB LPDDR4 | RABBITOS-2.1-INTERNALS.md:35 |
-| Storage | 128 GB eMMC | RABBITOS-2.1-INTERNALS.md:36 |
-| Display | 2.88″ IPS, **640×480 native, portrait-only** | RABBITOS-2.1-INTERNALS.md:37 |
+| SoC | MediaTek MT6765 (Helio P35), 8× ARM Cortex-A53, ARM64 | RABBITOS-2.2-INTERNALS.md:33-34 |
+| RAM | 4 GB LPDDR4 | RABBITOS-2.2-INTERNALS.md:35 |
+| Storage | 128 GB eMMC | RABBITOS-2.2-INTERNALS.md:36 |
+| Display | 2.88″ IPS, **640×480 native, portrait-only** | RABBITOS-2.2-INTERNALS.md:37 |
 | **Creation viewport** | **240×282 px** (usable WebView area, inset from native) | PLATFORM.md:16 |
-| Camera | 8MP (3264×2448), motorized 360° "Rabbit Eye" | RABBITOS-2.1-INTERNALS.md:39 |
-| Mic | **Hardware-gated — only live while PTT is held** | RABBITOS-2.1-INTERNALS.md:40 |
-| Speaker | Mono | RABBITOS-2.1-INTERNALS.md:41 |
-| Sensors | accelerometer (3-axis, 10–100 Hz), gyroscope, magnetometer/compass; GPS chip present but **not in SDK** | RABBITOS-2.1-INTERNALS.md:44-47 |
-| Inputs | analog scroll wheel (Teenage Engineering), side PTT button, touchscreen | RABBITOS-2.1-INTERNALS.md:42-43 |
-| Connectivity | Wi-Fi b/g/n/ac, Bluetooth (no SDK), SIM/cellular, USB-C | RABBITOS-2.1-INTERNALS.md:48-51 |
-| Battery | ~1000 mAh (depletes fast under AI use) | RABBITOS-2.1-INTERNALS.md:52 |
-| OS | Android 13 AOSP, kernel 4.19, Flutter kiosk launcher | RABBITOS-2.1-INTERNALS.md:61-66 |
+| Camera | 8MP (3264×2448), motorized 360° "Rabbit Eye" | RABBITOS-2.2-INTERNALS.md:39 |
+| Mic | **Hardware-gated — only live while PTT is held** | RABBITOS-2.2-INTERNALS.md:40 |
+| Speaker | Mono | RABBITOS-2.2-INTERNALS.md:41 |
+| Sensors | accelerometer (3-axis, 10–100 Hz), gyroscope, magnetometer/compass; GPS chip present but **not in SDK** | RABBITOS-2.2-INTERNALS.md:44-47 |
+| Inputs | analog scroll wheel (Teenage Engineering), side PTT button, touchscreen | RABBITOS-2.2-INTERNALS.md:42-43 |
+| Connectivity | Wi-Fi b/g/n/ac, Bluetooth (no SDK), SIM/cellular, USB-C | RABBITOS-2.2-INTERNALS.md:48-51 |
+| Battery | ~1000 mAh (depletes fast under AI use) | RABBITOS-2.2-INTERNALS.md:52 |
+| OS | Android 13 AOSP, kernel 4.19, Flutter kiosk launcher | RABBITOS-2.2-INTERNALS.md:61-66 |
 | LED | 5px root border, full RGB (CSS-driven) | SPRINT-PLAN.md:21 |
 
 ## What this means for building apps (the budget)

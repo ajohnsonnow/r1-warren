@@ -1,307 +1,342 @@
 
-const R1StatsConfig = {
-  appName: "life-dashboard",
-  version: "1.0",
-  metricsEnabled: true
-};
-  
-;
+(function () {
+    "use strict";
+    window.R1StatsConfig = { appName: 'ZZT', appIcon: '🙂' };
+    const $ = (id) => document.getElementById(id[0] === '#' ? id.slice(1) : id);
+    const cv = $('board'), ctx = cv.getContext('2d');
+    const COLS = 16, ROWS = 13, CELL = 14;
+    cv.width = COLS * CELL; cv.height = ROWS * CELL;
 
-(function(){"use strict";
+    // Game state
+    const G = {
+        px: 1, py: 1, dir: [1, 0], health: 100, gems: 0, score: 0,
+        ammo: 0, keys: { red: 0, blue: 0, green: 0 }, over: false,
+        board: 0, best: 0, message: '', screen: 'title'
+    };
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const metricsDiv = document.getElementById('metrics');
-const insightDiv = document.getElementById('insight');
-const statusDiv = document.getElementById('status');
+    // Tile set
+    const TILES = {
+        ' ': { glyph: ' ', color: '#000' },
+        '█': { glyph: '█', color: '#888' },
+        '▓': { glyph: '▓', color: '#a64' },
+        '♦': { glyph: '♦', color: '#0ff' },
+        '§': { glyph: '§', color: '#bbb' },
+        '▲': { glyph: '▲', color: '#f44' },
+        '╬': { glyph: '╬', color: '#f44' },
+        'O': { glyph: 'O', color: '#a64' },
+        '~': { glyph: '~', color: '#48f' },
+        'Ω': { glyph: 'Ω', color: '#f33' },
+        '☼': { glyph: '☼', color: '#ff0' }
+    };
 
-let lifeData = {
-  health: 0,
-  relationships: 0,
-  work: 0,
-  growth: 0,
-  fun: 0,
-  finance: 0
-};
+    // Pristine boards (16x13). Working copy is cloned per run so replays start fresh.
+    const BOARDS_SRC = [
+        [
+            "████████████████",
+            "█              █",
+            "█  ♦   ♦   ♦   █",
+            "█  ▓▓▓▓  ▓▓▓▓  █",
+            "█              █",
+            "█              █",
+            "█  ♦    ♦   ♦  █",
+            "█              █",
+            "█  ♦       ♦   █",
+            "█  ▓▓▓▓  ▓▓▓▓  █",
+            "█      ♦       █",
+            "█ §           ☼█",
+            "████████████████"
+        ],
+        [
+            "████████████████",
+            "█              █",
+            "█ ▲         §  █",
+            "█  ♦      Ω▓   █",
+            "█          ▓   █",
+            "█          ▓   █",
+            "█ ♦      O  ♦  █",
+            "█   ♦      ♦   █",
+            "█              █",
+            "█▓▓▓▓▓▓╬▓▓▓▓▓▓▓█",
+            "█              █",
+            "█      ☼       █",
+            "████████████████"
+        ],
+        [
+            "████████████████",
+            "█      ☼       █",
+            "█ §♦        ♦§ █",
+            "█   Ω      Ω   █",
+            "█              █",
+            "█              █",
+            "█~~~~~~  ~~~~~~█",
+            "█              █",
+            "█              █",
+            "█      Ω       █",
+            "█ §♦        ♦  █",
+            "█      ♦♦      █",
+            "████████████████"
+        ]
+    ];
+    const START = [[1, 1], [1, 1], [1, 11]];
+    let BOARDS = BOARDS_SRC.map((b) => b.slice());
+    function resetBoards() { BOARDS = BOARDS_SRC.map((b) => b.slice()); }
 
-let metadata = {
-  moodTrend: [],
-  sleepAvg: 0,
-  habitStreaks: {},
-  energyPeak: '',
-  gratitudeCount: 0,
-  ratings: null
-};
+    // Tiles that block walking. Bullets are handled separately in shoot().
+    const SOLID = new Set(['█', '▓', '~', 'O']);
 
-let waitingForVoice = null;
-let ratingPhase = null;
-
-const areas = ['health', 'relationships', 'work', 'growth', 'fun', 'finance'];
-
-async function loadLifeData() {
-  try {
-    const data = await R1.storageGet('lifeData');
-    if (data) lifeData = JSON.parse(data);
-  } catch (e) {}
-
-  try {
-    const data = await R1.storageGet('lifeMetadata');
-    if (data) metadata = JSON.parse(data);
-  } catch (e) {}
-
-  // Try to aggregate from other apps
-  try {
-    const moodData = await R1.storageGet('moodPredictorData');
-    if (moodData) {
-      const parsed = JSON.parse(moodData);
-      metadata.moodTrend = parsed.entries?.slice(-7).map(e => e.rating) || [];
+    function setTile(x, y, ch) {
+        const row = BOARDS[G.board][y].split('');
+        row[x] = ch;
+        BOARDS[G.board][y] = row.join('');
     }
-  } catch (e) {}
 
-  try {
-    const habitData = await R1.storageGet('habitData');
-    if (habitData) {
-      const parsed = JSON.parse(habitData);
-      metadata.habitStreaks = parsed.streaks || {};
+    // ---- rendering ----
+    function renderStats() {
+        const el = $('stats');
+        if (el) el.textContent = `♥${G.health} ♦${G.gems} ⚷${G.keys.red} ►${G.ammo} ★${G.score}`;
     }
-  } catch (e) {}
-
-  try {
-    const gratitudeData = await R1.storageGet('gratitudeEntries');
-    if (gratitudeData) {
-      metadata.gratitudeCount = (JSON.parse(gratitudeData) || []).length;
+    function renderMessage(msg) {
+        const el = $('message');
+        if (el) el.textContent = msg || '';
     }
-  } catch (e) {}
-}
 
-async function saveLifeData() {
-  try {
-    await R1.storageSet('lifeData', JSON.stringify(lifeData));
-    await R1.storageSet('lifeMetadata', JSON.stringify(metadata));
-  } catch (e) {
-    console.error('Save failed:', e);
-  }
-}
-
-function drawRadarChart() {
-  const centerX = canvas.width / 2;
-  const centerY = canvas.height / 2;
-  const maxRadius = Math.min(centerX, centerY) - 15;
-  const numAxes = 6;
-
-  // Draw grid circles
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 5; i++) {
-    const radius = (maxRadius / 5) * i;
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Draw axes
-  for (let i = 0; i < numAxes; i++) {
-    const angle = (i / numAxes) * Math.PI * 2;
-    const x = centerX + Math.cos(angle - Math.PI / 2) * maxRadius;
-    const y = centerY + Math.sin(angle - Math.PI / 2) * maxRadius;
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(centerX, centerY);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  }
-
-  // Draw data polygon
-  ctx.fillStyle = 'rgba(255, 165, 0, 0.3)';
-  ctx.strokeStyle = '#FFD700';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-
-  const values = areas.map(area => (lifeData[area] ?? 0) / 10);
-
-  for (let i = 0; i < numAxes; i++) {
-    const angle = (i / numAxes) * Math.PI * 2 - Math.PI / 2;
-    const radius = (maxRadius * values[i]);
-    const x = centerX + Math.cos(angle) * radius;
-    const y = centerY + Math.sin(angle) * radius;
-
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Draw data points
-  ctx.fillStyle = '#FFD700';
-  for (let i = 0; i < numAxes; i++) {
-    const angle = (i / numAxes) * Math.PI * 2 - Math.PI / 2;
-    const radius = (maxRadius * values[i]);
-    const x = centerX + Math.cos(angle) * radius;
-    const y = centerY + Math.sin(angle) * radius;
-
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function renderDashboard() {
-  canvas.width = canvas.offsetWidth;
-  canvas.height = canvas.offsetHeight;
-  drawRadarChart();
-
-  // Build metrics display
-  let html = '';
-
-  if (metadata.moodTrend && metadata.moodTrend.length > 0) {
-    const avgMood = (metadata.moodTrend.reduce((a, b) => a + b, 0) / metadata.moodTrend.length).toFixed(1);
-    html += `<div class="metric">
-      <div class="metric-value">${avgMood}</div>
-      <div class="metric-label">Mood Avg</div>
-    </div>`;
-  }
-
-  if (metadata.habitStreaks && Object.keys(metadata.habitStreaks).length > 0) {
-    const maxStreak = Math.max(...Object.values(metadata.habitStreaks));
-    html += `<div class="metric">
-      <div class="metric-value">${maxStreak}</div>
-      <div class="metric-label">Max Streak</div>
-    </div>`;
-  }
-
-  if (metadata.gratitudeCount > 0) {
-    html += `<div class="metric">
-      <div class="metric-value">${metadata.gratitudeCount}</div>
-      <div class="metric-label">Gratitudes</div>
-    </div>`;
-  }
-
-  const activeAreas = areas.filter(a => lifeData[a] > 0);
-  const strongest = activeAreas.length > 0 ? areas.reduce((a, b) => lifeData[a] > lifeData[b] ? a : b) : null;
-  const growth = activeAreas.length > 0 ? areas.reduce((a, b) => lifeData[a] < lifeData[b] ? a : b) : null;
-
-  if (strongest) {
-    html += `<div class="metric">
-      <div class="metric-value">⭐</div>
-      <div class="metric-label">Strong: ${strongest}</div>
-    </div>`;
-  }
-
-  if (growth && growth !== strongest) {
-    html += `<div class="metric">
-      <div class="metric-value">⬆️</div>
-      <div class="metric-label">Growth: ${growth}</div>
-    </div>`;
-  }
-
-  if (html === '') {
-    html = '<div class="metric"><div class="metric-label">Rate your 6 life areas to see insights</div></div>';
-  }
-
-  metricsDiv.innerHTML = html;
-  statusDiv.innerHTML = 'Button: Quick ratings | Double: Insights';
-}
-
-function renderListening(prompt) {
-  metricsDiv.innerHTML = `<div class="listening">${prompt}</div>`;
-  statusDiv.innerHTML = 'Listening...';
-}
-
-async function startQuickRatings() {
-  ratingPhase = 0;
-  const area = areas[ratingPhase];
-  await R1.speak({text: `Rate your ${area} from 1 to 10.`});
-  waitingForVoice = 'rating';
-  renderListening(`How's your ${area}? (1-10)`);
-}
-
-async function recordRating(voiceText) {
-  if (!voiceText) return;
-
-  // Extract number from voice input
-  const numbers = voiceText.match(/\d+/);
-  let rating = numbers ? parseInt(numbers[0]) : 5;
-  rating = Math.min(10, Math.max(1, rating));
-
-  const area = areas[ratingPhase];
-  lifeData[area] = rating;
-
-  ratingPhase++;
-
-  if (ratingPhase < areas.length) {
-    const nextArea = areas[ratingPhase];
-    await R1.speak({text: `${area} set to ${rating}. Now rate your ${nextArea}.`});
-    renderListening(`How's your ${nextArea}? (1-10)`);
-  } else {
-    await saveLifeData();
-    await R1.speak({text: 'All areas rated. Here\'s your dashboard.'});
-    R1.blinkLED({color: '#f093fb', duration: 200});
-    waitingForVoice = null;
-    ratingPhase = null;
-    renderDashboard();
-  }
-}
-
-async function generateInsights() {
-  const prompt = `Based on these life metrics, provide 1-2 warm, actionable insights:
-Health: ${lifeData.health || 0}/10
-Relationships: ${lifeData.relationships || 0}/10
-Work: ${lifeData.work || 0}/10
-Growth: ${lifeData.growth || 0}/10
-Fun: ${lifeData.fun || 0}/10
-Finance: ${lifeData.finance || 0}/10
-${metadata.moodTrend?.length > 0 ? `Recent mood trend: ${metadata.moodTrend.join(', ')}` : ''}
-${Object.keys(metadata.habitStreaks).length > 0 ? `Habit streaks: ${Object.entries(metadata.habitStreaks).map(([k, v]) => `${k}: ${v}d`).join(', ')}` : ''}
-
-What's one thing they can do this week to improve their lowest-rated area?`;
-
-  try {
-    const response = await fetch('/api/llm', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({prompt, maxTokens: 100})
-    });
-    const data = await response.json();
-
-    insightDiv.style.display = 'block';
-    insightDiv.innerHTML = `<strong>This Week:</strong> ${data.response}`;
-    await R1.speak({text: data.response});
-    R1.blinkLED({color: '#FFD700', duration: 300});
-  } catch (e) {
-    await R1.speak({text: 'Could not generate insights yet.'});
-  }
-}
-
-window.onPluginMessage = async function(data) {
-  if (data.type === 'voiceInput') {
-    if (waitingForVoice === 'rating') {
-      await recordRating(data.text);
+    function centerText(lines, color) {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const cx = cv.width / 2;
+        let y = cv.height / 2 - (lines.length - 1) * 11;
+        for (const [text, size, c] of lines) {
+            ctx.fillStyle = c || color || '#fff';
+            ctx.font = size + 'px monospace';
+            ctx.fillText(text, cx, y);
+            y += 22;
+        }
     }
-  } else if (data.type === 'sideClick') {
-    if (!waitingForVoice) {
-      R1.blinkLED({color: '#f093fb', duration: 100});
-      await startQuickRatings();
+
+    function render() {
+        if (G.screen === 'title') {
+            centerText([['ZZT', 22, '#ff0'], ['BEST ' + G.best, 12, '#cda'], ['PTT to start', 11, '#8fb']]);
+            renderStats(); renderMessage('');
+            return;
+        }
+        if (G.screen === 'win') {
+            centerText([['YOU WIN!', 20, '#0fa'], ['SCORE ' + G.score, 12, '#cda'], ['PTT to play again', 10, '#8fb']]);
+            return;
+        }
+        if (G.screen === 'over') {
+            centerText([['GAME OVER', 18, '#f33'], ['SCORE ' + G.score, 12, '#cda'], ['PTT to restart', 11, '#8fb']]);
+            return;
+        }
+
+        const board = BOARDS[G.board];
+        if (!board) return;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '13px monospace';
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const tile = board[y][x];
+                const def = TILES[tile];
+                if (!def || tile === ' ') continue;
+                ctx.fillStyle = def.color;
+                ctx.fillText(def.glyph, x * CELL + CELL / 2, y * CELL + CELL / 2 + 1);
+            }
+        }
+        // player on top
+        ctx.fillStyle = '#fff';
+        ctx.fillText('☺', G.px * CELL + CELL / 2, G.py * CELL + CELL / 2 + 1);
+
+        renderStats();
+        renderMessage(G.message);
     }
-  } else if (data.type === 'doubleSideClick') {
-    if (!waitingForVoice && Object.values(lifeData).some(v => v > 0)) {
-      await generateInsights();
+
+    // ---- helpers ----
+    function inBounds(x, y) { return x >= 0 && x < COLS && y >= 0 && y < ROWS; }
+    function walkable(x, y) {
+        if (!inBounds(x, y)) return false;
+        return !SOLID.has(BOARDS[G.board][y][x]);
     }
-  }
-};
+    function flashLED(c) { setLED(c); setTimeout(() => { if (!G.over && G.screen === 'play') setLED('green'); }, 400); }
 
-async function init() {
-  canvas.width = canvas.offsetWidth;
-  canvas.height = canvas.offsetHeight;
+    function hurt(n) {
+        G.health -= n;
+        flashLED('red');
+        if (G.health <= 0) { G.health = 0; endGame('over'); return; }
+        render();
+    }
 
-  await loadLifeData();
-  R1.blinkLED({color: '#f093fb', duration: 150});
-  renderDashboard();
-}
+    function endGame(which) {
+        G.over = (which === 'over');
+        G.screen = which;
+        speak(which === 'win' ? 'You win!' : 'Game over');
+        setLED(which === 'win' ? 'teal' : 'red');
+        saveState();
+        render();
+    }
 
-init();
+    function advanceBoard() {
+        G.board++;
+        if (G.board >= BOARDS.length) { endGame('win'); return; }
+        const s = START[G.board];
+        G.px = s[0]; G.py = s[1];
+        G.message = 'Board ' + (G.board + 1);
+        speak('Board ' + (G.board + 1));
+        flashLED('amber');
+        render();
+    }
 
+    // ---- movement ----
+    function step(dx, dy) {
+        if (G.over || G.screen !== 'play') return;
+        if (dx !== 0 || dy !== 0) G.dir = [dx, dy];   // face the way we move (for shooting)
+
+        const nx = G.px + dx, ny = G.py + dy;
+        if (!inBounds(nx, ny)) return;
+        const tile = BOARDS[G.board][ny][nx];
+
+        switch (tile) {
+            case '♦': G.gems++; G.score += 10; setTile(nx, ny, ' '); G.message = '+10'; break;
+            case '§': G.ammo += 5; setTile(nx, ny, ' '); G.message = '+5 ammo'; break;
+            case '▲': G.keys.red++; setTile(nx, ny, ' '); G.message = 'Got a key'; break;
+            case '╬':
+                if (G.keys.red > 0) { G.keys.red--; setTile(nx, ny, ' '); G.message = 'Door opens'; }
+                else { G.message = 'You need a key!'; flashLED('red'); return; }
+                break;
+            case 'Ω': hurt(10); return;                 // bump the lion: take damage, stay put
+            case '☼': advanceBoard(); return;
+            case 'O': {
+                const bx = nx + dx, by = ny + dy;
+                if (walkable(bx, by) && BOARDS[G.board][by][bx] === ' ') { setTile(nx, ny, ' '); setTile(bx, by, 'O'); }
+                else return;                            // boulder can't move -> blocked
+                break;
+            }
+            default:
+                if (SOLID.has(tile)) return;            // wall / breakable / water
+        }
+
+        G.px = nx; G.py = ny;
+        render();
+    }
+
+    function shoot() {
+        if (G.over || G.screen !== 'play') return;
+        if (G.ammo <= 0) { G.message = 'No ammo'; render(); speak('No ammo.'); return; }
+        G.ammo--;
+        const [dx, dy] = G.dir;
+        let x = G.px + dx, y = G.py + dy;
+        while (inBounds(x, y)) {
+            const tile = BOARDS[G.board][y][x];
+            if (tile === '▓') { setTile(x, y, ' '); break; }       // breakable wall
+            if (tile === 'Ω') { G.score += 20; setTile(x, y, ' '); G.message = 'Hit!'; break; }
+            if (tile === '█' || tile === '~' || tile === 'O' || tile === '╬') break;  // bullet stops
+            x += dx; y += dy;
+        }
+        render();
+    }
+
+    function cycleFacing(dir) {
+        if (G.over || G.screen !== 'play') return;
+        const [dx, dy] = G.dir;
+        G.dir = dir === 1 ? [-dy, dx] : [dy, -dx];      // rotate facing 90deg
+        speak('Turn.');
+        render();
+    }
+
+    function enemyTick() {
+        if (G.over || G.screen !== 'play') return;
+        const board = BOARDS[G.board];
+        const lions = [];
+        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (board[y][x] === 'Ω') lions.push([x, y]);
+        for (const [x, y] of lions) {
+            if (BOARDS[G.board][y][x] !== 'Ω') continue;            // killed/moved already
+            const dx = G.px - x, dy = G.py - y;
+            let mx = x, my = y;
+            if (Math.abs(dx) >= Math.abs(dy)) { if (dx !== 0) mx += dx > 0 ? 1 : -1; }
+            else { if (dy !== 0) my += dy > 0 ? 1 : -1; }
+            if (mx === G.px && my === G.py) {
+                hurt(10);
+                if (G.over) return;
+                continue;
+            }
+            if (inBounds(mx, my) && BOARDS[G.board][my][mx] === ' ') { setTile(x, y, ' '); setTile(mx, my, 'Ω'); }
+        }
+        render();
+    }
+
+    // ---- persistence ----
+    async function saveState() {
+        if (G.score > G.best) G.best = G.score;
+        await R1.storageSet('zzt_best', G.best);
+    }
+    async function loadState() {
+        const best = await R1.storageGet('zzt_best');
+        if (typeof best === 'number') G.best = best;
+    }
+
+    // ---- run control ----
+    async function startGame() {
+        resetBoards();
+        G.over = false; G.screen = 'play';
+        G.board = 0; G.health = 100; G.gems = 0; G.score = 0; G.ammo = 0;
+        G.keys = { red: 0, blue: 0, green: 0 };
+        G.dir = [1, 0];
+        const s = START[0]; G.px = s[0]; G.py = s[1];
+        G.message = 'Board 1';
+        speak('Board 1'); setLED('green'); render();
+    }
+    function toTitle() {
+        G.over = false; G.screen = 'title'; G.message = '';
+        setLED('green'); render();
+    }
+
+    // ---- init / input ----
+    async function init() {
+        await loadState();
+
+        // swipe = move (primary input on R1); shared helper, never preventDefaults
+        R1.onSwipe((dir) => {
+            if (G.screen !== 'play') return;
+            const m = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+            if (m) step(m[0], m[1]);
+        });
+
+        // PTT: start / shoot / restart depending on screen
+        window.addEventListener('sideClick', () => {
+            if (G.screen === 'title') startGame();
+            else if (G.screen === 'win' || G.screen === 'over') toTitle();
+            else shoot();
+        });
+
+        // scroll wheel: turn in place
+        window.addEventListener('scrollUp', () => cycleFacing(-1));
+        window.addEventListener('scrollDown', () => cycleFacing(1));
+
+        // long-press: quit to title
+        window.addEventListener('longPressStart', () => { if (G.screen === 'play') toTitle(); });
+
+        // desktop/emulator convenience only (one step per press)
+        window.addEventListener('keydown', (e) => {
+            if (G.screen !== 'play') {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    if (G.screen === 'title') startGame(); else toTitle();
+                } else {
+                    speak(G.screen === 'title' ? 'Press PTT to start.' : 'Game over.');
+                }
+                return;
+            }
+            const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+            if (m) step(m[0], m[1]);
+            else if (e.key === ' ') shoot();
+        });
+
+        setInterval(() => { if (!G.over && G.screen === 'play') enemyTick(); }, 320);
+        setLED('green');
+        render();
+    }
+
+    if (location.search.includes('zzttest')) window.__zzt = { G, getBoards: () => BOARDS, START };  // test-only handle, inert in production
+    init();
 })();
-  
+    
