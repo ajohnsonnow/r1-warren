@@ -226,10 +226,22 @@ function drawHoop(ctx) {
 async function initGame() {
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
-  let ballX = 120;
-  let ballY = 240;
+
+  function resizeCanvas() {
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  let ballX = canvas.width / 2;
+  let ballY = canvas.height - 10;
   let ballVelocityY = 0;
   let ballOnGround = true;
+
+  const HOOP_X = 120;
+  const HOOP_Y = 20;
+  const HOOP_R = 10;
 
   function drawBall() {
     ctx.fillStyle = '#c8705a';
@@ -238,17 +250,40 @@ async function initGame() {
     ctx.fill();
   }
 
+  function checkHoopCollision() {
+    const dx = ballX - HOOP_X;
+    const dy = ballY - HOOP_Y;
+    return Math.hypot(dx, dy) < HOOP_R + 5;
+  }
+
   function updatePhysics() {
     if (!ballOnGround) {
       ballVelocityY += S.gravity;
       ballY += ballVelocityY;
-      if (ballY > 240) {
-        ballY = 240;
-        ballVelocityY = -Math.min(ballVelocityY, 10);
+      ballX += S.angle * 0.5;
+
+      if (checkHoopCollision() && ballVelocityY > 0) {
+        S.streak += 1;
+        S.scoreMultiplier = Math.min(S.streak + 1, 10);
+        updateScoreBadge();
+        saveStreak();
+        speak(`Nice! x${S.scoreMultiplier}`);
+        ballY = canvas.height - 10;
+        ballX = canvas.width / 2;
+        ballVelocityY = 0;
         ballOnGround = true;
+      } else if (ballY > canvas.height - 10) {
+        ballY = canvas.height - 10;
+        ballVelocityY = 0;
+        ballOnGround = true;
+        if (S.streak > 0) {
+          S.streak = 0;
+          S.scoreMultiplier = 1;
+          updateScoreBadge();
+        }
       }
     } else {
-      ballX += S.angle * 0.5;
+      ballX = canvas.width / 2;
     }
   }
 

@@ -155,6 +155,11 @@ html, body {
   flex-shrink: 0;
   background: #080305;
 }
+
+#twilight-canvas {
+  border-radius: 4px;
+  overflow: hidden;
+}
 </style>
 </head>
 <body>
@@ -202,12 +207,12 @@ html, body {
     </div>
 
     <div id="twilight-duration">00:00</div>
+    <canvas id="twilight-canvas" width="210" height="16"></canvas>
   </div>
 
   <div id="twilight-hint">PTT = refresh · scroll = month</div>
 </div>
 
-<canvas id="twilight-canvas" width="240" height="100"></canvas>
 
 </body>
 
@@ -265,16 +270,55 @@ async function loadTwilight() {
   drawCanvas(duration);
 }
 
-function getTwilightTime(year, month, day, angle) {
-  // Simplified solar math for demonstration
-  return `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')} ${angle}°`;
+// NOAA solar position algorithm returning evening twilight time (HH:MM) or '--:--'
+function getTwilightTime(year, month, day, angleDeg) {
+  const lat = 40.7128;   // New York default — no GPS on R1
+  const lng = -74.006;
+
+  const toRad = d => d * Math.PI / 180;
+  const toDeg = r => r * 180 / Math.PI;
+
+  // Julian day number
+  const jd = 367 * year
+    - Math.floor(7 * (year + Math.floor((month + 9) / 12)) / 4)
+    + Math.floor(275 * month / 9)
+    + day + 1721013.5;
+
+  const n = jd - 2451545;
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = toRad((357.528 + 0.9856003 * n) % 360);
+  const lambda = toRad(L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+  const epsilon = toRad(23.439 - 4e-7 * n);
+
+  const sinDec = Math.sin(epsilon) * Math.sin(lambda);
+  const dec = Math.asin(sinDec);
+
+  // Hour angle for solar depression angle (negative = below horizon)
+  const cosH = (Math.sin(toRad(angleDeg)) - Math.sin(toRad(lat)) * sinDec)
+    / (Math.cos(toRad(lat)) * Math.cos(dec));
+
+  if (cosH < -1 || cosH > 1) return '--:--';  // never rises / never sets
+
+  // Evening twilight = solar noon + H
+  const eqTime = 4 * toDeg(lambda - toRad(L)) - 6 * Math.sin(g) * toDeg(1);
+  const solarNoonMin = 720 - 4 * lng - eqTime;
+  const hMin = toDeg(Math.acos(cosH)) * 4;
+  const eventMin = solarNoonMin + hMin;
+
+  if (eventMin < 0 || eventMin > 1440) return '--:--';
+  const h = Math.floor(eventMin / 60) % 24;
+  const m = Math.round(eventMin % 60);
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 }
 
 function calculateDuration(start, end) {
-  // Simplified duration calculation
-  const [startHour] = start.split(' ')[1].split(':');
-  const [endHour] = end.split(' ')[1].split(':');
-  return `${(parseInt(endHour) - parseInt(startHour)).toString().padStart(2, '0')}:00`;
+  if (start === '--:--' || end === '--:--') return '--:--';
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  const totalMin = Math.abs((eh * 60 + em) - (sh * 60 + sm));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 }
 
 function drawCanvas(duration) {

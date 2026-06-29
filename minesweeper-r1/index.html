@@ -146,6 +146,12 @@ html, body {
   color: #fff;
 }
 
+.cell.cursor {
+  outline: 2px solid #c8705a;
+  outline-offset: -2px;
+  z-index: 1;
+}
+
 #game-hint {
   font-size: 9px;
   color: #7f7479;
@@ -208,7 +214,7 @@ html, body {
 
   <div id="game-board"></div>
 
-  <div id="game-hint">PTT = reveal · scroll = move · hold = flag</div>
+  <div id="game-hint">PTT = reveal · scroll = move · hold = flag/axis</div>
 </div>
 
 <!-- GAMEOVER SCREEN -->
@@ -250,6 +256,7 @@ const S = {
   mines: 0,
   board: [],
   cursor: { row: 0, col: 0 },
+  navAxis: 'row',
   gameOver: false,
   gameWon: false,
   revealedCount: 0,
@@ -331,6 +338,9 @@ function renderBoard() {
         if (minesAround > 0) {
           cell.textContent = minesAround;
         }
+      }
+      if (row === S.cursor.row && col === S.cursor.col) {
+        cell.classList.add('cursor');
       }
       boardElement.appendChild(cell);
     }
@@ -423,6 +433,7 @@ function startNewGame() {
   S.gameOver = false;
   S.gameWon = false;
   S.cursor = { row: 0, col: 0 };
+  S.navAxis = 'row';
   placeMines();
   renderBoard();
   $('game-badge').textContent = S.difficulty;
@@ -450,9 +461,15 @@ window.addEventListener('scrollUp', () => {
     S.difficulty = diffs[(idx + 1) % diffs.length];
     speak(S.difficulty);
   } else if (S.screen === 'game') {
-    S.cursor.row = Math.max(0, S.cursor.row - 1);
-    renderBoard();
-    speak('Row ' + (S.cursor.row + 1));
+    if (S.navAxis === 'col') {
+      S.cursor.col = Math.max(0, S.cursor.col - 1);
+      renderBoard();
+      speak('Col ' + (S.cursor.col + 1));
+    } else {
+      S.cursor.row = Math.max(0, S.cursor.row - 1);
+      renderBoard();
+      speak('Row ' + (S.cursor.row + 1));
+    }
   }
 });
 
@@ -463,9 +480,15 @@ window.addEventListener('scrollDown', () => {
     S.difficulty = diffs[(idx - 1 + diffs.length) % diffs.length];
     speak(S.difficulty);
   } else if (S.screen === 'game') {
-    S.cursor.row = Math.min(S.boardSize.rows - 1, S.cursor.row + 1);
-    renderBoard();
-    speak('Row ' + (S.cursor.row + 1));
+    if (S.navAxis === 'col') {
+      S.cursor.col = Math.min(S.boardSize.cols - 1, S.cursor.col + 1);
+      renderBoard();
+      speak('Col ' + (S.cursor.col + 1));
+    } else {
+      S.cursor.row = Math.min(S.boardSize.rows - 1, S.cursor.row + 1);
+      renderBoard();
+      speak('Row ' + (S.cursor.row + 1));
+    }
   } else if (S.screen === 'gameover') {
     showScreen('home');
   }
@@ -476,6 +499,13 @@ window.addEventListener('longPressStart', () => {
     flagCell(S.cursor.row, S.cursor.col);
     renderBoard();
     speak('Flagged');
+  }
+});
+
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'game') {
+    S.navAxis = S.navAxis === 'row' ? 'col' : 'row';
+    speak(S.navAxis + ' mode');
   }
 });
 

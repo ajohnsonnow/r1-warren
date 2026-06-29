@@ -196,7 +196,7 @@ html, body {
     </div>
   </div>
 
-  <div class="hint" id="home-hint">Scroll = change month</div>
+  <div class="hint" id="home-hint">Side = open · hold = reset</div>
 </div>
 
 <!-- MONTH SCREEN -->
@@ -224,7 +224,7 @@ html, body {
     </div>
   </div>
 
-  <div id="month-hint">Scroll = change day · hold = reset</div>
+  <div id="month-hint">Scroll = change day · hold = change month</div>
 </div>
 
 </body>
@@ -291,31 +291,86 @@ async function loadState() {
   } catch (_) {}
 }
 
+// Solar calculations: latitude ~45°N (mid-latitude default; close enough for display).
+// Uses standard declination + hour-angle formula for civil twilight (0.833° depression for sunrise/set,
+// 6° depression for civil twilight end).
+const LAT_RAD = 45 * Math.PI / 180;
+
+function dayOfYear(month0, day1) {
+  const daysInMonth = [31,28,31,30,31,30,31,31,30,31,30,31];
+  let doy = day1;
+  for (let m = 0; m < month0; m++) doy += daysInMonth[m];
+  return doy;
+}
+
+function solarHourAngle(doy, depressionDeg) {
+  // Solar declination (Spencer formula approximation)
+  const B = (2 * Math.PI / 365) * (doy - 1);
+  const decl = 0.006918 - 0.399912 * Math.cos(B) + 0.070257 * Math.sin(B)
+             - 0.006758 * Math.cos(2*B) + 0.000907 * Math.sin(2*B)
+             - 0.002697 * Math.cos(3*B) + 0.00148  * Math.sin(3*B);
+  const zenith = (90 + depressionDeg) * Math.PI / 180;
+  const cosH = (Math.cos(zenith) - Math.sin(LAT_RAD) * Math.sin(decl))
+             / (Math.cos(LAT_RAD) * Math.cos(decl));
+  if (cosH >= 1) return 0;   // polar night
+  if (cosH <= -1) return 12; // midnight sun
+  return Math.acos(cosH) * (180 / Math.PI) / 15; // hours from solar noon
+}
+
+function getSolarHours(month0, day1) {
+  const doy = dayOfYear(month0, day1);
+  const dayH  = solarHourAngle(doy, 0.833); // sunrise/sunset
+  const twilH = solarHourAngle(doy, 6);     // civil twilight
+  const daylight = dayH * 2;
+  const twilight = Math.max(0, (twilH - dayH) * 2);
+  const night = Math.max(0, 24 - daylight - twilight);
+  return { daylight, twilight, night };
+}
+
 function drawCanvas() {
   const canvas = $('daylight-canvas');
   const ctx = canvas.getContext('2d');
   const width = canvas.width;
   const height = canvas.height;
 
-  // Clear canvas
   ctx.clearRect(0, 0, width, height);
 
-  // Example data (replace with actual solar calculations)
-  const daylightHours = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
-  const twilightHours = [2, 3, 4, 5, 6, 7, 8, 9];
-  const nightHours = [1, 24];
+  const { daylight, twilight, night } = getSolarHours(S.monthIndex, S.dayIndex + 1);
 
-  // Draw daylight
-  ctx.fillStyle = '#c0d0f0';
-  ctx.fillRect(0, 0, width * (daylightHours.length / 24), height);
+  const xDay   = 0;
+  const wDay   = width * (daylight / 24);
+  const xTwil  = wDay;
+  const wTwil  = width * (twilight / 24);
+  const xNight = xTwil + wTwil;
+  const wNight = width - xNight;
 
-  // Draw twilight
-  ctx.fillStyle = '#6a7a9a';
-  ctx.fillRect(width * (daylightHours.length / 24), 0, width * (twilightHours.length / 24), height);
-
-  // Draw night
+  // Night background first
   ctx.fillStyle = '#1a0d12';
-  ctx.fillRect(width * ((daylightHours.length + twilightHours.length) / 24), 0, width * (nightHours.length / 24), height);
+  ctx.fillRect(0, 0, width, height);
+
+  // Daylight bar
+  ctx.fillStyle = '#c0d0f0';
+  ctx.fillRect(xDay, 0, wDay, height);
+
+  // Twilight bar
+  ctx.fillStyle = '#6a7a9a';
+  ctx.fillRect(xTwil, 0, wTwil, height);
+
+  // Hour labels
+  ctx.fillStyle = '#0d0608';
+  ctx.font = 'bold 10px system-ui';
+  ctx.textBaseline = 'middle';
+  if (wDay > 28) {
+    ctx.fillText(daylight.toFixed(1) + 'h', xDay + 4, height / 2);
+  }
+  if (wTwil > 20) {
+    ctx.fillStyle = '#c0d0f0';
+    ctx.fillText(twilight.toFixed(1) + 'h', xTwil + 2, height / 2);
+  }
+  if (wNight > 20) {
+    ctx.fillStyle = '#7a6070';
+    ctx.fillText(night.toFixed(1) + 'h', xNight + 2, height / 2);
+  }
 }
 
 window.addEventListener('sideClick', () => {
@@ -328,31 +383,37 @@ window.addEventListener('sideClick', () => {
   }
 });
 
+function daysInMonth(month0) {
+  return [31,28,31,30,31,30,31,31,30,31,30,31][month0];
+}
+
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'month') {
-    S.monthIndex = (S.monthIndex + 1) % monthNames.length;
+    const days = daysInMonth(S.monthIndex);
+    S.dayIndex = (S.dayIndex + 1) % days;
     updateDisplay();
     saveState();
-    speak(monthNames[S.monthIndex]);
+    speak('Day ' + (S.dayIndex + 1));
   }
 });
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'month') {
-    S.monthIndex = (S.monthIndex - 1 + monthNames.length) % monthNames.length;
+    const days = daysInMonth(S.monthIndex);
+    S.dayIndex = (S.dayIndex - 1 + days) % days;
     updateDisplay();
     saveState();
-    speak(monthNames[S.monthIndex]);
+    speak('Day ' + (S.dayIndex + 1));
   }
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'month') {
-    S.monthIndex = 0;
-    S.dayIndex = 0;
+    S.monthIndex = (S.monthIndex + 1) % monthNames.length;
+    S.dayIndex = Math.min(S.dayIndex, daysInMonth(S.monthIndex) - 1);
     updateDisplay();
     saveState();
-    speak('Day Length Tracker reset.');
+    speak(monthNames[S.monthIndex]);
   }
 });
 

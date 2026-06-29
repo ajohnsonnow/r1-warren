@@ -256,6 +256,8 @@ const R1StatsConfig = {
   let isRecording = false;
   let clickCount = 0;
   let lastClickTime = 0;
+  // Tracks which STT/LLM operation is awaiting a plugin message: 'notes'|'cue'|'summary'|null
+  let pendingMode = null;
 
   const DOUBLE_CLICK_THRESHOLD = 400;
 
@@ -341,61 +343,78 @@ const R1StatsConfig = {
     speak('New session started');
   }
 
-  function recordNotes() {
-    isRecording = true;
-    R1.blinkLED('white', 500);
-    speak('Recording notes');
-
-    const session = getCurrentSession() || (() => {
-      startNewSession();
-      return getCurrentSession();
-    })();
-
-    // Use CreationVoiceHandler for continuous STT
-    window.onPluginMessage = function(message) {
-      if (message.type === 'sttEnded') {
-        const text = message.text || message.transcript || '';
-        if (text) {
+  // Single persistent dispatcher — routes plugin messages based on pendingMode.
+  window.onPluginMessage = function(message) {
+    if (pendingMode === 'notes' && message.type === 'sttEnded') {
+      const text = message.text || message.transcript || '';
+      if (text) {
+        const session = getCurrentSession();
+        if (session) {
           session.notes = (session.notes ? session.notes + ' ' : '') + text;
           saveSessions();
           displaySession();
           speak('Note recorded');
         }
       }
-    };
-
-    CreationVoiceHandler.postMessage('start');
-  }
-
-  function stopRecording() {
-    if (isRecording) {
-      isRecording = false;
-      CreationVoiceHandler.postMessage('stop');
-      R1.blinkLED('green', 200);
-    }
-  }
-
-  function recordCue() {
-    const session = getCurrentSession() || (() => {
-      startNewSession();
-      return getCurrentSession();
-    })();
-
-    R1.blinkLED('cyan', 300);
-    speak('Recording cue keyword');
-
-    window.onPluginMessage = function(message) {
-      if (message.type === 'sttEnded') {
-        const cue = message.text || message.transcript || '';
-        if (cue) {
+    } else if (pendingMode === 'cue' && message.type === 'sttEnded') {
+      const cue = message.text || message.transcript || '';
+      if (cue) {
+        const session = getCurrentSession();
+        if (session) {
           session.cues.push(cue);
           saveSessions();
           displaySession();
           speak('Cue added');
         }
       }
-    };
+      pendingMode = null;
+    } else if (pendingMode === 'summary' && (message.type === 'llmResponse' || message.response)) {
+      const summary = message.response || message.text || '';
+      if (summary) {
+        const session = getCurrentSession();
+        if (session) {
+          session.summary = summary;
+          saveSessions();
+          displaySession();
+          speak('Summary generated: ' + summary);
+          R1.blinkLED('green', 300);
+        }
+      }
+      pendingMode = null;
+    }
+  };
 
+  function recordNotes() {
+    isRecording = true;
+    R1.blinkLED('white', 500);
+    speak('Recording notes');
+
+    if (!getCurrentSession()) {
+      startNewSession();
+    }
+
+    pendingMode = 'notes';
+    CreationVoiceHandler.postMessage('start');
+  }
+
+  function stopRecording() {
+    if (isRecording) {
+      isRecording = false;
+      pendingMode = null;
+      CreationVoiceHandler.postMessage('stop');
+      R1.blinkLED('green', 200);
+    }
+  }
+
+  function recordCue() {
+    if (!getCurrentSession()) {
+      startNewSession();
+    }
+
+    R1.blinkLED('cyan', 300);
+    speak('Recording cue keyword');
+
+    pendingMode = 'cue';
     CreationVoiceHandler.postMessage('start');
     setTimeout(() => CreationVoiceHandler.postMessage('stop'), 3000);
   }
@@ -411,28 +430,15 @@ const R1StatsConfig = {
     speak('Generating summary');
 
     try {
-      // Send to LLM for summarization
       const prompt = `Summarize the following notes in 2-3 sentences. Be concise and capture the main ideas:\n\n${session.notes}`;
-
-      window.onPluginMessage = function(message) {
-        if (message.type === 'llmResponse' || message.response) {
-          const summary = message.response || message.text || '';
-          if (summary) {
-            session.summary = summary;
-            saveSessions();
-            displaySession();
-            speak('Summary generated: ' + summary);
-            R1.blinkLED('green', 300);
-          }
-        }
-      };
-
+      pendingMode = 'summary';
       window.creation.sendMessage({
         type: 'llm',
         prompt: prompt,
         wantsR1Response: true
       });
     } catch (error) {
+      pendingMode = null;
       speak('Summary generation failed');
       R1.blinkLED('red', 300);
     }

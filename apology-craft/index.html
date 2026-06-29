@@ -409,8 +409,11 @@ async function recordStep() {
   await speak(`Step ${S.currentStep + 1}: ${step.title}. ${step.prompt}`);
 
   S.isRecording = true;
-  const hint = document.querySelector('#record-hint');
-  hint.style.display = 'none';
+  const hint = $('record-hint');
+  hint.innerHTML = '<span class="recording-indicator"></span>Listening…';
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    CreationVoiceHandler.postMessage('start');
+  }
 }
 
 window.addEventListener('sideClick', async () => {
@@ -428,31 +431,28 @@ window.addEventListener('sideClick', async () => {
 });
 
 async function captureStep() {
+  if (!S.isRecording) return;
   S.isRecording = false;
-  const step = STEPS[S.currentStep];
-  const hint = document.querySelector('#record-hint');
-  hint.innerHTML = '<span class="recording-indicator"></span>Processing...';
+  const hint = $('record-hint');
+  hint.innerHTML = '<span class="recording-indicator"></span>Processing…';
+  if (typeof CreationVoiceHandler !== 'undefined') {
+    CreationVoiceHandler.postMessage('stop');
+  }
+}
 
-  try {
-    const response = await R1.sendToLLM(
-      'The user is recording a step of their apology. Summarize what they said in 1-2 sentences that captures the essence of their statement.',
-      { speak: false }
-    );
-
-    S.components[step.key] = response || '';
+globalThis.onPluginMessage = async function(data) {
+  if (data && data.type === 'sttEnded' && S.screen === 'record') {
+    const transcript = (data.transcript || '').trim();
+    const step = STEPS[S.currentStep];
+    S.components[step.key] = transcript || `(no response for: ${step.title})`;
     S.currentStep++;
-
     if (S.currentStep < STEPS.length) {
       await recordStep();
     } else {
       await buildApologyDraft();
     }
-  } catch (e) {
-    hint.textContent = 'Error recording. Try again.';
-    S.isRecording = true;
-    led('amber');
   }
-}
+};
 
 async function buildApologyDraft() {
   const content = $('draft-content');

@@ -2,7 +2,7 @@
 
 These claims CANNOT be verified in the emulator and require a physical R1. Confirm each on-device before shipping.
 
-## DEVICE-ONLY apps (0) + any app with device caveats (853 total)
+## DEVICE-ONLY apps (0) + any app with device caveats (879 total)
 
 | slug | category | grade | device-only caveats |
 |---|---|---|---|
@@ -16,7 +16,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `affirmation-alarm` | wellness | FIX | Real time-based alarm triggering requires device clock; alarm will only fire at exact minute match (line 118 u |
 | `affirmation-loop` | audio | SHIP | Speech synthesis accuracy depends on device TTS; ambient audio quality unverifiable; actual device will play a |
 | `age-calculator` | fun | SHIP | STT accuracy depends on device speech-to-text quality; date parsing heuristics (month name, day, year extracti |
-| `age-in-months` | fun | FIX | DatePickerHandler is a custom bridge not in emulator; app will fail to load date on real device if handler is  |
+| `age-in-months` | fun | SHIP | STT transcript quality determines whether JS Date() can parse the spoken date; unusual phrasing may yield NaN  |
 | `ai-sommelier` | fun | SHIP-INFRA | Camera capture quality and wine label readability depend on real device hardware; LLM JSON parsing quality dep |
 | `air-guitar-judge` | audio | SHIP | Real accelerometer data quality and motion intensity thresholds depend on device hardware; LLM response qualit |
 | `airhorn` | fun | SHIP | Actual horn loudness and frequency response depend on device speaker hardware; Web Audio synthesis will output |
@@ -28,12 +28,12 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `ambient-oracle` | creative | SHIP-INFRA | TTS output quality (window.creation.speak) unverifiable in emulator; Accelerometer-reactive audio mixing requi |
 | `anagram-finder` | fun | SHIP | Real STT transcript accuracy and device microphone quality cannot be verified |
 | `ancestor-wisdom` | fun | FIX | TTS (speak()) quality and readout of full quote+context unverifiable in emulator; LED blink feedback (R1.blink |
-| `animal-kingdom` | fun | FIX | LLM response quality and STT transcript accuracy depend on backend; animal data fetching not verifiable in emu |
+| `animal-kingdom` | fun | SHIP | LLM response quality and STT accuracy are device-only; emulator mocks both bridges; LED blink feedback (index. |
 | `animation-frame-chart` | creative | SHIP | STT accuracy for spoken FPS values (twenty-four/thirty/sixty) cannot be verified in emulator; Speech feedback  |
 | `anxiety-hamster` | wellness | SHIP | Real accelerometer signal drives frantic level — emulator fires devicemotion with mock values only; LLM respon |
 | `api-rate-limit-planner` | fun | SHIP | STT accuracy depends on device speech-to-text; emulator mocks this |
 | `api-tester-r1` | fun | SHIP | Network fetch accuracy depends on real device connectivity; emulator mocks fetch |
-| `apology-craft` | fun | FIX | LLM summarization quality cannot be verified in emulator; real device will depend on gateway LLM quality |
+| `apology-craft` | fun | SHIP | STT (CreationVoiceHandler postMessage start/stop) requires device R1 STT bridge — emulator stubs with empty tr |
 | `apology-generator` | fun | SHIP | STT accuracy and LLM generation quality depend on real device; emulator mocks both. Apology tone/quality canno |
 | `aqua-dose` | health | SHIP | STT accuracy for numeric input depends on device; emulator mocks this |
 | `argument-settler` | vision | SHIP | LLM answer quality and formatting depend on real Claude API response; mock returns constant JSON in emulator;  |
@@ -64,7 +64,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `beat-sequencer` | audio | SHIP | Real audio synth quality (line 92-110); emulator plays mock tones only |
 | `bedtime-story` | games | FIX | STT transcription accuracy for child name/animal/color input cannot be verified in emulator; LLM story quality |
 | `beer-og-abv-calc` | fun | SHIP | STT accuracy for gravity value parsing (line 390); real IBU calculation is more complex in brewing science |
-| `big-red-button` | fun | FIX | Audio context creation (line 79); synth quality device-dependent |
+| `big-red-button` | fun | SHIP | Actual speaker output and tone quality are device-only; emulator AudioContext may be muted |
 | `binaural-lab` | audio | FIX | Web Audio API stereo channel routing requires headphones to perceive binaural beat effect — cannot verify perc |
 | `bird-call-id` | audio | SHIP-INFRA | Audio synthesis quality and bird-call realism depend on Web Audio API implementation; emulator cannot verify a |
 | `blood-pressure-log` | health | FIX | TTS speak() value-readout is mocked in emu; on-device audio is the only feedback for the value being set |
@@ -72,16 +72,17 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `bmi-interactive` | learning | FIX | STT accuracy depends on device; emulator mocks it.; Speaker output quality depends on device audio. |
 | `bmi-voice` | health | SHIP | Real STT transcription accuracy of spoken height/weight cannot be verified in emulator (CreationVoiceHandler m |
 | `boardgame-shelf` | games | SHIP | LLM vision accuracy for game box identification cannot be verified in emulator; Camera capture quality and foc |
-| `body-battery` | fun | FIX | Missing scripts r1-stats-engine.js, r1-backend-client.js, r1-tipjar.js, r1-gamification.js will 404 on device  |
+| `body-battery` | fun | SHIP-INFRA | CreationVoiceHandler.postMessage('start') at index.html:94,108 is bare (no try/catch, no window guard) — throw |
 | `body-double` | fun | SHIP-INFRA | STT accuracy for multi-character spoken scene capture; LLM JSON parse fidelity for correctly splitting turns b |
 | `body-fat-est` | fun | SHIP | STT accuracy and measurement parsing depend on device.; Speaker output quality depends on device audio. |
-| `boiling-point-altitude` | outdoor | FIX | Real altitude input accuracy depends on device sensors or user voice input parsing. |
+| `boiling-point-altitude` | outdoor | FIX | STT accuracy for spoken altitude numbers is device-only; emulator mocks transcript with fixed string |
 | `book-catalog` | fun | SHIP | Camera capture quality and LLM book identification accuracy require real device; STT voice search (startSearch |
 | `book-club` | fun | FIX | LLM response generation and quality depend on gateway backend; emulator cannot verify real LLM output.; STT ac |
 | `book-pages-tracker` | fun | FIX | STT accuracy depends on device speech engine; 'page NNN' capture depends on user diction |
 | `bpm-breathe` | audio | SHIP | Spotify track detection requires device Spotify plugin (mocked in emu as null); app falls back to 'free tempo' |
 | `bpm-counter` | audio | SHIP | Real BPM accuracy depends on user tap timing and device CPU jitter (emulator has perfect clock); Spotify integ |
 | `bpm-detector` | audio | SHIP | Tap timing accuracy depends on device clock and user tapping precision; emulator assumes perfect clock; 15-sec |
+| `brain-logic-gates` | fun | SHIP | speak() TTS requires device CreationAudioHandler; silently no-ops in emulator |
 | `brain-number-cracker` | fun | SHIP | STT accuracy is device-dependent; emulator provides mock transcript handling |
 | `brain-riddle-vault` | games | SHIP | STT transcript accuracy cannot be verified in emulator; TTS speak() output quality unverifiable in emulator |
 | `brain-word-scramble` | games | SHIP | STT accuracy and transcript quality cannot be verified in emulator; speak() TTS feedback requires real device  |
@@ -92,7 +93,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `breath-coach` | wellness | SHIP | R1.speak() TTS quality and pacing cannot be verified in emulator; Accelerometer chest-rhythm validation (Z-axi |
 | `breath-metronome-biofeedback` | wellness | FIX | Accelerometer signal quality and actual breath detection accuracy must be verified on device; TTS speak() cade |
 | `breath-pacer` | wellness | SHIP-INFRA | Device audio (tone playback) and LED control are mocked in emulator; only animation verified here. |
-| `breath-trainer` | wellness | FIX | Bell tone playback (AudioContext) quality on R1 hardware; Speech TTS voice quality for phase announcements |
+| `breath-trainer` | wellness | SHIP | speak() TTS phase announcements are device-only; fail silently in emulator; led() calls fail silently in emula |
 | `breathing-box` | wellness | SHIP | R1.speak() TTS quality for phase announcements unverifiable in emulator; R1.setLED() LED color changes (blue/w |
 | `breathing-pattern-timer` | wellness | FIX | TTS speak() calls for phase cues depend on device audio stack; Storage persistence (storageSet/storageGet) for |
 | `brew-ratio` | fun | SHIP | STT accuracy is device-dependent; brew ratio math is deterministic and correct. |
@@ -103,7 +104,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `bureaucracy-sim` | fun | SHIP | Real LLM response quality and comedic timing; Real STT accuracy for permit descriptions |
 | `burp-rater` | fun | SHIP | Real LLM scoring creativity and humor quality; Actual burp audio not used (duration is synthetic); scoring is  |
 | `burrow-knight` | games | SHIP | true tilt/accel control not present in code despite longDescription; actual scheme is scroll/click/longPress p |
-| `business-name` | fun | FIX | Real STT parsing of user voice input; Real LLM name generation quality |
+| `business-name` | fun | SHIP-INFRA | LLM name quality and STT transcription accuracy are device/gateway-only; emulator uses hardcoded 5-name fallba |
 | `caffeine-calculator` | fun | SHIP | STT accuracy for parsing caffeine quantity from voice input |
 | `caffeine-tracker` | fun | SHIP-INFRA | STT accuracy for drink type recognition |
 | `calendar-aura` | vision | SHIP-INFRA | STT accuracy for note dictation (CreationVoiceHandler); STT accuracy for decline-reason recording; R1.speak()  |
@@ -117,7 +118,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `capital-quiz` | games | SHIP | LLM fuzzy-match quality and phonetic tolerance cannot be verified in emulator; STT transcript accuracy determi |
 | `caption-mirror` | vision | SHIP-INFRA | Real STT transcription accuracy of others' speech (mocked in emu); Real TTS playback of spoken phrases; Ambien |
 | `card-binder` | games | SHIP | LLM vision accuracy for card identification varies by card legibility and model quality; STT accuracy for voic |
-| `card-flip-memory` | games | FIX | Touch-based card flip (click events, index.html:232) must be verified on R1 touchscreen; PTT hint on game scre |
+| `card-flip-memory` | games | FIX | Touch-based card flip (click events, index.html:233) must be verified on R1 touchscreen; PTT hint on game scre |
 | `carrot-defense` | vision | SHIP | Projectile animation stays at tower origin for 8 frames (cosmetic only — damage dealt correctly at line 267);  |
 | `cat-facts` | learning | SHIP | API availability (catfact.ninja must be reachable); STT quality on favorite replay |
 | `cat-translator-r1` | fun | SHIP | LLM translation quality (comedic feline linguistics output); STT accuracy for meow/human vocalizations |
@@ -132,7 +133,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `chord-mood` | audio | SHIP-INFRA | Web Audio API playback quality and volume unverifiable in emulator; R1.blinkLED color feedback unverifiable in |
 | `chord-whisper` | audio | SHIP | STT quality for melody humming (songwriting mode) cannot be verified in emulator; LLM chord-name evaluation fo |
 | `chore-roulette` | fun | SHIP | STT accuracy cannot be verified in emulator |
-| `chore-tracker` | fun | FIX | STT accuracy cannot be verified; gateway backend availability cannot be verified |
+| `chore-tracker` | fun | SHIP-INFRA | STT transcript quality and recognition accuracy are device-only; emulator mocks sttEnded with synthetic transc |
 | `chuck-norris` | fun | SHIP | API availability and joke quality depend on external api.chucknorris.io |
 | `ci-fire-alarm` | vision | SHIP | GitHub public API rate-limit is 60 req/hr unauthenticated — heavy use will hit 403 quickly; no token auth prov |
 | `circle-calc` | fun | SHIP | STT accuracy cannot be verified in emulator |
@@ -142,7 +143,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `closed-caption-timing` | vision | SHIP | STT accuracy cannot be verified in emulator |
 | `clothing-care-decoder` | vision | SHIP | Actual voice quality of TTS cannot be verified in emulator |
 | `clothing-size-chart` | creative | SHIP | STT accuracy cannot be verified in emulator |
-| `cloud-spotter` | fun | FIX | Camera capture and LLM cloud detection accuracy cannot be verified in emulator; real device requires working c |
+| `cloud-spotter` | fun | SHIP-INFRA | Camera capture requires R1 device bridge (window.creation.captureImage); emulator mock only — actual cloud ima |
 | `cocktail-fallback` | fun | FIX | STT accuracy depends on device speech-to-text quality |
 | `cocktail-master` | fun | SHIP-INFRA | Accelerometer shake detection quality depends on device motion sensor; STT accuracy depends on device speech r |
 | `cognitive-coach` | fun | SHIP | STT quality for digit span and logic tests uses window.onPluginMessage sttEnded — accuracy is device-only; spe |
@@ -151,6 +152,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `collection-value` | fun | SHIP | LLM appraisal accuracy depends on model training; camera photo quality and lighting affect item visibility |
 | `collector` | fun | SHIP | Camera capture quality and LLM item identification accuracy unverifiable in emulator; Speech TTS feedback (spe |
 | `color-breathe` | wellness | SHIP | Stillness bonus (brighter colors when device is held still) requires real accelerometer signal — always-on in  |
+| `color-contrast-checker` | creative | SHIP | speak() TTS feedback on digit changes is device-only; emulator silently ignores — not a functional loss; Canva |
 | `color-match` | creative | SHIP-INFRA | LLM color identification accuracy depends on real camera input and model response quality |
 | `color-poet` | creative | SHIP | Real camera capture vs synthetic fallback cannot be verified in emulator; LLM poem quality and style adherence |
 | `color-quest` | creative | SHIP | LLM color-matching accuracy depends on real camera quality and model response to YES/NO prompts |
@@ -165,13 +167,13 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `compliment-lab` | fun | FIX | Voice input capture depends on device STT; LLM compliment generation accuracy cannot be verified in emulator |
 | `compliment-machine` | fun | SHIP | LLM compliment generation quality and creativity cannot be verified; optional STT context depends on device vo |
 | `compost-mixer` | fun | SHIP | STT accuracy depends on real device microphone and speech-to-text engine. |
-| `compound-interest` | fun | FIX | STT defined but never wired to any control — speech input for adjusting values is non-functional on device too |
+| `compound-interest` | fun | SHIP | STT startSTT/stopSTT defined at index.html:392-396 but never called from any event handler — uses_stt flag in  |
 | `compound-magic` | fun | FIX | STT accuracy for parsing '$200 per month at 7% for 30 years' — parsing regex is simple and may miss edge cases |
 | `compression-ratio-test` | fun | SHIP | STT accuracy for numeric input depends on device. |
 | `concept-art` | creative | FIX | Image generation quality depends on gateway/SDXL backend; not testable in emulator.; STT transcript accuracy d |
 | `concept-explainer` | fun | SHIP-INFRA | LLM response quality and explanation parsing depend on real gateway; emulator cannot verify. |
 | `conflict-navigator` | outdoor | SHIP-INFRA | NVC parsing quality and roleplay empathy depend on real LLM backend; emulator mocks this. |
-| `connect-four-r1` | games | FIX | AI minimax performance at depth=5 on-device may be slow |
+| `connect-four-r1` | games | SHIP | minimax depth-5 may be slow on R1 device; no alpha-beta pruning |
 | `conspiracy-buster` | fun | SHIP-INFRA | LLM response quality and relevance; STT accuracy for capturing theories; LED blink fidelity |
 | `conspiracy-fact-checker` | learning | SHIP | LLM output quality for JSON parsing robustness; STT accuracy for theory input; R1.speak() audio fidelity |
 | `conspiracy-generator` | fun | SHIP | LLM output quality and comedic absurdity; STT accuracy for capturing two unrelated concepts; R1.speak() audio  |
@@ -179,7 +181,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `context-bridge` | fun | SHIP-INFRA | STT quality determines capture fidelity; On-device LLM compression quality (fallback path) unverifiable in emu |
 | `contract-scan` | learning | SHIP-INFRA | OCR quality depends on real OpenClaw camera bridge (R1.ocSend/ocReceive not present in emulator); LLM analysis |
 | `conversation-depth` | learning | FIX | LLM prompt generation quality and two-line format compliance; R1.speak() audio fidelity |
-| `cornell-notetaker` | audio | FIX | STT transcript accuracy and multi-message handling; LLM summary generation quality; R1.speak() audio fidelity |
+| `cornell-notetaker` | audio | FIX | STT transcription quality is device-only; LLM summary quality is device-only; R1.storageGet/Set persistence is |
 | `countdown-days` | fun | SHIP | STT accuracy depends on device microphone quality; emulator mocks all speech recognition |
 | `countdown-timer-pro` | fun | FIX | STT accuracy for parsing duration (e.g., 'five minutes') depends on device speech recognition |
 | `cpr-coach` | health | SHIP | real TTS spoken guidance via R1.speak (announceStart/Compression/Breaths/Switch) cannot be verified in emu; re |
@@ -196,9 +198,10 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `dad-joke-engine` | fun | SHIP | LLM joke quality is mocked; real joke originality/humor cannot be tested in emulator |
 | `daily-dare` | games | SHIP | STT accuracy for affirmative-word detection (line 677) depends on real device speech recognition; TTS speak()  |
 | `daily-wallpaper` | fun | FIX | Real wallpaper image generation not implemented; emoji placeholder only |
+| `daylight-hours-tracker` | fun | SHIP | Solar calculations assume fixed 45deg N latitude — R1 has no geolocation API so actual user latitude cannot be |
 | `days-between` | fun | SHIP | STT accuracy depends on real device speech-to-text. |
 | `deal-checker` | fun | SHIP | STT accuracy depends on real device; number parsing from speech depends on clarity. |
-| `debate-me` | fun | FIX | LLM response quality and debate rebuttal scoring depend on actual gateway LLM; emulated mock does not verify r |
+| `debate-me` | fun | SHIP-INFRA | STT quality and LLM rebuttal scoring are device/gateway-only; emulator mocks both; AI argument prompt (line 12 |
 | `debate-prep` | fun | SHIP-INFRA | LLM briefing quality and counter-attack accuracy depend on real gateway model. emulator mocks responses. STT a |
 | `debate-sparring` | vision | SHIP | LLM counterargument quality and debate strategy depend on real gateway model. STT accuracy is device-dependent |
 | `debt-freedom` | finance | SHIP-INFRA | STT accuracy: voice parsing of debt data (line 53-69) depends on real speech-to-text quality; emulator's mock  |
@@ -218,6 +221,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `dice-tower` | tools | SHIP | TTS speak() output not audible in emu; LED green flash on roll unverifiable; tip-jar long-press handled by sha |
 | `digital-cat` | fun | SHIP | speak() TTS calls are silent in emulator — cat responses (Meow!, Purr., etc.) only audible on device; R1.stora |
 | `digital-plant` | outdoor | SHIP | LLM plant-thought quality and voice TTS output (askPlantThoughts uses window.creation.sendMessage mocked in em |
+| `dinner-decider` | fun | SHIP | STT quality (CreationVoiceHandler.postMessage) is device-only; emulator mocks transcript; speak() TTS output i |
 | `discount-calc` | fun | SHIP | STT transcript parsing accuracy and robustness depend on device speech recognition |
 | `dna-explainer` | fun | SHIP | LLM explanation quality and accuracy untestable in emulator (mock does not call real LLM); STT accuracy depend |
 | `doc-scanner` | vision | FIX | LLM vision extraction quality (title/summary/key_fields accuracy) unverifiable in emulator; Camera capture fid |
@@ -229,6 +233,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `drama-button` | fun | SHIP | Actual audio output quality and Web Audio API support on R1 hardware unverifiable in emulator; speak() TTS cal |
 | `dream-decoder` | fun | SHIP-INFRA | LLM symbol extraction and interpretation accuracy depends on backend; STT transcription quality depends on dev |
 | `dream-logger` | fun | SHIP-INFRA | STT accuracy and LLM dream analysis quality unverifiable in emulator; Synthesis (synthesizePeriod) requires pr |
+| `drink-mixer` | fun | SHIP | speak() via CreationAudioHandler is device-only; emulator mocks silently — browse/display function unaffected |
 | `drum-circle` | audio | FIX | Web Audio API oscillator output quality and volume on R1 hardware unverifiable; R1.speak() TTS quality for pat |
 | `drum-kit-r1` | audio | SHIP | Tilt/accelerometer input is real-device only; emulator cannot inject motion; Audio quality depends on device s |
 | `drum-machine` | audio | FIX | LLM beat generation quality (genre prompt → JSON pattern) requires live R1 LLM bridge; STT transcript accuracy |
@@ -236,14 +241,14 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `dupe-finder` | fun | SHIP | STT accuracy depends on device microphone quality; LLM duplicate matching quality is model-dependent, not dete |
 | `ear-trainer` | vision | FIX | STT accuracy for interval names (fifth, tritone, etc.) depends on device speech recognition; LLM evaluation of |
 | `echo-mirror` | fun | SHIP-INFRA | Actual voice-style audio transformation quality depends on OpenClaw backend fidelity; STT accuracy cannot be v |
-| `echo-perfect` | fun | FIX | STT transcription quality determines whether user can get 95%+ similarity match; Device audio must play challe |
+| `echo-perfect` | fun | SHIP-INFRA | STT transcript quality determines match accuracy — emulator fallback auto-simulates perfect match so scoring p |
 | `egg-balance` | fun | FIX | Real accelerometer/devicemotion signal required for gameplay — emulator fires no motion events so egg sits sta |
 | `element-quiz` | games | SHIP | LLM element selection quality and JSON parse reliability unverifiable in emulator; LLM answer grading (fuzzy/p |
 | `email-master` | fun | FIX | STT accuracy for email type detection (raise/feedback/apology) depends on device recognition |
 | `email-triage` | fun | SHIP-INFRA | STT dictation accuracy for reply drafting; Real email delivery quality via OpenClaw Gmail/IMAP backend; OpenCl |
 | `embroidery-floss-calc` | finance | SHIP | STT quality for parsing '10 x 15' or '10x15' depends on device speech recognition accuracy |
 | `emergency-card` | health | SHIP | Real speech-to-text accuracy of dictated medical fields cannot be verified in emu; Real TTS audio readout of e |
-| `emoji-memory-game` | games | FIX | speech feedback quality via CreationAudioHandler |
+| `emoji-memory-game` | games | SHIP | speak() TTS calls are device-only (CreationAudioHandler); R1.storageSet/Get score persistence is no-op in emul |
 | `empathy-trainer` | wellness | FIX | STT quality for empathetic voice response depends on device microphone; LLM evaluation of empathy score is sub |
 | `encryption-strength` | fun | SHIP | STT accuracy depends on real device speech recognition |
 | `energy-audit` | fun | SHIP-INFRA | LLM insights quality (generateAnalysis:584) unverifiable in emulator — requires 7+ entries and gateway; record |
@@ -294,6 +299,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `fractal-cam` | learning | SHIP-INFRA | Real camera capture (synthetic seed used in emulator/no-cam environments); Full high-res fractal render requir |
 | `fractal-dj` | learning | FIX | OpenClaw Spotify skill must be installed and running on the R1 for any track sync to occur; Spotify API creden |
 | `frame-matting-calc` | fun | SHIP | STT accuracy (parsing 'frame X by Y, art Z by W') depends on device speech recognition; numeric extraction wor |
+| `frogger-r1` | games | SHIP | LED color feedback via led() is device-only; speak() TTS calls are device-only; R1.storageGet/storageSet high- |
 | `frost-checker` | fun | SHIP | STT accuracy for zone parsing (e.g., '5 B' → '5b') depends on device speech quality; regex pattern robust but  |
 | `fuel-calc` | fun | SHIP | STT numeric extraction (regex \d+\.?\d*) works for simple numbers but may misparse spoken phrases; bounds chec |
 | `fuel-efficiency-tracker` | fun | SHIP | Speech-to-text accuracy for parsing 'miles' and 'gallons' numbers requires real microphone on device |
@@ -303,18 +309,22 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `gallery-index` | uncategorized | SHIP | TTS speak() calls require R1 CreationAudioHandler bridge — mocked in emulator; LED call at line 1589 requires  |
 | `game-bridge` | games | SHIP-INFRA | STT accuracy depends on R1 speech-to-text engine; AI narration (R1.sendToLLM at index.html:1701) quality unver |
 | `garden-guide` | vision | SHIP | LLM-generated care schedules (waterDays, fertilizeDays, etc.) quality unverifiable in emulator; STT transcript |
+| `geography-capitals` | learning | SHIP | TTS readout (speak calls) quality is device-only; silent in emulator |
 | `geography-trivia` | games | SHIP | LLM question quality and geography accuracy unverifiable in emulator; STT transcription accuracy for spoken an |
 | `ghost-writer` | creative | SHIP-INFRA | LLM draft quality depends on real backend response; STT accuracy and partial-transcript accumulation (liveTran |
 | `gift-brainstorm` | fun | SHIP-INFRA | LLM response quality depends on real gateway backend; STT accuracy depends on real device microphone |
 | `gig-tracker` | fun | SHIP-INFRA | STT transcription accuracy determines command parse quality; LLM intent parsing quality for ambiguous voice co |
 | `glaze-ceramic-mixer` | fun | SHIP | STT recognition accuracy for ceramic glaze type names depends on device microphone |
+| `glow-worm-bioluminescence` | games | SHIP | speak() TTS calls (lines 341,344,352,358,365) are silent in emulator — device-only; Location hardcoded NYC lat |
 | `golden-light` | fun | SHIP | GPS accuracy depends on device geolocation hardware; solar calculations assume standard horizon (no terrain ob |
 | `gratitude-chain` | wellness | SHIP-INFRA | LLM response quality for connections and poems; STT accuracy for gratitude text |
 | `gratitude-journal` | wellness | SHIP | LLM follow-up quality depends on actual model capability, not verifiable in emulator; STT accuracy is device-o |
 | `gratitude-loop` | audio | SHIP-INFRA | STT accuracy determines transcript quality; poor recognition degrades LLM extraction but fallback saves raw te |
-| `gregorian-julian-converter` | learning | FIX | STT accuracy for date parsing is device-only |
+| `gregorian-julian-converter` | learning | SHIP | STT accuracy for date recognition — spoken dates must produce at least 3 digit groups; parseDate (line 285) is |
 | `grip-power` | fun | SHIP-INFRA | Real long-press sensor data only available on device; emulator cannot test actual grip detection hardware |
 | `grocery-voice` | fun | SHIP-INFRA | STT accuracy and transcription quality are device-only |
+| `guitar-chord-voicings` | audio | SHIP | speak() calls CreationAudioHandler — device-only; silent in emulator but non-blocking |
+| `guitar-string-note` | audio | FIX | Web Audio tone quality (sine oscillator) approximates guitar pitch only; frequency() returns unrounded floats  |
 | `gyro-clock` | fun | FIX | True compass accuracy depends on device magnetometer calibration; devicemotion rotationRate for second hand re |
 | `gyro-painter` | health | SHIP-INFRA | devicemotion accuracy and gyro drift cannot be verified in emulator; actual tilt-to-cursor feel depends on rea |
 | `habit-scientist` | wellness | SHIP-INFRA | STT transcript accuracy of habit names/commands; LLM coaching question quality (handleInput) and analysis insi |
@@ -333,6 +343,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `health-drink-quest` | games | FIX | TTS speak() calls depend on CreationAudioHandler availability on device; R1.storageGet/storageSet persistence  |
 | `heart-sense` | health | SHIP-INFRA | Real rPPG BPM accuracy depends on OpenClaw camera pipeline and signal quality; Fallback BPM is a random estima |
 | `heartbeat-art` | audio | SHIP | R1.blinkLED color feedback only visible on physical device; Tap timing accuracy depends on device PTT debounce |
+| `heartbeat-counter` | audio | SHIP | LED flash feedback (index.html:308) device-only; speak() TTS confirmations (index.html:303,349,365) device-onl |
 | `heartbeat-meditation` | audio | SHIP-INFRA | speak() TTS announcement of BPM at calibration end requires gateway (line 253); silent fallback if unavailable |
 | `heat-index-calc` | fun | SHIP | STT transcript parsing cannot verify real-world speech accuracy (e.g., '85' vs 'eighty five' variants).; LLM i |
 | `herb-curing-timer` | fun | FIX | Timer is event-driven (setTimeout) and can only verify firing in real device; emulator cannot simulate elapsed |
@@ -347,13 +358,14 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `hrv-tapper` | fun | SHIP | R1.speak() TTS quality and pronunciation of 'HRV' untestable in emulator; LED red flash on each tap (index.htm |
 | `human-body-facts` | learning | FIX | LLM fact quality and accuracy (real model) |
 | `humidex-calculator` | fun | SHIP | STT accuracy if user verbally inputs dimensions (not used in this app; scroll-based only) |
+| `hydration-alarm` | health | SHIP | R1.speak TTS quality is device-only; R1.setLED blue/green flash is device-only |
 | `hydration-reminder-r1` | health | FIX | speak() TTS feedback requires device CreationAudioHandler; Periodic reminder only fires while Creation is fore |
 | `hydro-nudge` | fun | SHIP | R1.speak() TTS quality for drink-count announcements unverifiable in emulator; R1.setLED() color feedback (blu |
 | `i-ching` | fun | FIX | speak() TTS output quality cannot be verified in emulator; devicemotion shake threshold (total>15) may need ca |
 | `icebreaker-cannon-r1` | games | SHIP | LLM response quality and appropriateness of generated icebreakers cannot be verified in emulator; Shake-to-fir |
 | `idea-vault` | fun | SHIP-INFRA | LLM auto-tag quality (category + tags) unverifiable in emulator; STT transcript accuracy unverifiable in emula |
 | `image-compression-math` | learning | SHIP | STT accuracy for parsing 'width X height Y' format |
-| `image-creator` | fun | FIX | Real image generation quality (gateway-dependent); STT accuracy for prompt capture |
+| `image-creator` | fun | SHIP-INFRA | STT transcription requires PluginMessageHandler on-device — emulator has no voice input mock so currentPrompt  |
 | `impossible-list` | fun | SHIP-INFRA | LLM roadmap quality depends on Claude model in production; STT accuracy subject to device mic quality |
 | `improv-prompt-r1` | fun | SHIP | LLM prompt generation quality varies with model |
 | `inception-bwaaah` | fun | SHIP | Device-only: audio playback quality, visual flash intensity |
@@ -383,18 +395,18 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `label-lens` | vision | SHIP | Real LLM vision quality for product identification cannot be verified in emulator; mock camera returns blank i |
 | `landmark-id` | vision | SHIP | Real LLM vision quality for landmark identification cannot be verified in emulator; history storage API calls  |
 | `lang-spark` | learning | SHIP | LLM evaluation quality of user responses in 22 supported languages; STT accuracy for non-Latin script language |
-| `language-coach` | learning | FIX | STT accuracy not testable in emulator; gateway backend translation quality not testable; speech output quality |
+| `language-coach` | learning | SHIP | STT quality is device-only (CreationVoiceHandler mock in emu); LLM translation quality is device-only (creatio |
 | `language-etymology` | learning | FIX | Speech output quality not verifiable in emulator |
 | `language-immersion` | learning | SHIP | LLM response quality and correctness depend on real Claude API, not testable in emulator; STT accuracy and lan |
 | `language-origin` | learning | SHIP-INFRA | LLM sample-cognates response quality (learnSampleWords at line 166-176 requires gateway); TTS speak() call on  |
-| `last-light` | fun | FIX | STT accuracy and emotion-aware voice processing cannot be verified in emulator |
+| `last-light` | fun | SHIP | STT transcript quality via CreationVoiceHandler is device-only; LED fade animation via R1.setLED is device-onl |
 | `latency-converter` | fun | SHIP | STT parsing relies on user speaking clearly (e.g., 'five' for '5'); accuracy depends on device STT, not testab |
 | `lateral-puzzles` | games | SHIP-INFRA | LLM answer quality and yes/no discipline cannot be verified in emulator; STT accuracy for player questions can |
 | `layer-height-calc` | fun | SHIP | STT keyword matching (draft/normal/fine) requires clear speech; accuracy depends on device, not emulator |
 | `lead-scorer` | fun | SHIP | Real LLM output quality (lead scoring accuracy) cannot be verified in emulator; mocked LLM will return mock re |
 | `learn-language-pro` | learning | SHIP-INFRA | Real LLM lesson generation quality (pedagogy, JSON structure, word selection) cannot be verified; mocked LLM w |
 | `led-memory` | games | SHIP | R1.setLED border flash not visible in emulator — core gameplay cue on device; R1.speak accessibility announcem |
-| `legend-of-warren` | vision | FIX | Real LLM narration quality (lore, atmosphere, encounter design) cannot be verified; mocked LLM will return gen |
+| `legend-of-warren` | vision | SHIP | LLM narration quality (window.creation.sendMessage) testable only on device; emulator returns mock response; R |
 | `lego-library` | vision | SHIP | LLM vision accuracy for identifying LEGO set names/numbers cannot be verified in emulator; STT filter query vi |
 | `letter-avalanche` | fun | SHIP-INFRA | speak() TTS calls on word-complete and game-over depend on R1 speech synthesis; Audio context blip/fanfare may |
 | `letter-blast-word` | games | FIX | STT accuracy: letter recognition via CreationVoiceHandler/onPluginMessage cannot be verified in emulator; TTS  |
@@ -406,7 +418,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `lip-sync-battle` | games | FIX | LLM lyric generation quality (window.creation.sendMessage, line 110); LED flash feedback requires real R1 hard |
 | `live-debrief` | fun | SHIP-INFRA | STT transcript quality determines observation fidelity; LLM categorization (sustain/improve/event/root/general |
 | `loan-calculator` | finance | SHIP | Real STT accuracy untested; numeric regex at line 391 expects digits/decimals in transcript |
-| `loan-tracker` | finance | FIX | Real STT accuracy untested |
+| `loan-tracker` | finance | SHIP | STT transcript quality and recognition accuracy are device-only; emulator mocks sttEnded with fixed transcript |
 | `local-cryptid-finder` | fun | SHIP | Real LLM generation quality and creativity untested; speech-to-text accuracy for location names untested; resp |
 | `local-lore` | fun | SHIP-INFRA | GPS accuracy depends on OpenClaw local-lore skill providing real coordinates; Nearby historical site data requ |
 | `lofi-machine` | fun | SHIP-INFRA | Web Audio oscillator quality and perceived lo-fi fidelity only audible on device; R1.blinkLED (line 181, 270)  |
@@ -426,11 +438,12 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `math-lens` | learning | SHIP | LLM vision accuracy on handwritten/printed math problems; Camera capture quality device-dependent; Answer pars |
 | `math-visualizer` | learning | SHIP | STT accuracy for voice navigation (CreationVoiceHandler) cannot be verified in emulator; Mandelbrot per-pixel  |
 | `meal-planner` | fun | SHIP | STT accuracy on complex dietary inputs; LLM meal planning quality and creativity device-independent but qualit |
-| `med-reminder` | fun | FIX | real speech-to-text transcription accuracy for parseMedInput cannot be verified in emu; real TTS audio output  |
+| `med-reminder` | fun | SHIP | STT accuracy for parseMedInput pattern (name + at/@ HH:MM am/pm) depends on R1 hardware STT quality; TTS audio |
 | `medication-guard` | health | SHIP | STT accuracy for med name/dose dictation and voice queries; LLM answer quality for interaction-check verdict ( |
 | `meditation-bell-r1` | wellness | FIX | Web Audio API bell tone playback quality on R1 hardware; TTS speak() call fidelity for interval announcements |
 | `meditation-timer-simple` | wellness | FIX | AudioContext chime playback device-dependent |
 | `meeting-mind` | fun | SHIP-INFRA | STT transcript quality depends on real CreationVoiceHandler speech recognition; Flat-on-table accelerometer tr |
+| `meeting-timer` | fun | SHIP | R1.speak() announcements (Next speaker, Meeting time up) are device-only TTS; R1.setLED() color feedback (gree |
 | `memory-match` | games | SHIP-INFRA | speak() on win is undefined - TTS victory announcement silently fails; AudioContext flip/match/nomatch sounds  |
 | `memory-match-r1` | games | FIX | TTS speak() calls (lines 274,285,293,307) cannot be verified in emulator |
 | `memory-pal` | games | SHIP-INFRA | STT transcript accuracy; LLM memory-structuring quality (type/expiry/summary); LLM recall relevance/answer qua |
@@ -442,16 +455,16 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `mental-math-master` | wellness | SHIP | STT quality depends on device microphone and R1 speech recognition — emulator mocks transcript only; speak() T |
 | `menu-decoder` | fun | SHIP | Camera capture and LLM vision accuracy cannot be verified in emulator (mocked); real menu parsing quality depe |
 | `metric-imperial-matrix` | fun | SHIP | STT accuracy for number extraction; temperature conversion logic uses offset correctly but relies on mocked vo |
-| `metronome-pro-r1` | fun | FIX | AudioContext may require user-gesture unlock on device (mitigated by sideClick handler triggering startMetrono |
+| `metronome-pro-r1` | fun | SHIP | AudioContext click quality (oscillator square wave) is device-only; emulator cannot play audio; speak() called |
 | `micro-adventure` | games | SHIP-INFRA | LLM adventure generation quality untestable in emulator; STT report capture accuracy untestable in emulator; 3 |
 | `micro-poem` | creative | SHIP-INFRA | LLM response quality, STT transcript accuracy, and TTS voice cannot be verified in emulator |
 | `mind-palace-pro` | fun | SHIP-INFRA | LLM station generation, vivid image generation, and STT accuracy cannot be verified in emulator; complex multi |
 | `minesweep-r1` | games | SHIP | Swipe-based horizontal cursor movement (R1.onSwipe) cannot be verified in emulator; scroll only moves cursor v |
-| `minesweeper-r1` | games | FIX | Speech TTS feedback (speak() calls) unverifiable in emulator |
+| `minesweeper-r1` | games | SHIP | LED color feedback via window.led() (lines 358/376/441/512) is device-only; TTS via CreationAudioHandler.postM |
 | `minstrel-dj` | fun | SHIP-INFRA | STT accuracy for voice command routing (9 intent patterns); LLM-powered speak() TTS output quality; Real minst |
 | `missile-command-r1` | games | FIX | R1.storageGet/Set for high score persistence requires device SDK; LED and TTS feedback require device hardware |
 | `mood-map` | wellness | SHIP | Real STT accuracy cannot be verified in emulator; LLM mood analysis quality and CBT insight relevance unverifi |
-| `mood-predictor` | wellness | FIX | LLM prediction text quality (requires 7+ logged days and real LLM call); R1.speak() TTS audio output; R1.stora |
+| `mood-predictor` | wellness | SHIP | LLM prediction text requires 7+ logged days and real on-device LLM call; heuristic fallback always present; R1 |
 | `mood-tracker` | wellness | SHIP-INFRA | STT accuracy for voice note transcription; LLM response quality for mood trend analysis |
 | `moon-phase` | outdoor | SHIP | Rise/set times button fetches public sunrise-sunset.org API with hardcoded NYC coordinates (lat=40.71, lng=-74 |
 | `morse-chat` | audio | FIX | AudioContext beep playback requires device audio; will be silent in emulator |
@@ -464,12 +477,13 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `music-bass-rhythm` | audio | SHIP | Audio playback (speak() calls) cannot be verified; user hearing the note and response accuracy depend on real  |
 | `music-chord-progression` | audio | SHIP-INFRA | Speech-to-text accuracy and chord recognition depend on user pronunciation; audio playback quality cannot be v |
 | `music-drum-beat-maker` | audio | SHIP | Audio sample loading from sounds/*.wav depends on file availability; real drum sounds cannot be verified in em |
-| `music-frequency-match` | audio | FIX | Microphone pitch detection accuracy (line 304-317 detectPitch) depends on real audio input; frequency analysis |
+| `music-frequency-match` | audio | FIX | Even on device, getUserMedia microphone input is absent — pitch detection cannot work without it regardless of |
 | `music-key-finder` | audio | SHIP | STT accuracy (lines 395-402) cannot be verified in emulator; detection logic is placeholder (line 391-392) |
 | `music-name-that-note` | audio | SHIP | STT accuracy (line 349 comparison is case-insensitive but device accuracy cannot be verified) |
 | `mystery-manor` | games | SHIP | LLM narrative quality and adherence to CLUE:/CLEARED:/DANGER:/SOLVED: protocol unverifiable in emulator; STT a |
 | `myth-buster` | fun | SHIP | LLM verdict quality and factual accuracy cannot be verified in emulator; STT transcript accuracy for spoken cl |
 | `mythology-daily` | fun | FIX | speak() TTS bridge reads story aloud on load and on story change — quality/availability is device-only; R1.bli |
+| `mythos-dm-r1` | fun | SHIP-INFRA | longPressStart/longPressEnd trigger CreationVoiceHandler STT — R1 hardware only, dead in emulator by design; d |
 | `n-back` | fun | SHIP | AudioContext tone playback quality is device-dependent; setLED visual feedback requires physical R1 LED hardwa |
 | `name-picker` | fun | FIX | STT input (line 120) mocked in emulator; real device accuracy cannot be verified |
 | `name-that-tune` | audio | SHIP-INFRA | STT accuracy and LLM identification quality cannot be verified in emulator |
@@ -492,16 +506,17 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `op-sec-check` | fun | SHIP-INFRA | OpenClaw auto-check for 'clawhound' and 'firewall' items (ocSend/ocReceive) — falls back to manual prompt if u |
 | `open-library` | vision | SHIP | STT accuracy for book titles and author names; Real network latency and result ordering from openlibrary.org |
 | `orbit-tap` | games | FIX | Web Audio API tone playback (index.html:128) may not function on R1 device; R1.blinkLED call (index.html:166)  |
-| `orientation-keyboard` | audio | FIX | True accelerometer/orientation-change signal cannot be verified in emulator |
+| `orientation-keyboard` | audio | SHIP | orientationChange sensor data is device-only; the orientation param passed to drawKeyboard is ignored — letter |
 | `outfit-check` | fun | SHIP | Real camera capture quality and angle; Real LLM response quality for outfit analysis; Color harmony and occasi |
 | `outfit-rater` | fun | SHIP | LLM outfit rating quality and bias; Real camera capture quality; Score fairness depends on model training |
 | `overconfidence-coach-r1` | fun | SHIP | STT accuracy for nuanced plan descriptions; LLM quality for reality assessment vs motivational hype generation |
 | `pace-calculator` | fun | SHIP | STT accuracy for spoken numeric values and unit names |
 | `pace-runner` | games | SHIP | Accelerometer step detection requires real device motion — emulator cannot verify SPM accuracy; AI motivation  |
 | `packing-list` | fun | SHIP-INFRA | LLM response quality and STT accuracy cannot be verified in emulator |
-| `pain-log` | health | FIX | LLM response quality for high-pain summaries unverifiable |
+| `pain-log` | health | SHIP | STT transcript quality is device-only; LLM medical suggestion on pain>=7 via window.creation.sendMessage (line |
 | `paint-mix-converter` | health | SHIP | STT accuracy for hex codes unpredictable in real device |
-| `pantone-hex-lookup` | fun | FIX | PTT speak-hex via CreationAudioHandler cannot be verified in emulator; Initial speak() call on load cannot be  |
+| `pantone-hex-lookup` | fun | SHIP | PTT speak-hex via CreationAudioHandler silently no-ops in emulator; hex announcement is device-only; Initial s |
+| `pantone-number-lookup` | fun | SHIP | speak() via CreationAudioHandler.postMessage announces Pantone name on scroll — audio only on-device |
 | `pantry-keeper` | fun | SHIP | LLM vision accuracy for food item identification cannot be verified in emulator; Camera capture quality and im |
 | `paradox-explorer` | vision | SHIP-INFRA | LLM response quality (Socratic depth/appropriateness) cannot be verified in emulator; relies on real LLM backe |
 | `park-timer` | vision | SHIP | Speech-to-text recognition accuracy (line 360 data.transcript) cannot be verified in emulator; user must provi |
@@ -516,7 +531,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `peak-log` | fun | SHIP | GPS altitude feed mocked in emulator; real geolocation data untestable; Barometric pressure integration not mo |
 | `pendulum-physics` | learning | SHIP-INFRA | Real accelerometer tilt required for pendulum to swing — emulator mock fires devicemotion with y=0, so pendulu |
 | `percent-calc` | fun | SHIP | Speech-to-text accuracy mocked; real spoken number recognition untestable |
-| `periodic-quick-lookup` | learning | FIX | Speech-to-text accuracy mocked; real spoken number recognition untestable |
+| `periodic-quick-lookup` | learning | SHIP | STT accuracy for spoken atomic numbers is device-only; emulator mocks sttEnded with fixed transcript |
 | `periodic-table` | learning | SHIP-INFRA | LLM/speech quality depends on gateway availability and real TTS output quality |
 | `personal-coach` | fun | SHIP-INFRA | STT accuracy and LLM coaching quality depend on gateway /api/llm and real device STT.; Session persistence use |
 | `pet-butterfly-garden` | vision | SHIP | Speech output quality, species rarity algorithm (all use same emoji 🦋). |
@@ -528,13 +543,13 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `pet-watch` | fun | SHIP-INFRA | Vision AI result quality (bowl fill classification accuracy) depends on real camera image and OpenClaw backend |
 | `pet-weight-calc` | health | SHIP | STT accuracy (mocked in emulator; real device STT quality depends on hardware/network); Portion calculation as |
 | `phantom-tap` | fun | FIX | Audio proximity tone (Web Audio API) may be blocked until user gesture on device; R1.blinkLED calls are SDK-mo |
-| `philosophy-101` | fun | FIX | LLM response quality and timing for 'Modern Application' button; STT accuracy for voice input via doubleSideCl |
+| `philosophy-101` | fun | SHIP-INFRA | speak() TTS quality is device-only; LLM modern-application response (window.creation.sendMessage line 122) req |
 | `philosophy-duel` | fun | SHIP-INFRA | LLM debate quality and authenticity depend on model reasoning; speech clarity for philosophical arguments via  |
 | `phonetic-alphabet` | fun | SHIP | Speech synthesis accuracy for NATO code word pronunciation |
 | `photo-haiku` | creative | SHIP | Camera capture quality and light conditions; LLM haiku quality (5-7-5 syllable adherence, poetic merit); Speec |
 | `photo-journal` | creative | FIX | Camera capture quality and actual image data depend on R1 hardware; STT transcript accuracy depends on on-devi |
 | `photo-print-scale` | audio | SHIP | STT accuracy for dimension input (e.g., 'two thousand by fifteen hundred, three hundred'); Speech synthesis fo |
-| `phrasebook` | fun | FIX | Speech synthesis accuracy and pronunciation quality for non-English languages |
+| `phrasebook` | fun | SHIP | speak() TTS calls (index.html:263-265, 294, 296, 302) silently no-op in emulator; audio feedback and pronuncia |
 | `physics-calc` | learning | SHIP | LLM answer quality cannot be verified in emulator (mocked LLM); STT transcript accuracy cannot be tested in em |
 | `pill-id` | health | SHIP | Camera image quality and LLM vision accuracy cannot be tested in emulator (mocked camera/LLM); Real pill ident |
 | `pirate-dm-r1` | fun | SHIP-INFRA | LLM narrative quality and story coherence cannot be tested; Dynamic image generation via pollinations.ai exter |
@@ -549,12 +564,12 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `plant-water-calc` | health | FIX | R1.storageSet and speak() calls require gateway; if gateway unavailable, reminder setting fails silently |
 | `plot-twist` | fun | SHIP-INFRA | Real STT accuracy depends on device mic and speech model; real LLM quality varies; emulator uses fallback prem |
 | `plot-twist-generator` | fun | SHIP | LLM response quality varies by model; app gracefully handles empty/short responses; Speech-to-text accuracy af |
-| `pocket-companion` | fun | FIX | STT transcription accuracy for name capture cannot be verified in emulator; LLM observation quality and tone c |
+| `pocket-companion` | fun | SHIP-INFRA | STT transcription accuracy for name capture cannot be verified in emulator; LLM observation quality and tone c |
 | `pocket-compass` | outdoor | FIX | Real magnetometer/compass heading via DeviceOrientationEvent / R1.startCompass cannot be verified in emulator  |
 | `pocket-debater` | fun | SHIP | LLM response quality and debate-format adherence (Socratic/Devil/Cross etc.) cannot be verified in emulator; S |
 | `pocket-shrink` | fun | SHIP | LLM response quality and JSON parse success (app handles parse failure gracefully at index.html:1398,1549,1682 |
 | `pocket-translator` | fun | SHIP-INFRA | LLM translation quality is provider-dependent; phonetic generation accuracy varies by language |
-| `poem-generator` | creative | FIX | LLM poem generation quality varies; native SpeechSynthesis used as fallback TTS (line 128) may have limited vo |
+| `poem-generator` | creative | SHIP | LLM poem quality depends on device Rabbit LLM; STT transcription accuracy is device-only; SpeechSynthesis TTS  |
 | `poem-reciter` | creative | SHIP-INFRA | Speech-to-text accuracy affects similarity matching; Levenshtein similarity at 0.7 threshold may be too strict |
 | `poison-control` | health | SHIP-INFRA | LLM response quality from gateway affects substance identification accuracy; keyword fallback at lines 566-580 |
 | `polymer-clay-scale` | audio | SHIP | STT accuracy (hex parsing from voice) unverifiable in emulator but regex fallback returns 'Unknown' if no matc |
@@ -577,7 +592,11 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `proposal-drafter` | fun | SHIP | LLM proposal quality (structure, completeness) unverifiable in emulator; STT transcript accuracy device-depend |
 | `proximity-ping` | games | SHIP-INFRA | ocSend/ocReceive match detection requires OpenClaw relay to be deployed; without it ping always expires with n |
 | `pushup-counter` | fun | SHIP | Real accelerometer shake threshold (delta>1.2g) tuning untestable in emulator — may need calibration on device |
-| `puzzle-sequence-logic` | games | FIX | STT accuracy for spoken numbers cannot be verified in emulator; Single startSTT() call on game entry means no  |
+| `puzzle-light-switch` | games | SHIP | speak() TTS feedback for light selection and win is device-only; silently no-ops in emulator |
+| `puzzle-match-trio` | games | SHIP | speak() TTS narration is device-only; emulator silently no-ops it |
+| `puzzle-pipe-connect` | games | SHIP | speak() via CreationAudioHandler silent in emulator, functional on device |
+| `puzzle-sequence-logic` | games | SHIP | STT accuracy for spoken numbers cannot be verified in emulator; startSTT() fires once on game entry; no re-lis |
+| `puzzle-slider-shift` | games | SHIP | speak() calls CreationAudioHandler for move announcements — silent in emulator, non-blocking; led() calls igno |
 | `qr-reader-r1` | learning | SHIP-INFRA | LLM vision accuracy for QR decoding; real camera image quality; backend gateway availability |
 | `qr-studio` | vision | SHIP | STT transcription accuracy via CreationVoiceHandler |
 | `quantum-dice` | games | SHIP | Oracle LLM answer quality depends on R1 built-in model via PluginMessageHandler; STT transcript quality (Creat |
@@ -603,9 +622,11 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `rental-yield-calc` | fun | FIX | STT accuracy for numerical input |
 | `rep-counter` | fun | SHIP | Accelerometer fidelity and motion threshold tuning cannot be verified in emulator; real device motion signatur |
 | `repair-vision` | vision | SHIP | Camera image capture quality and LLM vision analysis accuracy cannot be verified in emulator; LLM damage asses |
+| `resin-exposure-chart` | creative | FIX | STT wiring (startSTT/stopSTT at lines 353-358) defined but never invoked — intensity input via voice is non-fu |
 | `resin-mixing-guide` | fun | SHIP | STT accuracy for resin type recognition |
 | `retroactive-resolution-tracker` | learning | SHIP | LLM response quality and comedic tone cannot be verified in emulator (mocked response); STT accuracy depends o |
 | `retroactive-story-generator` | games | SHIP | LLM response quality and creativity depend on real window.creation.sendMessage bridge on device; STT accuracy  |
+| `reverse-alarm` | vision | SHIP | TTS speak() quality and timing are device-only; R1.storageGet/Set persistence is device-only; emulator mock si |
 | `rhyme-finder-advanced` | fun | FIX | STT accuracy depends on device microphone; Rhyme database is mock/toy with only 3 seed words; no real dictiona |
 | `rhythm-battle` | games | SHIP | R1.speak() TTS quality for song name announcements and pause/results narration; R1.storageGet/Set persistence  |
 | `rhythm-tap-game` | games | FIX | No actual audio/beat track; notes fall at constant speed with no musical synchronization — rhythm element is v |
@@ -619,7 +640,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `rock-id` | fun | SHIP | LLM answer quality and accuracy cannot be verified in emulator; camera capture fidelity cannot be verified in  |
 | `rock-pet` | fun | SHIP | LLM wisdom quality and response latency cannot be verified in emulator; R1.speak() TTS output unverifiable in  |
 | `roman-numeral` | fun | SHIP | STT accuracy cannot be verified in emulator |
-| `roman-numerals` | fun | FIX | LLM historical context quality cannot be verified in emulator; STT accuracy cannot be verified in emulator |
+| `roman-numerals` | fun | SHIP-INFRA | STT spoken-number input requires device microphone (CreationVoiceHandler.postMessage start at index.html:114); |
 | `rune-wisdom` | fun | FIX | speak() TTS quality and pronunciation of rune names on real device; devicemotion shake sensitivity varies by p |
 | `sacred-number` | fun | SHIP | STT accuracy for spoken birthdates (e.g. 'May 15 1990') cannot be verified in emulator — regex expects MM/DD/Y |
 | `safe-companion` | fun | SHIP | real accelerometer step/pace detection (startPaceTracking:444-475); real compass heading (startCompassTracking |
@@ -645,7 +666,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `shadow-box` | fun | SHIP | Accelerometer impact counting (IMPACT_THRESH=18, 30Hz) requires real device motion — emulator mock fires stati |
 | `shake-dice` | games | SHIP | devicemotion shake detection requires real accelerometer signal — shake threshold (magnitude>15) cannot be ver |
 | `shake-shake` | fun | SHIP | Real accelerometer shake magnitude and 30Hz signal quality cannot be verified in emulator; threshold of delta> |
-| `shape-sort-puzzle` | games | FIX | Accelerometer tilt signal cannot be verified in emulator |
+| `shape-sort-puzzle` | games | FIX | Accelerometer tilt cannot be verified in emulator — board rotation is device-only |
 | `shipping-weight-calc` | games | FIX | STT accuracy for 'priority'/'overnight' keywords unverifiable in emulator |
 | `shoe-lace-length` | fun | SHIP | Speech-to-text accuracy on real device cannot be verified |
 | `shop-scout` | fun | SHIP-INFRA | Camera capture quality and product recognition accuracy depend on OpenClaw vision skill running on local machi |
@@ -659,7 +680,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `sky-read` | learning | SHIP-INFRA | Real star/constellation identification requires OpenClaw backend with camera capture + LLM vision — offline fa |
 | `sleep-door` | wellness | SHIP | Real accelerometer signal quality and sensitivity cannot be verified in emulator — thresholds (TURN_THRESHOLD= |
 | `sleep-mixer` | wellness | SHIP | Pink noise uses 7 identical IIR stages (same coefficients) so output is colored-white not true pink; audible q |
-| `sleep-optimizer` | wellness | FIX | Gateway backend call required for full trend analysis and chrono-type detection (line 121-139); currently calc |
+| `sleep-optimizer` | wellness | SHIP-INFRA | STT (CreationVoiceHandler) and R1.speak are device-only; emulator mocks both; 4 side-car scripts (r1-stats-eng |
 | `slime-pet` | fun | SHIP | Accelerometer shake (lines 283-304) requires real device motion; emulator fires mock devicemotion events but r |
 | `slingshot-r1` | fun | SHIP | AudioContext playTone behavior on R1 device hardware; R1.speak TTS announcement quality and timing; R1.setLED  |
 | `slow-mo-frame-calc` | fun | SHIP | STT quality and numeric parsing accuracy are device-only; emulator mocks CreationVoiceHandler. |
@@ -697,9 +718,10 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `spin-picker` | fun | SHIP | STT parsing accuracy depends on device speech-to-text quality |
 | `spin-the-wheel` | fun | FIX | STT accuracy determines item names; cannot verify on emulator; Shake gesture (accelerometer) triggers spin; em |
 | `split-check` | fun | SHIP | STT number extraction may fail on spoken currency markers ('dollars', 'bucks', etc.) — regex only captures dig |
-| `sport-basketball-shot` | games | FIX | deviceorientation tilt aim requires real device accelerometer |
-| `sport-dart-throw` | creative | FIX | STT accuracy for spoken score numbers cannot be verified in emulator; Accelerometer aim signal quality untesta |
-| `sport-golf-swing` | games | FIX | Accelerometer/gyro signal: app declares uses_accel=true but no sensor listener is coded — nothing to test on d |
+| `sport-archery-aim` | games | SHIP | speak() TTS feedback (Hit/Miss/game-over announcements) is device-only; silently no-ops in emulator |
+| `sport-basketball-shot` | games | SHIP | deviceorientation (gamma tilt steering) requires physical device gyroscope — emulator fires no orientation eve |
+| `sport-dart-throw` | creative | SHIP | STT quality and voice recognition of spoken dart scores is device-only; emulator mocks sttEnded with transcrip |
+| `sport-golf-swing` | games | SHIP | devicemotion (accelerometer) is device-only; emu cannot simulate real tilt so power/angle stay at defaults (50 |
 | `sport-tennis-serve` | games | FIX | Tilt/accelerometer serve aiming promised in description but not implemented — real device would also get rando |
 | `spotify-visualizer` | fun | SHIP | All track/artist/BPM data arrives via RabbitOS plugin bridge (onPluginMessage type=playerStatus) — requires Sp |
 | `sql-drafter` | fun | SHIP | LLM response quality and SQL correctness not testable in emulator; real backend must generate valid SQL to pro |
@@ -708,7 +730,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `star-compass` | outdoor | SHIP-INFRA | Real deviceorientation/deviceorientationabsolute accuracy depends on device magnetometer calibration; Star pro |
 | `star-magnitude-scale` | audio | FIX | TTS output quality not verifiable in emulator; missing speak() function implementation (line 201 calls undefin |
 | `steady-mode` | fun | SHIP | STT voice gate accuracy (used for critical action confirmation — quality depends on real speech recognition);  |
-| `steampunk-dm-r1` | fun | DEAD | Real LLM narrative quality and image generation fidelity require actual backend; emulated responses are mocked |
+| `steampunk-dm-r1` | fun | SHIP-INFRA | Real LLM narrative quality and image generation fidelity require actual backend; emulated responses are mocked |
 | `story-battle` | games | SHIP-INFRA | STT transcript quality determines gameplay fairness; LLM judging quality and JSON parse reliability (regex mat |
 | `story-oracle` | games | SHIP | LLM passage quality, coherence, and genre fidelity cannot be verified in emulator; STT transcript accuracy for |
 | `story-spark-r1` | games | SHIP | LLM chapter quality and length adherence unverifiable in emulator; STT transcript accuracy unverifiable; fallb |
@@ -722,14 +744,16 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `style-transfer` | creative | SHIP | Real camera capture quality, real STT accuracy, and real style transfer model inference cannot be verified in  |
 | `subscription-audit` | fun | FIX | STT accuracy depends on device audio pipeline; LLM analysis quality unverifiable in emulator |
 | `sudoku-daily` | games | FIX | speak() TTS feedback requires real R1 audio bridge |
+| `sun-angle-almanac` | outdoor | SHIP | Geolocation accuracy depends on device GPS/network; emulator resolves via navigator.geolocation mock or falls  |
 | `sun-tracker-r1` | outdoor | FIX | STT accuracy for city names on device; open-meteo network reachability on R1 |
 | `sunrise-sunset` | outdoor | SHIP-INFRA | API fetch depends on device network access and may fail offline; gateway requirement unclear |
+| `sunrise-sunset-calendar` | outdoor | SHIP | Geolocation accuracy is device/network dependent — emulator uses Kansas fallback (39.5N 98.35W) |
 | `superhero-creator` | fun | SHIP-INFRA | LLM-generated hero quality unverifiable in emulator; fallback guarantees functional result |
 | `superhero-origin` | fun | SHIP | STT accuracy and LLM quality unverifiable in emulator; core wiring is sound |
 | `superpower-assigner` | fun | SHIP | LLM response quality (creativity, humor) cannot be verified in emulator; uses mocked LLM |
 | `survival-kit` | health | SHIP | LLM survival-plan/fire-advice quality (sendToLLM); STT transcript accuracy; TTS voice-guidance playback (R1.sp |
 | `swarm-node` | vision | SHIP-INFRA | LLM response quality for each agent persona depends on real R1 LLM; STT transcript accuracy drives routing qua |
-| `synonym-finder` | fun | FIX | STT accuracy and real synonym quality via external API not testable |
+| `synonym-finder` | fun | SHIP | STT transcript quality is device-only; emulator mock returns fixed text so synonym coverage varies with mock w |
 | `tamagotchi-r1` | fun | FIX | STT accuracy for species name recognition (cow/cat/dog/dragon/frog) cannot be verified in emulator |
 | `tap-tempo` | fun | SHIP | Web Audio click sound audibility cannot be verified in emulator; relies on playClickSound() via AudioContext |
 | `tap-tempo-r1` | fun | SHIP | Web Audio metronome click audibility cannot be verified in emulator |
@@ -737,11 +761,11 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `tax-total` | finance | SHIP | STT accuracy and parsing edge cases (non-English, complex amounts) cannot be fully verified in emulator |
 | `tdee-calc` | fun | SHIP | STT accuracy and speech recognition quality cannot be tested in emulator |
 | `temperature-converter` | fun | SHIP | STT accuracy for numeric input cannot be verified in emulator |
-| `tempo-sync` | fun | FIX | AudioContext beat playback requires user gesture unlock on device; R1.blinkLED and R1.speak quality unverifiab |
+| `tempo-sync` | fun | SHIP-INFRA | AudioContext requires user-gesture unlock on device before first beat plays; R1.speak() TTS quality is device- |
 | `tetris-r1` | games | SHIP | LED feedback (R1.setLED) and TTS speak() are no-ops in emu; Real high-score persistence depends on device R1.s |
 | `text-extractor-pro` | learning | SHIP | LLM vision accuracy and text extraction quality cannot be verified in emulator; Camera capture quality depends |
 | `text-quest-r1` | games | SHIP | LLM narration quality and scene coherence depend on real window.creation.sendMessage responses; STT transcript |
-| `the-algorithm` | fun | FIX | LLM generation quality and creativity cannot be verified in emulator |
+| `the-algorithm` | fun | SHIP | LLM response quality and R1.speak TTS audible only on device |
 | `theremin-r1` | fun | SHIP | Real accelerometer sensor data quality; Real audio output quality; Real Web Audio API behavior on device |
 | `this-day-history` | games | SHIP | Deep Dive (index.html:133-144) calls window.creation.sendMessage for LLM enrichment — mocked in emulator, work |
 | `thought-lab` | fun | SHIP-INFRA | LLM response quality and relevance; LLM reasoning depth for philosophical synthesis; Speech synthesis naturaln |
@@ -755,13 +779,13 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `tilt-maze` | games | SHIP | Real accelerometer/tilt signal cannot be exercised in emulator (harness flagged devicemotion dead because game |
 | `tilt-pour` | fun | SHIP | Real accelerometer required for gameplay — tilt angle stays 0° in emulator so drops never spawn during emulati |
 | `time-audit` | fun | SHIP-INFRA | STT accuracy for task name capture; LLM category parsing quality (local keyword fallback activates when LLM un |
-| `time-capsule` | wellness | FIX | STT/voice recording quality is device-only; TTS playback is device-only |
+| `time-capsule` | wellness | SHIP | STT transcript via CreationVoiceHandler is device-only; emulator yields empty transcript so finishRecording()  |
 | `time-traveler-r1` | fun | SHIP | LLM response quality and persona believability (device-only test); STT transcription accuracy (device-only tes |
 | `time-until-event` | fun | FIX | STT transcript quality and format cannot be verified in emulator; Storage persistence (R1.storageGet/Set) not  |
 | `time-value` | fun | SHIP-INFRA | STT transcription accuracy (gateway/device-dependent); User natural language parsing edge cases (e.g., fractio |
 | `times-table` | fun | SHIP | STT accuracy (speech-to-number parsing may fail on unclear speech); Speaker audio quality of problem announcem |
 | `timezone-offset-chart` | creative | FIX | STT accuracy for spoken time strings cannot be verified in emulator |
-| `timezone-world` | fun | FIX | speak() function requires device TTS (gateway-dependent) |
+| `timezone-world` | fun | SHIP | R1.speak() output (time announcement via onDoublePTT) is device TTS only; emulator mock silently no-ops |
 | `tiny-violin` | fun | SHIP | LLM response quality determines remark wit and severity scoring accuracy; STT accuracy affects complaint parsi |
 | `tip-calculator-advanced` | finance | SHIP | STT accuracy depends on device microphone |
 | `tip-calculator-voice` | finance | FIX | STT accuracy dependent on device microphone; LLM parse quality |
@@ -769,11 +793,13 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `todo-speech-logger` | fun | SHIP | STT accuracy depends on real device speech-to-text; emulator mocks this. |
 | `tone-gen` | fun | SHIP | Actual audio playback quality and speaker output cannot be verified in emulator. |
 | `touch-grass-reminder` | fun | SHIP | LLM response quality and tone calibration depend on real LLM at device time. |
+| `tower-stacker-r1` | games | SHIP | speak() TTS feedback on score/game-over is device-only; led() red flash on game-over is device-only |
 | `trail-notes` | audio | FIX | Compass bearing accuracy depends on real device accelerometer/magnetometer; emulator mocks this.; STT accuracy |
 | `travel-kit` | fun | SHIP-INFRA | Live FX rates require OpenClaw bridge (ocSend/ocReceive); static fallback rates used when unavailable; STT des |
 | `triangle-solver` | fun | SHIP | STT accuracy for numeric speech recognition depends on device STT engine. |
 | `trigger-log` | fun | SHIP-INFRA | R1.speak() TTS quality/accuracy not verifiable in emulator; R1.setLED() visual feedback not verifiable in emul |
 | `trigger-tracker` | fun | SHIP-INFRA | LLM analysis quality (backend /api/llm required); trigger type classification accuracy |
+| `trivia-quiz` | games | SHIP | Network required for opentdb.com API fetch; emulator mocks this; real device needs internet; TTS speak() calls |
 | `truth-or-dare` | games | SHIP | LLM-generated truth/dare quality unverifiable in emulator (mocked); STT player name recognition accuracy unver |
 | `truth-timer` | fun | SHIP-INFRA | Accelerometer signal fidelity (emulator mocks accel; real device varies); tremor baseline validity depends on  |
 | `tv-episode-tracker` | fun | SHIP | STT accuracy for 'show episode N' pattern (e.g., 'Breaking Bad episode 5') |
@@ -805,7 +831,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `vocal-warm-up` | vision | SHIP-INFRA | Web Audio API tone playback requires device audio hardware; R1.speak() TTS quality for exercise-complete annou |
 | `voice-aac` | audio | SHIP | TTS output quality and intelligibility on real hardware; STT accuracy for dysarthric speech in dictation mode; |
 | `voice-calc` | fun | SHIP-INFRA | LLM JSON parsing quality determines arithmetic accuracy; STT accuracy required for all modes; Live FX rates ne |
-| `voice-chess` | games | FIX | STT accuracy for algebraic notation (e.g. 'e2 to e4') cannot be verified in emulator; R1.startSTT result forma |
+| `voice-chess` | games | FIX | STT recognition quality for algebraic notation is device-only; R1.blinkLED feedback is device-only |
 | `voice-commit` | fun | SHIP-INFRA | STT accuracy for git command phrases (e.g. 'open PR', 'merge main') on R1 hardware; LLM commit message quality |
 | `voice-draft` | fun | SHIP-INFRA | STT accuracy and LLM formatting quality require live device bridges; Machine save (saveToMachine via ocRun/R1. |
 | `voice-guide` | fun | SHIP-INFRA | Camera vision quality (scene description accuracy, OCR fidelity, hazard detection) depends on OpenClaw backend |
@@ -828,7 +854,7 @@ These claims CANNOT be verified in the emulator and require a physical R1. Confi
 | `wedding-age-calc` | fun | SHIP | TTS quality on device |
 | `week-number` | fun | SHIP | STT accuracy depends on device microphone quality |
 | `weekly-review` | fun | SHIP-INFRA | LLM response quality varies; summary generation timeout at 60s |
-| `western-dm-r1` | fun | DEAD | LLM response quality and JSON parsing robustness critical to gameplay; image generation from Pollinations API  |
+| `western-dm-r1` | fun | SHIP-INFRA | LLM response quality and JSON parsing robustness critical to gameplay; image generation from Pollinations API  |
 | `whack-a-mole-r1` | games | FIX | speak() calls via CreationAudioHandler cannot be verified in emulator |
 | `what-if-machine` | fun | SHIP-INFRA | LLM response quality and reasoning accuracy essential to app value |
 | `whisper-phone` | fun | SHIP-INFRA | STT accuracy; TTS speech quality; mood categorization subjective |

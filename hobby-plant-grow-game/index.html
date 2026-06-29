@@ -217,25 +217,121 @@ async function loadGame() {
   } catch (_) {}
 }
 
+// Plant types: 0=seedling, 1=fern, 2=flower, 3=tree, 4=cactus
+const PLANT_TYPES = ['🌱','🌿','🌸','🌳','🌵'];
+const PLANT_NAMES = ['Seedling','Fern','Flower','Tree','Cactus'];
+
 function drawPlant(ctx, width, height) {
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = 'green';
-  const plantSize = Math.min(width, height) * 0.5;
-  const x = (width - plantSize) / 2;
-  const y = (height - plantSize) / 2;
-  ctx.fillRect(x, y, plantSize, plantSize);
+
+  // Derive a 0..1 health from water + sunlight balance
+  const waterScore = 1 - Math.abs(S.waterLevel - 60) / 60;  // peak at 60
+  const sunScore   = 1 - Math.abs(S.sunlightLevel - 55) / 55; // peak at 55
+  const health = Math.max(0, Math.min(1, (waterScore + sunScore) / 2));
+
+  const cx = width / 2;
+  const baseY = height * 0.82;
+
+  // Stem height scales with health
+  const stemH = height * 0.12 + health * height * 0.3;
+  const stemW = 3 + health * 4;
+
+  // Stem color shifts green → brown as health drops
+  const g = Math.round(80 + health * 100);
+  const r = Math.round(100 - health * 60);
+  ctx.fillStyle = `rgb(${r},${g},20)`;
+  ctx.fillRect(cx - stemW / 2, baseY - stemH, stemW, stemH);
+
+  // Crown / canopy — size and color depend on plant type and health
+  const type = Math.min(S.plantType, PLANT_TYPES.length - 1);
+  const crownR = 10 + health * (18 + type * 4);
+
+  // Wilt: lean the crown when health is low
+  const leanX = cx + (health < 0.35 ? (1 - health / 0.35) * crownR * 0.6 : 0);
+  const crownY = baseY - stemH - crownR * 0.6;
+
+  // Color by type
+  const crownColors = ['#3a7a22','#2a8a45','#c05080','#1a6010','#a0b030'];
+  ctx.beginPath();
+  ctx.arc(leanX, crownY, crownR, 0, Math.PI * 2);
+  ctx.fillStyle = crownColors[type] || '#3a7a22';
+  // Dim color when wilting
+  ctx.globalAlpha = 0.4 + health * 0.6;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Wilt droops: extra small circle below crown center
+  if (health < 0.35) {
+    ctx.beginPath();
+    ctx.arc(leanX + crownR * 0.3, crownY + crownR * 0.5, crownR * 0.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#6b4a22';
+    ctx.globalAlpha = (0.35 - health) / 0.35 * 0.7;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Stats bar at bottom
+  const barW = width * 0.36;
+  const barH = 4;
+  const barY = baseY + 8;
+
+  // Water bar (blue tint)
+  ctx.fillStyle = '#1a1520';
+  ctx.fillRect(cx - barW - 4, barY, barW, barH);
+  ctx.fillStyle = '#3060c0';
+  ctx.fillRect(cx - barW - 4, barY, barW * (S.waterLevel / 100), barH);
+
+  // Sun bar (yellow tint)
+  ctx.fillStyle = '#1a1520';
+  ctx.fillRect(cx + 4, barY, barW, barH);
+  ctx.fillStyle = '#b0801a';
+  ctx.fillRect(cx + 4, barY, barW * (S.sunlightLevel / 100), barH);
+
+  // Labels
+  ctx.font = '7px system-ui';
+  ctx.fillStyle = '#5a5060';
+  ctx.textAlign = 'right';
+  ctx.fillText('💧', cx - barW - 6, barY + barH);
+  ctx.textAlign = 'left';
+  ctx.fillText('☀', cx + barW + 6, barY + barH);
+  ctx.textAlign = 'center';
+
+  // Plant type name at top
+  ctx.font = 'bold 8px system-ui';
+  ctx.fillStyle = '#7a6872';
+  ctx.fillText(PLANT_NAMES[type], cx, 14);
+
+  // Update badge
+  const badge = document.getElementById('game-badge');
+  if (badge) badge.textContent = PLANT_TYPES[type];
 }
+
+let decayTimer = null;
 
 function updateGame() {
   const canvas = $('game-canvas');
+  // Sync canvas backing store to layout size
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width > 0) { canvas.width = rect.width; canvas.height = rect.height; }
   const ctx = canvas.getContext('2d');
   drawPlant(ctx, canvas.width, canvas.height);
-  speak(`Water level: ${S.waterLevel}%, Sunlight level: ${S.sunlightLevel}%`);
+}
+
+function startDecayTimer() {
+  if (decayTimer) return;
+  decayTimer = setInterval(() => {
+    if (S.screen !== 'game') return;
+    S.waterLevel   = Math.max(0, S.waterLevel   - 3);
+    S.sunlightLevel = Math.max(0, S.sunlightLevel - 2);
+    updateGame();
+    if (S.waterLevel === 0 && S.sunlightLevel === 0) speak('Your plant is wilting!');
+  }, 4000);
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('game');
+    startDecayTimer();
     speak('Start growing your plant.');
     updateGame();
   } else if (S.screen === 'game') {
@@ -265,8 +361,20 @@ window.addEventListener('longPressStart', async () => {
   if (S.screen === 'game') {
     const plant = { type: S.plantType, water: S.waterLevel, sunlight: S.sunlightLevel };
     S.plantsGrown.push(plant);
+    // Unlock next plant type every 3 plants grown, up to max
+    const newType = Math.min(PLANT_TYPES.length - 1, Math.floor(S.plantsGrown.length / 3));
+    const unlocked = newType > S.plantType;
+    S.plantType = newType;
+    // Reset care levels for the new plant
+    S.waterLevel = 50;
+    S.sunlightLevel = 50;
     await saveGame();
-    speak(`New plant grown. Total plants: ${S.plantsGrown.length}`);
+    updateGame();
+    if (unlocked) {
+      speak(`New plant unlocked: ${PLANT_NAMES[S.plantType]}! Total plants: ${S.plantsGrown.length}`);
+    } else {
+      speak(`New plant started. Total plants: ${S.plantsGrown.length}`);
+    }
   }
 });
 

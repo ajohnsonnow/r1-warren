@@ -29,6 +29,9 @@
     .med-item.pending {
       border-left-color: #FF9800; background: rgba(255, 152, 0, 0.1);
     }
+    .med-item.selected {
+      outline: 2px solid #fff;
+    }
     .med-name { font-weight: bold; font-size: 13px; }
     .med-time { font-size: 11px; color: #aaa; }
     .info-box {
@@ -60,6 +63,8 @@
   (function(){"use strict";
     let medications = [];
     let checkInterval = null;
+    let selectedIdx = -1;
+    let addMode = false;
 
     async function loadMeds() {
       const stored = await R1.storageGet('med-reminder-list');
@@ -96,7 +101,7 @@
         const el = document.createElement('div');
         el.className = 'med-item' + (isPending ? ' pending' : '');
         el.innerHTML = `<div class="med-name">${med.name}</div><div class="med-time">${String(med.hour).padStart(2,'0')}:${String(med.min).padStart(2,'0')}</div>`;
-        el.addEventListener('sideClick', () => confirmMedTaken(idx));
+        if (idx === selectedIdx) el.classList.add('selected');
         container.appendChild(el);
       });
     }
@@ -109,7 +114,7 @@
       await R1.storageSet('med-log', log);
       R1.setLED('green');
       setTimeout(() => R1.setLED('off'), 2000);
-      speak(med.name + ' logged');
+      R1.speak(med.name + ' logged');
     }
 
     function checkTime() {
@@ -119,7 +124,7 @@
         const medTime = String(med.hour).padStart(2,'0') + ':' + String(med.min).padStart(2,'0');
         if (medTime === currentTime) {
           const cleanup = R1.blinkLED('blue', 'pulse');
-          speak(med.name + ' time');
+          R1.speak(med.name + ' time');
           setTimeout(cleanup, 5000);
         }
       });
@@ -132,20 +137,49 @@
         if (parsed) {
           medications.push(parsed);
           saveMeds();
-          speak('Added ' + parsed.name);
+          R1.speak('Added ' + parsed.name);
         } else {
-          speak('Could not understand medication or time');
+          R1.speak('Could not understand medication or time');
         }
       }
     };
 
-    document.addEventListener('sideClick', function() {
-      CreationVoiceHandler.postMessage('start');
-      speak('Say medication and time');
+    window.addEventListener('scrollUp', function() {
+      if (medications.length === 0) return;
+      selectedIdx = (selectedIdx <= 0) ? medications.length - 1 : selectedIdx - 1;
+      addMode = false;
+      renderMeds();
+      document.getElementById('status').textContent = 'Side-click to confirm: ' + medications[selectedIdx].name;
+    });
+
+    window.addEventListener('scrollDown', function() {
+      if (medications.length === 0) return;
+      selectedIdx = (selectedIdx >= medications.length - 1) ? 0 : selectedIdx + 1;
+      addMode = false;
+      renderMeds();
+      document.getElementById('status').textContent = 'Side-click to confirm: ' + medications[selectedIdx].name;
+    });
+
+    window.addEventListener('sideClick', function() {
+      if (!addMode && selectedIdx >= 0 && selectedIdx < medications.length) {
+        confirmMedTaken(selectedIdx);
+        selectedIdx = -1;
+        addMode = true;
+        renderMeds();
+        document.getElementById('status').textContent = 'Say medication + times to add';
+      } else {
+        addMode = false;
+        if (window.CreationVoiceHandler) {
+          window.CreationVoiceHandler.postMessage('start');
+        }
+        R1.speak('Say medication and time');
+        document.getElementById('status').textContent = 'Listening…';
+      }
     });
 
     async function init() {
       await loadMeds();
+      addMode = true;
       checkInterval = setInterval(checkTime, 60000);
       checkTime();
     }

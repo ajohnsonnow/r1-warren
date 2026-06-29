@@ -307,17 +307,35 @@ function frequency(note) {
   return 440 * Math.pow(2, (index - 9 + 12 * (octave - 4)));
 }
 
-async function playTone(freq) {
-  try {
-    const audioContext = new AudioContext();
-    const oscillator = audioContext.createOscillator();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = freq;
-    oscillator.connect(audioContext.destination);
-    oscillator.start();
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    oscillator.stop();
-  } catch (_) {}
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx || audioCtx.state === 'closed') {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  return audioCtx;
+}
+
+function playTone(freq, startTime, duration) {
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.5, startTime);
+  gain.gain.setTargetAtTime(0, startTime + duration - 0.05, 0.03);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(startTime);
+  osc.stop(startTime + duration);
+}
+
+function playAllStrings() {
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+  TUNINGS[S.tuning].forEach((note, index) => {
+    playTone(frequency(note), now + index * 0.9, 0.85);
+  });
 }
 
 window.addEventListener('sideClick', () => {
@@ -346,14 +364,8 @@ window.addEventListener('scrollDown', () => {
 });
 
 window.addEventListener('longPressStart', () => {
-  // No action needed for long press
-});
-
-window.addEventListener('sideClick', async () => {
   if (S.screen === 'tuner') {
-    TUNINGS[S.tuning].forEach((note, index) => {
-      setTimeout(() => playTone(frequency(note)), index * 500);
-    });
+    playAllStrings();
   }
 });
 

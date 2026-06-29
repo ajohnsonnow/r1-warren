@@ -112,16 +112,22 @@ html, body {
 #screen-game {
   background: #0d0608;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
   padding: 10px;
 }
 
+#game-content {
+  display: grid;
+  grid-template-columns: repeat(4, 54px);
+  grid-template-rows: repeat(4, 54px);
+  gap: 2px;
+}
+
 .tile {
-  width: 50px;
-  height: 50px;
-  margin: 2px;
+  width: 54px;
+  height: 54px;
+  margin: 0;
   background: #1a0d12;
   border: 1px solid #3a4050;
   display: flex;
@@ -219,22 +225,47 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
+function isSolvable(arr) {
+  // Count inversions; with 4-col grid also account for blank row from bottom
+  let inv = 0;
+  const vals = arr.filter(v => v !== null);
+  for (let i = 0; i < vals.length - 1; i++)
+    for (let j = i + 1; j < vals.length; j++)
+      if (vals[i] > vals[j]) inv++;
+  const blankRow = Math.floor(arr.indexOf(null) / 4);
+  const blankFromBottom = 4 - blankRow; // 1-based from bottom
+  if (blankFromBottom % 2 === 0) return inv % 2 === 1;
+  return inv % 2 === 0;
+}
+
 function createTiles() {
   const tilesContainer = $('game-content');
   tilesContainer.innerHTML = '';
   S.tiles = [];
-  for (let i = 0; i < 15; i++) {
+  S.selectedTile = null;
+  S.moves = 0;
+
+  // Build a shuffled, solvable value array
+  let vals = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,null];
+  do {
+    for (let i = vals.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [vals[i], vals[j]] = [vals[j], vals[i]];
+    }
+  } while (!isSolvable(vals));
+
+  vals.forEach((v, i) => {
+    S.tiles.push({ index: i, value: v });
     const tile = document.createElement('div');
     tile.classList.add('tile');
-    tile.textContent = i + 1;
-    tile.addEventListener('click', () => selectTile(i));
+    if (v === null) {
+      tile.classList.add('empty');
+    } else {
+      tile.textContent = v;
+      tile.addEventListener('click', () => selectTile(i));
+    }
     tilesContainer.appendChild(tile);
-    S.tiles.push({ index: i, value: i + 1 });
-  }
-  const emptyTile = document.createElement('div');
-  emptyTile.classList.add('tile', 'empty');
-  tilesContainer.appendChild(emptyTile);
-  S.tiles.push({ index: 15, value: null });
+  });
 }
 
 function selectTile(index) {
@@ -267,40 +298,57 @@ async function loadGame() {
 function updateDisplay() {
   const tilesContainer = $('game-content');
   tilesContainer.innerHTML = '';
-  S.tiles.forEach(tile => {
+  S.tiles.forEach((tile, i) => {
     const tileElement = document.createElement('div');
     tileElement.classList.add('tile');
     if (tile.value === null) {
       tileElement.classList.add('empty');
     } else {
       tileElement.textContent = tile.value;
+      tileElement.addEventListener('click', () => selectTile(i));
     }
-    tileElement.addEventListener('click', () => selectTile(tile.index));
     tilesContainer.appendChild(tileElement);
   });
   $('game-badge').textContent = `Moves: ${S.moves}`;
 }
 
+function checkWin() {
+  for (let i = 0; i < 15; i++) {
+    if (S.tiles[i].value !== i + 1) return false;
+  }
+  return S.tiles[15].value === null;
+}
+
 function moveTile(direction) {
   if (S.selectedTile === null) return;
 
-  const emptyIndex = S.tiles.findIndex(t => t.value === null);
-  const selectedTile = S.tiles[S.selectedTile];
+  const selIdx = S.selectedTile;
+  const emptyIdx = S.tiles.findIndex(t => t.value === null);
 
-  let newIndex;
-  if (direction === 'up') newIndex = emptyIndex - 4;
-  else if (direction === 'down') newIndex = emptyIndex + 4;
-  else if (direction === 'left') newIndex = emptyIndex - 1;
-  else if (direction === 'right') newIndex = emptyIndex + 1;
+  // The selected tile must be adjacent to the empty slot
+  const selRow = Math.floor(selIdx / 4), selCol = selIdx % 4;
+  const emptyRow = Math.floor(emptyIdx / 4), emptyCol = emptyIdx % 4;
+  const adjacent = (selRow === emptyRow && Math.abs(selCol - emptyCol) === 1) ||
+                   (selCol === emptyCol && Math.abs(selRow - emptyRow) === 1);
+  if (!adjacent) {
+    speak('Tile not adjacent to empty space.');
+    return;
+  }
 
-  if (newIndex >= 0 && newIndex < S.tiles.length) {
-    const newTile = S.tiles[newIndex];
-    S.tiles[emptyIndex] = selectedTile;
-    S.tiles[S.selectedTile] = newTile;
-    S.moves++;
-    updateDisplay();
-    saveGame();
-    speak(`Moved tile ${selectedTile.value}. Moves: ${S.moves}`);
+  // Swap the selected tile's value into the empty slot
+  const movedValue = S.tiles[selIdx].value;
+  S.tiles[emptyIdx].value = movedValue;
+  S.tiles[selIdx].value = null;
+  S.selectedTile = null;
+  S.moves++;
+  updateDisplay();
+  saveGame();
+
+  if (checkWin()) {
+    speak(`Solved in ${S.moves} moves! Long press to play again.`);
+    led('green');
+  } else {
+    speak(`Moved tile ${movedValue}. Moves: ${S.moves}`);
   }
 }
 

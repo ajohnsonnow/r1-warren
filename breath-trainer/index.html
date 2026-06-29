@@ -187,7 +187,7 @@ html, body {
   <div id="breath-content">
     <div>
       <div id="ratio-label">Ratio</div>
-      <div id="ratio-display">4:7:8</div>
+      <div id="ratio-display-body">4:7:8</div>
     </div>
 
     <div id="canvas-container">
@@ -251,10 +251,14 @@ async function loadSession() {
 }
 
 function updateRatioDisplay() {
-  $('ratio-display').textContent = S.ratio.join(':');
+  const label = S.ratio.join(':');
+  $('ratio-display').textContent = label;
+  $('ratio-display-body').textContent = label;
 }
 
-let canvas, ctx, circleRadius = 20, maxRadius = 50, phaseIndex = 0, timer;
+let canvas, ctx, phaseIndex = 0, rafId = null;
+
+const MIN_R = 20, MAX_R = 90;
 
 function drawCircle(r) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -265,47 +269,66 @@ function drawCircle(r) {
 }
 
 function startSession() {
+  if (rafId !== null) stopSession();
   phaseIndex = 0;
   S.sessionDuration = 0;
   S.completedRounds = 0;
   updateDisplay();
   speak('Starting session. Inhale now.');
-  nextPhase();
+  runPhase();
 }
 
-async function nextPhase() {
+function runPhase() {
   if (phaseIndex >= S.ratio.length) {
     phaseIndex = 0;
     S.completedRounds++;
     updateDisplay();
-    speak(`Round completed. ${S.completedRounds} rounds so far.`);
+    speak(`Round ${S.completedRounds} complete.`);
   }
 
-  const duration = S.ratio[phaseIndex] * 1000;
-  drawCircle(circleRadius);
+  const phaseSeconds = S.ratio[phaseIndex];
+  const phaseDuration = phaseSeconds * 1000;
+  S.sessionDuration += phaseDuration;
+
+  // Inhale (index 0) expands, hold (index 1) stays full, exhale (index 2) contracts.
+  const isExpand = phaseIndex === 0;
+  const isHold   = phaseIndex === 1;
+  let startR, endR;
+  if (isHold)        { startR = MAX_R; endR = MAX_R; }
+  else if (isExpand) { startR = MIN_R; endR = MAX_R; }
+  else               { startR = MAX_R; endR = MIN_R; }
+
   playBell();
+  const phaseStart = performance.now();
 
-  timer = setTimeout(() => {
-    circleRadius += (maxRadius - circleRadius) / (duration / 50);
-    if (circleRadius < maxRadius) {
-      requestAnimationFrame(() => nextPhase());
+  function tick(now) {
+    const elapsed = now - phaseStart;
+    const t = Math.min(elapsed / phaseDuration, 1);
+    const r = startR + (endR - startR) * t;
+    drawCircle(r);
+
+    if (t < 1) {
+      rafId = requestAnimationFrame(tick);
     } else {
+      rafId = null;
       phaseIndex++;
-      nextPhase();
+      runPhase();
     }
-  }, duration);
+  }
 
-  S.sessionDuration += duration;
+  rafId = requestAnimationFrame(tick);
 }
 
 function stopSession() {
-  clearTimeout(timer);
-  drawCircle(circleRadius);
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  drawCircle(MIN_R);
 }
 
 function updateDisplay() {
-  $('ratio-display').textContent = S.ratio.join(':');
-  // Additional display updates can be added here
+  updateRatioDisplay();
 }
 
 function playBell() {
@@ -358,7 +381,7 @@ canvas = $('breath-canvas');
 ctx = canvas.getContext('2d');
 canvas.width = canvas.parentElement.clientWidth;
 canvas.height = 200;
-drawCircle(circleRadius);
+drawCircle(MIN_R);
 </script>
 
 </html>

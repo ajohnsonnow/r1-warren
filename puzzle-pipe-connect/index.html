@@ -214,14 +214,100 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
+// Each layout: 16-char string (4x4), '.' = empty/block, chars from PIPE_CHARS.
+// Solutions use straight/corner pipes; starting state rotates each pipe by a
+// seeded offset so the player must fix them.
+const PIPE_CHARS = ['│', '─', '┐', '└'];  // matches rotatePipe cycle
+// Source = cell 0 (top-left), Drain = cell 15 (bottom-right).
+// Layouts are defined in their SOLVED state.
+const LAYOUTS = [
+  // Level 1–5: simple L-shapes and straights
+  '│....│....│....│',  // placeholder — built procedurally below
+];
+
+// Procedurally generate a solvable path: random walk from (0,0) to (3,3).
+function makePuzzle(seed) {
+  const size = S.boardSize;
+  const grid = Array(size * size).fill('.');
+  let r = 0, c = 0;
+  const path = [[r, c]];
+  const visited = new Set([0]);
+  // Random walk with backtracking
+  const rng = (() => { let s = seed | 1; return () => { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s >>> 0) / 0xffffffff; }; })();
+  while (r !== size - 1 || c !== size - 1) {
+    const dirs = [[0,1],[1,0],[0,-1],[-1,0]].filter(([dr,dc]) => {
+      const nr = r+dr, nc = c+dc;
+      return nr >= 0 && nr < size && nc >= 0 && nc < size && !visited.has(nr*size+nc);
+    });
+    if (!dirs.length) {
+      if (path.length === 1) break;
+      path.pop();
+      [r, c] = path[path.length - 1];
+      continue;
+    }
+    const [dr, dc] = dirs[Math.floor(rng() * dirs.length)];
+    r += dr; c += dc;
+    visited.add(r * size + c);
+    path.push([r, c]);
+  }
+  // Assign pipe chars based on entry/exit directions at each path cell
+  for (let i = 0; i < path.length; i++) {
+    const [pr, pc] = path[i];
+    const prev = i > 0 ? path[i-1] : null;
+    const next = i < path.length-1 ? path[i+1] : null;
+    const fromDir = prev ? [prev[0]-pr, prev[1]-pc] : null;
+    const toDir = next ? [next[0]-pr, next[1]-pc] : null;
+    const dirs = [fromDir, toDir].filter(Boolean);
+    // Determine char: straight vertical, straight horizontal, or corner
+    const hasUp    = dirs.some(d => d[0] === -1);
+    const hasDown  = dirs.some(d => d[0] ===  1);
+    const hasLeft  = dirs.some(d => d[1] === -1);
+    const hasRight = dirs.some(d => d[1] ===  1);
+    let ch;
+    if ((hasUp || hasDown) && !hasLeft && !hasRight) ch = '│';
+    else if ((hasLeft || hasRight) && !hasUp && !hasDown) ch = '─';
+    else if (hasDown && hasRight) ch = '┌';  // down+right
+    else if (hasDown && hasLeft)  ch = '┐';  // down+left
+    else if (hasUp && hasRight)   ch = '└';  // up+right
+    else if (hasUp && hasLeft)    ch = '┘';  // up+left
+    else ch = '│';
+    // Override with rotation-cycle chars for start/end of path
+    grid[pr * size + pc] = ch;
+  }
+  return grid;
+}
+
+// Pipe connectivity: which sides each char opens to (up, down, left, right).
+// Derived from Unicode box-drawing semantics and matched to makePuzzle assignments.
+const CONNECTS = {
+  '│': [1,1,0,0],  // vertical: up + down
+  '─': [0,0,1,1],  // horizontal: left + right
+  '┌': [0,1,0,1],  // top-left corner (makePuzzle: hasDown+hasRight): down + right
+  '┐': [0,1,1,0],  // top-right corner (makePuzzle: hasDown+hasLeft): down + left
+  '└': [1,0,0,1],  // bottom-left corner (makePuzzle: hasUp+hasRight): up + right
+  '┘': [1,0,1,0],  // bottom-right corner (makePuzzle: hasUp+hasLeft): up + left
+};
+
 function generateBoard() {
   const board = $('#game-board');
   board.innerHTML = '';
-  S.pipes = Array(S.boardSize * S.boardSize).fill(null);
+  const solved = makePuzzle(S.level * 7919 + 42);
+  // Rotate each non-empty pipe randomly (seeded) so player must fix them
+  const rng2 = (() => { let s = (S.level * 6271 + 13) | 1; return () => { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s >>> 0) % 4; }; })();
+  const allChars = Object.keys(CONNECTS);
+  S.pipes = solved.map((ch) => {
+    if (ch === '.') return '.';
+    // Pick a random rotation of the solved char
+    const offset = rng2();
+    const idx = allChars.indexOf(ch);
+    return allChars[(idx < 0 ? 0 : idx + offset) % allChars.length];
+  });
+  S.solvedGrid = solved;
   for (let i = 0; i < S.boardSize * S.boardSize; i++) {
     const segment = document.createElement('div');
     segment.classList.add('pipe-segment');
-    segment.textContent = '│';
+    segment.textContent = S.pipes[i] === '.' ? '' : S.pipes[i];
+    if (S.pipes[i] === '.') segment.style.opacity = '0.2';
     board.appendChild(segment);
   }
   updateCursor();
@@ -255,29 +341,64 @@ function updateTimeDisplay() {
 }
 
 function rotatePipe() {
-  const segments = $('#game-board').children;
-  const segment = segments[S.cursorPos];
-  const current = segment.textContent;
-  const pipes = { '│': '─', '─': '┐', '┐': '└', '└': '│' };
-  segment.textContent = pipes[current] || '│';
+  if (S.pipes[S.cursorPos] === '.') return;
+  // Rotation cycle covers all chars produced by makePuzzle
+  const cycle = ['│', '─', '┐', '└', '┌', '┘'];
+  const cur = S.pipes[S.cursorPos];
+  const idx = cycle.indexOf(cur);
+  const next = cycle[(idx < 0 ? 0 : idx + 1) % cycle.length];
+  S.pipes[S.cursorPos] = next;
+  $('#game-board').children[S.cursorPos].textContent = next;
+}
+
+// Flood-fill connectivity check: source=cell 0, drain=cell (size*size-1)
+function isPipeConnected(from, to, pipes, size) {
+  const visited = new Set();
+  const stack = [from];
+  while (stack.length) {
+    const idx = stack.pop();
+    if (idx === to) return true;
+    if (visited.has(idx)) continue;
+    visited.add(idx);
+    const ch = pipes[idx];
+    const conn = CONNECTS[ch];
+    if (!conn) continue;
+    const r = Math.floor(idx / size), c = idx % size;
+    // up
+    if (conn[0] && r > 0) {
+      const n = idx - size; const nc = CONNECTS[pipes[n]];
+      if (nc && nc[1]) stack.push(n);
+    }
+    // down
+    if (conn[1] && r < size - 1) {
+      const n = idx + size; const nc = CONNECTS[pipes[n]];
+      if (nc && nc[0]) stack.push(n);
+    }
+    // left
+    if (conn[2] && c > 0) {
+      const n = idx - 1; const nc = CONNECTS[pipes[n]];
+      if (nc && nc[3]) stack.push(n);
+    }
+    // right
+    if (conn[3] && c < size - 1) {
+      const n = idx + 1; const nc = CONNECTS[pipes[n]];
+      if (nc && nc[2]) stack.push(n);
+    }
+  }
+  return false;
 }
 
 function checkCompletion() {
-  const allPipes = Array.from($('#game-board').children).map(c => c.textContent);
-  const start = allPipes[0];
-  const end = allPipes[allPipes.length - 1];
-  if (start === '├' || start === '┤' || start === '┼') {
-    if (end === '├' || end === '┤' || end === '┼') {
-      S.solved = true;
-      const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
-      saveBestTime(S.level, elapsed);
-      speak(`Level ${S.level} complete in ${elapsed}s!`);
-      S.level++;
-      generateBoard();
-      S.startTime = Date.now();
-      S.solved = false;
-    }
-  }
+  const last = S.boardSize * S.boardSize - 1;
+  if (!isPipeConnected(0, last, S.pipes, S.boardSize)) return;
+  S.solved = true;
+  const elapsed = Math.floor((Date.now() - S.startTime) / 1000);
+  saveBestTime(S.level, elapsed);
+  speak(`Level ${S.level} complete in ${elapsed}s!`);
+  S.level++;
+  generateBoard();
+  S.startTime = Date.now();
+  S.solved = false;
 }
 
 window.addEventListener('sideClick', () => {

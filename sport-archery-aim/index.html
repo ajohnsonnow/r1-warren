@@ -231,7 +231,32 @@ function updateScore() {
   $('score').textContent = `${S.score}/${S.arrowsLeft}`;
 }
 
-function updateAim() {}
+function updateAim() {
+  const canvas = $('game-canvas');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+  // Redraw will happen on next shootArrow; just draw aim line over current scene
+  const cx = canvas.width / 2;
+  const cy = canvas.height - 10;
+  const len = 40;
+  const rad = S.aimAngle * Math.PI / 180;
+  // Clear only the aim indicator region by redrawing target then aim line
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Redraw target rings
+  [50, 35, 20, 8].forEach((r, i) => {
+    ctx.beginPath();
+    ctx.arc(canvas.width / 2, canvas.height / 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = ['#e8ddd4','#d4a8a0','#c07060','#f0d040'][i];
+    ctx.fill();
+  });
+  // Draw aim line from archer position
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.sin(rad) * len, cy - Math.cos(rad) * len);
+  ctx.strokeStyle = '#ff6644';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
 let shootArrow = () => {};
 
 window.addEventListener('sideClick', () => {
@@ -282,33 +307,51 @@ function initGame() {
     if (S.arrowsLeft <= 0) return;
 
     let angleRad = S.aimAngle * Math.PI / 180;
-    let velocity = 50; // Initial velocity in m/s
-    let timeStep = 0.1; // Time step for physics simulation
+    let speed = 6; // pixels per frame
 
+    // Arrow starts from archer at bottom-center, flies upward
     let x = canvas.width / 2;
-    let y = canvas.height / 2;
+    let y = canvas.height - 10;
+
+    // velocity components: angle 0 = straight up, positive = right lean
+    let vx = Math.sin(angleRad) * speed + windSpeed * 0.3;
+    let vy = -Math.cos(angleRad) * speed; // negative = upward
+
+    const targetY = canvas.height / 2;
+    let scored = false;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawTarget();
 
     function updateArrow() {
-      if (y > canvas.height) return;
+      // Apply gravity (increases vy downward each frame)
+      vy += gravity * 0.01;
 
-      let dx = velocity * Math.cos(angleRad) + windSpeed * timeStep;
-      let dy = velocity * Math.sin(angleRad) - gravity * timeStep;
-      x += dx;
-      y -= dy;
+      x += vx;
+      y += vy;
 
       ctx.beginPath();
-      ctx.arc(x, y, 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff0000';
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff4422';
       ctx.fill();
 
-      if (y > canvas.height) {
-        checkScore(x, y);
-      } else {
-        requestAnimationFrame(updateArrow);
+      // Check if arrow has reached or passed target row
+      if (!scored && y <= targetY) {
+        scored = true;
+        checkScore(x, targetY);
+        return;
       }
+
+      // Arrow left canvas without passing target (angled too far sideways or fell back down)
+      if (y > canvas.height || x < 0 || x > canvas.width) {
+        if (!scored) {
+          scored = true;
+          checkScore(x, y);
+        }
+        return;
+      }
+
+      requestAnimationFrame(updateArrow);
     }
 
     updateArrow();
