@@ -1,6 +1,6 @@
 # New R1 Creation Ideas — Sprint Backlog
 # Generated: June 2026
-# Context: RabbitOS 2.1 APK-verified capabilities
+# Context: RabbitOS 2.2 APK-verified capabilities (versionCode 2026061901; JS bridge API unchanged from 2.1)
 # ~373 apps already built. These are net-new ideas for future sprints (333 → 367 with Part 8).
 # The Self-Hosted Backend is an optional, user-owned backend for heavy workloads.
 

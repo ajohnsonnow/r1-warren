@@ -1,8 +1,11 @@
 # Rabbit R1 — Master Capability Catalog
 
 The definitive "**everything the orange box can do**" index: every SDK + hardware capability, its API,
-whether it's verified, whether the **emulator models it**, **how many of the 669 apps actually use it**,
-and the one-line pattern to use it. Coverage measured by repo grep (2026-06-16).
+whether it's verified, whether the **emulator models it**, **how many of the 983 apps actually use it**,
+and the one-line pattern to use it. Coverage measured by repo grep (2026-06-24, RabbitOS 2.2 baseline).
+
+**RabbitOS 2.2 note** (2026-06-24): JS bridge API confirmed unchanged. New OS features — Claude Code on R1,
+Terminal Mode, Docked Mode, Agents Manager, Image Gen 2 — are OS-level and expose no new Creation SDK hooks.
 
 Cross-refs: bridge contract `docs/KNOWLEDGEBASE/BRIDGE-SCHEMAS.md` · hardware `R1-HARDWARE.md` ·
 emulator fidelity `docs/R1-EMULATOR-FIDELITY.md` · helpers `shared/r1-sdk-helpers.js`.

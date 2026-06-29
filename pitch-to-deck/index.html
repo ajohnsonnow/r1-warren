@@ -434,7 +434,7 @@ const S = {
   screen: 'home',
   voiceHeard: '',
   deckData: null,
-  deviceSecret: localStorage.getItem('gateway_secret'),
+  deviceSecret: null,
 };
 
 // ════════════════════════════════════════════════════════
@@ -469,15 +469,18 @@ function debounce(fn, ms = 200) {
 // SELF-HOSTED GATEWAY CLIENT INITIALIZATION
 // ════════════════════════════════════════════════════════
 
-const gatewayClient = S.deviceSecret
-  ? new R1BackendClient({
+let gatewayClient = null;
+
+async function initGatewayClient() {
+  S.deviceSecret = await R1.secureGet('gateway_secret');
+  if (S.deviceSecret) {
+    gatewayClient = new R1BackendClient({
       gateway: GATEWAY_URL,
       deviceSecret: S.deviceSecret,
-    })
-  : null;
-
-if (!gatewayClient) {
-  speak('No gateway secret found. Tap hold to auto-register.');
+    });
+  } else {
+    speak('No gateway secret found. Tap hold to auto-register.');
+  }
 }
 
 // ════════════════════════════════════════════════════════
@@ -643,9 +646,12 @@ window.addEventListener('scrollDown', () => {
 // INITIALIZATION
 // ════════════════════════════════════════════════════════
 
-showScreen('home');
-led('off');
-speak('Pitch to Deck. Press PTT to describe your startup idea.');
+(async () => {
+  showScreen('home');
+  led('off');
+  await initGatewayClient();
+  speak('Pitch to Deck. Press PTT to describe your startup idea.');
+})();
 </script>
 
 </html>

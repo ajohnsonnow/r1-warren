@@ -1,12 +1,13 @@
 # Getting Started with R1 Creation Development
-# rabbit-r1-skillz / docs / GETTING-STARTED.md
-# From zero to your first published Creation in under an hour
+
+rabbit-r1-skillz / docs / GETTING-STARTED.md — From zero to your first published Creation in under an hour
 
 ---
 
 ## Prerequisites
 
 You need:
+
 - A text editor (VS Code recommended)
 - Node.js 18+ (for local development helpers)
 - A free GitHub account (for hosting on GitHub Pages)
@@ -22,12 +23,14 @@ The R1 WebView is exactly **240×282 pixels**. That's smaller than an Apple Watc
 Design for it from the start — don't build a normal web app and try to shrink it.
 
 Input model: **no keyboard for most use cases**. Your primary input is:
+
 - PTT button (side click, long press)
 - Scroll wheel (up/down per-detent events)
 - Voice (via CreationVoiceHandler when PTT is held)
 - Accelerometer (motion/shake/tilt)
 
 Output model:
+
 - The 240×282 display
 - TTS speaker (via PluginMessageHandler)
 - LED ring (via CSS `border` color on the root element)
@@ -135,11 +138,12 @@ custom domains, instant purge. Recommended for production Creations.
 
 The community has built a desktop simulator that mocks all R1 bridges:
 
-```
+```text
 https://github.com/andr3w-hilton/rabbit-r1-creations-public
 ```
 
 Open your `index.html` in Chrome with the simulator overlay. You can:
+
 - Simulate PTT button presses
 - Simulate scroll events
 - Mock STT responses
@@ -162,6 +166,7 @@ npx qrcode-terminal "https://your-github-pages-url.io"
 ```
 
 On your R1:
+
 1. Open Creations section (scroll to Creations card)
 2. Tap "Add"
 3. Point the R1 camera at the QR code
@@ -180,6 +185,7 @@ This repo provides a tested helper library at `shared/r1-sdk-helpers.js`. Import
 Or copy it directly into your project (recommended for production — avoids dependency on this repo).
 
 Key helpers available:
+
 ```javascript
 R1.onPTT({ onPress?, onRelease?, onLong? })
   // Maps: onPress→sideClick, onLong→longPressStart, onRelease→longPressEnd
@@ -262,12 +268,11 @@ window.addEventListener('sideClick', () => {
 ### Persistent storage
 
 ```javascript
-// Save
-await window.creationStorage.plain.setItem('mykey', btoa(JSON.stringify({ count: 5 })));
+// Save — R1.storageSet auto-stringifies; do NOT wrap in JSON.stringify
+await R1.storageSet('mykey', { count: 5 });
 
-// Load
-const raw = await window.creationStorage.plain.getItem('mykey');
-const data = raw ? JSON.parse(atob(raw)) : { count: 0 };
+// Load — R1.storageGet returns the already-parsed object (not a raw string)
+const data = await R1.storageGet('mykey') ?? { count: 0 };
 ```
 
 ---
@@ -275,7 +280,7 @@ const data = raw ? JSON.parse(atob(raw)) : { count: 0 };
 ## 8. LED color vocabulary (use consistently)
 
 | Color | Hex | Meaning |
-|-------|-----|---------|
+| ----- | --- | ------- |
 | Green | `#639922` | Ready / OK / idle |
 | Blue | `#378ADD` | Listening / active input |
 | Amber | `#EF9F27` | Processing / please wait |
@@ -288,6 +293,7 @@ const data = raw ? JSON.parse(atob(raw)) : { count: 0 };
 ## 9. Accessibility from the start
 
 Before publishing, verify:
+
 - Screen-off test: does the app work without looking at the display?
 - One-hand test: does it work with only one thumb on PTT + scroll?
 - Every state change announced via TTS (not just displayed)
@@ -314,7 +320,7 @@ See [KNOWLEDGEBASE/OPENCLAW-HARDENING.md](KNOWLEDGEBASE/OPENCLAW-HARDENING.md) f
 
 ## 11. Publishing to the official gallery
 
-1. Post in [github.com/r1warren/r1-warren/discussions](https://github.com/r1warren/r1-warren/discussions) — Creations section
+1. Post in [github.com/ajohnsonnow/r1-warren/discussions](https://github.com/ajohnsonnow/r1-warren/discussions) — Creations section
 2. Include: what it does, QR install code, screenshots or video, source code link
 3. Tag `@rabbit_hmi` on X/Twitter with a demo video
 4. Submit via the community process — Rabbit curates the gallery manually

@@ -191,7 +191,7 @@ async def generate_one(client: httpx.AsyncClient, base_url: str, asset: dict, dr
     out_path = OUT_DIR / asset["out"]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(str(out_path), "PNG", optimize=True)
-    print(f"  saved → {out_path}")
+    print(f"  saved -> {out_path}")
 
 
 async def main() -> None:
@@ -224,7 +224,7 @@ async def main() -> None:
             img = Image.open(str(src))
             img = img.resize((192, 192), Image.LANCZOS)
             img.save(str(dst), "PNG", optimize=True)
-            print(f"\n[icon-192]  resized from icon-512 → {dst}")
+            print(f"\n[icon-192]  resized from icon-512 -> {dst}")
 
     print("\nDone.")
 

@@ -4,7 +4,7 @@ Answers two questions: **(1) does the emulator match the real R1 spec closely en
 emulator" ≈ "works on device"?** and **(2) how do we make full use of every component of the device?**
 
 The emulator mocks the decompiled-APK bridge contract (`docs/KNOWLEDGEBASE/BRIDGE-SCHEMAS.md`,
-`RABBITOS-2.1-INTERNALS.md`, `r1-platform/COMMUNITY-TIPS.md`). Where it can't reproduce device behavior,
+`RABBITOS-2.2-INTERNALS.md`, `r1-platform/COMMUNITY-TIPS.md`). Where it can't reproduce device behavior,
 it says so — and where an app does something that passes on desktop but **breaks on device**, the bridge
 now emits a **FIDELITY warning** in the console panel.
 

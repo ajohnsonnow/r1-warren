@@ -148,7 +148,7 @@ function startAccel(callback, { frequencyHz = 60 } = {}) {
       }
     } catch (_) {}
 
-    // FALLBACK: standard devicemotion — confirmed working on R1 hardware (rabbitOS 2.1)
+    // FALLBACK: standard devicemotion — confirmed working on R1 hardware (rabbitOS 2.1, assumed same in 2.2)
     // Fires when creationSensors callback doesn't (hardware-dependent behavior)
     window.addEventListener("devicemotion", (e) => {
       const a = e.acceleration?.x != null ? e.acceleration : e.accelerationIncludingGravity;
@@ -214,6 +214,67 @@ function onFlatChange(onFlat, onLift, { threshold = 2 } = {}) {
   };
   startAccel(handler, { frequencyHz: 5 });
   return () => stopAccel(handler);
+}
+
+// ─── COMPASS (DEVICEORIENTATION) ────────────────────────────────────────────
+// R1 runs Android/Chromium. `deviceorientation` alpha is relative to an
+// arbitrary boot-time reference unless `event.absolute === true`. The
+// `deviceorientationabsolute` event (Chromium WebView, Chrome for Android)
+// guarantees magnetic-north heading and is preferred when available.
+// webkitCompassHeading (iOS) is used as the deviceorientation fallback.
+
+const _compassListeners = new Set();
+let _compassAbsHandler = null;
+let _compassRelHandler = null;
+let _compassHasAbsolute = false;
+
+/**
+ * Start receiving compass heading updates.
+ * Prefers `deviceorientationabsolute` (guaranteed magnetic north on Android/Chromium)
+ * over `deviceorientation` (may be relative on Android without the absolute event).
+ * @param {(heading: number) => void} callback - heading in degrees [0, 360), 0 = North
+ * @returns {() => void} cleanup function
+ */
+function startCompass(callback) {
+  const isFirst = _compassListeners.size === 0;
+  _compassListeners.add(callback);
+
+  if (isFirst) {
+    _compassAbsHandler = (e) => {
+      if (e.alpha === null || e.alpha === undefined) return;
+      _compassHasAbsolute = true;
+      const h = Number(e.alpha);
+      if (!Number.isNaN(h)) _compassListeners.forEach(fn => fn(h));
+    };
+    window.addEventListener("deviceorientationabsolute", _compassAbsHandler);
+
+    _compassRelHandler = (e) => {
+      if (_compassHasAbsolute) return;
+      const raw = typeof e.webkitCompassHeading === "number" ? e.webkitCompassHeading : e.alpha;
+      if (raw === null || raw === undefined) return;
+      const h = Number(raw);
+      if (!Number.isNaN(h)) _compassListeners.forEach(fn => fn(h));
+    };
+    window.addEventListener("deviceorientation", _compassRelHandler);
+  }
+
+  return () => stopCompass(callback);
+}
+
+/** Remove a compass heading callback (stops hardware when last listener removed) */
+function stopCompass(callback) {
+  _compassListeners.delete(callback);
+  if (_compassListeners.size === 0) {
+    if (_compassAbsHandler) {
+      window.removeEventListener("deviceorientationabsolute", _compassAbsHandler);
+      _compassAbsHandler = null;
+    }
+    if (_compassRelHandler) {
+      window.removeEventListener("deviceorientation", _compassRelHandler);
+      _compassRelHandler = null;
+    }
+    _compassHasAbsolute = false;
+  }
 }
 
 // ─── TTS / LLM ────────────────────────────────────────────────────────────
@@ -499,6 +560,7 @@ if (typeof module !== "undefined" && module.exports) {
     onPTT, offPTT, onScroll, offScroll, onDoublePTT, onSwipe,
     onBackHome, onRotate, exitCreation,
     startAccel, stopAccel, onShake, onTilt, onFlatChange,
+    startCompass, stopCompass,
     sendToLLM, speak,
     storageGet, storageSet, storageDel, storageList,
     secureGet, secureSet,
@@ -512,6 +574,7 @@ if (typeof module !== "undefined" && module.exports) {
     onPTT, offPTT, onScroll, offScroll, onDoublePTT, onSwipe,
     onBackHome, onRotate, exitCreation,
     startAccel, stopAccel, onShake, onTilt, onFlatChange,
+    startCompass, stopCompass,
     sendToLLM, speak,
     storageGet, storageSet, storageDel, storageList,
     secureGet, secureSet,

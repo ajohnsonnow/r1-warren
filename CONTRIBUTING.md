@@ -20,7 +20,7 @@ Thank you for considering a contribution to The Warren — the open library of R
 ## Getting started
 
 ```bash
-git clone https://github.com/r1warren/r1-warren.git
+git clone https://github.com/ajohnsonnow/r1-warren.git
 cd r1-warren
 # Serve the repo over HTTP (Caddy)
 export WARREN_ROOT="$PWD"
