@@ -197,14 +197,69 @@ async function renderCalendar() {
   }
 }
 
+// NOAA sunrise/sunset algorithm — lat/lon default to continental US center
+// Uses geolocation if available; falls back to 39.5°N, 98.35°W (Kansas)
+let _lat = 39.5, _lon = -98.35;
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    pos => { _lat = pos.coords.latitude; _lon = pos.coords.longitude; renderCalendar(); },
+    () => {}
+  );
+}
+
+function _solarTime(date, isSunrise) {
+  const lat = _lat, lon = _lon;
+  const rad = Math.PI / 180;
+  const deg = x => x / rad;
+
+  // Julian date
+  const JD = (date.getTime() / 86400000) + 2440587.5;
+  const n = Math.floor(JD - 2451545 + 0.5) + 0.5;
+
+  // Mean solar noon
+  const Jstar = n - lon / 360;
+  // Solar mean anomaly (degrees)
+  const M = (357.5291 + 0.98560028 * Jstar) % 360;
+  // Equation of center
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  // Ecliptic longitude
+  const lam = (M + C + 180 + 102.9372) % 360;
+  // Solar transit
+  const Jtransit = 2451545 + Jstar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
+  // Declination
+  const sinDec = Math.sin(lam * rad) * Math.sin(23.4397 * rad);
+  const cosDec = Math.cos(Math.asin(sinDec));
+  // Hour angle cosine
+  const cosH = (Math.sin(-0.8333 * rad) - Math.sin(lat * rad) * sinDec) / (Math.cos(lat * rad) * cosDec);
+
+  if (cosH < -1 || cosH > 1) return '——'; // midnight sun or polar night
+
+  const H = deg(Math.acos(cosH));
+  const Jrise = Jtransit - H / 360;
+  const Jset  = Jtransit + H / 360;
+  const JD_event = isSunrise ? Jrise : Jset;
+
+  // Convert Julian date to UTC time-of-day
+  const ms = (JD_event - 2440587.5) * 86400000;
+  const t = new Date(ms);
+  let h = t.getUTCHours(), m = t.getUTCMinutes();
+  // Adjust for local timezone offset of the *display* date
+  const offsetMin = date.getTimezoneOffset(); // minutes behind UTC
+  let totalMin = h * 60 + m - offsetMin;
+  totalMin = ((totalMin % 1440) + 1440) % 1440;
+  h = Math.floor(totalMin / 60) % 24;
+  m = totalMin % 60;
+  const ampm = h < 12 ? 'AM' : 'PM';
+  const hh = h % 12 || 12;
+  return `${hh}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
 function calculateSunrise(date) {
-  // Placeholder function for solar calculations
-  return '6:00 AM';
+  return _solarTime(date, true);
 }
 
 function calculateSunset(date) {
-  // Placeholder function for solar calculations
-  return '8:00 PM';
+  return _solarTime(date, false);
 }
 
 window.addEventListener('scrollUp', () => {

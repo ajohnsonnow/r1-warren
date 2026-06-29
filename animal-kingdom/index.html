@@ -81,8 +81,9 @@
   ];
 
   (function(){"use strict";
-    let currentAnimal = '';
-    let currentStatus = '';
+    // 'idle' | 'stt-animal' | 'stt-compare' | 'llm-animal' | 'llm-compare'
+    let pendingState = 'idle';
+    let pendingAnimalName = '';
 
     const animalNameEl = document.getElementById('animal-name');
     const conservationStatusEl = document.getElementById('conservation-status');
@@ -104,8 +105,6 @@
     }
 
     function displayAnimal(name, facts, status) {
-      currentAnimal = name;
-      currentStatus = status;
       animalNameEl.textContent = name.toUpperCase();
       animalFactsEl.textContent = facts;
       conservationStatusEl.innerHTML = '';
@@ -119,14 +118,9 @@
 
     function fetchAnimalInfo(animalName) {
       const prompt = `Provide 3 surprising facts about ${animalName}, its diet, habitat, conservation status, and one unique adaptation. Keep it under 80 words. Format: "FACTS: ... DIET: ... HABITAT: ... STATUS: [Endangered/Vulnerable/Stable] ... UNIQUE: ..."`;
+      pendingAnimalName = animalName;
+      pendingState = 'llm-animal';
       window.creation.sendMessage({ message: prompt, wantsR1Response: false });
-      window.onPluginMessage = (data) => {
-        if (data.type === 'llmResponse') {
-          const status = data.text.includes('Endangered') ? 'Endangered' :
-                        data.text.includes('Vulnerable') ? 'Vulnerable' : 'Stable';
-          displayAnimal(animalName, data.text, status);
-        }
-      };
     }
 
     function browseEndangered() {
@@ -136,22 +130,8 @@
 
     function compareAnimals() {
       speak('Say two animal names separated by and');
+      pendingState = 'stt-compare';
       CreationVoiceHandler.postMessage('start');
-      window.onPluginMessage = (data) => {
-        if (data.type === 'sttEnded' && data.transcript) {
-          const animals = data.transcript.split(' and ');
-          if (animals.length === 2) {
-            const prompt = `Compare ${animals[0]} and ${animals[1]}. Find surprising similarities and differences. Under 100 words.`;
-            window.creation.sendMessage({ message: prompt, wantsR1Response: false });
-            window.onPluginMessage = (innerData) => {
-              if (innerData.type === 'llmResponse') {
-                animalFactsEl.textContent = innerData.text;
-                speak(innerData.text);
-              }
-            };
-          }
-        }
-      };
     }
 
     function init() {
@@ -160,14 +140,44 @@
 
       document.addEventListener('sideClick', () => {
         speak('Say an animal name');
+        pendingState = 'stt-animal';
         CreationVoiceHandler.postMessage('start');
       });
 
-      window.onPluginMessage = (data) => {
-        if (data.type === 'sttEnded' && data.transcript) {
-          const animal = data.transcript.trim().split(' ')[0];
+      function handleStt(transcript) {
+        if (pendingState === 'stt-animal') {
+          const animal = transcript.trim().split(' ')[0];
           if (animal) fetchAnimalInfo(animal);
+          else pendingState = 'idle';
+        } else if (pendingState === 'stt-compare') {
+          const animals = transcript.split(' and ');
+          if (animals.length === 2) {
+            const prompt = `Compare ${animals[0]} and ${animals[1]}. Find surprising similarities and differences. Under 100 words.`;
+            pendingState = 'llm-compare';
+            window.creation.sendMessage({ message: prompt, wantsR1Response: false });
+          } else {
+            pendingState = 'idle';
+          }
         }
+      }
+
+      function handleLlm(text) {
+        if (pendingState === 'llm-animal') {
+          let status = 'Stable';
+          if (text.includes('Endangered')) status = 'Endangered';
+          else if (text.includes('Vulnerable')) status = 'Vulnerable';
+          pendingState = 'idle';
+          displayAnimal(pendingAnimalName, text, status);
+        } else if (pendingState === 'llm-compare') {
+          pendingState = 'idle';
+          animalFactsEl.textContent = text;
+          speak(text);
+        }
+      }
+
+      window.onPluginMessage = (data) => {
+        if (data.type === 'sttEnded' && data.transcript) handleStt(data.transcript);
+        else if (data.type === 'llmResponse') handleLlm(data.text || data.response || '');
       };
 
       document.addEventListener('scrollDown', browseEndangered);

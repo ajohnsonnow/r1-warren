@@ -4,11 +4,11 @@ Audited **987** Creations end-to-end (emulator operability + per-app functional 
 
 ## Headline
 
-- **SHIP (public-ready, no extra infra): 538 (54.5%)**
-- SHIP-INFRA (code-complete, needs the unshipped backend): 204 (20.7%)
+- **SHIP (public-ready, no extra infra): 595 (60.3%)**
+- SHIP-INFRA (code-complete, needs the unshipped backend): 219 (22.2%)
 - DEVICE-ONLY (works, but value is AI/sensor output verifiable only on hardware): 0 (0.0%)
-- FIX (real defect — see backlog): 242 (24.5%)
-- DEAD (does not boot/render): 3 (0.3%)
+- FIX (real defect — see backlog): 172 (17.4%)
+- DEAD (does not boot/render): 1 (0.1%)
 
 ## What "ready for production" means here
 
@@ -17,6 +17,6 @@ Only **SHIP** apps are ready for a public user with no additional infrastructure
 ## Audit value-add
 
 - Coverage: 987/987 apps (previous report covered 670).
-- Emulator "dead input" flags reclassified as false positives: **808** (genuinely dead: 236).
-- Auto-fixable defects identified: 289.
+- Emulator "dead input" flags reclassified as false positives: **901** (genuinely dead: 184).
+- Auto-fixable defects identified: 302.
 - Live LLM round-trip confirmed against a real local model on **211** apps (response rendered: 198); other LLM apps inconclusive via the generic trigger — wiring graded per-app in Phase B; answer quality is device-only.

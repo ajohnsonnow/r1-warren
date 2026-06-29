@@ -237,7 +237,16 @@ const S = {
   frequency: 4,
   years: 10,
   interestType: 'compound',
+  activeField: 0,
 };
+
+// Fields the user can scroll-adjust: [key, label, min, max, step]
+const FIELDS = [
+  ['principal', 'Principal',  100, 1000000, 100],
+  ['rate',      'Rate',       0.5, 50,      0.5],
+  ['frequency', 'Frequency',  1,   365,     1  ],
+  ['years',     'Years',      1,   50,      1  ],
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -260,6 +269,11 @@ function updateDisplay() {
   $('rate').textContent = `${S.rate.toFixed(2)}%`;
   $('frequency').textContent = S.frequency;
   $('years').textContent = S.years;
+  // Highlight the active field
+  FIELDS.forEach(([key], i) => {
+    const el = $(key);
+    if (el) el.style.color = (i === S.activeField) ? '#c8705a' : '#f0f4ff';
+  });
   drawGrowthCurve();
   $('interest-type').textContent = S.interestType.charAt(0).toUpperCase() + S.interestType.slice(1);
 }
@@ -326,22 +340,49 @@ async function loadState() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('inputs');
-    speak('Input principal, rate, frequency, and years.');
+    S.activeField = 0;
+    updateDisplay();
+    speak(`Adjusting ${FIELDS[0][1]}. Scroll to change value.`);
   } else if (S.screen === 'inputs') {
-    const futureValue = calculateFutureValue();
-    speak(`Future value is $${futureValue.toFixed(2)}.`);
+    // Cycle to next field; on last field compute result
+    if (S.activeField < FIELDS.length - 1) {
+      S.activeField++;
+      updateDisplay();
+      const [, label] = FIELDS[S.activeField];
+      speak(`Adjusting ${label}.`);
+    } else {
+      const futureValue = calculateFutureValue();
+      speak(`Future value is $${futureValue.toFixed(2)}.`);
+    }
   }
 });
 
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'inputs') {
-    S.interestType = S.interestType === 'compound' ? 'simple' : 'compound';
+    const [key, , min, , step] = FIELDS[S.activeField];
+    S[key] = Math.max(min, Number.parseFloat((S[key] - step).toFixed(10)));
     updateDisplay();
-    speak(S.interestType + ' interest selected.');
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'inputs') {
+    const [key, , , max, step] = FIELDS[S.activeField];
+    S[key] = Math.min(max, Number.parseFloat((S[key] + step).toFixed(10)));
+    updateDisplay();
   }
 });
 
 window.addEventListener('longPressStart', async () => {
+  if (S.screen === 'inputs') {
+    // Toggle interest type and save
+    S.interestType = S.interestType === 'compound' ? 'simple' : 'compound';
+    updateDisplay();
+    speak(S.interestType + ' interest. Hold to save.');
+  }
+});
+
+window.addEventListener('longPressEnd', async () => {
   if (S.screen === 'inputs') {
     await saveState();
     speak('Settings saved.');

@@ -207,6 +207,194 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
+// NOAA solar position algorithm (Spencer/Iqbal approximation)
+// Returns {elevation, azimuth} in degrees for a given Date and lat/lon.
+function solarPosition(date, lat, lon) {
+  const rad = Math.PI / 180;
+  const deg = 180 / Math.PI;
+
+  // Julian day
+  const JD = date.getTime() / 86400000 + 2440587.5;
+  const n = JD - 2451545; // days since J2000.0
+
+  // Mean longitude and mean anomaly (degrees)
+  const L0 = (280.46646 + 36000.76983 * (n / 36525)) % 360;
+  const M = (357.52911 + 35999.05029 * (n / 36525) - 0.0001537 * Math.pow(n / 36525, 2)) % 360;
+  const Mrad = M * rad;
+
+  // Equation of center
+  const C = (1.914602 - 0.004817 * (n / 36525) - 0.000014 * Math.pow(n / 36525, 2)) * Math.sin(Mrad)
+           + (0.019993 - 0.000101 * (n / 36525)) * Math.sin(2 * Mrad)
+           + 0.000289 * Math.sin(3 * Mrad);
+
+  // Sun's true longitude and apparent longitude
+  const sunLon = L0 + C;
+  const omega = 125.04 - 1934.136 * (n / 36525);
+  const lambda = (sunLon - 0.00569 - 0.00478 * Math.sin(omega * rad)) * rad;
+
+  // Obliquity of ecliptic
+  const epsilon = (23.439291111 - 0.013004167 * (n / 36525)) * rad;
+
+  // Right ascension and declination
+  const sinDec = Math.sin(epsilon) * Math.sin(lambda);
+  const decl = Math.asin(sinDec); // radians
+
+  // Equation of time (minutes)
+  const y = Math.tan(epsilon / 2) ** 2;
+  const L0rad = L0 * rad;
+  const Mrad2 = M * rad;
+  const eot = 4 * deg * (y * Math.sin(2 * L0rad)
+    - 2 * 0.016708634 * Math.sin(Mrad2)
+    + 4 * 0.016708634 * y * Math.sin(Mrad2) * Math.cos(2 * L0rad)
+    - 0.5 * y * y * Math.sin(4 * L0rad)
+    - 1.25 * 0.016708634 * 0.016708634 * Math.sin(2 * Mrad2));
+
+  // True solar time (minutes)
+  const utcMin = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
+  const tst = utcMin + eot + 4 * lon; // lon in degrees east
+
+  // Hour angle (degrees): 0 at solar noon, negative in AM
+  const ha = (tst / 4) - 180;
+  const haRad = ha * rad;
+  const latRad = lat * rad;
+
+  // Solar elevation
+  const sinElev = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad);
+  const elevation = Math.asin(sinElev) * deg;
+
+  // Solar azimuth (degrees, 0=N, 90=E, 180=S, 270=W)
+  let cosAz = (Math.sin(latRad) * sinElev - Math.sin(decl)) / (Math.cos(latRad) * Math.cos(Math.asin(sinElev)));
+  cosAz = Math.max(-1, Math.min(1, cosAz));
+  let azimuth = Math.acos(cosAz) * deg;
+  if (ha > 0) azimuth = 360 - azimuth;
+
+  return { elevation: Math.round(elevation * 10) / 10, azimuth: Math.round(azimuth * 10) / 10 };
+}
+
+// Compute hourly sun positions for today at the given lat/lon (returns 25-point array)
+function calculateSunPath(date, lat, lon) {
+  const points = [];
+  const base = new Date(date);
+  base.setUTCHours(0, 0, 0, 0);
+  for (let h = 0; h <= 24; h++) {
+    const t = new Date(base.getTime() + h * 3600000);
+    points.push(solarPosition(t, lat, lon));
+  }
+  return points;
+}
+
+function getCurrentAngles(date, lat, lon) {
+  return solarPosition(date, lat, lon);
+}
+
+function drawSunPath(ctx, canvas, sunPath, currentAngles) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Sky gradient background
+  const grad = ctx.createLinearGradient(0, 0, 0, h * 0.75);
+  grad.addColorStop(0, '#0a0d1a');
+  grad.addColorStop(1, '#1a1008');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h * 0.75);
+
+  // Horizon line
+  const horizonY = h * 0.65;
+  ctx.strokeStyle = '#2a3020';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(w, horizonY);
+  ctx.stroke();
+
+  // Ground fill
+  ctx.fillStyle = '#0d1208';
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+
+  // Map azimuth [0-360] to x, elevation [0-90] to y above horizon
+  const maxElev = 90;
+  const pathAbove = sunPath.filter(p => p.elevation >= 0);
+  if (pathAbove.length < 2) {
+    ctx.fillStyle = '#85757a';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('Sun below horizon all day', w / 2, horizonY - 12);
+    return;
+  }
+
+  const toX = (az) => (az / 360) * w;
+  const toY = (elev) => horizonY - (Math.max(0, elev) / maxElev) * horizonY * 0.92;
+
+  // Draw arc path through above-horizon points
+  ctx.beginPath();
+  ctx.strokeStyle = '#c8705a';
+  ctx.lineWidth = 1.5;
+  let first = true;
+  for (const p of sunPath) {
+    if (p.elevation < -5) { first = true; continue; }
+    const x = toX(p.azimuth);
+    const y = toY(p.elevation);
+    if (first) { ctx.moveTo(x, y); first = false; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Draw current sun position
+  if (currentAngles.elevation >= -5) {
+    const cx = toX(currentAngles.azimuth);
+    const cy = toY(currentAngles.elevation);
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 10);
+    glow.addColorStop(0, 'rgba(255,220,80,0.9)');
+    glow.addColorStop(1, 'rgba(255,160,40,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe050';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cardinal labels
+  ctx.fillStyle = '#55504a';
+  ctx.font = '8px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', toX(0), horizonY + 10);
+  ctx.fillText('E', toX(90), horizonY + 10);
+  ctx.fillText('S', toX(180), horizonY + 10);
+  ctx.fillText('W', toX(270), horizonY + 10);
+}
+
+function updateAngleDisplay(elevation, azimuth) {
+  $('sun-elevation').textContent = `Elevation: ${elevation}°`;
+  $('sun-azimuth').textContent = `Azimuth: ${azimuth}°`;
+}
+
+// Cached location to avoid repeated geolocation prompts
+let cachedLat = null;
+let cachedLon = null;
+
+async function getLocation() {
+  if (cachedLat !== null) return { lat: cachedLat, lon: cachedLon };
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      resolve({ lat: 40.7128, lon: -74.006 }); // NYC fallback
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        cachedLat = pos.coords.latitude;
+        cachedLon = pos.coords.longitude;
+        resolve({ lat: cachedLat, lon: cachedLon });
+      },
+      () => resolve({ lat: 40.7128, lon: -74.006 }), // fallback on deny
+      { timeout: 5000, maximumAge: 60000 }
+    );
+  });
+}
+
 async function loadSunData() {
   const now = new Date();
   const canvas = $('sun-canvas');
@@ -214,40 +402,13 @@ async function loadSunData() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
-  const sunPath = calculateSunPath(now);
-  drawSunPath(ctx, canvas, sunPath);
+  updateAngleDisplay('…', '…');
 
-  const currentAngles = getCurrentAngles(now, sunPath);
+  const { lat, lon } = await getLocation();
+  const sunPath = calculateSunPath(now, lat, lon);
+  const currentAngles = getCurrentAngles(now, lat, lon);
+  drawSunPath(ctx, canvas, sunPath, currentAngles);
   updateAngleDisplay(currentAngles.elevation, currentAngles.azimuth);
-}
-
-function calculateSunPath(date) {
-  // Placeholder for actual solar calculation logic
-  return { elevation: [0, 15, 30, 45, 60, 75, 90], azimuth: [0, 90, 180, 270, 360] };
-}
-
-function drawSunPath(ctx, canvas, sunPath) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const centerX = canvas.width / 2;
-  const centerY = canvas.height / 2;
-  const radius = Math.min(centerX, centerY);
-
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = '#639922';
-  ctx.stroke();
-
-  // Placeholder for drawing actual sun path
-}
-
-function getCurrentAngles(date, sunPath) {
-  // Placeholder for actual angle calculation logic
-  return { elevation: 45, azimuth: 180 };
-}
-
-function updateAngleDisplay(elevation, azimuth) {
-  $('sun-elevation').textContent = `Elevation: ${elevation}°`;
-  $('sun-azimuth').textContent = `Azimuth: ${azimuth}°`;
 }
 
 window.addEventListener('sideClick', () => {

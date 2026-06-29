@@ -206,7 +206,7 @@ html, body {
     <div id="home-icon">🎂</div>
     <div id="home-title">Age in Months</div>
     <div id="home-subtitle">
-      Scroll to select birth date.
+      Press PTT and say your birth date.
       See age, zodiac sign, and next birthday countdown.
     </div>
   </div>
@@ -359,11 +359,11 @@ async function loadBirthDate() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('age');
-    speak('Select your birth date.');
-    startDatePicker();
+    speak('Say your birth date.');
+    startSTT();
   } else if (S.screen === 'age') {
-    speak('Select your birth date.');
-    startDatePicker();
+    speak('Say your birth date.');
+    startSTT();
   }
 });
 
@@ -403,17 +403,19 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
-function startDatePicker() {
-  try { CreationDatePickerHandler.postMessage('start'); } catch (_) {}
+function startSTT() {
+  try { CreationVoiceHandler.postMessage('start'); } catch { /* bridge absent in emulator */ }
 }
 
-function stopDatePicker() {
-  try { CreationDatePickerHandler.postMessage('stop'); } catch (_) {}
-}
-
-window.onPluginMessage = function(data) {
-  if (data && data.type === 'dateSelected') {
-    S.birthDate = data.date;
+globalThis.onPluginMessage = function(data) {
+  if (data && data.type === 'sttEnded') {
+    const transcript = (data.transcript || '').trim();
+    if (!transcript) { speak('I did not catch the date. Try again.'); return; }
+    const parsed = new Date(transcript);
+    if (Number.isNaN(parsed.getTime()) || parsed > new Date()) {
+      speak('Invalid date. Say a past date like January 1 1990.'); return;
+    }
+    S.birthDate = parsed.toISOString().split('T')[0];
     updateDisplay();
     saveBirthDate();
     speak(`Birth date set to ${S.birthDate}`);

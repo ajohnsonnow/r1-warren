@@ -51,19 +51,24 @@ const R1StatsConfig = {
     chronotype: 'unknown'
   };
 
+  let sttStep = null; // 'hours' | 'quality'
+  let pendingHours = 0;
+
   function init() {
     window.onPluginMessage = function(msg) {
-      if (msg && msg.type === 'sideClick') {
-        recordSleep();
-      } else if (msg && msg.type === 'doubleSideClick') {
-        analyzeTrends();
+      if (msg && msg.type === 'sttEnded') {
+        handleSttResult(msg.transcript || '');
       }
     };
 
-    R1.storageGet('sleep-history', function(history) {
-      if (history && typeof history === 'string') {
+    globalThis.addEventListener('sideClick', recordSleep);
+    globalThis.addEventListener('doubleSideClick', analyzeTrends);
+
+    R1.storageGet('sleep-history').then(function(history) {
+      if (history) {
         try {
-          state.sleepData = JSON.parse(history).slice(-30);
+          var parsed = Array.isArray(history) ? history : JSON.parse(history);
+          state.sleepData = parsed.slice(-30);
           if (state.sleepData.length > 0) {
             state.lastSleepHours = state.sleepData[state.sleepData.length - 1].hours;
             state.lastQuality = state.sleepData[state.sleepData.length - 1].quality || 0;
@@ -76,31 +81,43 @@ const R1StatsConfig = {
   }
 
   function recordSleep() {
-    speak('How many hours did you sleep? Say the number.');
+    if (sttStep !== null) return;
+    sttStep = 'hours';
+    R1.speak('How many hours did you sleep?');
+    setTimeout(function() { CreationVoiceHandler.postMessage('start'); }, 800);
+  }
 
-    setTimeout(function() {
-      speak('Rate your sleep quality from 1 to 10.');
-
-      setTimeout(function() {
-        const entry = {
-          date: new Date().toISOString(),
-          hours: 7,
-          quality: 7,
-          wakeTime: new Date().getHours()
-        };
-
-        state.sleepData.push(entry);
-        state.lastSleepHours = 7;
-        state.lastQuality = 7;
-
-        R1.storageSet('sleep-history', JSON.stringify(state.sleepData));
-        calculateDebt();
-        render();
-
-        speak('Sleep logged: 7 hours at quality 7.');
-        R1.blinkLED('#9966ff', 200);
-      }, 2000);
-    }, 2000);
+  function handleSttResult(transcript) {
+    if (sttStep === 'hours') {
+      var hoursMatch = transcript.match(/(\d+(?:\.\d+)?)/);
+      if (!hoursMatch) {
+        sttStep = null;
+        R1.speak('Could not understand. Side click to try again.');
+        return;
+      }
+      pendingHours = Math.min(Math.max(Number.parseFloat(hoursMatch[1]), 0), 24);
+      sttStep = 'quality';
+      R1.speak('Rate your sleep quality, 1 to 10.');
+      setTimeout(function() { CreationVoiceHandler.postMessage('start'); }, 800);
+    } else if (sttStep === 'quality') {
+      var qualityMatch = transcript.match(/(\d+(?:\.\d+)?)/);
+      var quality = qualityMatch ? Math.min(Math.max(Math.round(Number.parseFloat(qualityMatch[1])), 1), 10) : 5;
+      sttStep = null;
+      var entry = {
+        date: new Date().toISOString(),
+        hours: pendingHours,
+        quality: quality,
+        wakeTime: new Date().getHours()
+      };
+      state.sleepData.push(entry);
+      state.lastSleepHours = pendingHours;
+      state.lastQuality = quality;
+      R1.storageSet('sleep-history', state.sleepData);
+      calculateDebt();
+      render();
+      R1.speak('Sleep logged: ' + pendingHours + ' hours, quality ' + quality + '.');
+      R1.blinkLED('teal', { pulseMs: 400 });
+    }
   }
 
   function calculateDebt() {

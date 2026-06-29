@@ -228,9 +228,13 @@ html, body {
 
 window.R1StatsConfig = { appName: 'Logic Gates', appIcon: '⚙️' };
 
+const GATES = ['AND', 'OR', 'NOT'];
+
 const S = {
   screen: 'home',
   input: 0,
+  input2: 0,
+  gate: 0, // index into GATES
   output: 0,
 };
 
@@ -250,14 +254,32 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
+function computeOutput() {
+  const g = GATES[S.gate];
+  if (g === 'AND') return S.input & S.input2;
+  if (g === 'OR')  return S.input | S.input2;
+  return S.input ^ 1; // NOT
+}
+
 function updateDisplay() {
-  $('input-display').textContent = S.input;
+  const g = GATES[S.gate];
+  $('gates-badge').textContent = g;
+  if (g === 'NOT') {
+    $('input-label').textContent = 'Input A';
+    $('input-display').textContent = S.input;
+  } else {
+    $('input-label').textContent = `A=${S.input}  B=${S.input2}`;
+    $('input-display').textContent = '';
+  }
   $('output-display').textContent = S.output;
+  $('gates-hint').textContent = g === 'NOT'
+    ? 'scroll=A  PTT=compute  hold=cycle gate'
+    : 'scroll=A  hold-end=B  PTT=compute  hold=gate';
 }
 
 async function saveState() {
   try {
-    await R1.storageSet('logic_gates_state', { input: S.input, output: S.output });
+    await R1.storageSet('logic_gates_state', { input: S.input, input2: S.input2, gate: S.gate });
   } catch (_) {}
 }
 
@@ -265,87 +287,144 @@ async function loadState() {
   try {
     const state = await R1.storageGet('logic_gates_state');
     if (state) {
-      S.input = state.input || 0;
-      S.output = state.output || 0;
+      S.input  = state.input  || 0;
+      S.input2 = state.input2 || 0;
+      S.gate   = state.gate   || 0;
+      S.output = computeOutput();
       updateDisplay();
     }
   } catch (_) {}
 }
 
-function drawGates(ctx, input) {
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.fillStyle = '#3a4050';
-  ctx.font = '16px sans-serif';
+function drawGates(ctx) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
 
-  const gateSize = 20;
-  const gateSpacing = 40;
-  const startX = (ctx.canvas.width - gateSize) / 2;
+  const g = GATES[S.gate];
+  const cx = w / 2;
+  const cy = h / 2;
 
-  // AND Gate
-  ctx.beginPath();
-  ctx.moveTo(startX, gateSpacing);
-  ctx.lineTo(startX + gateSize, gateSpacing);
-  ctx.lineTo(startX + gateSize / 2, gateSpacing + gateSize);
-  ctx.closePath();
-  ctx.fill();
+  // Draw selected gate shape
+  ctx.strokeStyle = '#639922';
+  ctx.lineWidth = 2;
+  ctx.fillStyle = '#0d0608';
 
-  // OR Gate
-  ctx.beginPath();
-  ctx.moveTo(startX, gateSpacing * 3);
-  ctx.lineTo(startX + gateSize, gateSpacing * 3);
-  ctx.quadraticCurveTo(startX + gateSize / 2, gateSpacing * 3 - gateSize / 2, startX, gateSpacing * 3);
-  ctx.closePath();
-  ctx.fill();
+  if (g === 'AND') {
+    // AND: rectangle with rounded right side
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, cy - 25);
+    ctx.lineTo(cx + 5,  cy - 25);
+    ctx.arc(cx + 5, cy, 25, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(cx - 30, cy + 25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (g === 'OR') {
+    // OR: curved shield shape
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, cy - 25);
+    ctx.quadraticCurveTo(cx - 10, cy - 25, cx + 30, cy);
+    ctx.quadraticCurveTo(cx - 10, cy + 25, cx - 30, cy + 25);
+    ctx.quadraticCurveTo(cx - 15, cy, cx - 30, cy - 25);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // NOT: triangle + bubble
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, cy - 25);
+    ctx.lineTo(cx - 30, cy + 25);
+    ctx.lineTo(cx + 22, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 27, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
-  // NOT Gate
-  ctx.beginPath();
-  ctx.moveTo(startX, gateSpacing * 5);
-  ctx.lineTo(startX + gateSize, gateSpacing * 5);
-  ctx.arcTo(startX + gateSize, gateSpacing * 5 - gateSize / 2, startX, gateSpacing * 5 - gateSize / 2, gateSize / 2);
-  ctx.closePath();
-  ctx.fill();
+  // Gate label
+  ctx.fillStyle = '#639922';
+  ctx.font = 'bold 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText(g, cx, cy + 50);
 
-  // Input
-  ctx.fillText(input ? '1' : '0', startX + gateSize / 2, gateSpacing - 4);
+  // Input wires and labels
+  ctx.fillStyle = '#6a7a9a';
+  ctx.font = '10px system-ui';
+  if (g === 'NOT') {
+    ctx.fillText(`A=${S.input}`, cx, cy - 38);
+  } else {
+    ctx.fillText(`A=${S.input}`, cx - 15, cy - 38);
+    ctx.fillText(`B=${S.input2}`, cx + 15, cy - 38);
+  }
 
   // Output
-  const output = input;
-  ctx.fillText(output ? '1' : '0', startX + gateSize / 2, gateSpacing * 7 - 4);
+  ctx.fillStyle = S.output ? '#6ea8fe' : '#7f7479';
+  ctx.font = 'bold 13px system-ui';
+  ctx.fillText(`→ ${S.output}`, cx, cy + 68);
 }
 
+function redraw() {
+  drawGates($('gates-canvas').getContext('2d'));
+}
+
+// sideClick = PTT short press: on home → navigate; on gates → compute output
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('gates');
-    speak('Set input and test logic gates.');
+    speak('Scroll to set input A. Hold to cycle gate. Press again to compute.');
   } else if (S.screen === 'gates') {
-    speak('Set input and test logic gates.');
+    S.output = computeOutput();
+    updateDisplay();
+    redraw();
+    const g = GATES[S.gate];
+    const label = g === 'NOT'
+      ? `NOT ${S.input} equals ${S.output}`
+      : `${S.input} ${g} ${S.input2} equals ${S.output}`;
+    speak(label);
+    saveState();
   }
 });
 
+// scrollUp/Down → toggle input A (0 or 1)
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'gates') {
-    S.input = Math.max(0, S.input - 1);
+    S.input = S.input === 1 ? 0 : 1;
     updateDisplay();
-    drawGates($('gates-canvas').getContext('2d'), S.input);
-    speak(S.input ? 'Input is one' : 'Input is zero');
+    redraw();
+    speak(`A is ${S.input}`);
   }
 });
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'gates') {
-    S.input = Math.min(1, S.input + 1);
+    S.input = S.input === 0 ? 1 : 0;
     updateDisplay();
-    drawGates($('gates-canvas').getContext('2d'), S.input);
-    speak(S.input ? 'Input is one' : 'Input is zero');
+    redraw();
+    speak(`A is ${S.input}`);
   }
 });
 
+// longPressStart → cycle gate (AND → OR → NOT → AND)
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'gates') {
-    S.input = 0;
+    S.gate = (S.gate + 1) % GATES.length;
+    S.output = computeOutput();
     updateDisplay();
-    drawGates($('gates-canvas').getContext('2d'), S.input);
-    speak('Input cleared');
+    redraw();
+    speak(`Gate: ${GATES[S.gate]}`);
+  }
+});
+
+// longPressEnd → toggle input B (AND/OR only)
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'gates' && GATES[S.gate] !== 'NOT') {
+    S.input2 = S.input2 === 0 ? 1 : 0;
+    updateDisplay();
+    redraw();
+    speak(`B is ${S.input2}`);
   }
 });
 
@@ -355,7 +434,7 @@ function init() {
   canvas.width = 240;
   canvas.height = 282;
 
-  drawGates(ctx, S.input);
+  drawGates(ctx);
 
   loadState();
 }

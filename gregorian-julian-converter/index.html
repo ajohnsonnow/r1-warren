@@ -281,24 +281,85 @@ function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+// Parse a YYYY-MM-DD string (or spoken "2024 3 15") into [y, m, d]; null if invalid.
+function parseDate(dateStr) {
+  const nums = (dateStr || '').match(/\d+/g);
+  if (!nums || nums.length < 3) return null;
+  const y = Number.parseInt(nums[0], 10);
+  const m = Number.parseInt(nums[1], 10);
+  const d = Number.parseInt(nums[2], 10);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return [y, m, d];
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+// Gregorian calendar date -> Julian Day Number (Fliegel-Van Flandern).
+function gregorianToJDN(y, m, d) {
+  const a = Math.floor((14 - m) / 12);
+  const yy = y + 4800 - a;
+  const mm = m + 12 * a - 3;
+  return d + Math.floor((153 * mm + 2) / 5) + 365 * yy
+    + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
+}
+
+// Julian calendar date -> Julian Day Number.
+function julianToJDN(y, m, d) {
+  const a = Math.floor((14 - m) / 12);
+  const yy = y + 4800 - a;
+  const mm = m + 12 * a - 3;
+  return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - 32083;
+}
+
+// Julian Day Number -> Gregorian calendar [y, m, d].
+function jdnToGregorian(jdn) {
+  let a = jdn + 32044;
+  const b = Math.floor((4 * a + 3) / 146097);
+  const c = a - Math.floor(146097 * b / 4);
+  const dd = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor(1461 * dd / 4);
+  const mm = Math.floor((5 * e + 2) / 153);
+  const day = e - Math.floor((153 * mm + 2) / 5) + 1;
+  const month = mm + 3 - 12 * Math.floor(mm / 10);
+  const year = 100 * b + dd - 4800 + Math.floor(mm / 10);
+  return [year, month, day];
+}
+
+// Julian Day Number -> Julian calendar [y, m, d].
+function jdnToJulian(jdn) {
+  const c = jdn + 32082;
+  const dd = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor(1461 * dd / 4);
+  const mm = Math.floor((5 * e + 2) / 153);
+  const day = e - Math.floor((153 * mm + 2) / 5) + 1;
+  const month = mm + 3 - 12 * Math.floor(mm / 10);
+  const year = dd - 4800 + Math.floor(mm / 10);
+  return [year, month, day];
+}
+
+// `calendar` is the system the entered date is in; convert to the OTHER system.
 function convertCalendar(dateStr, calendar) {
-  // Placeholder conversion logic
+  const parsed = parseDate(dateStr);
+  if (!parsed) return '';
+  const [y, m, d] = parsed;
   if (calendar === 'gregorian') {
-    return toJulian(dateStr); // Example: Convert Gregorian to Julian
+    return toJulian(y, m, d);
   } else if (calendar === 'julian') {
-    return toGregorian(dateStr); // Example: Convert Julian to Gregorian
+    return toGregorian(y, m, d);
   }
-  return dateStr; // Default, no conversion
+  return dateStr;
 }
 
-function toJulian(gregorianDate) {
-  // Placeholder function for converting Gregorian to Julian
-  return gregorianDate; // Replace with actual conversion logic
+function toJulian(y, m, d) {
+  const [jy, jm, jd] = jdnToJulian(gregorianToJDN(y, m, d));
+  return `${jy}-${pad(jm)}-${pad(jd)}`;
 }
 
-function toGregorian(julianDate) {
-  // Placeholder function for converting Julian to Gregorian
-  return julianDate; // Replace with actual conversion logic
+function toGregorian(y, m, d) {
+  const [gy, gm, gd] = jdnToGregorian(julianToJDN(y, m, d));
+  return `${gy}-${pad(gm)}-${pad(gd)}`;
 }
 
 async function saveState() {

@@ -161,7 +161,7 @@ html, body {
     </div>
   </div>
 
-  <div class="hint" id="home-hint">PTT = add new loan</div>
+  <div class="hint" id="home-hint">PTT = view loans</div>
 </div>
 
 <!-- LOANS SCREEN -->
@@ -173,7 +173,7 @@ html, body {
 
   <div id="loans-content"></div>
 
-  <div id="loans-hint">PTT = mark returned · scroll = browse · hold = delete</div>
+  <div id="loans-hint">PTT = returned/add · scroll = browse · hold = delete</div>
 </div>
 
 </body>
@@ -193,6 +193,7 @@ const S = {
   screen: 'home',
   loans: [],
   history: [],
+  currentIndex: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -211,23 +212,36 @@ function speak(text) {
   try { CreationAudioHandler.postMessage({ type: 'speak', text }); } catch (_) {}
 }
 
-function formatDate(date) {
-  return date.toLocaleDateString();
+function toDate(d) {
+  return d instanceof Date ? d : new Date(d);
 }
 
-function calculateDaysOut(date) {
-  const now = new Date();
-  const diffTime = Math.abs(now - date);
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return diffDays;
+function formatDate(d) {
+  return toDate(d).toLocaleDateString();
+}
+
+function calculateDaysOut(d) {
+  const diffTime = Math.abs(Date.now() - toDate(d).getTime());
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
 
 function updateLoansDisplay() {
   const loansContent = $('loans-content');
   loansContent.innerHTML = '';
+  if (S.loans.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'loan-item';
+    empty.textContent = 'No active loans.';
+    loansContent.appendChild(empty);
+    return;
+  }
+  if (S.currentIndex >= S.loans.length) S.currentIndex = S.loans.length - 1;
+  if (S.currentIndex < 0) S.currentIndex = 0;
   S.loans.forEach((loan, index) => {
     const item = document.createElement('div');
     item.className = 'loan-item';
+    item.style.opacity = index === S.currentIndex ? '1' : '0.4';
+    item.style.fontWeight = index === S.currentIndex ? '700' : '400';
     item.textContent = `${loan.borrower} borrowed ${loan.item} on ${formatDate(loan.date)} (${calculateDaysOut(loan.date)} days out)`;
     loansContent.appendChild(item);
   });
@@ -252,8 +266,8 @@ async function loadLoans() {
 }
 
 function checkOverdueItems() {
-  const now = new Date();
-  const overdue = S.loans.filter(loan => (now - loan.date) > (14 * 24 * 60 * 60 * 1000));
+  const now = Date.now();
+  const overdue = S.loans.filter(loan => (now - toDate(loan.date).getTime()) > (14 * 24 * 60 * 60 * 1000));
   if (overdue.length > 0) {
     speak(`You have ${overdue.length} overdue items.`);
     overdue.forEach(loan => {
@@ -265,61 +279,72 @@ function checkOverdueItems() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('loans');
-    speak('Say who borrowed what.');
-    startSTT();
+    updateLoansDisplay();
+    speak('Loans screen. Scroll to browse. Press PTT to add a loan.');
+  } else if (S.screen === 'loans') {
+    if (S.loans.length > 0) {
+      const loan = S.loans[S.currentIndex];
+      S.loans.splice(S.currentIndex, 1);
+      S.history.unshift(loan);
+      if (S.currentIndex >= S.loans.length && S.currentIndex > 0) S.currentIndex--;
+      updateLoansDisplay();
+      speak(`${loan.borrower} returned ${loan.item}.`);
+      saveLoans();
+    } else {
+      speak('Say who borrowed what.');
+      startSTT();
+    }
+  }
+});
+
+window.addEventListener('scrollUp', () => {
+  if (S.screen === 'loans' && S.loans.length > 0) {
+    S.currentIndex = (S.currentIndex - 1 + S.loans.length) % S.loans.length;
+    updateLoansDisplay();
+    const loan = S.loans[S.currentIndex];
+    speak(`${loan.borrower} borrowed ${loan.item}.`);
+  }
+});
+
+window.addEventListener('scrollDown', () => {
+  if (S.screen === 'loans' && S.loans.length > 0) {
+    S.currentIndex = (S.currentIndex + 1) % S.loans.length;
+    updateLoansDisplay();
+    const loan = S.loans[S.currentIndex];
+    speak(`${loan.borrower} borrowed ${loan.item}.`);
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'loans' && S.loans.length > 0) {
+    const loan = S.loans[S.currentIndex];
+    S.loans.splice(S.currentIndex, 1);
+    if (S.currentIndex >= S.loans.length && S.currentIndex > 0) S.currentIndex--;
+    updateLoansDisplay();
+    speak(`${loan.borrower}'s ${loan.item} deleted.`);
+    saveLoans();
   } else if (S.screen === 'loans') {
     speak('Say who borrowed what.');
     startSTT();
   }
 });
 
-window.addEventListener('scrollUp', () => {
-  if (S.screen === 'loans' && S.loans.length > 0) {
-    const selectedLoan = S.loans.shift();
-    S.history.unshift(selectedLoan);
-    updateLoansDisplay();
-    speak(`${selectedLoan.borrower} returned ${selectedLoan.item}.`);
-    saveLoans();
-  }
-});
-
-window.addEventListener('scrollDown', () => {
-  if (S.screen === 'loans' && S.loans.length > 0) {
-    const selectedLoan = S.loans.shift();
-    S.history.unshift(selectedLoan);
-    updateLoansDisplay();
-    speak(`${selectedLoan.borrower} returned ${selectedLoan.item}.`);
-    saveLoans();
-  }
-});
-
-window.addEventListener('longPressStart', () => {
-  if (S.screen === 'loans' && S.loans.length > 0) {
-    const selectedLoan = S.loans.shift();
-    updateLoansDisplay();
-    speak(`${selectedLoan.borrower}'s ${selectedLoan.item} deleted.`);
-    saveLoans();
-  }
-});
-
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
-    const transcript = (data.transcript || '').trim().toLowerCase();
+    const transcript = (data.transcript || '').trim();
     if (S.screen === 'loans' && transcript) {
-      const match = transcript.match(/who borrowed what/);
-      if (match) {
-        speak('Please say the borrower and item.');
-        startSTT();
+      const parts = transcript.split(/\s+borrowed\s+/i);
+      if (parts.length >= 2) {
+        const borrower = parts[0].trim();
+        const item = parts.slice(1).join(' borrowed ').trim();
+        S.loans.push({ borrower, item, date: new Date().toISOString() });
+        S.currentIndex = S.loans.length - 1;
+        updateLoansDisplay();
+        saveLoans();
+        speak(`${borrower} borrowed ${item}.`);
       } else {
-        const [borrower, item] = transcript.split(' borrowed ');
-        if (borrower && item) {
-          S.loans.push({ borrower, item, date: new Date() });
-          updateLoansDisplay();
-          saveLoans();
-          speak(`${borrower} borrowed ${item}.`);
-        } else {
-          speak('I did not catch the details. Try again.');
-        }
+        speak('Say a name, borrowed, then the item. Try again.');
+        startSTT();
       }
     }
   }

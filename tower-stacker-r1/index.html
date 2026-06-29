@@ -260,7 +260,7 @@ function drawPlatform(ctx) {
 function drawBlocks(ctx) {
   ctx.fillStyle = '#c0d0f0';
   for (const block of S.blocks) {
-    ctx.fillRect(block.x, block.y, S.blockWidth, S.blockHeight);
+    ctx.fillRect(block.x, block.y, block.w ?? S.blockWidth, S.blockHeight);
   }
 }
 
@@ -273,13 +273,13 @@ function updateCanvas() {
 }
 
 async function startGame() {
-  if (S.gameRunning) return;
   const canvas = $('game-canvas');
   canvas.width = 240;
   canvas.height = Math.round(canvas.clientHeight) || 241;
   S.platformY = canvas.height - 32;
   S.gameRunning = true;
   S.blocks = [];
+  S.blockWidth = 30;
   S.platformX = 120;
   S.score = 0;
   $('score-display').textContent = S.score;
@@ -298,38 +298,69 @@ function swingPlatform() {
 
 async function dropBlock() {
   if (!S.gameRunning) return;
-  const block = {
-    x: S.platformX - S.blockWidth / 2,
-    y: S.platformY - S.blockHeight,
-  };
-  let canDrop = true;
-  for (const b of S.blocks) {
-    if (block.x < b.x + S.blockWidth && block.x + S.blockWidth > b.x &&
-        block.y < b.y + S.blockHeight && block.y + S.blockHeight > b.y) {
-      canDrop = false;
-      break;
-    }
-  }
-  if (canDrop) {
-    S.blocks.push(block);
-    S.score++;
-    $('score-display').textContent = S.score;
-    speak(`Block dropped. Score: ${S.score}`);
-    saveScore();
+
+  // Incoming block aligned to swinging platform
+  const inX = S.platformX - S.blockWidth / 2;
+  const inRight = inX + S.blockWidth;
+
+  // Find what the block lands on: topmost block below or the platform floor
+  let landY;
+  if (S.blocks.length === 0) {
+    // First block lands on platform surface
+    landY = S.platformY - S.blockHeight;
   } else {
-    speak('Cannot drop block here.');
+    // Top of tower is the block with the smallest y (highest on screen)
+    const topBlock = S.blocks[S.blocks.length - 1];
+    landY = topBlock.y - S.blockHeight;
   }
+
+  // Overhang cut: intersect incoming x-span with the block below (or platform)
+  let baseLeft, baseRight;
+  if (S.blocks.length === 0) {
+    baseLeft = S.platformX - S.platformWidth / 2;
+    baseRight = S.platformX + S.platformWidth / 2;
+  } else {
+    const topBlock = S.blocks[S.blocks.length - 1];
+    baseLeft = topBlock.x;
+    baseRight = topBlock.x + (topBlock.w ?? S.blockWidth);
+  }
+
+  const cutLeft = Math.max(inX, baseLeft);
+  const cutRight = Math.min(inRight, baseRight);
+  const cutWidth = cutRight - cutLeft;
+
+  if (cutWidth <= 0) {
+    // Missed entirely — game over
+    S.gameRunning = false;
+    speak(`Missed! Game over. Score: ${S.score}`);
+    led('red');
+    return;
+  }
+
+  if (cutWidth < 4) {
+    // Block so narrow it's a game-over
+    S.gameRunning = false;
+    speak(`Perfect but too narrow. Game over. Score: ${S.score}`);
+    led('red');
+    return;
+  }
+
+  // Add the trimmed block; reuse blockWidth for this block only
+  const newBlock = { x: cutLeft, y: landY, w: cutWidth };
+  S.blocks.push(newBlock);
+  S.blockWidth = cutWidth; // narrow subsequent blocks to match
+  S.score++;
+  $('score-display').textContent = S.score;
+  speak(`Score: ${S.score}`);
+  saveScore();
+  updateCanvas();
 }
 
-async function trimBlocks() {
+function trimBlocks() {
+  // Remove blocks that have scrolled off the top of the canvas (y < 0)
   if (!S.gameRunning) return;
-  const newBlocks = [];
-  for (const block of S.blocks) {
-    if (block.y > 0) {
-      newBlocks.push(block);
-    }
-  }
-  S.blocks = newBlocks;
+  const canvas = $('game-canvas');
+  S.blocks = S.blocks.filter(b => b.y + S.blockHeight > 0 && b.y < canvas.height);
   updateCanvas();
 }
 

@@ -200,6 +200,8 @@ const S = {
   score: 0,
   board: [],
   selected: null,
+  selectedIndex: -1,
+  busy: false,
   cursor: 0,
 };
 
@@ -222,8 +224,11 @@ function speak(text) {
 function createBoard() {
   const emojis = ['😄', '😃', '😊', '😁', '😆', '😠', '😡', '🤬'];
   S.board = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+  S.displayBoard = S.board.slice(); // permanent emoji reference for rendering
   S.cursor = 0;
   S.selected = null;
+  S.selectedIndex = -1;
+  S.busy = false;
   S.score = 0;
   updateBoard();
 }
@@ -231,17 +236,19 @@ function createBoard() {
 function updateBoard() {
   const boardEl = $('#game-board');
   boardEl.innerHTML = '';
-  S.board.forEach((emoji, i) => {
+  S.board.forEach((slot, i) => {
     const card = document.createElement('div');
     card.classList.add('card');
-    if (i === S.cursor && !S.selected) {
+    if (i === S.cursor) {
       card.style.border = '2px solid #639922';
     } else {
       card.style.border = '1px solid #1e1015';
     }
-    if (S.board[i] === S.selected || S.board[i] === null) {
+    // Reveal: matched (slot===null) or currently flipped as first/second selection
+    const isRevealed = slot === null || i === S.selectedIndex || (S.busy && i === S._busySecond);
+    if (isRevealed) {
       card.classList.add('flipped');
-      card.textContent = emoji;
+      card.textContent = S.displayBoard[i];
     }
     card.addEventListener('click', () => flipCard(i));
     boardEl.appendChild(card);
@@ -250,23 +257,43 @@ function updateBoard() {
 }
 
 function flipCard(index) {
-  if (S.selected !== null || index === S.cursor) return;
-  S.board[index] = null;
-  S.selected = S.board[index];
-  updateBoard();
-  setTimeout(() => {
-    const matchIndex = S.board.indexOf(S.selected, index + 1);
-    if (matchIndex !== -1) {
-      S.score++;
-      S.board[matchIndex] = null;
-      speak('Match found!');
-      animateMatch(index, matchIndex);
-    } else {
-      S.board[index] = S.selected;
-      S.selected = null;
-    }
+  // Skip if card already matched (null) or busy comparing
+  if (S.board[index] === null || S.busy) return;
+
+  if (S.selected === null) {
+    // First card: reveal it and store its emoji + index
+    S.selected = S.board[index];
+    S.selectedIndex = index;
     updateBoard();
-  }, 500);
+  } else {
+    // Second card: compare with first
+    if (index === S.selectedIndex) return; // same card tapped twice
+    const secondEmoji = S.board[index];
+    if (secondEmoji === S.selected) {
+      // Match: clear both slots
+      S.score++;
+      const firstIndex = S.selectedIndex;
+      S.board[firstIndex] = null;
+      S.board[index] = null;
+      S.selected = null;
+      S.selectedIndex = -1;
+      speak('Match!');
+      updateBoard();
+      animateMatch(firstIndex, index);
+    } else {
+      // Mismatch: show second card briefly then flip both back
+      S.busy = true;
+      S._busySecond = index;
+      updateBoard();
+      setTimeout(() => {
+        S.selected = null;
+        S.selectedIndex = -1;
+        S._busySecond = -1;
+        S.busy = false;
+        updateBoard();
+      }, 700);
+    }
+  }
 }
 
 function animateMatch(index1, index2) {
@@ -301,8 +328,7 @@ window.addEventListener('sideClick', () => {
     speak('Starting game.');
     createBoard();
   } else if (S.screen === 'game') {
-    speak('Restarting game.');
-    createBoard();
+    flipCard(S.cursor);
   }
 });
 

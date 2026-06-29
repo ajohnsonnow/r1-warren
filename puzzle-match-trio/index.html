@@ -193,6 +193,7 @@ const S = {
   screen: 'home',
   board: [],
   selected: null,
+  firstSel: null, // index of first tile chosen for swap
   score: 0,
 };
 
@@ -225,10 +226,12 @@ function renderBoard() {
   S.board.forEach((tile, index) => {
     const tileEl = document.createElement('div');
     tileEl.classList.add('tile');
-    tileEl.textContent = tile;
+    tileEl.textContent = tile === null ? '' : tile;
     tileEl.dataset.index = index;
-    if (S.selected === index) {
-      tileEl.style.backgroundColor = '#88727a';
+    if (S.firstSel === index) {
+      tileEl.style.backgroundColor = '#c8705a'; // first pick: orange-red
+    } else if (S.selected === index) {
+      tileEl.style.backgroundColor = '#88727a'; // cursor: muted purple
     }
     boardEl.appendChild(tileEl);
   });
@@ -260,30 +263,30 @@ async function loadGame() {
 }
 
 function checkMatches() {
-  let matches = [];
+  let matchSet = new Set();
   const directions = [
     { dx: 1, dy: 0 }, // right
     { dx: 0, dy: 1 }, // down
-    { dx: 1, dy: 1 }, // diagonal down-right
   ];
 
   for (let i = 0; i < S.board.length; i++) {
+    if (S.board[i] === null) continue;
     const [x, y] = [i % 3, Math.floor(i / 3)];
     for (const dir of directions) {
-      let match = [S.board[i]];
+      let indices = [i];
       let [nx, ny] = [x + dir.dx, y + dir.dy];
       while (nx >= 0 && nx < 3 && ny >= 0 && ny < 4 && S.board[nx + ny * 3] === S.board[i]) {
-        match.push(S.board[nx + ny * 3]);
+        indices.push(nx + ny * 3);
         nx += dir.dx;
         ny += dir.dy;
       }
-      if (match.length >= 3) {
-        matches = [...matches, ...match.map((_, idx) => i + idx * dir.dx)];
+      if (indices.length >= 3) {
+        indices.forEach(idx => matchSet.add(idx));
       }
     }
   }
 
-  return matches;
+  return [...matchSet];
 }
 
 function clearMatches(matches) {
@@ -291,18 +294,58 @@ function clearMatches(matches) {
   renderBoard();
 }
 
+function isAdjacent(a, b) {
+  const ax = a % 3, ay = Math.floor(a / 3);
+  const bx = b % 3, by = Math.floor(b / 3);
+  return Math.abs(ax - bx) <= 1 && Math.abs(ay - by) <= 1 && a !== b;
+}
+
+function doSwap(a, b) {
+  const tmp = S.board[a];
+  S.board[a] = S.board[b];
+  S.board[b] = tmp;
+}
+
 async function handleSelection() {
-  if (S.selected !== null) {
-    const matches = checkMatches();
-    if (matches.length > 0) {
-      clearMatches(matches);
-      updateScore(matches.length * 10); // Simple scoring: 10 points per match
-      await saveGame();
-      speak(`Match found! ${matches.length} tiles cleared. Score: ${S.score}`);
-    } else {
-      speak('No match found.');
-    }
-    S.selected = null;
+  if (S.selected === null) return;
+  const cur = S.selected;
+
+  if (S.firstSel === null) {
+    S.firstSel = cur;
+    renderBoard();
+    speak('Tile ' + (cur + 1) + ' selected. Move to swap target then press PTT.');
+    return;
+  }
+
+  if (S.firstSel === cur) {
+    S.firstSel = null;
+    renderBoard();
+    speak('Cancelled.');
+    return;
+  }
+
+  if (!isAdjacent(S.firstSel, cur)) {
+    S.firstSel = cur;
+    renderBoard();
+    speak('Tile ' + (cur + 1) + ' selected. Move to adjacent tile then press PTT.');
+    return;
+  }
+
+  const a = S.firstSel;
+  S.firstSel = null;
+  doSwap(a, cur);
+  renderBoard();
+
+  const matches = checkMatches();
+  if (matches.length > 0) {
+    clearMatches(matches);
+    updateScore(matches.length * 10);
+    await saveGame();
+    speak('Match! ' + matches.length + ' cleared. Score ' + S.score);
+  } else {
+    doSwap(a, cur); // undo — no match formed
+    renderBoard();
+    speak('No match. Try another swap.');
   }
 }
 

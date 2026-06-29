@@ -206,7 +206,8 @@ window.R1StatsConfig = { appName: 'Dart Throw', appIcon: '🎯' };
 const S = {
   screen: 'home',
   score: 501,
-  highScore: 0,
+  highScore: Infinity,
+  listening: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -234,7 +235,7 @@ async function saveHighScore() {
 async function loadHighScore() {
   try {
     const high = await R1.storageGet('dart_high_score');
-    if (high) {
+    if (high != null) {
       S.highScore = high;
     }
   } catch (_) {}
@@ -266,19 +267,26 @@ window.addEventListener('sideClick', () => {
     speak('Tilt to aim, PTT to throw.');
     drawDartboard($('dartboard').getContext('2d'), S.score);
   } else if (S.screen === 'game') {
-    // Reset game
+    if (!S.listening) {
+      S.listening = true;
+      startSTT();
+      speak('Throw!');
+    }
+  }
+});
+
+window.addEventListener('longPressStart', () => {
+  if (S.screen === 'game' && !S.listening) {
     S.score = 501;
     updateDisplay();
     speak('Game reset. Tilt to aim, PTT to throw.');
   }
 });
 
-window.addEventListener('longPressStart', () => {
-  if (S.screen === 'game') {
-    // Reset game
-    S.score = 501;
-    updateDisplay();
-    speak('Game reset. Tilt to aim, PTT to throw.');
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'game' && S.listening) {
+    S.listening = false;
+    stopSTT();
   }
 });
 
@@ -300,6 +308,7 @@ window.addEventListener('scrollDown', () => {
 
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
+    S.listening = false;
     const transcript = (data.transcript || '').trim().toLowerCase();
     if (S.screen === 'game' && transcript) {
       const match = transcript.match(/[\d]+\.?[\d]*/);

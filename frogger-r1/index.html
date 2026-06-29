@@ -206,7 +206,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('gameCanvas');
 const ctx = canvas.getContext('2d');
 canvas.width = 240;
-canvas.height = Math.round(canvas.clientHeight) || 256;
+// Height is set after layout in startGame(); use a safe default for now.
+canvas.height = 256;
 
 let gameRunning = false;
 let gameLoopId = null;
@@ -318,7 +319,7 @@ function isCollision(rect1, rect2) {
 
 function resetFrog() {
   S.frogX = 120;
-  S.frogY = 260;
+  S.frogY = canvas.height - 24;
   S.lives--;
   if (S.lives <= 0) {
     gameRunning = false;
@@ -361,7 +362,50 @@ function gameLoop() {
   gameLoopId = requestAnimationFrame(gameLoop);
 }
 
+function spawnObstacles(level) {
+  // 3 car rows in the road zone (lower half of canvas, above safe zone)
+  const ch = canvas.height;
+  const roadRows = [
+    Math.round(ch * 0.65),
+    Math.round(ch * 0.75),
+    Math.round(ch * 0.85),
+  ];
+  const obstacles = [];
+  roadRows.forEach((rowY, i) => {
+    const numCars = 2 + i;
+    const spacing = Math.round(canvas.width / numCars);
+    for (let j = 0; j < numCars; j++) {
+      obstacles.push({ x: j * spacing, y: rowY, width: 36, height: 18 });
+    }
+  });
+  return obstacles;
+}
+
+function spawnLogs(level) {
+  // 2 log rows in the river zone (upper half of canvas)
+  const ch = canvas.height;
+  const riverRows = [
+    Math.round(ch * 0.25),
+    Math.round(ch * 0.4),
+  ];
+  const logs = [];
+  riverRows.forEach((rowY, i) => {
+    const numLogs = 2 + i;
+    const spacing = Math.round(canvas.width / numLogs);
+    for (let j = 0; j < numLogs; j++) {
+      logs.push({ x: j * spacing, y: rowY, width: 50, height: 16 });
+    }
+  });
+  return logs;
+}
+
 function startGame() {
+  // Measure canvas height after layout resolves (game screen is now visible).
+  showScreen('game');
+  // Re-measure after display:flex kicks in; clientHeight is valid now.
+  const measuredH = canvas.clientHeight;
+  if (measuredH > 0) canvas.height = measuredH;
+
   gameRunning = true;
   S.screen = 'game';
   S.score = 0;
@@ -370,11 +414,10 @@ function startGame() {
   S.carSpeed = 2;
   S.logSpeed = 1;
   S.frogX = 120;
-  S.frogY = 260;
-  S.obstacles = [];
-  S.logs = [];
+  S.frogY = canvas.height - 24;  // one cell up from bottom edge
+  S.obstacles = spawnObstacles(1);
+  S.logs = spawnLogs(1);
   updateScoreBadge();
-  showScreen('game');
   led('green');
   speak('Game started!');
   setTimeout(() => { led('blue'); }, 600);

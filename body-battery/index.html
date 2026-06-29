@@ -11,18 +11,18 @@
     #battery { font-size: 56px; font-weight: bold; margin: 10px 0; }
     canvas { margin: 10px 0; border: 1px solid #444; border-radius: 4px; background: #0a0a0a; }
     .stat { font-size: 12px; margin: 6px 0; }
-    .label { color: #888; font-size: 11px; }
+    .label { color: #aaa; font-size: 11px; }
     .value { font-weight: bold; }
-    .chart-label { font-size: 10px; color: #7b7b7b; margin-top: 8px; }
-    .controls { font-size: 10px; color: #7b7b7b; margin-top: 8px; }
+    .chart-label { font-size: 10px; color: #aaa; margin-top: 8px; }
+    .controls { font-size: 10px; color: #aaa; margin-top: 8px; }
   </style>
 </head>
 <body>
 <script src="../../shared/r1-sdk-helpers.js"></script>
-<script src="r1-stats-engine.js"></script>
-<script src="r1-backend-client.js"></script>
-<script src="r1-tipjar.js"></script>
-<script src="r1-gamification.js"></script>
+<script src="../../shared/r1-stats-engine.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
+<script src="../../shared/r1-tipjar.js"></script>
+<script src="../../shared/r1-gamification.js"></script>
 
 <div id="screen">
   <div style="font-size: 16px; font-weight: bold; margin-bottom: 8px;">Body Battery</div>
@@ -49,58 +49,90 @@ const R1StatsConfig = {
     today: new Date().toDateString()
   };
 
+  // STT capture state: 'idle' | 'rating' | 'context'
+  let captureStage = 'idle';
+  let pendingRating = null;
+
   function init() {
+    // STT transcripts arrive via onPluginMessage; hardware inputs arrive as window events.
     window.onPluginMessage = function(msg) {
-      if (msg && msg.type === 'sideClick') {
-        logEnergy();
-      } else if (msg && msg.type === 'doubleSideClick') {
-        analyzePeaks();
+      if (msg && msg.data && msg.data.type === 'sttEnded') {
+        handleTranscript(msg.data.transcript || '');
       }
     };
 
+    // Single side-click logs energy; double-click analyzes peaks.
+    R1.onDoublePTT(analyzePeaks, logEnergy);
+
     const today = new Date().toDateString();
-    R1.storageGet('battery-' + today, function(data) {
-      if (data && typeof data === 'string') {
-        try {
-          state.readings = JSON.parse(data);
-        } catch (e) {}
+    R1.storageGet('battery-' + today).then(function(data) {
+      if (Array.isArray(data)) {
+        state.readings = data;
       }
       render();
     });
   }
 
+  // Parse a 1-10 rating from a spoken transcript (digits or number words).
+  function parseRating(text) {
+    const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+                    seven: 7, eight: 8, nine: 9, ten: 10 };
+    const lower = String(text).toLowerCase();
+    const digit = lower.match(/\b(10|[1-9])\b/);
+    if (digit) return parseInt(digit[1], 10);
+    for (const w in words) {
+      if (lower.indexOf(w) !== -1) return words[w];
+    }
+    return null;
+  }
+
   function logEnergy() {
+    if (captureStage !== 'idle') return;
+    captureStage = 'rating';
+    pendingRating = null;
     speak('Rate your energy from 1 to 10.');
+    CreationVoiceHandler.postMessage('start');
+  }
 
-    setTimeout(function() {
-      const rating = 5 + Math.floor(Math.random() * 5);
-
+  function handleTranscript(transcript) {
+    if (captureStage === 'rating') {
+      const rating = parseRating(transcript);
+      if (rating === null) {
+        captureStage = 'idle';
+        speak('Sorry, I did not catch a number. Try again.');
+        return;
+      }
+      pendingRating = rating;
+      captureStage = 'context';
       speak('Tell me what happened. Say your context.');
+      CreationVoiceHandler.postMessage('start');
+    } else if (captureStage === 'context') {
+      const context = (transcript || '').trim() || 'No context';
+      saveReading(pendingRating, context);
+      captureStage = 'idle';
+      pendingRating = null;
+    }
+  }
 
-      setTimeout(function() {
-        const contexts = ['After coffee', 'Post-lunch', 'After exercise', 'Evening', 'Morning'];
-        const context = contexts[Math.floor(Math.random() * contexts.length)];
+  function saveReading(rating, context) {
+    const entry = {
+      time: new Date().toLocaleTimeString(),
+      hour: new Date().getHours(),
+      rating: rating,
+      context: context
+    };
 
-        const entry = {
-          time: new Date().toLocaleTimeString(),
-          hour: new Date().getHours(),
-          rating: rating,
-          context: context
-        };
+    state.readings.push(entry);
 
-        state.readings.push(entry);
+    const today = new Date().toDateString();
+    R1.storageSet('battery-' + today, state.readings);
 
-        const today = new Date().toDateString();
-        R1.storageSet('battery-' + today, JSON.stringify(state.readings));
+    const color = rating >= 7 ? 'green' : rating >= 5 ? 'amber' : 'red';
+    R1.blinkLED(color, { count: 1 });
+    speak('Energy logged: ' + rating + ' out of 10.');
 
-        const color = rating >= 7 ? '#00ff00' : rating >= 5 ? '#ffcc00' : '#ff6666';
-        R1.blinkLED(color, 200);
-        speak('Energy logged: ' + rating + ' out of 10.');
-
-        analyzePattern();
-        render();
-      }, 2000);
-    }, 1500);
+    analyzePattern();
+    render();
   }
 
   function analyzePattern() {

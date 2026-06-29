@@ -4,14 +4,14 @@
 
 | Grade | Count | Share |
 |---|--:|--:|
-| SHIP | 538 | 54.5% |
-| SHIP-INFRA | 204 | 20.7% |
-| FIX | 242 | 24.5% |
-| DEAD | 3 | 0.3% |
+| SHIP | 595 | 60.3% |
+| SHIP-INFRA | 219 | 22.2% |
+| FIX | 172 | 17.4% |
+| DEAD | 1 | 0.1% |
 
 _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP is public-ready with no extra infra._
 
-## SHIP — 538
+## SHIP — 595
 
 | slug | category | emu | functional | infra | conf | by | note |
 |---|---|---|---|---|--:|---|---|
@@ -21,16 +21,19 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `advice-slip` | fun | WARN | WORKS | STANDALONE | 0.87 | haiku | API fetch, storage, TTS integration all wired correctly. sideClick flagged dead  |
 | `affirmation-loop` | audio | WARN | WORKS | STANDALONE | 0.9 | haiku | Fully functional standalone app with proper state machine. No real defects. |
 | `age-calculator` | fun | WARN | WORKS | STANDALONE | 0.85 | haiku | Robust two-screen calculator with correct age math. scrollDown dead flag is fals |
+| `age-in-months` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: CreationDatePickerHandler replaced by CreationVoiceHandler ST |
 | `air-guitar-judge` | audio | OK | WORKS | STANDALONE | 0.85 | haiku | Complex multi-screen game with proper state machine and LLM integration. All cor |
 | `airhorn` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Dead-simple working app. One-screen, deterministic audio synthesis. |
 | `allergy-voice-card` | games | OK | WORKS | STANDALONE | 0.78 | opus | Multi-screen STT+LLM+TTS allergy card; core logic correctly wired, runs on on-de |
 | `alliteration-builder` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Clean two-screen flow (home→alliteration); consonant cycling and phrase lookup w |
 | `ambient-composer` | audio | OK | WORKS | STANDALONE | 0.95 | haiku | Core audio loop is deterministic and works: scheduling, tempo cycling, play/paus |
 | `anagram-finder` | fun | WARN | WORKS | STANDALONE | 0.96 | haiku | scrollUp flagged dead: only implemented in home screen (line 287 guarded by S.sc |
+| `animal-kingdom` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade; haiku grader misfired — window.creation.sendMessage({message, |
 | `animation-frame-chart` | creative | OK | WORKS | STANDALONE | 0.9 | sonnet | Solid standalone calculator; core math and all four input handlers are correctly |
 | `anxiety-hamster` | wellness | OK | WORKS | STANDALONE | 0.92 | sonnet | Solid app; accelerometer→frantic→LLM pipeline is correctly wired; innerHTML on t |
 | `api-rate-limit-planner` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Fully functional calculator app with working state persistence and proper input  |
 | `api-tester-r1` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Multi-screen API testing app with working request history, response display, and |
+| `apology-craft` | fun | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — haiku verdict was based on a now-removed R1.sendToLLM() call |
 | `apology-generator` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Functional multi-screen app with working LLM integration (mocked in emulator), p |
 | `aqua-dose` | health | OK | WORKS | STANDALONE | 0.96 | haiku | Fully functional health/utility app with correct dosing math, treatment cycling, |
 | `argument-settler` | vision | OK | WORKS | STANDALONE | 0.95 | haiku | App correctly implements STT→LLM→verdict flow; all screen transitions and state  |
@@ -51,6 +54,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `bearing-hunter` | games | OK | WORKS | STANDALONE | 0.88 | sonnet | Solid standalone compass game; contrast CSS fix needed for WCAG AA compliance on |
 | `beat-sequencer` | audio | WARN | WORKS | STANDALONE | 0.85 | haiku | Core sequencer logic is sound; contrast is the only real issue (CSS color bump). |
 | `beer-og-abv-calc` | fun | OK | WORKS | STANDALONE | 0.96 | haiku | Correct ABV math, sensible simplified IBU estimator, color grading by specific g |
+| `big-red-button` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade — previous haiku verdict BROKEN (bare speak() call); fix wraps |
 | `bmi-calc` | health | OK | WORKS | STANDALONE | 0.95 | haiku | Two-screen UI (home/calc) loads and switches correctly. All inputs (sideClick, s |
 | `bmi-voice` | health | WARN | WORKS | STANDALONE | 0.8 | opus | Standalone BMI math is correct and deterministic for primary feet+inches+lbs inp |
 | `boardgame-shelf` | games | WARN | WORKS | STANDALONE | 0.88 | sonnet | scrollUp flagged dead is a false positive — showBrowse() correctly changes S.scr |
@@ -62,6 +66,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `bpm-detector` | audio | OK | WORKS | STANDALONE | 0.9 | haiku | BPM calculation logic is mathematically correct. Reference tempo scroll works. A |
 | `bra-size-converter` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Cup cycling works correctly via modulo wrap. All conversions (UK/EU/AU) are appl |
 | `brain-guess-age-photo` | creative | OK | WORKS | STANDALONE | 0.95 | haiku | Fully functional game loop with correct scoring logic. Uses mock SVG photos in e |
+| `brain-logic-gates` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade — BROKEN->WORKS; full gate state machine added (S.gate, S.inpu |
 | `brain-number-cracker` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Core game logic is sound: code generation, hot/cold feedback, and STT bridge all |
 | `brain-riddle-vault` | games | WARN | WORKS | STANDALONE | 0.92 | sonnet | scrollDown intentionally no-ops (by design); all 12 riddles, hint reveal, penalt |
 | `brain-word-scramble` | games | WARN | WORKS | STANDALONE | 0.9 | sonnet | Full game loop works: random word, scramble display, 30s timer, PTT->STT guess,  |
@@ -69,6 +74,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `breakout-r1` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | Solid breakout implementation; ball physics, brick collision, level progression, |
 | `breakup-text-grader` | games | OK | WORKS | STANDALONE | 0.9 | sonnet | All 6 screens reachable, input wiring correct, parse/render logic sound; core fu |
 | `breath-coach` | wellness | WARN | WORKS | STANDALONE | 0.97 | sonnet | longPressEnd handler is intentionally empty (R1 SDK pattern); scrollDown is wire |
+| `breath-trainer` | wellness | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: previous BROKEN verdict was due to nested setTimeout/rAF anim |
 | `breathing-box` | wellness | OK | WORKS | STANDALONE | 0.95 | sonnet | Core box-breathing loop and animation are fully correct; only issue is two low-c |
 | `brew-ratio` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Complete functional app: ratio math, method cycling, and STT-to-display pipeline |
 | `bug-id` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | 4 screens declared and rendered. Camera and LLM bridges properly called. History |
@@ -99,7 +105,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `circle-calc` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Math correct; no input errors; async storage properly awaited; emulator grade=OK |
 | `clawhound-trophy-room` | fun | WARN | WORKS | STANDALONE | 0.95 | haiku | Scrolling is intentionally disabled (only home screen scrolls trophy-body div in |
 | `client-brief-r1` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | All input handlers wired correctly (sideClick and longPressStart trigger state t |
-| `clock-art` | creative | WARN | WORKS | STANDALONE | 0.88 | sonnet | All 5 clock styles render real time; scroll/PTT wiring correct; dead inputs are  |
+| `clock-art` | creative | OK | WORKS | STANDALONE | 0.88 | sonnet | All 5 clock styles render real time; scroll/PTT wiring correct; dead inputs are  |
 | `closed-caption-timing` | vision | OK | WORKS | STANDALONE | 0.94 | haiku | App correctly implements timing model: 5 wps baseline, 0.8-1.2 speed factors, an |
 | `clothing-care-decoder` | vision | OK | WORKS | STANDALONE | 0.96 | haiku | Symbol lookup, scroll bounds checking, and display all correct. No state corrupt |
 | `clothing-size-chart` | creative | WARN | WORKS | STANDALONE | 0.93 | haiku | Size lookup logic is correct; scrollDown intentionally has no action (line 345-3 |
@@ -110,9 +116,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `collection-value` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | Full workflow is implemented: capture→analyze→display result→save→browse history |
 | `collector` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | All 7 screens implemented correctly; dead inputs are false positives — scroll/si |
 | `color-breathe` | wellness | WARN | WORKS | STANDALONE | 0.92 | sonnet | Fully standalone breathing-animation app; all core logic is deterministic canvas |
+| `color-contrast-checker` | creative | OK | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade — both BROKEN defects resolved: sRGBtoLinear dot-product fixed |
 | `color-of-day` | creative | WARN | WORKS | STANDALONE | 0.95 | haiku | All flagged dead inputs are false positives — the sideClick fires but is guarded |
 | `color-poet` | creative | WARN | WORKS | STANDALONE | 0.88 | sonnet | longPressEnd fires a no-op handler by design (app acts on longPressStart); synth |
-| `color-quest` | creative | OK | WORKS | STANDALONE | 0.9 | haiku | scrollUp flagged as dead but the handler at line 535-552 is correctly wired; no  |
+| `color-quest` | creative | WARN | WORKS | STANDALONE | 0.9 | haiku | scrollUp flagged as dead but the handler at line 535-552 is correctly wired; no  |
 | `comic-longbox` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | scrollUp flagged dead is a false positive — handler at line 896 correctly naviga |
 | `compass-draw` | creative | WARN | WORKS | STANDALONE | 0.88 | sonnet | Motion-art app: tilt to draw colored lines by compass direction, PTT to clear —  |
 | `compass-quest` | games | OK | WORKS | STANDALONE | 0.9 | sonnet | Fully self-contained tilt compass game; NEEDS_GATEWAY is a false positive from a |
@@ -120,8 +127,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `compliment-cannon` | games | WARN | WORKS | STANDALONE | 0.95 | sonnet | NEEDS_GATEWAY bundle flag is a false positive caused by importing r1-backend-cli |
 | `compliment-machine` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | No dead inputs — all wired correctly. Home screen shows count, PTT for complimen |
 | `compost-mixer` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Robust STT → calculation → ratio display. All inputs wired correctly; no contras |
+| `compound-interest` | fun | OK | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade — prior PARTIAL (no scroll adjustment) is fully resolved; core |
 | `compression-ratio-test` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Core logic (size input → format cycling → compression estimate) correctly wired; |
 | `concrete-mixer` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Pure calculation app; inputs fully wired, math verified, no infra needed. Robust |
+| `connect-four-r1` | games | WARN | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade: directions array bug fixed, win detection and minimax board-s |
 | `conspiracy-fact-checker` | learning | OK | WORKS | STANDALONE | 0.92 | haiku | Clean implementation. All 6 screens render and navigate. LLM integration uses co |
 | `conspiracy-generator` | fun | OK | WORKS | STANDALONE | 0.91 | haiku | Correct two-stage voice input pattern. State machine (S.inputCount) tracks progr |
 | `countdown-days` | fun | WARN | WORKS | STANDALONE | 0.95 | haiku | scrollUp/scrollDown flagged dead are intentional—only active when target date ex |
@@ -135,6 +144,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `daily-calendar-view` | vision | OK | WORKS | STANDALONE | 0.98 | haiku | Pure deterministic calendar logic; all inputs verified functional; date persiste |
 | `daily-dare` | games | WARN | WORKS | STANDALONE | 0.88 | sonnet | Fully standalone — 50 local dares, no backend required; scroll dead-input flags  |
 | `database-size-estimate` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Clean single-purpose calculator; scrollUp/scrollDown adjust row count as intende |
+| `daylight-hours-tracker` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: prior verdict was PARTIAL due to placeholder stub arrays and  |
 | `days-between` | fun | WARN | WORKS | STANDALONE | 0.92 | haiku | Scrolls correctly only fire when startDate is set; false-positive from emulator  |
 | `deal-checker` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Solid utility; scrollUp/scrollDown toggle field selection (line 351-363); long p |
 | `debate-sparring` | vision | WARN | WORKS | STANDALONE | 0.88 | haiku | Minor UX issue: first-run sideClick on home doesn't initiate debate. Should chec |
@@ -149,6 +159,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `dice-tower` | tools | OK | WORKS | STANDALONE | 0.88 | opus | Dice roller works correctly across all 3 screens; only defect is marketing copy  |
 | `digital-cat` | fun | OK | WORKS | STANDALONE | 0.92 | sonnet | Core pet interaction loop (PTT to enter, scroll to offer treats, mood+emoji upda |
 | `digital-plant` | outdoor | WARN | WORKS | STANDALONE | 0.88 | sonnet | sideClick flagged dead by harness is a false positive - no plant in initial stat |
+| `dinner-decider` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | post-fix re-grade — patch succeeded; all window.addEventListener inputs correctl |
 | `discount-calc` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | Solid two-screen calculator; math is correct and input handling is robust (valid |
 | `dna-explainer` | fun | WARN | WORKS | STANDALONE | 0.85 | haiku | Glossary logic and LLM integration are solid. Three false-positive dead inputs ( |
 | `dodger-r1` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | Full game loop correct; tilt + scroll + swipe + PTT all wired; STANDALONE; canva |
@@ -157,12 +168,14 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `doom-r1` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | Full raycaster FPS with textures, enemy AI, doors, pickups, win/lose states — al |
 | `dragon-tale` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | scrollUp/scrollDown not dead—they scroll the story area (JS modifies scrollTop). |
 | `drama-button` | fun | OK | WORKS | STANDALONE | 0.88 | sonnet | Single-purpose PTT sound toy; fully standalone; longPressStart in emu.inputs but |
+| `drink-mixer` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade — fix succeeded: S.drinks array expanded from 2 placeholders t |
 | `drum-kit-r1` | audio | WARN | WORKS | STANDALONE | 0.88 | haiku | Tap input works fully. Tilt flagged dead correctly—device-only. Contrast on inst |
 | `dungeons` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | Full game loop verified: character creation, exploration, combat, rest, death/re |
 | `dupe-finder` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Core logic solid: speech-to-item list, LLM-driven duplicate grouping, multi-scre |
 | `element-quiz` | games | WARN | WORKS | STANDALONE | 0.88 | sonnet | sideClick dead-input is a false positive (emulator fires while busy=true on boot |
 | `embroidery-floss-calc` | finance | OK | WORKS | STANDALONE | 0.9 | haiku | Clean calculation app. Math is correct (area * density * cost-per-strand). Multi |
 | `emergency-card` | health | WARN | WORKS | STANDALONE | 0.88 | opus | Fully standalone on-device app (STT/TTS/LED/local-storage); bundle NEEDS_GATEWAY |
+| `emoji-memory-game` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: S.displayBoard fix at line 227 resolves the pre-fix null-slot |
 | `encryption-strength` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Password entropy calculation is mathematically correct; scroll and PTT inputs pr |
 | `error-404-motivation` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Multi-screen flow correct; LLM mock returns valid response; state transitions pr |
 | `essay-critic` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Feedback parsing robust; multi-screen navigation correct; history persistence wo |
@@ -199,19 +212,26 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `fortune-cookie-factory` | audio | OK | WORKS | STANDALONE | 0.88 | sonnet | Fully functional fortune-cookie app; shake+PTT both trigger LLM fortune generati |
 | `fortune-teller` | audio | WARN | WORKS | STANDALONE | 0.9 | haiku | Functional standalone app. Dead input is false positive (LLM call mocked by emul |
 | `frame-matting-calc` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | No dead inputs. All controls responsive. Math correct. Multi-screen flow works.  |
+| `frogger-r1` | games | WARN | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade: canvas measurement moved after showScreen() (index.html:403-4 |
 | `frost-checker` | fun | OK | WORKS | STANDALONE | 0.91 | haiku | Zone data complete. Scroll properly toggles spring/fall. STT pattern match solid |
+| `frost-date-calculator` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade: frostDates table now fully populated (was 3 cities pre-fix, n |
 | `fuel-calc` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Core calculation correct. Multi-screen flow works. All inputs responsive. Numeri |
 | `fuel-efficiency-tracker` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | STT fallback spoken feedback present; logic is correct and testable in emulator  |
 | `funko-vault` | fun | WARN | WORKS | STANDALONE | 0.82 | sonnet | Full scan-identify-save-browse-stats loop correctly implemented; tip jar long-pr |
 | `gallery-index` | uncategorized | WARN | WORKS | STANDALONE | 0.95 | sonnet | Scroll dead-input flags are false positives — handlers exist and call scrollBy o |
 | `garden-guide` | vision | WARN | WORKS | STANDALONE | 0.92 | sonnet | Fully functional garden tracker; scroll dead-input flags are false positives (sc |
 | `garden-spacing-guide` | vision | OK | WORKS | STANDALONE | 0.93 | haiku | All 3 screens render; multi-screen navigation works; plant calculation is mathem |
+| `gcd-lcm-finder` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade — prior Haiku verdict was BROKEN (num2 never updated); fix add |
+| `geography-capitals` | learning | OK | WORKS | STANDALONE | 0.96 | sonnet | post-fix re-grade: countries array populated from 2 to 195 entries; core functio |
 | `geography-trivia` | games | WARN | WORKS | STANDALONE | 0.85 | sonnet | All three dead inputs are false positives — sideClick gated by busy during auto- |
 | `git-status-pocket` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | 6-screen navigation fully functional. All input handlers (sideClick, longPressSt |
 | `glaze-ceramic-mixer` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | 2-screen flow complete. sideClick triggers STT, scrollUp/scrollDown adjust tempe |
 | `glove-size-reference` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | 2-screen navigation solid. Scroll input is core mechanic and works correctly. Si |
+| `glow-worm-bioluminescence` | games | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: NOAA solar math fully implemented, prior BROKEN verdict from  |
 | `golden-light` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | Scroll handlers exist (382-394) but marked dead by emulator—likely false positiv |
 | `gratitude-journal` | wellness | WARN | WORKS | STANDALONE | 0.92 | haiku | Flags are false positives: scroll/click only active when viewing entry history;  |
+| `gregorian-julian-converter` | learning | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — prior verdict BROKEN (stub no-ops); current source contains  |
+| `guitar-chord-voicings` | audio | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade — fix confirmed successful: voicings data fully populated (35  |
 | `habit-snap` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Fully standalone; emulator shows home+snap screens working; all inputs fire corr |
 | `haiku-duel` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | Complete game loop works end-to-end; longPressEnd is intentionally no-op (stopRe |
 | `harmonic-chord-finder` | audio | OK | WORKS | STANDALONE | 0.96 | haiku | Fully standalone; all inputs verified working in emulator (sideClick→chord cycle |
@@ -220,15 +240,18 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `haunted-journal` | fun | OK | WORKS | STANDALONE | 0.82 | haiku | Contrast fixable via CSS. Core logic sound. LLM quality caveats noted but logic  |
 | `health-breathing-lock` | wellness | OK | WORKS | STANDALONE | 0.9 | sonnet | Clean standalone breathing guide; all 4 inputs wired correctly; canvas animation |
 | `heartbeat-art` | audio | OK | WORKS | STANDALONE | 0.88 | sonnet | infra=NEEDS_GATEWAY is a static-analysis false positive; no backend client metho |
+| `heartbeat-counter` | audio | WARN | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — triple sideClick handler collision confirmed fixed; single h |
 | `heat-index-calc` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Heat index formula verified correct; STT parser robust (regex match /\d+\.?\d*/  |
 | `height-reach-calc` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Reach multiplier (1.02) is simplistic assumption but deterministic. Percentile t |
 | `hex-color-harmony` | creative | OK | WORKS | STANDALONE | 0.95 | haiku | Core color harmony logic is sound; scrollUp/scrollDown navigate digit index (339 |
 | `hobby-knot-tying` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Step cycling and knot selection both functional; quiz feature unimplemented but  |
+| `hobby-plant-grow-game` | games | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade: previous BROKEN verdict was on pre-patch source that lacked d |
 | `hop-kart` | creative | OK | WORKS | STANDALONE | 0.93 | sonnet | Complete kart racer with working game loop, AI, boost pads, collision, 3-lap tim |
 | `hot-potato-timer` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | Clean standalone game loop; no AI/infra dependencies; both screens render and tr |
 | `hot-take-machine` | fun | WARN | WORKS | STANDALONE | 0.95 | haiku | sideClick is intentionally mapped to show history, not generate take; PTT/longPr |
 | `hrv-tapper` | fun | OK | WORKS | STANDALONE | 0.92 | sonnet | Core tap-to-HRV loop is correct and fully standalone; only issue is low-contrast |
 | `humidex-calculator` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | All inputs functional. Math is correct. Two-screen design works: home sets humid |
+| `hydration-alarm` | health | WARN | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade: prior haiku verdict incorrectly flagged scrollUp/scrollDown a |
 | `hydro-nudge` | fun | WARN | WORKS | STANDALONE | 0.95 | sonnet | All dead inputs are false positives: longPressEnd is a guard reset (no visible s |
 | `icebreaker-cannon-r1` | games | WARN | WORKS | STANDALONE | 0.9 | sonnet | Solid LLM icebreaker generator; all screens reachable; devicemotion false-positi |
 | `image-compression-math` | learning | OK | WORKS | STANDALONE | 0.96 | haiku | Two-screen design clean. STT handler robust with fallback message. Scroll works  |
@@ -238,7 +261,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `insult-shakespeare` | vision | OK | WORKS | STANDALONE | 0.96 | haiku | Well-structured multi-screen flow with STT→LLM→history loop. No logic defects. |
 | `interdimensional-menu` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Complex multi-step flow: menu generation→JSON parse→dish selection→experience. L |
 | `interval-trainer` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | All timer logic, phase cycling, canvas rendering, and screen transitions are cor |
-| `interview-pilot` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | Comprehensive interview coaching app with full fallback content on every LLM cal |
+| `interview-pilot` | fun | OK | WORKS | STANDALONE | 0.92 | sonnet | Comprehensive interview coaching app with full fallback content on every LLM cal |
 | `investment-timeline` | finance | OK | WORKS | STANDALONE | 0.95 | haiku | Clean calculator with correct financial logic; STT-driven input is functional in |
 | `isbn-check-digit` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Textbook validator; correct ISBN check-digit math; STT fallback is robust |
 | `iso-film-speed` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Pure reference; no computation, no AI; scroll navigation works cleanly |
@@ -253,8 +276,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `label-lens` | vision | OK | WORKS | STANDALONE | 0.94 | haiku | 3-screen flow (home→capture→result) with comprehensive LLM integration; safety n |
 | `landmark-id` | vision | OK | WORKS | STANDALONE | 0.93 | haiku | 4-screen flow (home→capture→result→history) with proper persistent storage integ |
 | `lang-spark` | learning | WARN | WORKS | STANDALONE | 0.93 | sonnet | longPressEnd only fires on session screen while listening — false positive; fall |
+| `language-coach` | learning | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade |
 | `language-immersion` | learning | WARN | WORKS | STANDALONE | 0.9 | haiku | sideClick flagged dead but is intentional: app expects longPressStart to enter l |
 | `language-phrase-book` | learning | WARN | WORKS | STANDALONE | 0.95 | haiku | scrollUp flagged dead on home screen; intentional (phrase list only shown on phr |
+| `last-light` | fun | WARN | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade — prior haiku verdict had 3 errors: (1) all inputs wrongly fla |
 | `latency-converter` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | All controls responsive. Conversion formulas correct. Emulator grade OK (all inp |
 | `latitude-longitude-calc` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Conversion math verified (floor for degrees, fractional remainder for minutes/se |
 | `layer-height-calc` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Calculation formulas correct (nozzle division by quality factor, impact derived  |
@@ -263,11 +288,13 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `leather-care-timer` | vision | OK | WORKS | STANDALONE | 0.98 | haiku | Simple reference lookup app. All inputs work as intended. Scroll cycles through  |
 | `led-memory` | games | WARN | WORKS | STANDALONE | 0.92 | sonnet | Scroll/PTT dead-input flags are false positives — inputs guard on phase/screen s |
 | `led-resistor` | fun | OK | WORKS | STANDALONE | 0.97 | haiku | Correct electronic engineering calculator. E12 nearest-match algorithm is sound. |
+| `legend-of-warren` | vision | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade (sonnet). Previous haiku verdict incorrectly flagged contrast  |
 | `lego-library` | vision | WARN | WORKS | STANDALONE | 0.88 | sonnet | scrollUp flagged dead is a false positive — handler at index.html:935 routes hom |
 | `letter-frequency-analyzer` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | Core frequency analysis and bar chart logic are correct; canvas resolution misma |
 | `light-speed-calc` | fun | WARN | WORKS | STANDALONE | 0.95 | haiku | Physics calculations verified correct; dead input flags are false positives. App |
 | `lighting-lumen-guide` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Straightforward static reference tool. Fully functional. |
 | `loan-calculator` | finance | OK | WORKS | STANDALONE | 0.92 | haiku | Core calculator logic verified correct. Depends on real STT for principal input  |
+| `loan-tracker` | finance | WARN | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade: all three critical bugs from haiku audit resolved — scrollUp/ |
 | `local-cryptid-finder` | fun | OK | WORKS | STANDALONE | 0.88 | haiku | Core flow and persistence work correctly. LLM quality cannot be verified in emul |
 | `logo-voice` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Core flow works; STT→generation→results display all functional. Real image gen r |
 | `lore-master` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Multi-screen flow complete; state management (lores array, currentIndex, history |
@@ -280,16 +307,21 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `math-lens` | learning | OK | WORKS | STANDALONE | 0.92 | haiku | 4-screen flow with camera integration, LLM vision, and persistent history storag |
 | `math-visualizer` | learning | OK | WORKS | STANDALONE | 0.92 | sonnet | All 6 viz modes render correctly with proper math; scroll cycling works; contras |
 | `meal-planner` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | 6-screen multi-step STT+LLM flow with proper state transitions and persistent st |
+| `med-reminder` | fun | WARN | WORKS | STANDALONE | 0.9 | sonnet | post-fix re-grade — all three BROKEN defects from prior verdict resolved: bare s |
 | `medication-guard` | health | WARN | WORKS | STANDALONE | 0.83 | opus | Fully deterministic scheduler/reminder/adherence engine works; LLM/STT only affe |
+| `meeting-timer` | fun | WARN | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: bundle NEEDS_GATEWAY flag is a false positive from shared scr |
 | `memory-weaver` | games | WARN | WORKS | STANDALONE | 0.88 | sonnet | Solid implementation; all four flagged dead inputs are false positives (sideClic |
 | `mental-math-flash` | wellness | OK | WORKS | STANDALONE | 0.95 | haiku | Solid math drill app with proper problem generation, answer validation, and mult |
 | `mental-math-master` | wellness | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-await-fix re-grade: IIFE wrapper at L33 makes all awaits inside async endSe |
 | `menu-decoder` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | Flagged scroll controls as dead only in results/filters screens where they are i |
 | `metric-imperial-matrix` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Clean unit converter with correct conversion math. All 6 unit types properly def |
+| `metronome-pro-r1` | fun | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: prior BROKEN verdict due to triple-listener race + missing DO |
 | `minesweep-r1` | games | WARN | WORKS | STANDALONE | 0.92 | sonnet | pointerdown/pointerup dead-input flags are false positives — touch handlers are  |
+| `minesweeper-r1` | games | OK | WORKS | STANDALONE | 0.96 | sonnet | post-fix re-grade: GEBI-HASH bug in endGame() confirmed fixed via $ helper (line |
 | `miniature-scale-conv` | audio | OK | WORKS | STANDALONE | 0.95 | haiku | Clean, working scale converter with proper state management and math |
 | `mood-lamp` | wellness | WARN | WORKS | STANDALONE | 0.88 | haiku | Core lamp cycling works; dead inputs are false positives (listeners present). Co |
 | `mood-map` | wellness | WARN | WORKS | STANDALONE | 0.92 | sonnet | Dead inputs are all false positives: scrollUp/Down navigate to TIMELINE from HOM |
+| `mood-predictor` | wellness | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — patch added nextInputStep() calls after each toggle (lines 5 |
 | `moon-phase` | outdoor | WARN | WORKS | STANDALONE | 0.9 | sonnet | Core moon-phase math and canvas rendering are correct; infra_status overridden t |
 | `morse-code-trainer` | audio | OK | WORKS | STANDALONE | 0.92 | haiku | Core trainer loop fully functional; relies on STT for guess verification (device |
 | `morse-encoder-decoder` | audio | OK | WORKS | STANDALONE | 0.9 | haiku | Encoding/decoding logic is solid. Duplicate event listener adds one unnecessary  |
@@ -316,14 +348,18 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `ohms-law` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | All 4 inputs confirmed working. Ohm's Law calculations are mathematically correc |
 | `one-switch-typer` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Single-input text entry via scroll+PTT works correctly. All input handlers fire  |
 | `open-library` | vision | WARN | WORKS | STANDALONE | 0.85 | haiku | Dead inputs are false positives—app works entirely via STT, scroll only needed a |
+| `orientation-keyboard` | audio | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: prior BROKEN verdict was accurate for stub code; current sour |
 | `outfit-check` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | Core loop: capture→send to LLM with JSON prompt→parse result→display scores and  |
 | `outfit-rater` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Full capture→rate→persist→browse flow verified. Score clamped 1-10 at line 451.  |
 | `overconfidence-coach-r1` | fun | OK | WORKS | STANDALONE | 0.88 | haiku | STT→LLM→storage→display pipeline correct. Regex parsing [ANALYST]/[HYPE] blocks  |
 | `pace-calculator` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Math formulas correct (distance=time/pace, time=distance*pace, pace=time/distanc |
 | `pace-runner` | games | WARN | WORKS | STANDALONE | 0.92 | sonnet | Full 4-screen flow (setup→run→cooldown→postrun) is correctly implemented with wo |
+| `pain-log` | health | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: prior haiku verdict flagged sideClick as dead because listene |
 | `paint-area` | health | OK | WORKS | STANDALONE | 0.95 | haiku | Fully functional calculator; inputs trigger correctly; no dependencies; clean ma |
 | `paint-mix-converter` | health | OK | WORKS | STANDALONE | 0.88 | haiku | All inputs fire; color conversion math correct; pigment mix calculation determin |
 | `pangram-builder` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Game loop sound; pangram detection correct (Set.size===26); word list complete ( |
+| `pantone-hex-lookup` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade: stub 2-entry colors[] replaced with 160 real Pantone entries; |
+| `pantone-number-lookup` | fun | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: fix succeeded — data layer now has 60 Pantone entries, previo |
 | `pantry-keeper` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | Complete pantry tracker with camera scan, LLM identification, expiry warnings, b |
 | `paper-size-calculator` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Simple, deterministic reference app. All core logic is purely DOM/state manipula |
 | `park-timer` | vision | OK | WORKS | STANDALONE | 0.9 | haiku | Pure timer math and DOM state management. STT parsing is deterministic (regex-ba |
@@ -334,12 +370,14 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `peak-log` | fun | WARN | WORKS | STANDALONE | 0.88 | haiku | sideClick flagged dead because geolocation.watchPosition() callbacks don't fire  |
 | `percent-calc` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Core calculation logic correct and all inputs wired. Voice parsing uses regex /\ |
 | `periodic-pricing` | learning | WARN | WORKS | STANDALONE | 0.95 | haiku | scrollUp flagged dead because at index 0 (first metal = Gold), scrollUp uses Mat |
+| `periodic-quick-lookup` | learning | OK | WORKS | STANDALONE | 0.96 | sonnet | post-fix re-grade — prior PARTIAL verdict (haiku) was due to incomplete elements |
 | `pet-butterfly-garden` | vision | WARN | WORKS | STANDALONE | 0.9 | haiku | Excellent standalone design. Butterfly emoji dedup (line 227-231 emojiMap all 🦋 |
 | `pet-rock-evolve` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Cleanest app in batch. Perfect input binding, visual state updates, stage progre |
 | `pet-weight-calc` | health | OK | WORKS | STANDALONE | 0.88 | haiku | Excellent health/utility app. Portion formula verified (5kg @ 2.5% = 125g/day, e |
 | `phonetic-alphabet` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | Dead sideClick is false positive (home->phonetic transition works in device). Fu |
 | `photo-haiku` | creative | OK | WORKS | STANDALONE | 0.88 | haiku | Core logic is complete and correct. No infra required. Four-screen flow works en |
 | `photo-print-scale` | audio | OK | WORKS | STANDALONE | 0.82 | haiku | Core calculation works. Standalone with storage fallback. STT robustness is the  |
+| `phrasebook` | fun | OK | WORKS | STANDALONE | 0.97 | sonnet | post-fix re-grade: emu grade=OK, boots=true, blank=false, errors=[]. Prior haiku |
 | `physics-calc` | learning | WARN | WORKS | STANDALONE | 0.85 | haiku | Core physics solver logic verified; sideClick flagged as dead is false positive  |
 | `pill-id` | health | OK | WORKS | STANDALONE | 0.92 | haiku | Multi-screen navigation and data flow fully verified. History persistence, safet |
 | `pitch-deck-outliner` | fun | OK | WORKS | STANDALONE | 0.9 | haiku | Complete multi-screen flow verified: home→listening→generating→outline. History  |
@@ -355,6 +393,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `plug-guide` | fun | WARN | WORKS | STANDALONE | 0.98 | haiku | Emulator flagged sideClick as dead due to timing or event-listener registration  |
 | `pocket-debater` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | Complete, well-structured debate app; all 7 screens reachable; dead inputs are f |
 | `pocket-shrink` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | Full CBT toolset works; scroll/longPressEnd flagged dead are intentional design  |
+| `poem-generator` | creative | WARN | WORKS | STANDALONE | 0.88 | sonnet | post-fix re-grade: Haiku flagged R1.sideClick property assignment (broken); fix  |
 | `poker-hand-ranker` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Clean two-screen poker hand evaluation. Scroll logic works as intended; sideClic |
 | `polymer-clay-scale` | audio | OK | WORKS | STANDALONE | 0.85 | haiku | Core logic works. STT→regex→lookup pattern sound. Limitation: only 3 hardcoded c |
 | `pomodoro-r1` | tools | WARN | WORKS | STANDALONE | 0.95 | opus | Fully deterministic Pomodoro timer; all 4 inputs genuinely wired (harness false- |
@@ -369,6 +408,11 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `production-budget-item` | finance | OK | WORKS | STANDALONE | 0.9 | haiku | Math logic is correct; STT parsing is heuristic-based but deterministic given tr |
 | `proposal-drafter` | fun | OK | WORKS | STANDALONE | 0.85 | haiku | Core logic (STT→LLM→parse→display) is sound; output quality is runtime-only. |
 | `pushup-counter` | fun | OK | WORKS | STANDALONE | 0.88 | sonnet | Solid standalone accelerometer counter; 3-screen flow complete; minor lastTs dec |
+| `puzzle-light-switch` | games | OK | WORKS | STANDALONE | 0.96 | sonnet | post-fix re-grade — emu signals OK, source clean; full puzzle loop implemented a |
+| `puzzle-match-trio` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — prior verdict was BROKEN (no swap mechanic, wrong index math |
+| `puzzle-pipe-connect` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: CONNECTS map and rotation cycle now cover all 6 pipe chars pr |
+| `puzzle-sequence-logic` | games | OK | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade: prior BROKEN was S.patternType never assigned; fix at lines 2 |
+| `puzzle-slider-shift` | games | OK | WORKS | STANDALONE | 0.88 | sonnet | post-fix re-grade — all four pre-fix defects (no shuffle, broken swap logic, no  |
 | `qr-studio` | vision | OK | WORKS | STANDALONE | 0.95 | haiku | Complete multi-screen app with working state machine, storage persistence, and a |
 | `quantum-dice` | games | WARN | WORKS | STANDALONE | 0.93 | sonnet | longPressEnd only sets a state flag (no visible DOM change — false positive); de |
 | `quick-math` | learning | OK | WORKS | STANDALONE | 0.97 | sonnet | Fully self-contained math trainer; LLM used only as optional evaluator fallback  |
@@ -391,6 +435,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `resistor-decoder` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Solid color-coding calculator; no device dependencies. |
 | `retroactive-resolution-tracker` | learning | OK | WORKS | STANDALONE | 0.92 | haiku | LLM bridge called correctly; emulator mocks all AI output. Device-only QA needed |
 | `retroactive-story-generator` | games | OK | WORKS | STANDALONE | 0.92 | sonnet | Clean 6-screen STT→LLM→storage flow; all controls correctly wired; no logic defe |
+| `reverse-alarm` | vision | OK | WORKS | STANDALONE | 0.9 | sonnet | post-fix re-grade |
 | `rhythm-battle` | games | WARN | WORKS | STANDALONE | 0.97 | sonnet | scrollUp/scrollDown flagged dead by harness are false positives: scrollUp clamps |
 | `rhythm-pattern-master` | audio | OK | WORKS | STANDALONE | 0.96 | haiku | Clean game loop with no device or infrastructure dependencies. |
 | `rice-ratio` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | Solid cooking calculator with correct ratios; no backend calls. |
@@ -449,6 +494,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `spice-rack-matcher` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Pure offline spice browser. All inputs wired correctly. Clean, no defects detect |
 | `spin-picker` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | Spin mechanism sound. Storage persistence working. Scroll flags likely noise fro |
 | `split-check` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Core calculator logic flawless. No dead inputs flagged. Storage and persistence  |
+| `sport-archery-aim` | games | OK | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade — both prior defects resolved: (1) scoring now triggers at tar |
+| `sport-basketball-shot` | games | OK | WORKS | STANDALONE | 0.88 | sonnet | post-fix re-grade — emu signals OK, no errors reported, boots confirmed, canvas  |
+| `sport-dart-throw` | creative | WARN | WORKS | STANDALONE | 0.88 | sonnet | post-fix re-grade |
+| `sport-golf-swing` | games | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade |
 | `spotify-visualizer` | fun | OK | WORKS | STANDALONE | 0.88 | sonnet | Idle animation works standalone; full visualizer requires Spotify plugin message |
 | `sql-drafter` | fun | OK | WORKS | STANDALONE | 0.88 | haiku | Deterministic flow tested. LLM mocking in emu prevents verification of query qua |
 | `stamp-album` | fun | WARN | WORKS | STANDALONE | 0.9 | sonnet | scrollUp correctly navigates home→browse and browse/stats→home; flagged dead is  |
@@ -460,9 +509,12 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `string-tuner` | audio | WARN | WORKS | STANDALONE | 0.9 | sonnet | Dead longPressEnd/scrollUp/scrollDown are false positives: they only act when S. |
 | `style-transfer` | creative | OK | WORKS | STANDALONE | 0.94 | haiku | Five-screen flow (home/photo/style/generating/result) correctly wired; all scree |
 | `suitcase-dimension-check` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Excellent standalone compliance calculator; no infrastructure needed; all inputs |
+| `sun-angle-almanac` | outdoor | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: previous verdict BROKEN because calculateSunPath/getCurrentAn |
+| `sunrise-sunset-calendar` | outdoor | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade |
 | `superhero-origin` | fun | OK | WORKS | STANDALONE | 0.88 | haiku | Excellent multi-screen flow; all transitions, storage, and LLM wiring correct; n |
 | `superpower-assigner` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Multi-screen flow working correctly; storage persistence and error handling in p |
 | `survival-kit` | health | WARN | WORKS | STANDALONE | 0.82 | opus | Fully offline survival DB + correct screen routing/SOS/conditions; LLM is option |
+| `synonym-finder` | fun | WARN | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: previous haiku grade was based on pre-fix source with only 4  |
 | `tally-counter` | fun | OK | WORKS | STANDALONE | 0.98 | haiku | Simple deterministic logic; all inputs mapped and functional; storage persistenc |
 | `tap-tempo` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | Reported dead inputs are false positives (sideClick is used at line 380, longPre |
 | `tap-tempo-r1` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Simpler variant of tap-tempo. Core BPM calculation from tap intervals works; fin |
@@ -474,6 +526,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `tetris-r1` | games | OK | WORKS | STANDALONE | 0.88 | opus | Fully playable Tetris with correct mechanics/scoring/persistence; only cosmetic  |
 | `text-extractor-pro` | learning | WARN | WORKS | STANDALONE | 0.88 | haiku | Scroll dead input is false positive—only used for content scrolling on result/hi |
 | `text-quest-r1` | games | WARN | WORKS | STANDALONE | 0.88 | sonnet | Scroll dead-input flags are false positives: scroll only no-ops before first LLM |
+| `the-algorithm` | fun | OK | WORKS | STANDALONE | 0.92 | sonnet | post-fix re-grade: fix succeeded, handlers correctly wired, only remaining issue |
 | `theremin-r1` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Contrast ratios 3.66 on labels and 2.96 on hint are borderline but readable; ful |
 | `this-day-history` | games | WARN | WORKS | STANDALONE | 0.9 | sonnet | History loads from public muffinlabs API (not personal gateway); bundle infra=NE |
 | `tide-clock` | fun | WARN | WORKS | STANDALONE | 0.85 | haiku | Core fetch and display logic sound; dead inputs likely due to document event lis |
@@ -481,9 +534,11 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `tilt-dodge` | games | OK | WORKS | STANDALONE | 0.92 | sonnet | Complete, self-contained tilt-dodge game; all screens, game loop, shield, scorin |
 | `tilt-maze` | games | WARN | WORKS | STANDALONE | 0.9 | opus | Complete, correctly-wired tilt maze; accel drives real physics/collision/win log |
 | `tilt-pour` | fun | OK | WORKS | STANDALONE | 0.95 | sonnet | Complete tilt-pour game with correct physics, scoring, 5-round progression, and  |
+| `time-capsule` | wellness | WARN | WORKS | STANDALONE | 0.87 | sonnet | post-fix re-grade: all critical defects from prior BROKEN verdict resolved — inp |
 | `time-traveler-r1` | fun | OK | WORKS | STANDALONE | 0.92 | haiku | Core logic sound; device testing will validate LLM/STT integration. |
 | `time-zone-grid` | fun | OK | WORKS | STANDALONE | 0.95 | haiku | Straightforward time-offset calculator; no backend calls. Fully testable in emul |
 | `times-table` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | Quiz loop logic is solid. STT parsing covers word/digit forms. Fully functional  |
+| `timezone-world` | fun | OK | WORKS | STANDALONE | 0.93 | sonnet | post-fix re-grade |
 | `tiny-violin` | fun | OK | WORKS | STANDALONE | 0.88 | sonnet | Core gag works correctly end-to-end; only defect is blue-on-blue text in remark  |
 | `tip-calculator-advanced` | finance | OK | WORKS | STANDALONE | 0.95 | haiku | All core logic validated: tip calculation, screen nav, STT parsing, persistence. |
 | `tip-jar` | vision | OK | WORKS | STANDALONE | 0.9 | haiku | Functional tip jar with graceful degradation. Requires config before real-world  |
@@ -493,8 +548,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `todo-speech-logger` | fun | WARN | WORKS | STANDALONE | 0.95 | haiku | Core logic is solid: STT→task push works, task toggle works, storage persists. D |
 | `tone-gen` | fun | WARN | WORKS | STANDALONE | 0.92 | haiku | sideClick is genuinely dead (event fires but handler only triggers screen nav on |
 | `touch-grass-reminder` | fun | OK | WORKS | STANDALONE | 0.93 | haiku | LLM calls use mocked bridge in emulator, so actual nudge generation untestable.  |
+| `tower-stacker-r1` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade: all four prior BROKEN findings resolved — trimBlocks filter c |
 | `traveler-kit` | fun | OK | WORKS | STANDALONE | 0.94 | haiku | All conversion math correct; currency rates are hardcoded (not live-fetched, int |
 | `triangle-solver` | fun | OK | WORKS | STANDALONE | 0.96 | haiku | Pythagorean + trigonometric math is correct for all three cases (leg-leg, leg-hy |
+| `trivia-quiz` | games | OK | WORKS | STANDALONE | 0.95 | sonnet | post-fix re-grade — prior Haiku verdict BROKEN due to NodeList.find() at line 59 |
 | `truth-or-dare` | games | WARN | WORKS | STANDALONE | 0.95 | sonnet | Complete standalone party game; fallback prompts ensure playability without LLM; |
 | `tv-episode-tracker` | fun | WARN | WORKS | STANDALONE | 0.9 | haiku | All inputs are actually wired and functional; dead input flags are false positiv |
 | `two-truths-one-lie-ai` | fun | WARN | WORKS | STANDALONE | 0.88 | sonnet | Hint text at line 393 swaps PTT and hold actions; one-line CSS/HTML fix. Core ga |
@@ -554,7 +611,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `yoga-pose-sequence` | health | OK | WORKS | STANDALONE | 0.95 | haiku | Fully functional standalone yoga guide. State persistence, screen transitions, s |
 | `zzt-r1` | fun | WARN | WORKS | STANDALONE | 0.95 | sonnet | pointerdown/up dead-input flags are false positives: app intentionally uses R1.o |
 
-## SHIP-INFRA — 204
+## SHIP-INFRA — 219
 
 | slug | category | emu | functional | infra | conf | by | note |
 |---|---|---|---|---|--:|---|---|
@@ -572,16 +629,20 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `barcode-lookup` | vision | WARN | UNTESTABLE_IN_EMU | NEEDS_GATEWAY | 0.5 | haiku | Low contrast on hint text (ratio 3.45) but more critical: entire value prop depe |
 | `battle-buddy` | games | WARN | WORKS | NEEDS_OPENCLAW | 0.82 | opus | Health/safety check-in app: local status/picker/pulse/settings logic correct and |
 | `bird-call-id` | audio | WARN | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Contrast ratio 3.28 meets WCAG AA for large text. All scrolling/button inputs wi |
+| `body-battery` | fun | OK | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | post-fix re-grade: fix succeeded — random placeholder data replaced with real tw |
 | `body-double` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | Primary STT+LLM+TTS rehearsal loop is fully implemented and correct; OpenClaw is |
 | `bread-master` | learning | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Timer logic is correct, but white-on-white contrast bug makes recipe text unread |
 | `breath-pacer` | wellness | OK | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Breathing logic is fully functional: phase cycling, rep counting, timer all corr |
 | `budget-voice` | finance | OK | WORKS | NEEDS_GATEWAY | 0.85 | haiku | App boots and renders. STT wiring works in emu mock. Depends on gateway for real |
+| `business-name` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.93 | sonnet | post-fix re-grade — prior PARTIAL due to broken event-wiring and contrast issue; |
 | `caffeine-tracker` | fun | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Functional core; NEEDS_GATEWAY flag suggests backend sync but not visible in cod |
 | `calendar-aura` | vision | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Full demo fallback with 5 realistic events; all OpenClaw calls have local storag |
 | `caption-mirror` | vision | OK | WORKS | NEEDS_OPENCLAW | 0.86 | opus | All deterministic logic (nav, phrase library, TTS dispatch, history, LED config) |
 | `character-creator` | learning | WARN | WORKS | NEEDS_GATEWAY | 0.8 | haiku | State machine is correct. LLM dependency is documented (NEEDS_GATEWAY). Scroll w |
 | `chess-coach` | games | WARN | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | Solid self-contained chess engine; OpenClaw enhances difficulty 4-5 only and has |
 | `chord-mood` | audio | OK | WORKS | NEEDS_GATEWAY | 0.82 | sonnet | Core mood-browse and chord-play are fully standalone; gateway only needed for se |
+| `chore-tracker` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.9 | sonnet | post-fix re-grade — prior Haiku verdict incorrectly claimed missing await on sto |
+| `cloud-spotter` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | post-fix re-grade |
 | `cocktail-master` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Core logic works but depends on gateway (transcribeAudio API). Severe contrast d |
 | `color-match` | creative | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Dead sideClick is real — app requires camera capture which is device-only. Logic |
 | `community-pulse` | health | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All control handlers and screen logic are correctly implemented; app is fully bl |
@@ -595,12 +656,14 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `crypto-ticker-r1` | finance | WARN | WORKS | NEEDS_BACKEND | 0.96 | haiku | Depends on external CoinGecko API (https://api.coingecko.com); core logic is cor |
 | `currency-live` | fun | WARN | WORKS | NEEDS_BACKEND | 0.94 | haiku | All three flagged-dead inputs are actually wired and functional: scrollUp/Down a |
 | `cyberpunk-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.9 | haiku | All flagged-dead inputs are false positives—game flow requires LLM response firs |
+| `debate-me` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.9 | sonnet | post-fix re-grade: prior Haiku verdict BROKEN was incorrect — buttons correctly  |
 | `debate-prep` | fun | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Inputs appear empty in bundle (inputs=[]) but code correctly wires sideClick (li |
 | `debt-freedom` | finance | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Core calculator logic is correct and deterministic; infra blocking public use. |
 | `decision-log` | fun | OK | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Core journaling and state machine (decision→context→options) works. LLM analysis |
 | `dream-decoder` | fun | OK | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Multiple contrast issues on dream-related text elements. Core logic verified. Re |
 | `dream-logger` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Primary flow (record->STT->LLM->parsed dream entry->persist) works standalone; O |
 | `echo-mirror` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Core loop is solid; scroll/longPressEnd flagged dead are false positives — all t |
+| `echo-perfect` | fun | OK | WORKS | NEEDS_GATEWAY | 0.9 | sonnet | post-fix re-grade — prior haiku verdict BROKEN was wrong on both cited issues; c |
 | `email-triage` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All client logic is correct and complete; app is non-functional without the Open |
 | `energy-audit` | fun | OK | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | Core tracking loop (rate/log/chart) is fully STANDALONE; gateway only needed for |
 | `escape-artist` | games | WARN | WORKS | NEEDS_OPENCLAW | 0.9 | sonnet | Complete, well-structured escape room assistant; all screens and inputs wired co |
@@ -637,6 +700,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `home-safety` | fun | OK | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Infra=NEEDS_GATEWAY because lines 507-514 call window.creation.speak which reach |
 | `horror-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Escalate=true because this is an LLM-critical game; while architecture is correc |
 | `idea-vault` | fun | OK | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | Full capture/tag/save/browse/review loop works standalone; export is OpenClaw-ga |
+| `image-creator` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.92 | sonnet | post-fix re-grade: prior haiku verdict (BROKEN/critical) was based on a stale or |
 | `impossible-list` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.95 | haiku | Core logic solid; gateway infra blocks device-only testing. Contrast needs CSS f |
 | `interview-ace` | fun | OK | WORKS | NEEDS_GATEWAY | 0.93 | haiku | Core: question selection, STT capture, heuristic scoring all work. Gateway infra |
 | `invisible-friend` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.8 | haiku | Core logic sound; LLM gate is unshipped; contrast remediation is CSS color fix |
@@ -664,7 +728,8 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `mood-tracker` | wellness | WARN | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Local mood tracking works fully; LLM insight is enhancement on doubleSideClick,  |
 | `mpg-meter` | fun | OK | WORKS | NEEDS_BACKEND | 0.9 | haiku | App depends on STT backend (uses_stt=true, hasAI=true). Core math logic (miles/g |
 | `music-chord-progression` | audio | OK | WORKS | NEEDS_BACKEND | 0.9 | haiku | Chord recognition logic is sound: substring match against chord names (lines 341 |
-| `name-that-tune` | audio | WARN | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Core UX flow (STT→LLM→parse→display→score→browse) is correct. Contrast fixable v |
+| `mythos-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | post-fix re-grade; overrides haiku BROKEN verdict |
+| `name-that-tune` | audio | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Core UX flow (STT→LLM→parse→display→score→browse) is correct. Contrast fixable v |
 | `negotiation-coach` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | Dead scrollUp/scrollDown are false positives: both are wired (lines 2279-2357) a |
 | `net-recon` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | All scroll/sideClick dead-input flags are false positives — scroll only activate |
 | `night-sky` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Fully self-contained offline astronomy app; OpenClaw only upgrades location accu |
@@ -679,11 +744,13 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `personal-coach` | fun | OK | WORKS | NEEDS_GATEWAY | 0.8 | haiku | Emulator boots cleanly; no inputs fire because STT mocked. Real device testing r |
 | `pet-translator` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.9 | sonnet | Describe and mood modes fully standalone; sound degrades gracefully to STT; phot |
 | `pet-watch` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | scrollDown false-positive: handleHomeScrollDown uses a 500ms timer+count pattern |
+| `philosophy-101` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.92 | sonnet | post-fix re-grade: contrast fixed (#1d8447 ~4.6:1 passes WCAG AA vs prior #2ed57 |
 | `philosophy-duel` | fun | OK | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Clean implementation. Requires NEEDS_GATEWAY for LLM. No standalone fallback for |
 | `pirate-dm-r1` | fun | WARN | UNTESTABLE_IN_EMU | NEEDS_GATEWAY | 0.45 | haiku | ESCALATE: Boot failure prevents any testing. Examine network timeouts in emu har |
 | `pitch-to-deck` | fun | OK | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Core flow: pitch→gateway LLM→deck render verified. Client-side logic sound. Requ |
-| `plant-doctor` | outdoor | OK | WORKS | NEEDS_OPENCLAW | 0.9 | sonnet | Full offline fallback for all three OpenClaw paths; scroll dead-input flags are  |
+| `plant-doctor` | outdoor | WARN | WORKS | NEEDS_OPENCLAW | 0.9 | sonnet | Full offline fallback for all three OpenClaw paths; scroll dead-input flags are  |
 | `plot-twist` | fun | OK | WORKS | NEEDS_GATEWAY | 0.85 | haiku | App has working fallback logic (lines 75-76, 101-105); core premise→generate→dis |
+| `pocket-companion` | fun | OK | WORKS | NEEDS_GATEWAY | 0.92 | sonnet | post-fix re-grade; prior verdict BROKEN due to leading-space typo in template li |
 | `pocket-translator` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | All input handlers wired correctly; emulator dead-input flags are false positive |
 | `poem-reciter` | creative | WARN | WORKS | NEEDS_GATEWAY | 0.88 | haiku | OpenAI API failure is intentional fallback; similarity-based grading is solid; p |
 | `poison-control` | health | WARN | WORKS | NEEDS_GATEWAY | 0.82 | haiku | This is a health/emergency app; all event handlers are wired and verified correc |
@@ -699,12 +766,14 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `recipe-assist` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.92 | sonnet | Core recipe+cooking flow is complete and correct; OpenClaw dependency is isolate |
 | `riddle-me` | games | WARN | WORKS | NEEDS_GATEWAY | 0.85 | sonnet | All dead-input flags are false positives caused by mocked LLM never populating c |
 | `road-trip` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.93 | sonnet | Fully functional 8-game collection; sideClick false-positive (async launch not d |
+| `roman-numerals` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.93 | sonnet | post-fix re-grade: sideClick handler present and correctly wired at index.html:1 |
 | `safe-zone` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Fully functional safety app; all 12 screens reachable, logic correct; dead scrol |
 | `sand-mandala` | creative | OK | WORKS | NEEDS_GATEWAY | 0.85 | sonnet | Core sand-particle creative function fully works standalone; gateway dependency  |
 | `sat-beacon` | learning | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All four emulator-flagged dead inputs are false positives: sideClick/scroll fire |
 | `savings-milestone` | finance | OK | WORKS | NEEDS_GATEWAY | 0.85 | haiku | No scroll inputs declared, so no false-positive dead inputs. Button clicks and S |
 | `shop-scout` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All logic correct; dead-input flags are false positives — scrollUp/scrollDown na |
 | `sky-read` | learning | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Full offline fallback on all OpenClaw paths; moon/menu/log/tonight all functiona |
+| `sleep-optimizer` | wellness | WARN | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | post-fix re-grade: hardcoded 7h/7q defect resolved, real STT parsing now functio |
 | `socratic-ai` | vision | WARN | WORKS | NEEDS_GATEWAY | 0.8 | haiku | Deterministic Socratic loop works correctly; button text contrast fix is CSS col |
 | `sonic-bomb` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.85 | sonnet | Fully functional social prank app contingent on OpenClaw relay being live; longP |
 | `sound-id` | audio | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Scroll up/down dead-input flags are false positives — handlers exist for home/re |
@@ -717,6 +786,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `spice-lab` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | App needs gateway to call LLM for reverse-mode spice recommendation (onDoubleSid |
 | `standup-bot` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | Scroll flagged dead is a false positive — scrollUp/scrollDown both open the dest |
 | `star-compass` | outdoor | OK | WORKS | NEEDS_GATEWAY | 0.85 | sonnet | Core compass and star-pointer logic is self-contained and correct; missing gatew |
+| `steampunk-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.92 | haiku | All inputs are properly wired; they are dead because the app is purely LLM-drive |
 | `story-battle` | games | WARN | WORKS | NEEDS_GATEWAY | 0.82 | sonnet | Full 2-player STT+LLM-judge game loop is correctly wired; blocked only by NEEDS_ |
 | `story-starter` | games | WARN | WORKS | NEEDS_GATEWAY | 0.82 | sonnet | Core loop correct and wired; app is gated on NEEDS_GATEWAY (no standalone fallba |
 | `story-teller` | games | WARN | WORKS | NEEDS_GATEWAY | 0.88 | sonnet | sideClick flagged dead is a false positive — hold-to-record PTT model means side |
@@ -726,6 +796,7 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `sunrise-sunset` | outdoor | WARN | WORKS | NEEDS_GATEWAY | 0.7 | haiku | Contrast issue on buttons; otherwise functional. Gateway dependency unresolved. |
 | `superhero-creator` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.78 | haiku | Good fallback design; LLM wiring correct; minor contrast issue on label |
 | `swarm-node` | vision | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | longPressEnd flagged dead is intentional — handleHoldEnd is a documented no-op ( |
+| `tempo-sync` | fun | OK | WORKS | NEEDS_GATEWAY | 0.92 | sonnet | post-fix re-grade: previous BROKEN was caused by duplicate window.onPluginMessag |
 | `thought-lab` | fun | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Core loop functional; depends on gateway for LLM—will ship once backend availabl |
 | `threat-scope` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All logic correct and fully wired; blocked only by NEEDS_OPENCLAW infra — ships  |
 | `tilt-kaleidoscope` | fun | OK | WORKS | NEEDS_GATEWAY | 0.92 | sonnet | Pure tilt-art app; kaleidoscope canvas logic is complete and correct; NEEDS_GATE |
@@ -750,9 +821,10 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `walk-cast` | fun | WARN | WORKS | NEEDS_OPENCLAW | 0.88 | sonnet | All deterministic logic is correct; app is fully blocked on OpenClaw infrastruct |
 | `wasteland-dm-r1` | fun | WARN | UNTESTABLE_IN_EMU | NEEDS_GATEWAY | 0.88 | haiku | FATAL: boot timeout during init. infra dependency unshipped; cannot grade logic  |
 | `water-intake` | health | WARN | WORKS | NEEDS_GATEWAY | 0.93 | haiku | Declared NEEDS_GATEWAY but has no gateway calls in code; appears to be a metadat |
-| `weather-mood` | wellness | OK | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Core logic correct: Open-Meteo fetch + LLM prompt wiring work. Infra=NEEDS_GATEW |
+| `weather-mood` | wellness | WARN | WORKS | NEEDS_GATEWAY | 0.88 | haiku | Core logic correct: Open-Meteo fetch + LLM prompt wiring work. Infra=NEEDS_GATEW |
 | `weather-watch` | outdoor | OK | WORKS | NEEDS_GATEWAY | 0.93 | haiku | Weather threat detection, guide display, and scroll logic all correctly implemen |
 | `weekly-review` | fun | OK | WORKS | NEEDS_GATEWAY | 0.92 | haiku | Core logic solid; contrast issue is mechanical CSS fix; LLM synthesis makes it f |
+| `western-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.88 | haiku | LLM-dependent game with correct state machine; emulator's dead-input harness inc |
 | `what-if-machine` | fun | OK | WORKS | NEEDS_GATEWAY | 0.9 | haiku | Clean scenario-browser with functional LLM integration; contrast is only defect |
 | `whisper-phone` | fun | OK | WORKS | NEEDS_GATEWAY | 0.92 | haiku | Solid multi-screen flow with persistent storage; one low-contrast text element;  |
 | `wine-expert` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.85 | haiku | Core wine reference loop is solid; but marked NEEDS_GATEWAY per bundle and R1 br |
@@ -763,201 +835,144 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `would-i-lie` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.8 | haiku | Functional game with LLM dependency. Scroll and click logic wired correctly. Sco |
 | `zombie-dm-r1` | fun | WARN | WORKS | NEEDS_GATEWAY | 0.8 | haiku | Complex game with sound narrative loop. State machine (choices→LLM→parse→update→ |
 
-## FIX — 242
+## FIX — 172
 
 | slug | category | emu | functional | infra | conf | by | note |
 |---|---|---|---|---|--:|---|---|
 | `2048-r1` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core game loop works; premature game-over when board has sparse tiles with no ad |
 | `affirmation-alarm` | wellness | WARN | PARTIAL | NEEDS_GATEWAY | 0.8 | haiku | Core logic works but WCAG contrast fails and time-window logic too narrow for pr |
-| `age-in-months` | fun | WARN | BROKEN | STANDALONE | 0.75 | haiku | App structure is sound but depends on unverified custom bridge. scrollUp/scrollD |
 | `allergy-log` | health | WARN | PARTIAL | STANDALONE | 0.82 | opus | Core logging persists data correctly, but every voice interaction throws because |
 | `ancestor-wisdom` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.9 | sonnet | Quote display works correctly; scroll browsing is broken (always relative to loa |
-| `animal-kingdom` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.65 | haiku | LLM bridge API mismatch and control wiring bugs; buttons work but voice flow is  |
 | `anxiety-aid` | wellness | WARN | PARTIAL | NEEDS_GATEWAY | 0.72 | haiku | Logic is sound but control wiring suspects: scroll/longPress handlers are addEve |
-| `apology-craft` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.8 | haiku | Contrast fails detected (ratio 4.26, WCAG AA requires 4.5); need to brighten Ste |
 | `art-daily` | creative | WARN | PARTIAL | STANDALONE | 0.78 | haiku | Core logic works, but low-contrast hint text (ratio 2.22) fails WCAG; sideClick  |
 | `aspect-ratio-scaler` | audio | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core GCD math and PTT flow work; height-only-via-keyboard and blank-ratio-on-ent |
 | `astro-daily` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | App works as a deterministic daily horoscope viewer; the promised personalized L |
 | `avatar-forge` | vision | OK | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | App structure is sound; core defect is infrastructure dependency, not code logic |
 | `battleship-r1` | games | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Game loop runs but hit/miss cells are invisible making the core gameplay unverif |
 | `bedtime-story` | games | OK | PARTIAL | NEEDS_GATEWAY | 0.9 | sonnet | Story generation and TTS work; chapter navigation is broken due to incorrect R1. |
-| `big-red-button` | fun | OK | BROKEN | STANDALONE | 0.98 | haiku | Single undefined function breaks init; fix is mechanical wrapper. Core button+so |
 | `binaural-lab` | audio | OK | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | Core binaural audio loop is fully standalone and correct; double-click LLM descr |
 | `birthstone-finder` | fun | OK | BROKEN | STANDALONE | 0.97 | sonnet | Navigation to the birthstone detail screen is wired but showScreen() is never in |
 | `blood-pressure-log` | health | WARN | PARTIAL | STANDALONE | 0.82 | opus | Logging/persistence/status work but the 'set reading' flow is blind (no value di |
 | `bmi-interactive` | learning | OK | PARTIAL | STANDALONE | 0.85 | haiku | Bug: scrollUp/scrollDown modify height but not weight. To fix: add scroll-mode t |
-| `body-battery` | fun | OK | BROKEN | NEEDS_GATEWAY | 0.92 | sonnet | Core health-tracking value is zero — every logged reading is random noise, not u |
-| `boiling-point-altitude` | outdoor | OK | BROKEN | STANDALONE | 0.88 | haiku | Formula error: 100 - (altitude_m/300) is oversimplified. Replace with Antoine eq |
+| `boiling-point-altitude` | outdoor | OK | PARTIAL | STANDALONE | 0.92 | sonnet | post-fix re-grade — Haiku previously graded BROKEN due to stale linear formula;  |
 | `book-club` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | scrollDown dead-input is likely a false positive: lines 514-517 wire scrollDown  |
 | `book-pages-tracker` | fun | WARN | PARTIAL | STANDALONE | 0.85 | haiku | Scroll marked dead because no books exist to select; this is a real defect not a |
-| `brain-logic-gates` | fun | OK | BROKEN | STANDALONE | 0.95 | sonnet | Core logic is a no-op: output = input always; gate selection and computation are |
 | `breath-metronome-biofeedback` | wellness | OK | PARTIAL | STANDALONE | 0.85 | sonnet | Navigation, target-rate adjustment, canvas, and session storage all work; only t |
-| `breath-trainer` | wellness | OK | BROKEN | STANDALONE | 0.88 | sonnet | Core circle animation loop logic is structurally broken; the breathing guidance  |
 | `breathing-pattern-timer` | wellness | OK | PARTIAL | STANDALONE | 0.9 | sonnet | App boots and UI works but all breathing patterns produce identical animation —  |
 | `broadcast-color-check` | creative | OK | PARTIAL | STANDALONE | 0.95 | sonnet | Core broadcast-safe logic is correct but only the red channel is scrollable; G a |
 | `bubble-level-game` | games | OK | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | Core tilt-game loop is solid; target placement bug makes ~15% of rounds unwinnab |
-| `business-name` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.55 | haiku | Control wiring error (non-standard R1 SDK pattern). Contrast is auto-fixable CSS |
 | `calm-engine` | wellness | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Core stress-tracking and breathing loop fully functional; only dynamic color fee |
 | `calorie-voice` | health | OK | PARTIAL | STANDALONE | 0.88 | haiku | Core nutrition logic works; accessibility barrier prevents WCAG compliance. Line |
-| `calories-burned-estimate` | health | OK | PARTIAL | STANDALONE | 0.72 | haiku | MET formula logic is sound but UI state management completely broken. Scroll whe |
+| `calories-burned-estimate` | health | OK | PARTIAL | STANDALONE | 0.93 | sonnet | post-fix re-grade — primary scroll-navigation defect (classList.contains bug) is |
 | `campfire-timer` | outdoor | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Core timer function is correct. NEEDS_GATEWAY blocks real deployment. Contrast r |
-| `card-flip-memory` | games | OK | BROKEN | STANDALONE | 0.92 | sonnet | Core match mechanic is broken by a one-line logic inversion; game is unwinnable  |
+| `card-flip-memory` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | post-fix re-grade: primary BROKEN defect resolved, game is now winnable; two min |
 | `checkers-r1` | games | OK | PARTIAL | STANDALONE | 0.9 | sonnet | Playable checkers loop works end-to-end; AI difficulty and mandatory-jump enforc |
-| `chore-tracker` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | sideClick flagged dead because chores array stays empty (async bug), so handlers |
-| `cloud-spotter` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.72 | haiku | Core function is wired correctly but infrastructure-dependent. Contrast failure  |
 | `cocktail-fallback` | fun | WARN | PARTIAL | STANDALONE | 0.95 | haiku | Scroll browsing is core to the app's value prop but the handlers are empty stubs |
-| `color-contrast-checker` | creative | OK | BROKEN | STANDALONE | 0.97 | sonnet | Core math is wrong on two levels: luminance calculation and hex-digit input; app |
 | `color-temperature-ref` | creative | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core scroll+display logic works; color swatch is broken for 6/8 light sources du |
 | `compass-r1` | outdoor | WARN | PARTIAL | STANDALONE | 0.82 | sonnet | Core compass logic is correct; defect is speak-on-every-tick vs speak-on-PTT mis |
 | `compliment-lab` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | scrollDown dead input is real; compliments screen reached but voice→transcript→L |
-| `compound-interest` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Math and canvas are correct; the input-entry UX is entirely absent, making the a |
 | `compound-magic` | fun | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Core math and STT flow are correct; broken script paths are harmless (no runtime |
 | `concept-art` | creative | OK | PARTIAL | NEEDS_GATEWAY | 0.85 | haiku | Flow/UX are correct; core image-gen logic unimplemented. Waiting on gateway. |
-| `connect-four-r1` | games | WARN | BROKEN | STANDALONE | 0.92 | sonnet | Game loop and controls work but win detection is permanently broken — game never |
 | `conversation-depth` | learning | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Dead inputs flagged but NOT false positives—they ARE wired (lines 438-463) but e |
-| `cornell-notetaker` | audio | WARN | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Contrast fix is auto-fixable but logic fix requires refactoring. Dead scroll inp |
+| `cornell-notetaker` | audio | WARN | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | post-fix re-grade — the fix consolidated multiple conflicting onPluginMessage ha |
 | `countdown-timer-pro` | fun | OK | PARTIAL | STANDALONE | 0.85 | haiku | Core timer logic (parsing, storage, progress calc) is correct but missing animat |
 | `crossword-mini` | games | WARN | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | Core crossword loop is correctly implemented; only defect is header advertising  |
 | `crowd-control` | fun | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core loop works; canvas stays black on crowd screen entry until first scroll — o |
 | `daily-wallpaper` | fun | OK | PARTIAL | STANDALONE | 0.8 | haiku | Voice input capture works; state flow correct; but core value (unique wallpaper  |
-| `daylight-hours-tracker` | fun | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Canvas visualization is a stub — solar math was never implemented; navigation sh |
-| `debate-me` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.88 | haiku | Contrast issue: white text (rgb(255,255,255)) on coral background (rgb(255,127,8 |
 | `decibel-meter` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Core accelerometer→variance→level logic works; sideClick likely emulator test ar |
 | `desk-chicken` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core tamagotchi loop works; pet() mode advertised by scroll UI but never actuall |
 | `dialogue-writer` | creative | OK | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Logic is sound but infra-gated. Dialogue parsing could fail on unparseable STT i |
 | `dice-blackjack-duo` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core blackjack dice loop works; missing-doubles bonus is the only gap vs stated  |
-| `dinner-decider` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.65 | haiku | Spin logic is sound; input wiring broken in emulator. Suggests addEventListener  |
 | `distance-on-map` | outdoor | OK | PARTIAL | STANDALONE | 0.8 | haiku | Logic is solid; data is missing. Not broken, but severely limited. Low priority  |
 | `doc-scanner` | vision | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Core scan/analyze/save/browse/delete loop is solid; only defect is missing scrol |
-| `drink-mixer` | fun | OK | PARTIAL | STANDALONE | 0.85 | haiku | Core mechanics work (screen switch, scroll, speak). Content incomplete—app is a  |
 | `drum-circle` | audio | OK | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | Core browse/play loop works; practice mode scoring logic is broken and 4 script  |
 | `drum-machine` | audio | WARN | PARTIAL | NEEDS_OPENCLAW | 0.88 | sonnet | Grid, BPM, slots, live-play, and pattern generation logic are all correct; audio |
 | `ear-trainer` | vision | WARN | PARTIAL | STANDALONE | 0.85 | haiku | Contrast issue is real; core game loop works but labels fail WCAG AA. sideClick  |
-| `echo-perfect` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.9 | haiku | Critical: SDK API calls missing, buttons invisible due to contrast (white on whi |
 | `egg-balance` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | Core tilt-balance game loop is correct; two minor defects (NaN best-time display |
 | `email-master` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.8 | haiku | Contrast on buttons is low but borderline readable (3.87 vs 4.5). Core flow work |
-| `emoji-memory-game` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Core match loop is logically inverted — S.selected always null, PTT-to-flip mech |
 | `empathy-trainer` | wellness | OK | PARTIAL | NEEDS_GATEWAY | 0.85 | haiku | LLM integration relies on NEEDS_GATEWAY backend. All event handlers and screen t |
 | `escape-room-r1` | games | WARN | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | Game skeleton is solid but the JSON parser regex will silently drop valid LLM re |
 | `eulogy-writer` | creative | OK | PARTIAL | NEEDS_GATEWAY | 0.72 | haiku | Core flow is sound but contrast and race condition lower confidence; NEEDS_GATEW |
 | `fitness-situp-counter` | fun | WARN | PARTIAL | STANDALONE | 0.82 | sonnet | App boots and navigates correctly; core motion-counting logic has a real over-co |
 | `flavor-science` | learning | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Static topic library works; voice Q&A is stub. High-contrast failure on explanat |
 | `focus-flow` | fun | OK | PARTIAL | NEEDS_OPENCLAW | 0.92 | sonnet | Focus timer and all nav fully work; audio is silently dropped without OpenClaw — |
-| `fractal-dj` | learning | WARN | PARTIAL | NEEDS_OPENCLAW | 0.88 | sonnet | Fractal engine and all controls are correctly implemented; core value requires O |
-| `frogger-r1` | games | WARN | BROKEN | STANDALONE | 0.95 | sonnet | Core game loop is structurally present but missing obstacle population and has o |
-| `frost-date-calculator` | fun | OK | PARTIAL | STANDALONE | 0.75 | haiku | App boots and scrolls work, but core function (lookup frost dates) fails for ~99 |
-| `gcd-lcm-finder` | fun | WARN | BROKEN | STANDALONE | 0.99 | haiku | User intent requires two-number input but implementation only allows one. Must a |
-| `geography-capitals` | learning | OK | PARTIAL | STANDALONE | 0.91 | haiku | Navigation and display logic work perfectly; this is purely a data-completeness  |
-| `glow-worm-bioluminescence` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Solar math is entirely a placeholder returning angle labels; the displayed times |
-| `gregorian-julian-converter` | learning | OK | BROKEN | STANDALONE | 0.99 | haiku | Core logic is missing—this is not a deployment blocker, but a feature blocker. A |
-| `guitar-chord-voicings` | audio | OK | PARTIAL | STANDALONE | 0.92 | sonnet | App boots and navigation works but is an incomplete stub: 33/35 chord combos sho |
-| `guitar-string-note` | audio | WARN | PARTIAL | STANDALONE | 0.85 | haiku | Dead input is real: sideClick in tuner screen fires but playTone() fails silentl |
+| `fractal-dj` | learning | OK | PARTIAL | NEEDS_OPENCLAW | 0.88 | sonnet | Fractal engine and all controls are correctly implemented; core value requires O |
+| `guitar-string-note` | audio | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | post-fix re-grade — prior haiku finding of async AudioContext bug is resolved in |
 | `gyro-clock` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | Core gyro-clock rendering works (confirmed in screenshot); broken script srcs ar |
 | `handwriting-notes` | audio | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | App is fully functional except deleting a note crashes with ReferenceError; one- |
 | `hangman-offline` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Game loop works; scrollDown-during-game speaks undefined values — minor UX defec |
 | `health-drink-quest` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core drink-logging loop works; streak feature is a stub and header badge is stal |
-| `heartbeat-counter` | audio | WARN | BROKEN | STANDALONE | 0.9 | haiku | Triple-handler collision breaks core tap-to-count flow. Mechanical fix required. |
 | `herb-curing-timer` | fun | OK | PARTIAL | STANDALONE | 0.88 | haiku | Functional skeleton present but incomplete UX: no method selection, no visible c |
 | `hexadecimal-color-names` | creative | OK | PARTIAL | STANDALONE | 0.92 | haiku | RGB conversion works correctly (lines 283-290); hex increment logic correct (lin |
-| `hobby-plant-grow-game` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Controls and navigation work; all promised game mechanics (visual growth, wiltin |
 | `hobby-recipe-jumble` | fun | WARN | PARTIAL | STANDALONE | 0.78 | haiku | Game loop runs but core guessing mechanic is flawed—expects player to say cuisin |
 | `horse-racing-sim` | games | OK | PARTIAL | STANDALONE | 0.9 | sonnet | Core PTT-accelerate mechanic unimplemented; PTT resets race instead; AI horses h |
 | `human-body-facts` | learning | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Contrast failure is the primary issue. Dead inputs likely stem from emulator moc |
-| `hydration-alarm` | health | WARN | PARTIAL | STANDALONE | 0.72 | haiku | Health app with contrast and input bugs. Scroll is essential for interval adjust |
 | `hydration-reminder-r1` | health | WARN | PARTIAL | STANDALONE | 0.9 | sonnet | Core logging+reminder loop works; bottle canvas is orphaned from screen layout a |
 | `i-ching` | fun | OK | PARTIAL | STANDALONE | 0.9 | sonnet | Core shake-to-hexagram loop works but incomplete hexagram table means 40% of rea |
-| `image-creator` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.88 | haiku | Otherwise logic flow is correct. The typo 'backend' vs 'gateway' is a show-stopp |
 | `interval-timer-r1` | fun | WARN | PARTIAL | STANDALONE | 0.9 | sonnet | Timer counts internally but display freezes at initial workDuration; scroll conf |
 | `invention-story` | games | WARN | PARTIAL | NEEDS_GATEWAY | 0.82 | sonnet | Core LLM story fetch wiring is correct; Browse-by-Era scroll logic is broken (de |
 | `invisible-maze` | games | OK | PARTIAL | STANDALONE | 0.85 | sonnet | Core maze and movement logic solid; double-axis touch bug makes the invisible ma |
 | `joke-api` | fun | WARN | PARTIAL | STANDALONE | 0.7 | haiku | Logic is correct but input wiring mismatch between bundle detection and actual a |
 | `knife-angle` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | Core angle-guidance display works; speak() ReferenceError breaks voice feedback  |
-| `language-coach` | learning | WARN | PARTIAL | NEEDS_GATEWAY | 0.55 | haiku | Architecture is sound (language selection → STT → translation → playback) but cr |
 | `language-etymology` | learning | WARN | PARTIAL | STANDALONE | 0.6 | haiku | Core logic executes (screen transition, speak, index bounds) but UX is broken. S |
-| `last-light` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Contrast fixes auto-fixable (e.g., #ccc or #ddd for text). Dead-input escalation |
-| `legend-of-warren` | vision | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Core gameplay loop works; player can navigate and trigger LLM narration. Contrac |
 | `letter-blast-word` | games | OK | PARTIAL | STANDALONE | 0.9 | sonnet | Game loop, canvas render, timer, sideClick/longPressStart all work; the word-gam |
 | `life-chapter` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.85 | haiku | Dead sideClick intentional (app is voice-first), but contrast fails WCAG AA. Wor |
 | `life-dashboard` | vision | OK | PARTIAL | NEEDS_GATEWAY | 0.75 | sonnet | Core rating+radar flow is STANDALONE and correct; insight feature correctly gate |
 | `life-pulse` | health | WARN | PARTIAL | NEEDS_OPENCLAW | 0.82 | sonnet | Core card-browsing and drill logic is correct; only the OC fetch stall prevents  |
 | `lip-sync-battle` | games | WARN | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | App is structurally correct but dead without gateway Spotify bridge; contrast an |
-| `loan-tracker` | finance | WARN | PARTIAL | STANDALONE | 0.78 | haiku | Browse-by-scroll is broken (shifts instead of browsing). App will delete loans u |
 | `marble-maze` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Maze walls never render or collide due to nested-array vs flat-index mismatch; g |
 | `math-drill` | learning | WARN | PARTIAL | STANDALONE | 0.8 | haiku | Core logic sound but scroll dead-input flagging is real—controls unavailable onc |
-| `med-reminder` | fun | WARN | BROKEN | STANDALONE | 0.82 | opus | Health app: every voice cue and the voice add-med entry point throw (undefined s |
 | `meditation-bell-r1` | wellness | WARN | BROKEN | STANDALONE | 0.92 | sonnet | setInterval accumulation bug in tick() makes the bell fire uncontrollably second |
 | `meditation-timer-simple` | wellness | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Timer logic functional but progress bar fills incorrectly and scroll is disabled |
-| `meeting-timer` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.88 | haiku | Meeting timer logic is sound (lines 86-139 correctly track speaker advancement a |
 | `memory-match-r1` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core match loop is solid; flip counter display never updates mid-game, and promi |
 | `memory-palace` | games | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Place flow has a name-capture + list-growth bug making it store only one item wi |
 | `memory-strength-test` | games | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Core game loop logic is correct but input UX is broken for a device with no guar |
 | `mental-health-911` | wellness | WARN | PARTIAL | NEEDS_GATEWAY | 0.88 | sonnet | Core crisis info (988 hotline) is hardcoded and visible; box breathing timer is  |
-| `metronome-pro-r1` | fun | OK | BROKEN | STANDALONE | 0.92 | sonnet | Triple sideClick listener race immediately stops the metronome on first press; c |
-| `minesweeper-r1` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Core minesweeper loop (mine placement, flood-fill reveal, win/lose detection) is |
 | `missile-command-r1` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core shoot/collide/gameover loop is sound but cities are invisible and difficult |
-| `mood-predictor` | wellness | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Input flow is stuck after step 1; toggle-only steps (exercise/social/outdoor) ha |
 | `moon-phase-calendar` | outdoor | WARN | PARTIAL | STANDALONE | 0.9 | sonnet | App boots and navigates correctly; moon phase names and canvas rendering are bot |
 | `morse-chat` | audio | WARN | BROKEN | STANDALONE | 0.9 | sonnet | Core loop broken — morse input accumulates but decodeMorse/log push are unreacha |
 | `motion-painter` | creative | OK | PARTIAL | STANDALONE | 0.85 | opus | Core tilt painting works standalone; both PTT features (save+clear) are dead due |
-| `music-frequency-match` | audio | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Core pitch-detection logic is correct (lines 304-317), but game control is broke |
+| `music-frequency-match` | audio | WARN | BROKEN | STANDALONE | 0.92 | sonnet | post-fix re-grade — patch resolved longPressEnd wiring (false-positive dead-inpu |
 | `mythology-daily` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core daily-story display works; scroll browsing loops back to same neighbor on r |
-| `mythos-dm-r1` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.99 | haiku | Cannot boot; infra blocker. HP color (rgb(224,64,64) on #14110a) has contrast 4. |
 | `name-picker` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.8 | haiku | No data blocker—once names added, app works. Contrast is auto-fixable CSS. STT d |
 | `number-guessing` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Game design depends heavily on unverifiable STT + unshipped gateway backend. Cor |
 | `olympic-records` | fun | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core browse loop works for 2 stub records; the 'compare your time' centrepiece i |
 | `orbit-tap` | games | OK | PARTIAL | STANDALONE | 0.85 | sonnet | Core tap-score loop works; target arcs orbit independently of planet visuals due |
-| `orientation-keyboard` | audio | WARN | BROKEN | STANDALONE | 0.92 | sonnet | Core input loop is unfinished stub: scroll does not navigate, selectedLetter is  |
-| `pain-log` | health | WARN | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Core parse+storage logic correct but input routing broken; escalate to check dev |
-| `pantone-hex-lookup` | fun | OK | PARTIAL | STANDALONE | 0.95 | sonnet | Mechanics (scroll, canvas swatch, screen transitions) work correctly but the Pan |
-| `pantone-number-lookup` | fun | OK | BROKEN | STANDALONE | 0.95 | haiku | Core browse logic sound but data layer missing entirely; user sees same color fo |
 | `party-dare-roulette` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core spin mechanic works but dare list is skeletal (3 items) and scroll confirm/ |
 | `party-spin-wheel` | creative | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Wheel renders and picks a winner but displays as oval due to missing canvas size |
 | `password-strength-meter` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core strength logic is sound but toLowerCase() on transcript permanently breaks  |
-| `periodic-quick-lookup` | learning | OK | PARTIAL | STANDALONE | 0.92 | haiku | Core lookup and display logic is correct. Data structure is incomplete—this is a |
 | `pet-hamster-wheel` | fun | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Energy system works; mood emoji changes (line 264); persistence functional. scro |
 | `pet-tiny-companion` | fun | WARN | PARTIAL | STANDALONE | 0.9 | sonnet | Core pet loop and canvas render work; PTT play is broken by undefined speak() ca |
 | `pet-virtual-fish` | outdoor | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Core feed-grow-shrink loop works; timeMultiplier speed feature is wired to audio |
 | `phantom-tap` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.82 | sonnet | Core game loop is solid and self-contained; main defects are missing auxiliary g |
-| `philosophy-101` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Core logic works but dead inputs are false positives from init timing. Standalon |
 | `photo-journal` | creative | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Photo capture works end-to-end but photos are never saved into journal entries — |
-| `phrasebook` | fun | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Core rendering logic is correct, but app is unusable without sideClick. Home scr |
 | `plant-water-calc` | health | OK | PARTIAL | NEEDS_GATEWAY | 0.8 | haiku | Core calc logic is correct; multi-step form flows properly. Infra dependency (NE |
-| `pocket-companion` | fun | OK | BROKEN | NEEDS_GATEWAY | 0.97 | sonnet | Single-character space in template literal at showScreen() breaks all screen tra |
 | `pocket-compass` | outdoor | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Saved screen is unreachable — no scroll handler fires showScreen('saved') from h |
-| `poem-generator` | creative | OK | PARTIAL | NEEDS_GATEWAY | 0.7 | haiku | Core LLM integration and poem generation logic is sound; only event handler atta |
 | `pong-spin-battle` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Core mechanic (alternating-turn paddle control) is wired but the turn variable i |
 | `posture-timer` | health | WARN | PARTIAL | NEEDS_GATEWAY | 0.65 | haiku | Calibration logic solid but post-baseline monitoring broken in emulator. deadInp |
-| `puzzle-block-rotation` | games | OK | BROKEN | STANDALONE | 0.97 | sonnet | App is a named stub — game screen shows only static 'Level 1 / Goal Height 5' la |
-| `puzzle-light-switch` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Core gameplay loop is unplayable: selection cursor never initializes and has no  |
-| `puzzle-match-trio` | games | OK | BROKEN | STANDALONE | 0.88 | sonnet | Board renders and scroll/PTT navigation work, but the match-3 mechanic is unimpl |
-| `puzzle-pipe-connect` | games | OK | BROKEN | STANDALONE | 0.97 | sonnet | Win condition checks for pipe chars that the rotation cycle never produces; game |
-| `puzzle-sequence-logic` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | S.patternType never assigned; core guess-check is always wrong (default branch 2 |
-| `puzzle-slider-shift` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Puzzle starts solved every time, grid layout is broken, and the move-swap logic  |
+| `puzzle-block-rotation` | games | OK | BROKEN | STANDALONE | 0.97 | sonnet | post-fix re-grade — emu OK reflects clean boot of shell; patch did not address t |
 | `r1-rogue-cards` | games | OK | PARTIAL | STANDALONE | 0.86 | opus | Playable battle loop but unloseable, Block is a no-op, and reward screen shows s |
 | `rap-battle` | games | OK | PARTIAL | NEEDS_GATEWAY | 0.85 | sonnet | Logic skeleton is sound but the judge phase has a race that skips rounds on-devi |
 | `recipe-modifier` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.85 | haiku | Control flow logic correct but broken by missing DOM element. Gateway-dependent  |
 | `rental-yield-calc` | fun | OK | PARTIAL | STANDALONE | 0.8 | haiku | Core math is correct but runtime error in STT callback will prevent voice confir |
-| `resin-exposure-chart` | creative | OK | PARTIAL | STANDALONE | 0.75 | haiku | App logic is structurally correct but physics model is wrong, making calculation |
-| `reverse-alarm` | vision | WARN | PARTIAL | STANDALONE | 0.68 | haiku | Core snooze logic works; home→set-alarm transition broken (dead sideClick input) |
+| `resin-exposure-chart` | creative | OK | PARTIAL | STANDALONE | 0.92 | sonnet | post-fix re-grade — formula inversion defect resolved (3600/intensity/thickness  |
 | `rgb-to-hsv` | fun | WARN | BROKEN | STANDALONE | 0.97 | sonnet | CMYK shows NaN on initial black state; HSV S/V values always display as 0 or 1 ( |
 | `rhyme-finder-advanced` | fun | WARN | PARTIAL | STANDALONE | 0.62 | haiku | STT + lookup logic sound but toy data + UI/implementation mismatch. |
 | `rhythm-tap-game` | games | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Core tap loop is structurally sound but canvas size bug makes hitting notes unre |
 | `river-length-rank` | fun | WARN | BROKEN | STANDALONE | 0.92 | haiku | Logic error: scroll navigation state (currentIndex) is tracked but never used in |
 | `roast-machine` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.88 | haiku | Core roast logic works via buttons; PTT wiring bug (line 110 wrong context). Con |
-| `roman-numerals` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.95 | haiku | Event handler scope bug blocks all user input. Contrast ratio 2.66 fails WCAG AA |
 | `rune-wisdom` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core rune cast+browse loop works; PTT wisdom and double-click narrative are dead |
 | `science-myth` | learning | WARN | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Core myth/truth display works; quiz mode STT listening wired but contrast issues |
 | `scrabble-word-checker` | games | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Core check/score logic is correct; word entry mechanism is broken (STT never hoo |
 | `script-reader` | learning | WARN | PARTIAL | NEEDS_OPENCLAW | 0.88 | sonnet | All teleprompter logic is correctly implemented; PARTIAL only because the primar |
 | `seasonal-event-calendar` | vision | WARN | PARTIAL | STANDALONE | 0.7 | haiku | Scroll navigation intended but display logic doesn't implement per-item renderin |
 | `sensory-deprivation-lite` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Game loop logic is correct; status text contrast fail is fixable with CSS color  |
-| `shape-sort-puzzle` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | Score never increments; no slots exist; tilt just rotates the whole board — core |
+| `shape-sort-puzzle` | games | OK | BROKEN | STANDALONE | 0.95 | sonnet | post-fix re-grade — fix resolved boot/blank issues (emu grade OK, no errors); co |
 | `shipping-weight-calc` | games | OK | PARTIAL | STANDALONE | 0.95 | sonnet | Core cost math and STT service selection work; scroll field cycling is broken le |
-| `shoe-size-convert` | fun | OK | BROKEN | STANDALONE | 0.99 | haiku | Lookup table structure is present but unused correctly; fix requires clarifying  |
+| `shoe-size-convert` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | post-fix re-grade: prior BROKEN verdict was correct for the old lookup bug (conv |
 | `sign-language-speller` | learning | OK | PARTIAL | STANDALONE | 0.95 | sonnet | Canvas blank on sign screen entry until first scroll; trivial one-line fix requi |
 | `sign-learn` | learning | WARN | PARTIAL | STANDALONE | 0.82 | haiku | Dead-input flagging is false positive: scroll is intentionally disabled during q |
 | `simon-says-r1` | games | OK | BROKEN | STANDALONE | 0.92 | sonnet | Core game loop is broken — player can watch the sequence but sideClick confirm g |
-| `sleep-optimizer` | wellness | OK | PARTIAL | NEEDS_GATEWAY | 0.65 | haiku | App boots and renders but core sleep-logging is fake (always 7/7). Appears funct |
 | `small-talk-pro` | fun | WARN | PARTIAL | NEEDS_GATEWAY | 0.78 | haiku | Script selection and display fully functional; roleplay backend incomplete. Cont |
 | `snake-r1` | games | OK | PARTIAL | STANDALONE | 0.82 | opus | Solid standalone snake with correct loop/score/highscore, but apple y-range (28) |
 | `sodium-intake-log` | fun | WARN | PARTIAL | STANDALONE | 0.85 | haiku | Core logic functional but meal recognition is brittle and would fail in real use |
@@ -966,41 +981,28 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `spectograph-r1` | fun | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Two bugs: waveform array overread past frequencyBinCount (fftSize vs frequencyBi |
 | `spin-catch` | fun | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Game loop and catch mechanics work; missing lose condition makes game infinite a |
 | `spin-the-wheel` | fun | WARN | PARTIAL | STANDALONE | 0.82 | sonnet | Core spin-the-wheel loop works end-to-end; only defect is canvas default 300x150 |
-| `sport-archery-aim` | games | WARN | BROKEN | STANDALONE | 0.88 | sonnet | Arrow scoring checks hit position only after arrow leaves the bottom of canvas,  |
-| `sport-basketball-shot` | games | OK | BROKEN | STANDALONE | 0.92 | sonnet | Ball is permanently invisible due to canvas resolution mismatch; no scoring syst |
-| `sport-dart-throw` | creative | WARN | BROKEN | STANDALONE | 0.92 | sonnet | Game renders and navigates correctly but the throw mechanic (PTT->STT->score ded |
-| `sport-golf-swing` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core promised mechanic (accelerometer swing) is entirely absent from source; can |
 | `sport-tennis-serve` | games | WARN | PARTIAL | STANDALONE | 0.9 | sonnet | App boots and scores work but tilt mechanic is a stub — core promise of skill-ba |
 | `star-magnitude-scale` | audio | WARN | PARTIAL | STANDALONE | 0.75 | haiku | Missing speak() definition is a critical bug but easily fixed. Star data stubbed |
 | `storyboard-gen` | games | OK | PARTIAL | STANDALONE | 0.95 | sonnet | Flow and STT wiring work; panel generation is a stub that ignores user input ent |
 | `subscription-audit` | fun | OK | PARTIAL | NEEDS_GATEWAY | 0.75 | haiku | Core logic sound but blocked on unshipped infrastructure; emulator cannot verify |
 | `sudoku-daily` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Grid renders and all controls work; win detection is logically broken because th |
-| `sun-angle-almanac` | outdoor | OK | BROKEN | STANDALONE | 0.97 | sonnet | All three core calculation functions are explicit stubs returning constants; the |
 | `sun-tracker-r1` | outdoor | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Two arithmetic/parsing bugs corrupt the day-length display and sunrise/sunset ti |
-| `sunrise-sunset-calendar` | outdoor | OK | BROKEN | STANDALONE | 0.95 | haiku | Trivial fix: integrate solar math library or API; current stubs make the entire  |
-| `synonym-finder` | fun | WARN | PARTIAL | STANDALONE | 0.85 | haiku | App boots and renders but core synonym lookup is severely crippled by hardcoded  |
 | `tamagotchi-r1` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core input controls work but Tamagotchi is missing time-based stat decay (the ge |
 | `tarot-reading` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core shake-draw-speak loop works standalone; LLM deeper-insight feature is inten |
-| `tempo-sync` | fun | OK | BROKEN | NEEDS_GATEWAY | 0.95 | sonnet | Handler overwrite in init() kills all user inputs; two-line fix restores full fu |
-| `the-algorithm` | fun | OK | BROKEN | STANDALONE | 0.91 | haiku | Logic is sound but input handlers are reversed vs. documented UI hints. Simple 2 |
 | `tide-time-reference` | fun | OK | PARTIAL | STANDALONE | 0.8 | haiku | Navigation and screen logic fully functional, but data model incomplete; users c |
 | `tie-dye-pattern` | creative | OK | PARTIAL | STANDALONE | 0.9 | sonnet | Pattern screen opens blank on every visit; requires first scroll to render; canv |
 | `tilt-keyboard` | audio | OK | PARTIAL | STANDALONE | 0.78 | sonnet | Core letter-selection loop works but tilt-vs-rotate mismatch means stated UX (ti |
-| `time-capsule` | wellness | OK | BROKEN | NEEDS_GATEWAY | 0.9 | opus | Renders fine but every input is dead, speak() throws, and no voice is ever recor |
 | `time-until-event` | fun | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | Countdown logic and display are correct; STT-only entry path is broken for natur |
 | `timezone-business-hours` | fun | WARN | PARTIAL | STANDALONE | 0.85 | haiku | Scroll inputs work as designed; core bug is timezone-aware business-hours calcul |
 | `timezone-offset-chart` | creative | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Canvas blank on entry is the main UX failure; offset math bug makes the chart la |
-| `timezone-world` | fun | WARN | BROKEN | NEEDS_GATEWAY | 0.98 | haiku | Event listener target is wrong (document vs window). Fix is 1-line mechanical ch |
 | `tip-calculator-voice` | finance | WARN | PARTIAL | NEEDS_GATEWAY | 0.65 | haiku | Core parse logic works but result never shown to user. Requires backend gateway. |
-| `tower-stacker-r1` | games | OK | BROKEN | STANDALONE | 0.92 | sonnet | Core stacking loop is structurally broken: blocks disappear immediately due to i |
 | `trail-notes` | audio | WARN | PARTIAL | NEEDS_GATEWAY | 0.72 | haiku | App records/plays notes correctly, but UI navigation is incomplete (scroll can s |
-| `tremor-filter-typer` | creative | WARN | BROKEN | STANDALONE | 0.97 | sonnet | Keyboard canvas is intentionally blank (empty renderKeyboard stub); only 3 keys  |
-| `trivia-quiz` | games | WARN | BROKEN | STANDALONE | 1 | haiku | Critical bug: scrollUp/scrollDown intentionally dead (app uses pointerdown on an |
+| `tremor-filter-typer` | creative | WARN | BROKEN | STANDALONE | 0.95 | sonnet | post-fix re-grade: debounce patch landed but canvas keyboard was never implement |
 | `uuid-generator-r1` | fun | WARN | PARTIAL | STANDALONE | 0.92 | sonnet | UUID generation logic is correct but canvas text is invisible due to missing fil |
 | `vinyl-cut-measurer` | fun | OK | PARTIAL | STANDALONE | 0.78 | haiku | Core math correct. Scroll wiring works for manual width/height adjustment. But S |
 | `visual-alarm` | vision | WARN | PARTIAL | STANDALONE | 0.88 | sonnet | Core strobe loop works; rate adjustment works; missing time-setting UI contradic |
 | `vocab-quiz` | games | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Core quiz loop works; broken UX promise — quiz-screen PTT marks correct instead  |
-| `voice-chess` | games | OK | BROKEN | NEEDS_GATEWAY | 0.95 | sonnet | Chess board renders correctly but the game loop is a stub — moves are logged but |
+| `voice-chess` | games | OK | BROKEN | NEEDS_GATEWAY | 0.95 | sonnet | post-fix re-grade: fix did not resolve core defect — board still never updates p |
 | `warren-keep` | games | OK | PARTIAL | STANDALONE | 0.82 | sonnet | Core roguelike loop works but multi-room traversal is unimplemented — stair gati |
 | `whack-a-mole-r1` | games | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Core loop and screen flow work but reticle x/hit-zone mismatch makes whacking ne |
 | `windows-xp-startup` | creative | OK | PARTIAL | STANDALONE | 0.88 | sonnet | Chime wiring is correct; only the canvas size default causes the splash animatio |
@@ -1010,11 +1012,9 @@ _Combined grade = f(emulator tier, functional verdict, infra status). Only SHIP 
 | `work-day-counter` | fun | WARN | PARTIAL | STANDALONE | 0.8 | haiku | Core logic functional but % calculation has bug; date input workflow design uncl |
 | `zen-koan` | fun | OK | PARTIAL | STANDALONE | 0.92 | sonnet | Koan browser and 3-min timer work; insight LLM feature is permanently disabled b |
 
-## DEAD — 3
+## DEAD — 1
 
 | slug | category | emu | functional | infra | conf | by | note |
 |---|---|---|---|---|--:|---|---|
 | `rabbitemon` | games | FATAL | PARTIAL | STANDALONE | 0.82 | opus | Solid, fully-built creature collector/battler; one real crash bug: scroll-up in  |
-| `steampunk-dm-r1` | fun | FATAL | WORKS | NEEDS_GATEWAY | 0.92 | haiku | All inputs are properly wired; they are dead because the app is purely LLM-drive |
-| `western-dm-r1` | fun | FATAL | WORKS | NEEDS_GATEWAY | 0.88 | haiku | LLM-dependent game with correct state machine; emulator's dead-input harness inc |
 

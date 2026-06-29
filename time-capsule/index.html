@@ -41,12 +41,12 @@
 		}
 		.button-hint {
 			font-size: 10px;
-			color: #858585;
+			color: #a8c8dc;
 			margin-top: 4px;
 		}
 		.status {
 			font-size: 11px;
-			color: #888;
+			color: #a8c8dc;
 			margin-top: auto;
 		}
 	</style>
@@ -81,20 +81,16 @@ const durationOptions = [30, 90, 180, 365];
 let selectedDurationIndex = 0;
 let capsules = [];
 
-function loadCapsules() {
-	const stored = R1.storageGet("timeCapsules");
-	if (stored) {
-		try {
-			capsules = JSON.parse(stored);
-		} catch (e) {
-			capsules = [];
-		}
+async function loadCapsules() {
+	const stored = await R1.storageGet("timeCapsules");
+	if (Array.isArray(stored)) {
+		capsules = stored;
 	}
 	checkUnlocked();
 }
 
 function saveCapsules() {
-	R1.storageSet("timeCapsules", JSON.stringify(capsules));
+	R1.storageSet("timeCapsules", capsules);
 }
 
 function checkUnlocked() {
@@ -102,8 +98,8 @@ function checkUnlocked() {
 	capsules.forEach(cap => {
 		if (!cap.read && now >= cap.unlockDate) {
 			cap.read = true;
-			speak(`You have an unlocked message from ${new Date(cap.createdDate).toLocaleDateString()}`);
-			R1.blinkLED({ color: "cyan", duration: 3000 });
+			R1.speak(`You have an unlocked message from ${new Date(cap.createdDate).toLocaleDateString()}`);
+			R1.blinkLED("blue", { count: 3 });
 		}
 	});
 	saveCapsules();
@@ -136,7 +132,7 @@ function updateDisplay() {
 
 function setDuration() {
 	const days = durationOptions[selectedDurationIndex];
-	speak(`Lock time set to ${days} days.`);
+	R1.speak(`Lock time set to ${days} days.`);
 }
 
 function cycleDuration() {
@@ -144,36 +140,52 @@ function cycleDuration() {
 	setDuration();
 }
 
-async function createMessage() {
-	CreationVoiceHandler.postMessage('start');
-	speak("Record your message to your future self.");
+let recording = false;
 
-	setTimeout(() => {
-		const days = durationOptions[selectedDurationIndex];
-		const unlockDate = Date.now() + (days * 24 * 60 * 60 * 1000);
+function createMessage() {
+	if (recording) return;
+	recording = true;
+	R1.speak("Record your message to your future self. Speak now.");
+	document.getElementById("status").textContent = "Recording… speak now";
+	R1.setLED("red");
+	try { CreationVoiceHandler.postMessage("start"); } catch (_) {}
+}
 
-		const capsule = {
-			message: "[Message recorded]",
-			unlockDate: unlockDate,
-			createdDate: Date.now(),
-			read: false
-		};
-		capsules.push(capsule);
-		saveCapsules();
+function finishRecording(transcript) {
+	if (!recording) return;
+	recording = false;
+	R1.setLED("off");
 
-		const dateStr = new Date(unlockDate).toLocaleDateString();
-		speak(`Message locked until ${dateStr}. It will unlock automatically on that date.`);
-		R1.blinkLED({ color: "gold", duration: 2000 });
-		setTimeout(() => updateDisplay(), 2000);
-	}, 4000);
+	if (!transcript) {
+		R1.speak("Nothing heard. Try again.");
+		updateDisplay();
+		return;
+	}
+
+	const days = durationOptions[selectedDurationIndex];
+	const unlockDate = Date.now() + (days * 24 * 60 * 60 * 1000);
+
+	const capsule = {
+		message: transcript,
+		unlockDate: unlockDate,
+		createdDate: Date.now(),
+		read: false
+	};
+	capsules.push(capsule);
+	saveCapsules();
+
+	const dateStr = new Date(unlockDate).toLocaleDateString();
+	R1.speak(`Message locked until ${dateStr}. It will unlock automatically on that date.`);
+	R1.blinkLED("amber", { count: 2 });
+	setTimeout(() => updateDisplay(), 2000);
 }
 
 function readCapsule() {
-	loadCapsules();
+	if (recording) return;
 	const unread = capsules.filter(c => !c.read);
 
 	if (unread.length === 0) {
-		speak("No unlocked messages yet. Check back when they unlock!");
+		R1.speak("No unlocked messages yet. Check back when they unlock!");
 		return;
 	}
 
@@ -181,30 +193,30 @@ function readCapsule() {
 	const createdDate = new Date(cap.createdDate);
 	const daysAgo = Math.floor((Date.now() - cap.createdDate) / (1000 * 60 * 60 * 24));
 
-	const message = `This is a message from ${createdDate.toLocaleDateString()}, ${daysAgo} days ago. Here's what you wanted to remember...`;
+	const intro = `This is a message from ${createdDate.toLocaleDateString()}, ${daysAgo} days ago. You said:`;
 
-	speak(message);
-	R1.blinkLED({ color: "cyan", duration: 3000 });
+	R1.speak(`${intro} ${cap.message}`);
+	R1.blinkLED("blue", { count: 3 });
 
 	cap.read = true;
 	saveCapsules();
 	updateDisplay();
 }
 
-window.onPluginMessage = function(e) {
-	if (e.type === "sideClick") {
-		createMessage();
-	} else if (e.type === "scrollDown") {
-		cycleDuration();
-	} else if (e.type === "longPressStart") {
-		readCapsule();
+window.onPluginMessage = function(msg) {
+	if (!msg) return;
+	if (msg.type === "sttEnded") {
+		finishRecording((msg.transcript || "").trim());
 	}
 };
 
-function init() {
-	loadCapsules();
+R1.onPTT({ onPress: createMessage, onLong: readCapsule });
+R1.onScroll({ onDown: cycleDuration });
+
+async function init() {
+	await loadCapsules();
 	updateDisplay();
-	speak("Time Capsule: Send messages to your future self. Press side button to create.");
+	R1.speak("Time Capsule: Send messages to your future self. Press side button to create.");
 }
 
 init();

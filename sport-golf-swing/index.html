@@ -119,9 +119,9 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 15px;
-  gap: 12px;
+  justify-content: flex-start;
+  padding: 6px 8px 4px;
+  gap: 4px;
   overflow: hidden;
   text-align: center;
 }
@@ -162,6 +162,24 @@ html, body {
   flex-shrink: 0;
   background: #080305;
 }
+
+#golf-canvas {
+  border: 1px solid #1e1015;
+  flex-shrink: 0;
+}
+
+#game-stats {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  margin-top: 2px;
+}
+
+#power-display {
+  font-size: 9px;
+  color: #6a9a7a;
+  letter-spacing: 0.05em;
+}
 </style>
 </head>
 <body>
@@ -193,16 +211,18 @@ html, body {
   </div>
 
   <div id="game-content">
-    <canvas id="golf-canvas" width="240" height="282"></canvas>
-    <div>
-      <div id="hole-label">Hole</div>
-      <div id="hole-display">1</div>
+    <canvas id="golf-canvas" width="210" height="160"></canvas>
+    <div id="game-stats">
+      <div>
+        <div id="hole-label">Hole</div>
+        <div id="hole-display">1</div>
+      </div>
+      <div>
+        <div id="score-label">Score</div>
+        <div id="score-display">0</div>
+      </div>
     </div>
-
-    <div>
-      <div id="score-label">Score</div>
-      <div id="score-display">0</div>
-    </div>
+    <div id="power-display">PWR – · ANG –</div>
   </div>
 
   <div id="game-hint">PTT = swing · scroll = next hole · hold = reset</div>
@@ -282,6 +302,21 @@ async function loadGame() {
   } catch (_) {}
 }
 
+// Map devicemotion acceleration to S.power (0–100) and S.angle (10–80 deg).
+// accelerationIncludingGravity.x drives angle (left/right tilt),
+// accelerationIncludingGravity.y drives power (forward/back tilt).
+window.addEventListener('devicemotion', (e) => {
+  const ag = e.accelerationIncludingGravity;
+  if (!ag) return;
+  // y: flat=~9.8 (gravity), held vertical=~0; map 0–10 → power 10–100
+  const rawPower = Math.abs(ag.y ?? 0);
+  S.power = Math.round(Math.min(100, Math.max(10, rawPower * 10)));
+  // x: tilt left/right ±10; map to angle 10–80 deg
+  const rawAngle = ag.x ?? 0;
+  S.angle = Math.round(Math.min(80, Math.max(10, 45 + rawAngle * 3.5)));
+  updateDisplay();
+});
+
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('game');
@@ -325,6 +360,7 @@ window.addEventListener('longPressStart', () => {
 function updateDisplay() {
   $('hole-display').textContent = S.hole;
   $('score-display').textContent = S.score;
+  $('power-display').textContent = `PWR ${S.power} · ANG ${S.angle}°`;
   drawCanvas();
 }
 

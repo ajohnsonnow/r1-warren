@@ -76,9 +76,12 @@
       document.getElementById('phonetic').textContent = 'Listening for your English phrase...';
     }
 
+    let pendingTranslationLang = null;
+
     function translatePhrase(englishText) {
       currentEnglishPhrase = englishText;
       const lang = languages[currentLanguageIdx];
+      pendingTranslationLang = lang;
 
       document.getElementById('english-phrase').textContent = `You: "${englishText}"`;
       document.getElementById('target-phrase').textContent = 'Translating...';
@@ -88,32 +91,30 @@
         message: `Translate this English phrase to ${lang.name}: "${englishText}". Return ONLY two lines: 1) The translation, 2) A phonetic pronunciation guide using English sounds.`,
         wantsR1Response: false
       });
-
-      setTimeout(() => {
-        window.onPluginMessage = function(data) {
-          if (data.type === 'responseReady') {
-            const lines = (data.response || '').split('\n');
-            const translation = lines[0] || 'Translation not available';
-            const phonetic = lines[1] || 'Pronunciation guide';
-
-            document.getElementById('target-phrase').textContent = translation;
-            document.getElementById('phonetic').textContent = phonetic;
-
-            speak(`In ${lang.name}: ${translation}. Pronunciation: ${phonetic}`);
-          }
-        };
-      }, 100);
     }
 
     window.onPluginMessage = function(data) {
+      if (!data) return;
       if (data.type === 'sttEnded' && waitingForSTT) {
         waitingForSTT = false;
-        const transcript = data.transcript || '';
-        if (transcript.trim()) {
+        const transcript = (data.transcript || data.text || '').trim();
+        if (transcript) {
           translatePhrase(transcript);
         } else {
           speak('I did not catch that. Please try again.');
         }
+      } else if ((data.type === 'llmResponse' || data.type === 'message') && pendingTranslationLang) {
+        const lang = pendingTranslationLang;
+        pendingTranslationLang = null;
+        const raw = data.text || data.content || data.response || '';
+        const lines = raw.split('\n').filter(Boolean);
+        const translation = lines[0] || 'Translation not available';
+        const phonetic = lines[1] || 'Pronunciation guide';
+
+        document.getElementById('target-phrase').textContent = translation;
+        document.getElementById('phonetic').textContent = phonetic;
+
+        speak(`In ${lang.name}: ${translation}. Pronunciation: ${phonetic}`);
       }
     };
 

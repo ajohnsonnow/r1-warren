@@ -1,91 +1,14 @@
 # Remediation Backlog — 2026-06-29
 
-245 apps need fixes (FIX + DEAD). Sorted by severity.
+173 apps need fixes (FIX + DEAD). Sorted by severity.
 
 | slug | grade | sev | auto-fix | summary | evidence |
 |---|---|---|:-:|---|---|
-| `body-battery` | FIX | critical |  | Replace random rating/context placeholders (lines 76, 82-84) with real STT calls using R1. | index.html:76 rating = 5 + Math.floor(Math.random()*5) — rat |
-| `echo-perfect` | FIX | critical |  | Line 177 calls R1.startSTT() but R1 SDK is never initialized or imported properly. Line 19 | Lines 117-123: getNextChallenge() selects from CHALLENGES ar |
-| `gcd-lcm-finder` | FIX | critical | Y | Add state machine to toggle between num1/num2 input mode (e.g., PTT to switch inputs, scro | GCD algorithm (lines 273-278) and LCM formula (lines 280-283 |
-| `gregorian-julian-converter` | FIX | critical |  | Implement actual Gregorian-Julian conversion math. Current functions at lines 294-301 are  | Lines 284-302 show conversion functions are placeholder stub |
-| `heartbeat-counter` | FIX | critical | Y | Remove duplicate sideClick handlers (lines 357-367, 369-380). Consolidate into single hand | CRITICAL: sideClick handler is defined THREE times (lines 30 |
-| `image-creator` | FIX | critical | Y | Bug on line 405: 'backend.waitForTask()' should be 'gateway.waitForTask()' (gateway define | index.html:389-423 startGeneration() calls gateway.post('/ap |
-| `meeting-timer` | FIX | critical | Y | Missing speak() function definition; calls on lines 105, 119 will throw ReferenceError. Re | Line 105 calls speak('Meeting time up') but speak() is not d |
-| `mythos-dm-r1` | FIX | critical |  | App timeout at boot (line 396 sendToLLM called before LLM bridge available). Requires gate | Bundle shows boots=false (FATAL error); emulator navigation  |
-| `pantone-number-lookup` | FIX | critical |  | Pantone database is empty. Only one hardcoded entry; array length=1 so scroll is clamped t | index.html:201-206 S.pantones array initialized with only ON |
-| `puzzle-block-rotation` | FIX | critical |  | Entire game mechanic is unimplemented. No board rendering, no block shapes/rotation, no pl | index.html:297-299 startGame() is an empty stub with comment |
-| `shoe-size-convert` | FIX | critical | Y | Conversion lookup logic at line 310-312 is fundamentally broken; should convert from S.sys | index.html:307-313 updateDisplay() logic is flawed: line 310 |
-| `time-capsule` | FIX | critical |  | Rewire inputs to addEventListener('sideClick'/'scrollDown'/'longPressStart'); use R1.speak | index.html:194 uses window.onPluginMessage(e){if(e.type==='s |
-| `timezone-world` | FIX | critical | Y | Change all document.addEventListener() to window.addEventListener() (lines 110, 115, 120,  | Lines 110–126: All event listeners use document.addEventList |
-| `age-in-months` | FIX | high |  | Core age computation logic is correct, but sideClick handler calls nonstandard CreationDat | index.html:283-314 updateDisplay() logic CORRECT for age com |
-| `animal-kingdom` | FIX | high |  | (1) Fix window.creation.sendMessage() call signature (line 122, 145): use {type:'llm',cont | lines 78-81: hardcoded endangered animals list; lines 132-13 |
-| `apology-craft` | FIX | high |  | App calls R1.sendToLLM() without fallback. Will fail on device when gateway is unavailable | Index.html lines 396-414 implement recordStep() to show prom |
-| `big-red-button` | FIX | high | Y | Line 107: replace speak(...) with try { CreationAudioHandler.postMessage({ type: 'speak',  | Line 107: speak('Big Red Button ready...') is called but spe |
-| `boiling-point-altitude` | FIX | high | Y | Boiling point calculation uses incorrect linear formula. Should use Antoine equation or em | index.html:273-281 calculateBoilingPoint() uses a linear app |
-| `brain-logic-gates` | FIX | high |  | Add gate-selection state (AND/OR/NOT); wire scroll to cycle gates; compute correct output  | index.html:312 — `const output = input;` means output always |
-| `breath-trainer` | FIX | high |  | Fix nextPhase() animation loop: use a single rAF-driven ticker that linearly interpolates  | index.html:276-298: nextPhase() issues a setTimeout(duration |
-| `business-name` | FIX | high | Y | Event handler assignment at lines 185-189 is broken. Should use window.addEventListener('s | Lines 68-93: startGeneration() opens STT (line 74), parses t |
-| `calories-burned-estimate` | FIX | high | Y | (1) Remove redundant *duration multiplication at line 321; rename hourly-display label or  | Lines 324-336: calculateCaloriesBurned(weight, activity, dur |
-| `card-flip-memory` | FIX | high |  | flipCard() at index.html:285 incorrectly guards on `S.selectedCard !== null`, preventing t | index.html:285 guard `if (S.cards[index].flipped // S.select |
-| `chore-tracker` | FIX | high | Y | Line 50 and 55: async calls must be awaited. loadChores() and init() must be async. Withou | index.html:49-87 implement load/save/render logic using R1.s |
-| `cloud-spotter` | FIX | high | Y | Fix button contrast (3.28→4.5+) by adjusting text or background color; add error handling  | index.html:58-72 and 87-102 both call window.creation.captur |
-| `color-contrast-checker` | FIX | high | Y | Fix sRGBtoLinear to use dot-product (0.2126*r+0.7152*g+0.0722*b) not squares; fix scrollCo | index.html:335-339 sRGBtoLinear squares each channel (r*r, g |
-| `compound-interest` | FIX | high |  | Wire scrollUp (or PTT long-press) to cycle the active input field, and trigger STT or a sc | calculateFutureValue() at index.html:267-272 implements corr |
-| `connect-four-r1` | FIX | high |  | Fix checkWin directions array (remove extra wrapping array, iterate 4 direction vectors di | index.html:237-272: checkWin() iterates `directions` as a si |
-| `cornell-notetaker` | FIX | high |  | Line 355: window.onPluginMessage is reassigned, breaking multi-message STT. Refactor recor | Core logic is sound: newSession() creates session (line 262) |
-| `daylight-hours-tracker` | FIX | high |  | Replace placeholder hardcoded arrays in drawCanvas() with actual solar position calculatio | drawCanvas() lines 294-318 uses hardcoded static arrays (day |
-| `debate-me` | FIX | high | Y | Buttons do not wire to sideClick/control events; init() adds listeners but buttons need ex | Logic is sound (startDebate line 117, judgeDebate line 138), |
-| `dinner-decider` | FIX | high | Y | Scroll and longPress inputs not firing despite addEventListener wiring (line 172-208). Roo | index.html:61-68 loadOptions()/saveOptions() manage storage  |
-| `drink-mixer` | FIX | high |  | Drinks array has only 2 placeholders; needs all 50 recipes added to S.drinks before launch | index.html:219-227 S.drinks array populated but contains onl |
-| `emoji-memory-game` | FIX | high |  | flipCard must capture emoji BEFORE nulling the slot; needs a two-card selection state mach | index.html:254-255 — board[index] is set null BEFORE S.selec |
-| `frogger-r1` | FIX | high |  | Add obstacle/log spawn init in startGame(); fix frog starting Y to fit within canvas.heigh | startGame() at index.html:374-375 sets S.obstacles=[] and S. |
-| `frost-date-calculator` | FIX | high |  | frostDates lookup table incomplete: only New York/LA/Chicago populated, 175+ other cities  | index.html:334-346 updateDisplay() retrieves location and fr |
-| `geography-capitals` | FIX | high |  | Populate countries array with remaining 193+ nations; each must have name, capital, popula | Lines 261-286 wire scroll navigation and sideClick handlers  |
-| `glow-worm-bioluminescence` | FIX | high |  | Replace stub getTwilightTime() with real solar angle / sunrise-sunset math (e.g. NOAA algo | getTwilightTime() (index.html:268-271) is a stub returning ' |
-| `guitar-chord-voicings` | FIX | high |  | Two defects: (1) voicings data is nearly empty — only Cmaj7 and Dmin7 defined out of 35 co | index.html:279-283: voicings object has only 2 of 35 combina |
-| `guitar-string-note` | FIX | high |  | Fix tone playback: AudioContext creation is not awaitable; restructure to create context o | Lines 279-300 display tunings and frequencies correctly (lin |
-| `hobby-plant-grow-game` | FIX | high |  | drawPlant must use waterLevel/sunlightLevel to vary plant appearance; add a decay setInter | drawPlant() (index.html:220-227) always draws a static green |
-| `hydration-alarm` | FIX | high | Y | Two issues: (1) Contrast fails on 3 elements (title, label, hint); ratios 3.06–4.49 fail W | index.html:47-48 interval array + iIdx cycling via scrollUp/ |
-| `language-coach` | FIX | high | Y | Fix message API format for gateway sendMessage; remove setTimeout race condition; handle m | Lines 71-77: updateLanguageDisplay() switches language displ |
-| `last-light` | FIX | high | Y | Contrast issue: 'A ritual to close the day' (ratio 2.03) and 'Side button to begin' (ratio | index.html:35-41: state machine (part 0-9) tracking ritual f |
-| `legend-of-warren` | FIX | high | Y | Contrast issue: three text elements (title, 'Depth 1', hint) fail WCAG at ratios 4.06–2.36 | Lines 59-71: renderMap() draws 3x3 grid with player position |
-| `loan-tracker` | FIX | high |  | Critical logic bug: scrollUp/scrollDown both unconditionally shift the first loan (should  | index.html:305-326: onPluginMessage STT handler has critical |
-| `med-reminder` | FIX | high |  | Replace bare speak() with R1.speak() (5 call sites); replace undefined CreationVoiceHandle | speak() called bare at index.html:112,122,134,137,144 but he |
-| `metronome-pro-r1` | FIX | high |  | Remove duplicate sideClick listeners and consolidate into one handler with proper state ma | Three separate sideClick listeners registered (index.html:31 |
-| `minesweeper-r1` | FIX | high |  | Add column navigation (scrollLeft/scrollRight or tilt-based col movement); add cursor high | Scroll only moves S.cursor.row (index.html:452-456, 462-466) |
-| `mood-predictor` | FIX | high |  | On sideClick for inputSteps 1, 2, and 4 the handler toggles the value but never calls next | onPluginMessage lines 576-610: sideClick on inputStep 1 (exe |
-| `music-frequency-match` | FIX | high |  | longPressEnd event listener does not fire (flagged dead by emulator). Oscillator never sto | Lines 268-294 initialize audio context and oscillator; lines |
-| `orientation-keyboard` | FIX | high |  | Fix canvas sizing (set canvas.width/height from clientWidth/clientHeight on init and resiz | index.html:301-313: scrollUp/scrollDown handlers are stub co |
-| `pain-log` | FIX | high |  | sideClick and scrollDown listeners wired to document but never fired; emulator does not ro | index.html:95-120 onPluginMessage parses sttEnded transcript |
-| `pantone-hex-lookup` | FIX | high |  | Populate colors[] with actual Pantone color data (hundreds of entries); currently only 2 p | index.html:288-293: colors[] array has only 2 placeholder en |
-| `periodic-quick-lookup` | FIX | high |  | Complete the elements array with all 118 periodic table elements (lines 258-262). Current  | Lines 285-294 correctly render element data. Lines 306-321 h |
-| `philosophy-101` | FIX | high | Y | Timing issue: event listeners registered after boot. Fix by moving init() to end-of-body s | index.html:88-150: displayConcept() renders concept data (li |
-| `phrasebook` | FIX | high |  | sideClick listener is registered (line 290) but NOT invoked during emu test. The listener  | index.html:202-301: phrases object (lines 207-243) contains  |
-| `pocket-companion` | FIX | high | Y | Fix template literal typo at index.html:477: change '` screen-${name}`' to '`screen-${name | index.html:477 — showScreen() uses template literal with a l |
-| `poem-generator` | FIX | high | Y | Fix event handler wiring at lines 174-176: replace R1.sideClick = startSubject; with windo | index.html:94-114 generatePoem() correctly calls window.crea |
-| `puzzle-light-switch` | FIX | high |  | On game start (sideClick from home) set S.selected=0 and call updateLights(). Add a .selec | S.selected initializes to -1 (index.html:206); scrollUp/scro |
-| `puzzle-match-trio` | FIX | high |  | Game loop is incomplete: no tile-swap or tile-placement mechanic exists so player cannot c | index.html:294-307 handleSelection() calls checkMatches() on |
-| `puzzle-pipe-connect` | FIX | high |  | Fix checkCompletion() to use characters actually produced by rotatePipe(), or expand the r | checkCompletion() (lines 265-280) tests allPipes[0] and allP |
-| `puzzle-sequence-logic` | FIX | high | Y | Assign S.patternType in sideClick (line 260) and longPressStart (line 283): const pt = gen | index.html:259-261 sideClick handler calls generateSequence( |
-| `puzzle-slider-shift` | FIX | high |  | Four defects must all be fixed: (1) shuffle tiles on createTiles(); (2) fix moveTile swap  | (1) createTiles() lines 222-238: tiles always generated in s |
-| `resin-exposure-chart` | FIX | high |  | Line 297: Exposure time formula is backwards. Replace: return 3600 * S.thickness / S.inten | Line 295-297: calculateExposureTime() = 3600 / (S.intensity  |
-| `reverse-alarm` | FIX | high |  | sideClick event listener at line 275 not firing from home screen; check if PTT bridge is w | Lines 289-303 define scrollUp/scrollDown and sideClick handl |
-| `roman-numerals` | FIX | high | Y | Change document.addEventListener() to window.addEventListener() on lines 109, 118, 122. Fi | All event handlers use document.addEventListener() (lines 10 |
-| `shape-sort-puzzle` | FIX | high |  | Game is a visual shell with no puzzle mechanic. Need: slot/target positions, shape-to-slot | startGame() (index.html:238-245) places 16 random emoji shap |
-| `sleep-optimizer` | FIX | high | Y | Critical: recordSleep() (lines 78-104) hardcodes sleep=7 quality=7 instead of parsing STT  | index.html:63-75 loads sleep history from storage; lines 106 |
-| `sport-archery-aim` | FIX | high |  | Fix arrow physics so checkScore is called when arrow reaches target y-range (not when it l | index.html:307-313: checkScore() is only called when y > can |
-| `sport-basketball-shot` | FIX | high |  | Set canvas.width/canvas.height to match actual CSS dimensions on init and resize; move bal | canvas.width/height never set so resolution stays 300x150 de |
-| `sport-dart-throw` | FIX | high |  | sideClick handler must call startSTT() on PTT press and stopSTT() on release (needs longPr | PTT (sideClick, line 263-274) only navigates home->game or r |
-| `sport-golf-swing` | FIX | high |  | Add devicemotion listener to read acceleration and map to S.power/S.angle; fix canvas layo | index.html:225-229 S.power=50 and S.angle=45 are hardcoded c |
-| `sun-angle-almanac` | FIX | high |  | Implement real solar position algorithm (e.g. NOAA solar calculator or SunCalc) using Geol | calculateSunPath() (index.html:225-227) returns a hardcoded  |
-| `sunrise-sunset-calendar` | FIX | high | Y | Replace stub calculateSunrise/calculateSunset with real solar algorithm (e.g. NOAA Sunrise | Lines 200-208 calculateSunrise() and calculateSunset() are h |
-| `synonym-finder` | FIX | high |  | Thesaurus is too limited (4 words only); scroll inputs are dead for most inputs. Needs rea | index.html:275-286 findSynonyms() only returns results for 4 |
-| `tempo-sync` | FIX | high | Y | Remove the duplicate window.onPluginMessage assignment inside init() (lines 242-248) so th | index.html:242-253 — init() overwrites window.onPluginMessag |
-| `the-algorithm` | FIX | high | Y | Swap event handlers: line 521-522 (sideClick home) should call generateDataPoint(); line 5 | Hint text at line 283 states 'PTT = new data · scroll = hist |
-| `tower-stacker-r1` | FIX | high |  | trimBlocks() must filter on y<0 (off-screen above), not y>0; dropBlock() needs blocks to f | trimBlocks() at index.html:324-334 removes every block with  |
-| `tremor-filter-typer` | FIX | high |  | Implement renderKeyboard() to draw a full keyboard on canvas; expand key definitions beyon | renderKeyboard() at index.html:338-343 is an empty stub (cle |
-| `trivia-quiz` | FIX | high | Y | Fix line 591: replace buttons.find with Array.from(buttons).find or [...buttons].find() | Line 591: buttons.find() called on NodeList; NodeList has no |
-| `voice-chess` | FIX | high |  | makeMove() never updates the board — piece positions are never changed in the FEN. A real  | makeMove() (index.html:146-162) accepts any string and only  |
+| `puzzle-block-rotation` | FIX | critical |  | Entire game mechanic is unimplemented stub. Needs: block shape definitions, board grid sta | index.html:297-299 startGame() is an empty stub ('// Impleme |
+| `music-frequency-match` | FIX | high | Y | Two fixes required: (1) replace oscillator-fed analyser with getUserMedia microphone strea | index.html:343-347 longPressEnd handler is syntactically cor |
+| `shape-sort-puzzle` | FIX | high |  | Game is a visual shell: no puzzle mechanic implemented. Needs slot/target positions, shape | startGame() (index.html:238-245) places 16 random emoji shap |
+| `tremor-filter-typer` | FIX | high |  | renderKeyboard() must draw a full QWERTY layout on the canvas; handleTap() key map must ma | index.html:338-343 renderKeyboard() is a stub — only ctx.cle |
+| `voice-chess` | FIX | high |  | makeMove() is a stub — it logs moves and toggles turn but never applies piece moves to FEN | index.html:146-162 makeMove() accepts any STT string and onl |
 | `2048-r1` | FIX | medium | Y | canMove() must also return true when any grid cell is 0 (empty); add emptyCells check befo | merge() at index.html:241-271 correctly slides/merges tiles  |
 | `affirmation-alarm` | FIX | medium | Y | Contrast ratio 1.93 on 5 button labels (white on #2ed573 green) fails WCAG AA (need 4.5:1) | index.html:79-88 affirmations array defined; 113-121 checkAl |
 | `allergy-log` | FIX | medium | Y | Replace 4 bare speak(...) calls (lines 117,124,130) with R1.speak(...) to stop ReferenceEr | STT->log loop persists+renders (index.html:104-120 saveLog u |
@@ -104,12 +27,14 @@
 | `breathing-pattern-timer` | FIX | medium |  | Implement pattern-specific phase timing in animateBreath(): 4-7-8 = 4s inhale / 7s hold /  | index.html:289-310: animateBreath() oscillates a canvas circ |
 | `broadcast-color-check` | FIX | medium |  | scrollUp/scrollDown only increment/decrement S.rgb[0] (red); add a channel-selector so use | scrollUp/scrollDown only mutate S.rgb[0] (red channel) at in |
 | `calorie-voice` | FIX | medium | Y | Increase color contrast for #cal-label (line 21) and .hint (line 28). Current browns too d | Lines 99-101: LLM call with structured prompt requesting CAL |
+| `calories-burned-estimate` | FIX | medium | Y | (1) Fix formula: change '/ 200' to nothing — use MET * weight * duration for total kcal (l | Fix succeeded: scroll handlers now use S.field integer state |
 | `campfire-timer` | FIX | medium |  | All four inputs are actually used (startSession via sideClick on line 127, endSession via  | Lines 49-62 (audio alert function), 70-88 (updateDisplay che |
 | `checkers-r1` | FIX | medium |  | AI is random-only (no minimax/difficulty levels); mandatory jump enforcement missing; desc | Board init correct (index.html:221-237). Move/jump validatio |
 | `cocktail-fallback` | FIX | medium | Y | Implement scrollUp/scrollDown handlers to cycle through filtered substitutions (line 277–2 | index.html:295 captures STT transcript correctly; line 256 f |
 | `compliment-lab` | FIX | medium | Y | Line 391 uses R1.sendToLLM (private helper, may not exist) instead of window.creation.send | Lines 365-377 handle sideClick to start describe screen and  |
 | `concept-art` | FIX | medium |  | App shows UI flow correctly but image generation call is missing; needs backend integratio | index.html:118-140 define render() flow: captures STT (line  |
 | `conversation-depth` | FIX | medium | Y | Line 425: Add defensive split validation. Change `const [question, hint] = response.split( | selectTopic() (line 404) and selectLevel() (line 412) naviga |
+| `cornell-notetaker` | FIX | medium | Y | In stopRecording() (index.html:400-407) remove pendingMode=null; let the sttEnded branch o | index.html:347-385 onPluginMessage dispatcher is now a singl |
 | `countdown-timer-pro` | FIX | medium | Y | Add requestAnimationFrame loop to decrement remaining time and update progress bar display | lines 336-354 parse STT duration and store endTime; line 345 |
 | `daily-wallpaper` | FIX | medium |  | App description promises 'custom wallpaper' generation but only displays mood-mapped emoji | index.html:110-116 (sttEnded handler captures mood transcrip |
 | `decibel-meter` | FIX | medium |  | sideClick is wired but flagged dead by harness; likely emulator's sideClick event not firi | devicemotion listener (line 52-79) captures accelerometer x/ |
@@ -169,6 +94,7 @@
 | `rap-battle` | FIX | medium | Y | Fix double nextRound() call in judgeRound(): remove the unconditional setTimeout at line 1 | Core loop correct (index.html:62-162); round/score/win logic |
 | `recipe-modifier` | FIX | medium | Y | Missing #substitutions element in HTML; line 215 tries to populate non-existent DOM node.  | Lines 110-181: substitutionLibrary fully defined with 6 modi |
 | `rental-yield-calc` | FIX | medium | Y | Line 393: yieldPercentage undefined in onPluginMessage. Recalculate before speak: const yi | Calculation at line 311-312 correct: yieldPercentage = (S.re |
+| `resin-exposure-chart` | FIX | medium | Y | 3 issues: (1) sideClick on settings must cycle resin types through a predefined array and  | Formula fixed at index.html:297 — now correctly `3600 * S.th |
 | `rgb-to-hsv` | FIX | medium |  | Fix rgbToCmyk to guard k===1 (return {c:0,m:0,y:0,k:100}); multiply hsv.s and hsv.v by 100 | Three compounding defects: (1) index.html:336-340 rgbToCmyk  |
 | `rhyme-finder-advanced` | FIX | medium |  | (1) Replace mock database with real rhyme API or comprehensive word list. (2) Either remov | Lines 325-344 define findRhymes() and mock getRhymes() with  |
 | `rhythm-tap-game` | FIX | medium |  | Fix canvas intrinsic dimensions: on startGame and on resize set canvas.width = canvas.offs | Game loop (index.html:266-292) and scorePoints (index.html:3 |
@@ -212,8 +138,10 @@
 | `art-daily` | FIX | low | Y | Contrast ratio 2.22 on hint text (#5a4830 on #100d0a); recommend brighten hint to ~#7a6050 | Lines 38-62: load() function fetches from artic.edu API with |
 | `aspect-ratio-scaler` | FIX | low | Y | (1) Add scrollDown binding to adjust height when a 'focus' toggle cycles between width/hei | GCD simplification correct (index.html:293-297); sideClick→i |
 | `binaural-lab` | FIX | low |  | Implement or remove the longPressStart stub (index.html:247-249); add a no-gateway fallbac | startSession (index.html:160-204) creates stereo Web Audio o |
+| `boiling-point-altitude` | FIX | low | Y | Fix misleading hint 'scroll = unit'; add unit-toggle input (e.g. parse 'meters'/'feet' in  | Fix succeeded: index.html:273-288 now uses barometric formul |
 | `bubble-level-game` | FIX | low | Y | moveTarget() must constrain target center to within bubble-reachable radius (~85px from ca | index.html:69-106 updateBubble correctly moves bubble via de |
 | `calm-engine` | FIX | low | Y | Fix broken template literal on lines 1033-1041 (color should be a computed value not a str | Full loop wired correctly: startListening (index.html:1143), |
+| `card-flip-memory` | FIX | low | Y | Two low-severity bugs: (1) Guard updateHighScores() in scroll handlers with if(S.screen=== | Fix confirmed: index.html:285 guard changed from `S.selected |
 | `color-temperature-ref` | FIX | low | Y | Fix tempToRGB blue channel: for temp<=6500 the formula should handle temp<1900 clamp and u | index.html:286-306: drawColorSwatch calls tempToRGB, but lin |
 | `compass-r1` | FIX | low | Y | speak() fires on every compass tick (line 250) instead of on PTT press — wire sideClick on | index.html:293 R1.startCompass fires updateCompass on every  |
 | `compound-magic` | FIX | low | Y | Fix four script src paths (remove bare filenames or prefix with ../../shared/); update sta | calculateCompound() at index.html:56-63 uses correct FV form |
@@ -225,6 +153,7 @@
 | `doc-scanner` | FIX | low | Y | Add 'case home: showBrowseScreen(); break;' to both scrollDown and scrollUp listeners (ind | Full scan→analyze→save→browse→delete pipeline correctly impl |
 | `egg-balance` | FIX | low | Y | Fix bestTime NaN: use parseInt(R1.storageGet('egg-best') ?? '0', 10) // 0 to handle non-nu | Physics loop (index.html:73-95) correctly applies accel, fri |
 | `flavor-science` | FIX | low | Y | Line 31-33: 'text' color #fff on 'background' #0a0a0a ratio=1.0 fails WCAG. Change backgro | index.html:95-156: 15 topics defined; renderScreen() display |
+| `guitar-string-note` | FIX | low | Y | Call updateDisplay() inside showScreen('tuner') or unconditionally at end of init so tuner | index.html:310-331 getAudioCtx() lazily creates and reuses A |
 | `handwriting-notes` | FIX | low | Y | index.html:878 — rename showBrowseScreen() to renderBrowse() to fix delete-note ReferenceE | Capture→LLM vision flow correct (index.html:621-667). Save/b |
 | `hangman-offline` | FIX | low | Y | Fix S.wrongGuesses/S.maxWrong undefined refs in scrollDown handler (line 360) — replace wi | Core STT letter-guess loop is correct (index.html:371-390);  |
 | `hydration-reminder-r1` | FIX | low | Y | Move canvas#bottle-canvas inside #screen-settings (or both screens) with position:absolute | longPressStart logs 250ml and updates streak correctly (inde |
@@ -237,6 +166,7 @@
 | `pet-tiny-companion` | FIX | low | Y | speak() is undefined — remove the two speak() calls (lines 226 and 291) or define a no-op  | Pet face draws correctly (index.html:180-221); decay loop ru |
 | `pet-virtual-fish` | FIX | low |  | timeMultiplier is announced but never applied: setInterval (line 264) fires at fixed 1000m | Feed loop works: sideClick on canvas (line 243) sets lastFed |
 | `script-reader` | FIX | low |  | Primary load path (OpenClaw) is blocked until OpenClaw ships; dictation path with rawSplit | Auto-scroll timer (index.html:946-968) correctly advances li |
+| `shoe-size-convert` | FIX | low | Y | S.system is initialized 'US' (line 255) and no input ever changes it; subtitle advertises  | index.html:307-316 updateDisplay() fixed: line 312 now does  |
 | `sign-language-speller` | FIX | low | Y | Add updateDisplay() call immediately after showScreen('sign') in the sideClick handler (li | index.html:283-291: sideClick handler calls showScreen('sign |
 | `sign-learn` | FIX | low | Y | Contrast failure at lines 42 and 48: hint text (ratio 2.43 and 3.96) below WCAG AA (4.5).  | index.html:46 LETTERS constant contains all 26 letters; line |
 | `small-talk-pro` | FIX | low | Y | Contrast ratio 4.47:1 on 'Practice Now' label is borderline WCAG AA (target 4.5:1); change | Lines 401-432: selectContext() correctly renders scripts fro |
@@ -244,8 +174,6 @@
 | `tie-dye-pattern` | FIX | low | Y | Call drawPattern(ctx) and updateInstructions() at end of showScreen('pattern') or initiali | index.html:241-255 drawPattern/updateInstructions never call |
 | `visual-alarm` | FIX | low |  | Time setting is advertised but not implemented: add scrollUp/scrollDown handler on home sc | startAlarm() at index.html:266 correctly runs strobeInterval |
 | `vocab-quiz` | FIX | low |  | In the sideClick quiz handler, after marking correct, call startSTT() to allow continuous  | parseWordDef() at index.html:332-347 correctly splits 'X mea |
-| `western-dm-r1` | DEAD | low |  | All flagged-dead inputs are intentional and wired correctly; false positives in emulator d | Input handlers at lines 376-403 wire sideClick/scrollUp/scro |
 | `windows-xp-startup` | FIX | low | Y | Set explicit width/height attributes on #splash canvas (or set them in JS to canvas.width= | sideClick handler at index.html:198 calls playChime() (two o |
 | `word-ladder-ai` | FIX | low | Y | Fix button contrast (white text on white-ish translucent bg, ratio=1.0 per emulator); fix  | index.html:100-111 defines 10 hardcoded puzzles with pre-com |
 | `word-ladder-solver` | FIX | low | Y | Add word-length equality guard to isValidStep() (index.html:411): if (word1.length !== wor | isValidStep() at index.html:411-418 has no word-length equal |
-| `steampunk-dm-r1` | DEAD | none |  | All inputs are properly wired; they are dead because the app is purely LLM-driven with no  | index.html:310-354 handleLLMResponse correctly parses LLM JS |
