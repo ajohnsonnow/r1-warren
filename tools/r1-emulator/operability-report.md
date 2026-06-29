@@ -1,16 +1,14 @@
 # R1 operability report
 
-987 apps · 518 OK · 464 WARN · 0 BLANK · 5 FATAL
+987 apps · 518 OK · 466 WARN · 0 BLANK · 3 FATAL
 
-## FATAL — 5
+## FATAL — 3
 
-- `breath-trainer` — circleRadius is not defined
-- `rabbitemon` — Cannot read properties of undefined (reading 'name')
 - `steampunk-dm-r1` — page.goto: Timeout 12000ms exceeded. Call log: [2m - navigating to "http://localhost:8795/steampunk-dm-r1/ind
-- `weather-watch` — Cannot read properties of undefined (reading 'title') · dead inputs: scrollUp
+- `uuid-generator-r1` — Failed to execute 'writeText' on 'Clipboard': Write permission denied. · dead inputs: pointerdown
 - `western-dm-r1` — page.goto: Timeout 12000ms exceeded. Call log: [2m - navigating to "http://localhost:8795/western-dm-r1/index
 
-## WARN — 464
+## WARN — 466
 
 - `20-questions` — dead inputs: sideClick/scrollDown
 - `accel-test` — dead inputs: sideClick
@@ -26,13 +24,14 @@
 - `ambient-oracle` — dead inputs: devicemotion
 - `anagram-finder` — dead inputs: scrollUp
 - `animal-kingdom` — dead inputs: sideClick/scrollDown
-- `anxiety-aid` — dead inputs: scrollDown/scrollUp/longPressStart
+- `anxiety-aid` — dead inputs: longPressStart
 - `app-template` — dead inputs: scrollUp/scrollDown/pointerdown
 - `art-appraiser` — dead inputs: scrollUp
 - `art-daily` — dead inputs: sideClick
 - `astral-chart` — dead inputs: sideClick/scrollDown/devicemotion
 - `astronomy-tonight` — dead inputs: scrollDown/sideClick
 - `attention-test` — dead inputs: sideClick
+- `avatar-forge` — dead inputs: scrollUp/scrollDown
 - `balance-trainer` — dead inputs: devicemotion
 - `barcode-lookup` — dead inputs: sideClick
 - `battle-buddy` — dead inputs: longPressEnd/scrollUp/scrollDown
@@ -42,7 +41,7 @@
 - `blood-pressure-log` — dead inputs: scrollDown/longPressEnd
 - `bmi-voice` — dead inputs: scrollDown
 - `boardgame-shelf` — dead inputs: scrollUp
-- `body-double` — dead inputs: scrollUp/scrollDown
+- `body-double` — dead inputs: sideClick/scrollUp/scrollDown
 - `book-catalog` — dead inputs: scrollDown/scrollUp
 - `book-club` — dead inputs: scrollDown
 - `book-pages-tracker` — dead inputs: scrollUp/scrollDown
@@ -69,6 +68,7 @@
 - `chore-tracker` — dead inputs: sideClick
 - `chuck-norris` — dead inputs: sideClick/scrollUp/scrollDown
 - `clawhound-trophy-room` — dead inputs: scrollUp/scrollDown
+- `clock-art` — dead inputs: scrollDown/scrollUp
 - `clothing-size-chart` — dead inputs: scrollDown
 - `cloud-spotter` — dead inputs: sideClick/scrollDown
 - `cocktail-fallback` — dead inputs: scrollUp/scrollDown
@@ -84,10 +84,10 @@
 - `comic-longbox` — dead inputs: scrollUp
 - `community-pulse` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
 - `compass-draw` — dead inputs: devicemotion
-- `compass-r1` — dead inputs: sideClick/scrollUp/scrollDown
+- `compass-r1` — dead inputs: scrollUp/scrollDown
 - `complain-o-meter` — dead inputs: sideClick
 - `compliment-cannon` — dead inputs: sideClick/scrollDown
-- `compliment-lab` — dead inputs: scrollDown
+- `compliment-lab` — dead inputs: sideClick/scrollDown
 - `concept-explainer` — dead inputs: sideClick
 - `conflict-navigator` — dead inputs: scrollDown/scrollUp
 - `connect-four-r1` — dead inputs: pointerdown/pointerup
@@ -101,7 +101,6 @@
 - `crab-rave` — dead inputs: sideClick
 - `crisis-companion` — dead inputs: longPressEnd/scrollUp/scrollDown
 - `crossword-mini` — dead inputs: scrollUp/scrollDown/sideClick
-- `crypto-ticker-r1` — dead inputs: scrollUp/scrollDown
 - `currency-glance` — dead inputs: sideClick
 - `currency-live` — dead inputs: scrollUp/scrollDown/sideClick
 - `cyberpunk-dm-r1` — dead inputs: longPressStart/longPressEnd/sideClick/scrollUp/scrollDown/devicemotion
@@ -111,7 +110,6 @@
 - `days-between` — dead inputs: scrollUp/scrollDown
 - `debate-me` — dead inputs: sideClick/longPressStart/scrollUp
 - `debate-sparring` — dead inputs: sideClick
-- `decibel-meter` — dead inputs: sideClick
 - `desert-lookup` — dead inputs: scrollUp/scrollDown
 - `devnotes` — 47 contrast fails
 - `digital-plant` — dead inputs: sideClick
@@ -147,7 +145,7 @@
 - `fitness-stand-timer` — dead inputs: scrollUp/scrollDown
 - `flag-quiz` — dead inputs: sideClick/scrollUp/scrollDown
 - `flash-card` — dead inputs: longPressEnd/scrollUp/scrollDown
-- `flavor-science` — 2 contrast fails
+- `flavor-science` — dead inputs: sideClick · 1 contrast fails
 - `flexibility-timer` — dead inputs: scrollUp/scrollDown
 - `flight-plan` — dead inputs: scrollUp/scrollDown
 - `focus-drone` — dead inputs: sideClick/scrollUp/scrollDown
@@ -155,6 +153,7 @@
 - `food-macro-cam` — dead inputs: scrollUp
 - `forager-guide` — dead inputs: scrollUp/scrollDown/sideClick
 - `fortune-teller` — dead inputs: sideClick
+- `fractal-dj` — dead inputs: longPressEnd
 - `frogger-r1` — dead inputs: scrollUp/pointerdown/pointerup
 - `funko-vault` — dead inputs: scrollUp
 - `future-letter` — dead inputs: scrollUp/scrollDown/sideClick
@@ -179,24 +178,23 @@
 - `hangman-r1` — dead inputs: scrollUp/scrollDown/sideClick
 - `hat-size-lookup` — dead inputs: scrollUp/scrollDown
 - `heart-sense` — dead inputs: scrollDown
-- `heartbeat-counter` — dead inputs: sideClick
 - `heartbeat-meditation` — dead inputs: sideClick/longPressStart
 - `hobby-recipe-jumble` — dead inputs: scrollDown
 - `horror-dm-r1` — dead inputs: longPressStart/longPressEnd/sideClick/scrollUp/scrollDown/devicemotion
 - `hot-take-machine` — dead inputs: sideClick
-- `human-body-facts` — dead inputs: scrollUp/scrollDown/sideClick
+- `human-body-facts` — dead inputs: sideClick
 - `hydration-alarm` — dead inputs: scrollUp/scrollDown
 - `hydration-reminder-r1` — dead inputs: scrollUp/scrollDown
 - `hydro-nudge` — dead inputs: longPressEnd/scrollUp/scrollDown
 - `icebreaker-cannon-r1` — dead inputs: devicemotion
 - `image-creator` — dead inputs: keydown/longPressStart/scrollUp/scrollDown
 - `impossible-list` — dead inputs: longPressStart/longPressEnd/sideClick/scrollDown/scrollUp
-- `interval-timer-r1` — dead inputs: sideClick/scrollUp/scrollDown
+- `interval-timer-r1` — dead inputs: sideClick
 - `interval-trainer` — dead inputs: longPressEnd/scrollUp/scrollDown
+- `interview-pilot` — dead inputs: sideClick
 - `invention-story` — dead inputs: sideClick/scrollDown/scrollUp
 - `invisible-friend` — dead inputs: scrollUp/scrollDown/sideClick
 - `iss-tracker` — dead inputs: sideClick/scrollUp/scrollDown
-- `joke-api` — dead inputs: sideClick/scrollDown/scrollUp
 - `joke-machine` — dead inputs: sideClick/scrollUp/scrollDown
 - `journey-log` — dead inputs: longPressEnd/scrollUp/scrollDown
 - `jump-counter` — dead inputs: devicemotion
@@ -204,7 +202,7 @@
 - `knowledge-map` — dead inputs: sideClick
 - `lang-spark` — dead inputs: longPressEnd
 - `language-coach` — dead inputs: scrollUp/scrollDown/sideClick
-- `language-etymology` — dead inputs: scrollUp/scrollDown
+- `language-etymology` — 1 contrast fails
 - `language-immersion` — dead inputs: sideClick
 - `language-origin` — dead inputs: scrollUp/scrollDown/longPressStart
 - `language-phrase-book` — dead inputs: scrollUp
@@ -234,8 +232,9 @@
 - `meeting-mind` — dead inputs: scrollUp/scrollDown/devicemotion
 - `meeting-timer` — dead inputs: scrollUp/scrollDown
 - `memory-pal` — dead inputs: longPressEnd/scrollUp/scrollDown
+- `memory-strength-test` — dead inputs: sideClick/scrollUp/scrollDown
 - `memory-weaver` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
-- `mental-health-911` — dead inputs: scrollUp · 36 contrast fails
+- `mental-health-911` — dead inputs: scrollUp · 40 contrast fails
 - `mental-math-master` — dead inputs: sideClick/scrollDown
 - `menu-decoder` — dead inputs: scrollUp/scrollDown
 - `micro-adventure` — dead inputs: sideClick/scrollUp/scrollDown
@@ -257,6 +256,7 @@
 - `mythos-dm-r1` — dead inputs: longPressStart/longPressEnd/sideClick/scrollUp/scrollDown/devicemotion
 - `n-back` — dead inputs: sideClick/scrollUp/scrollDown
 - `name-picker` — dead inputs: scrollDown/scrollUp/longPressStart
+- `name-that-tune` — dead inputs: scrollUp
 - `negotiation-coach` — dead inputs: scrollUp/scrollDown
 - `net-recon` — dead inputs: sideClick/scrollUp/scrollDown
 - `never-have-i` — dead inputs: scrollUp
@@ -267,6 +267,7 @@
 - `npc-life-sim` — dead inputs: sideClick
 - `number-guessing` — dead inputs: scrollUp/scrollDown/sideClick
 - `ocean-depth-chart` — dead inputs: sideClick
+- `olympic-records` — dead inputs: longPressEnd · 1 contrast fails
 - `op-sec-check` — dead inputs: longPressEnd
 - `open-library` — dead inputs: sideClick/scrollDown/scrollUp
 - `pace-runner` — dead inputs: longPressEnd/scrollUp/scrollDown
@@ -280,9 +281,10 @@
 - `periodic-table` — dead inputs: scrollUp/scrollDown/sideClick
 - `pet-butterfly-garden` — dead inputs: scrollUp
 - `pet-hamster-wheel` — dead inputs: sideClick/scrollDown
-- `pet-tiny-companion` — dead inputs: devicemotion
+- `pet-tiny-companion` — dead inputs: sideClick/devicemotion
 - `pet-translator` — dead inputs: scrollUp/scrollDown
 - `pet-watch` — dead inputs: scrollDown
+- `phantom-tap` — dead inputs: sideClick
 - `philosophy-101` — dead inputs: sideClick/scrollDown/scrollUp
 - `phonetic-alphabet` — dead inputs: sideClick
 - `photo-journal` — dead inputs: scrollDown/scrollUp
@@ -296,7 +298,7 @@
 - `plant-id-pro` — dead inputs: scrollUp/scrollDown
 - `plant-light-guide` — dead inputs: scrollUp/scrollDown
 - `plug-guide` — dead inputs: sideClick
-- `pocket-compass` — dead inputs: sideClick/scrollUp/scrollDown
+- `pocket-compass` — dead inputs: sideClick/scrollUp
 - `pocket-debater` — dead inputs: longPressEnd/scrollUp/scrollDown
 - `pocket-shrink` — dead inputs: longPressEnd/scrollUp/scrollDown
 - `pocket-translator` — dead inputs: scrollUp/scrollDown/sideClick
@@ -320,10 +322,9 @@
 - `receipt-keeper` — dead inputs: scrollDown/scrollUp
 - `receipt-scanner` — dead inputs: scrollUp/scrollDown
 - `recipe-assist` — dead inputs: longPressEnd/scrollUp/scrollDown
-- `recipe-modifier` — 2 contrast fails
+- `recipe-modifier` — 1 contrast fails
 - `recipe-random` — dead inputs: scrollDown/scrollUp/sideClick
 - `rep-counter` — dead inputs: devicemotion
-- `rgb-to-hsv` — dead inputs: sideClick
 - `rhyme-finder-advanced` — dead inputs: scrollUp/scrollDown
 - `rhythm-battle` — dead inputs: scrollUp/scrollDown/longPressEnd
 - `riddle-me` — dead inputs: pointerdown/pointerup/sideClick/scrollUp/scrollDown
@@ -336,7 +337,6 @@
 - `safe-zone` — dead inputs: scrollUp/scrollDown
 - `sat-beacon` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
 - `scale-trainer` — dead inputs: sideClick/longPressEnd
-- `science-myth` — dead inputs: sideClick
 - `scrabble-word-checker` — dead inputs: scrollUp
 - `scream-rater` — dead inputs: longPressEnd
 - `script-reader` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
@@ -347,13 +347,14 @@
 - `shadow-box` — dead inputs: longPressEnd
 - `shake-dice` — dead inputs: scrollUp/scrollDown/sideClick
 - `shake-shake` — dead inputs: sideClick/scrollDown
+- `shape-sort-puzzle` — dead inputs: scrollUp/scrollDown/devicemotion
 - `shop-scout` — dead inputs: sideClick/scrollUp/scrollDown
 - `sign-learn` — dead inputs: sideClick/scrollUp/scrollDown
 - `sign-translator` — dead inputs: scrollUp/scrollDown
+- `signal-tap` — dead inputs: sideClick
 - `skill-issue-detector` — dead inputs: sideClick
-- `sky-read` — dead inputs: longPressEnd
 - `sleep-door` — dead inputs: longPressEnd
-- `sleep-mixer` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
+- `sleep-mixer` — dead inputs: sideClick/scrollUp/scrollDown
 - `sleep-optimizer` — dead inputs: sideClick
 - `sleep-tracker` — dead inputs: sideClick
 - `small-talk-pro` — dead inputs: scrollUp/scrollDown
@@ -417,7 +418,7 @@
 - `tip-calculator-voice` — dead inputs: sideClick
 - `todo-speech-logger` — dead inputs: scrollUp/scrollDown
 - `tone-gen` — dead inputs: sideClick/longPressEnd
-- `trail-notes` — dead inputs: scrollUp/scrollDown/sideClick/longPressStart
+- `trail-notes` — dead inputs: scrollUp/scrollDown/longPressStart
 - `travel-kit` — dead inputs: scrollUp/scrollDown
 - `tremor-filter-typer` — dead inputs: scrollUp/scrollDown/pointerdown
 - `trigger-log` — dead inputs: scrollUp/scrollDown
@@ -430,7 +431,6 @@
 - `unit-scale` — dead inputs: sideClick/scrollUp/scrollDown
 - `universe-scale` — dead inputs: scrollUp/scrollDown/sideClick
 - `upc-lookup` — dead inputs: scrollDown/scrollUp
-- `uuid-generator-r1` — dead inputs: pointerdown
 - `vent-box` — dead inputs: sideClick
 - `verlan-french-translator` — dead inputs: scrollUp/scrollDown
 - `vibe-checker` — dead inputs: sideClick
@@ -442,7 +442,7 @@
 - `voice-calc` — dead inputs: scrollUp/scrollDown
 - `voice-commit` — dead inputs: scrollDown
 - `voice-draft` — dead inputs: sideClick/longPressEnd/scrollUp/scrollDown
-- `voice-guide` — dead inputs: sideClick/scrollUp/scrollDown
+- `voice-guide` — dead inputs: sideClick/longPressEnd
 - `voice-looper` — dead inputs: sideClick
 - `voice-novel` — dead inputs: sideClick
 - `voice-poem` — dead inputs: longPressEnd/scrollDown
@@ -451,7 +451,6 @@
 - `wasteland-dm-r1` — dead inputs: longPressStart/longPressEnd/sideClick/scrollUp/scrollDown/devicemotion · 1 contrast fails
 - `water-intake` — dead inputs: sideClick
 - `watering-log` — dead inputs: scrollUp/scrollDown
-- `weather-mood` — dead inputs: sideClick
 - `weather-now-r1` — dead inputs: sideClick
 - `wedding-age-calc` — dead inputs: scrollUp/scrollDown
 - `whisper-quiz` — dead inputs: scrollUp/scrollDown/sideClick/longPressEnd
@@ -465,7 +464,8 @@
 - `wood-finishing-guide` — dead inputs: sideClick
 - `word-chain` — dead inputs: sideClick
 - `word-fluency` — dead inputs: sideClick/scrollDown
-- `word-ladder-ai` — 5 contrast fails
+- `word-ladder-ai` — 3 contrast fails
+- `word-ladder-solver` — dead inputs: scrollUp/scrollDown
 - `word-lookup` — dead inputs: sideClick/scrollUp/scrollDown
 - `word-of-day` — dead inputs: sideClick/scrollDown/scrollUp
 - `work-day-counter` — dead inputs: scrollUp/scrollDown

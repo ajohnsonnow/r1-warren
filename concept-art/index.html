@@ -89,14 +89,25 @@ html, body { width: 100%; height: 100vh; overflow: hidden; background: #0d0a08; 
 
 <script src="../../shared/r1-disclaimers.js"></script>
 <script src="../../shared/r1-sdk-helpers.js"></script>
+<script src="../../shared/r1-backend-client.js"></script>
 <script src="../../shared/r1-tipjar.js"></script>
 <script src="../../shared/r1-tipjar-integration.js"></script>
 <script src="../../shared/r1-stats-engine.js"></script>
 <script src="../../shared/r1-stats-integration.js"></script>
 <script>
 "use strict";
+
+const GATEWAY_URL = 'https://YOUR_GATEWAY.yourdomain.com'; // ← fill in before deploy
+
 const S = { screen: 'home', desc: '' };
 const $ = (id) => document.getElementById(id);
+
+let gateway = null;
+(async function initGateway() {
+  if (!GATEWAY_URL || GATEWAY_URL.includes('YOUR_GATEWAY')) return;
+  gateway = new R1BackendClient({ baseUrl: GATEWAY_URL, pollIntervalMs: 2000 });
+  try { await gateway.init(); } catch (e) { console.warn('Gateway init:', e.message); gateway = null; }
+})();
 
 function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -123,13 +134,32 @@ function start() {
 
 async function render() {
   if (!S.desc) { speak('No description heard. Try again.'); return; }
+  if (!gateway) {
+    speak('Renderer not connected. A gateway must be configured before deploy to generate art.');
+    showScreen('home');
+    led('red');
+    return;
+  }
   showScreen('generating');
   led('blue');
 
   try {
-    await new Promise(r => setTimeout(r, 2500));
+    const { task_id } = await gateway.post('/api/image/generate', {
+      prompt: S.desc,
+      width: 1024,
+      height: 1024,
+      steps: 25,
+    });
+    const result = await gateway.waitForTask(task_id, { timeoutMs: 120000 });
+    if (!result?.image_b64) throw new Error('No image returned');
+    const img = document.createElement('img');
+    img.src = `data:image/jpeg;base64,${result.image_b64}`;
+    img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:6px;';
+    const container = $('art-img');
+    container.textContent = '';
+    container.appendChild(img);
     showScreen('result');
-    speak('Concept art rendered at 1024×1024. Ready to save.');
+    speak('Concept art rendered at 1024 by 1024. Ready to save.');
     led('green');
     await R1StatsIntegration.recordAction('concepts_created');
   } catch (err) {

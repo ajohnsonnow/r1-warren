@@ -252,7 +252,7 @@ html, body {
     </div>
   </div>
 
-  <div id="bmi-hint">PTT = new calculation · scroll = adjust height/weight · hold = reset</div>
+  <div id="bmi-hint">PTT = toggle field · scroll = adjust · hold = speak/reset</div>
 </div>
 
 </body>
@@ -272,6 +272,7 @@ const S = {
   screen: 'home',
   height: 170,
   weight: 68,
+  scrollMode: 'height',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -330,25 +331,38 @@ async function loadBMI() {
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('bmi');
-    speak('Scroll to set height and weight.');
+    updateScrollModeIndicator();
+    speak('Scroll to set height. Press side button to switch to weight.');
   } else if (S.screen === 'bmi') {
-    calculateBMIAndSpeak();
+    S.scrollMode = S.scrollMode === 'height' ? 'weight' : 'height';
+    speak('Adjusting ' + (S.scrollMode === 'height' ? 'height' : 'weight'));
+    updateScrollModeIndicator();
   }
 });
 
 window.addEventListener('scrollUp', () => {
   if (S.screen === 'bmi') {
-    S.height = Math.max(50, S.height - 1);
+    if (S.scrollMode === 'height') {
+      S.height = Math.max(50, S.height - 1);
+      speak(S.height + ' cm');
+    } else {
+      S.weight = Math.max(10, Math.round((S.weight - 0.5) * 10) / 10);
+      speak(S.weight.toFixed(1) + ' kg');
+    }
     updateDisplay();
-    speak(S.height + ' cm');
   }
 });
 
 window.addEventListener('scrollDown', () => {
   if (S.screen === 'bmi') {
-    S.height = Math.min(250, S.height + 1);
+    if (S.scrollMode === 'height') {
+      S.height = Math.min(250, S.height + 1);
+      speak(S.height + ' cm');
+    } else {
+      S.weight = Math.min(300, Math.round((S.weight + 0.5) * 10) / 10);
+      speak(S.weight.toFixed(1) + ' kg');
+    }
     updateDisplay();
-    speak(S.height + ' cm');
   }
 });
 
@@ -356,10 +370,30 @@ window.addEventListener('longPressStart', () => {
   if (S.screen === 'bmi') {
     S.height = 170;
     S.weight = 68;
+    S.scrollMode = 'height';
     updateDisplay();
+    updateScrollModeIndicator();
     speak('BMI cleared');
   }
 });
+
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'bmi') {
+    calculateBMIAndSpeak();
+  }
+});
+
+function updateScrollModeIndicator() {
+  const hl = $('height-label');
+  const wl = $('weight-label');
+  if (S.scrollMode === 'height') {
+    hl.style.color = '#c0d0f0';
+    wl.style.color = '#6a7a9a';
+  } else {
+    hl.style.color = '#6a7a9a';
+    wl.style.color = '#c0d0f0';
+  }
+}
 
 function calculateBMIAndSpeak() {
   const bmi = calculateBMI(S.height, S.weight);

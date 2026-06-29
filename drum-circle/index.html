@@ -50,18 +50,6 @@
   </div>
 
   <script src="../../shared/r1-sdk-helpers.js"></script>
-  <script src="r1-stats-engine.js"></script>
-  <script src="r1-backend-client.js"></script>
-  <script src="r1-tipjar.js"></script>
-  <script src="r1-gamification.js"></script>
-
-  <script>
-const R1StatsConfig = {
-  appName: "drum-circle",
-  version: "1.0",
-  metricsEnabled: true
-};
-  </script>
 
   <script>
 (function(){"use strict";
@@ -121,7 +109,8 @@ const traditions = [
 let currentTraditionIdx = 0;
 let currentPatternIdx = 0;
 let isPracticeMode = false;
-let nextBeatTime = 0;
+let practiceSchedule = [];   // absolute ms timestamps for each expected beat tap
+let practiceScheduleIdx = 0; // which beat the user should tap next
 let practiceScore = 0;
 
 function drawCanvas() {
@@ -175,16 +164,21 @@ async function explainPattern() {
   const tradition = traditions[currentTraditionIdx];
   const pattern = tradition.patterns[currentPatternIdx];
 
-  const response = await fetch('/api/llm', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      prompt: `Explain the ${pattern.name} rhythm pattern from ${tradition.name} tradition. What is its cultural significance and how is it used? Keep to 2 sentences.`,
-      maxTokens: 100
-    })
-  });
-  const data = await response.json();
-  R1.speak({text: data.response, speed: 1.0});
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        prompt: `Explain the ${pattern.name} rhythm pattern from ${tradition.name} tradition. What is its cultural significance and how is it used? Keep to 2 sentences.`,
+        maxTokens: 100
+      })
+    });
+    if (!response.ok) throw new Error('gateway unavailable');
+    const data = await response.json();
+    R1.speak({text: data.response});
+  } catch {
+    R1.speak({text: `${pattern.name} is a ${tradition.name} rhythm with ${pattern.beats.length} beats. Long press to practice.`});
+  }
 }
 
 function playPattern() {
@@ -230,16 +224,16 @@ function playPattern() {
 function enterPracticeMode() {
   isPracticeMode = true;
   practiceScore = 0;
+  practiceScheduleIdx = 0;
   const tradition = traditions[currentTraditionIdx];
   const pattern = tradition.patterns[currentPatternIdx];
 
   R1.speak({text: `Practice mode. Tap when you hear each beat. Pattern has ${pattern.beats.length} beats.`});
 
   playPattern();
-  setTimeout(() => {
-    // Wait for user input
-    nextBeatTime = Date.now();
-  }, 2000);
+  // Build the beat schedule: 2000 ms lead-in, beats expressed in seconds relative to start
+  const startMs = Date.now() + 2000;
+  practiceSchedule = pattern.beats.map(b => startMs + b * 1000);
 }
 
 window.onPluginMessage = function(data) {
@@ -254,11 +248,13 @@ window.onPluginMessage = function(data) {
     drawCanvas();
   } else if (data.type === 'sideClick') {
     if (isPracticeMode) {
-      const timeSinceLastBeat = Date.now() - nextBeatTime;
-      if (Math.abs(timeSinceLastBeat - 300) < 50) {
-        practiceScore += 20;
+      if (practiceScheduleIdx < practiceSchedule.length) {
+        const drift = Math.abs(Date.now() - practiceSchedule[practiceScheduleIdx]);
+        if (drift < 150) {
+          practiceScore = Math.min(100, practiceScore + Math.round(100 / practiceSchedule.length));
+        }
+        practiceScheduleIdx += 1;
       }
-      nextBeatTime = Date.now();
       drawCanvas();
     } else {
       explainPattern();

@@ -10,6 +10,7 @@
     h1 { font-size: 16px; margin: 8px 0; }
     .note-list { flex: 1; width: 100%; padding: 8px; overflow-y: auto; }
     .note-item { background: #1a1a2e; border: 1px solid #12836d; border-radius: 4px; padding: 6px; margin: 4px 0; font-size: 11px; }
+    .note-item.selected { background: #12836d; border-color: #1abc9c; }
     .note-text { font-size: 12px; color: #bdc3c7; margin: 2px 0; }
     .note-bearing { font-size: 10px; color: #95a5a6; }
     .note-time { font-size: 10px; color: #95a5a6; }
@@ -69,8 +70,9 @@
       }
       let html = '';
       notes.forEach((n, i) => {
+        const sel = (i === currentIdx) ? ' selected' : '';
         html += `
-          <div class="note-item">
+          <div class="note-item${sel}" id="ni-${i}">
             <div class="note-text">${n.text}</div>
             <div class="note-bearing">Bearing: ${n.bearing}°</div>
             <div class="note-time">${n.time}</div>
@@ -78,6 +80,8 @@
         `;
       });
       noteList.innerHTML = html;
+      const selEl = document.getElementById('ni-' + currentIdx);
+      if (selEl) selEl.scrollIntoView({ block: 'nearest' });
     }
 
     function init() {
@@ -113,15 +117,21 @@
         }
       });
 
-      document.addEventListener('scrollUp', () => {
+      globalThis.addEventListener('scrollUp', () => {
+        if (notes.length === 0) return;
         currentIdx = (currentIdx - 1 + notes.length) % notes.length;
+        render();
+        speak(notes[currentIdx].text);
       });
 
-      document.addEventListener('scrollDown', () => {
+      globalThis.addEventListener('scrollDown', () => {
+        if (notes.length === 0) return;
         currentIdx = (currentIdx + 1) % notes.length;
+        render();
+        speak(notes[currentIdx].text);
       });
 
-      document.addEventListener('sideClick', () => {
+      globalThis.addEventListener('sideClick', () => {
         if (!waitingForSTT) {
           waitingForSTT = true;
           CreationVoiceHandler.postMessage('start');
@@ -129,16 +139,17 @@
         }
       });
 
-      document.addEventListener('longPressStart', () => {
+      globalThis.addEventListener('longPressStart', () => {
         if (notes.length > 0) {
-          notes.pop();
+          notes.splice(currentIdx, 1);
+          if (currentIdx >= notes.length && currentIdx > 0) currentIdx = notes.length - 1;
           R1.storageSet('trail-notes', notes);
           render();
           speak('Deleted');
         }
       });
 
-      document.addEventListener('doubleSideClick', () => {
+      globalThis.addEventListener('doubleSideClick', () => {
         if (notes.length > 0) {
           let output = '';
           notes.forEach(n => {

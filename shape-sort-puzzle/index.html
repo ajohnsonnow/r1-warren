@@ -124,16 +124,49 @@ html, body {
 }
 
 .shape {
-  width: 100%;
-  height: 60px;
+  height: 56px;
   background-color: #1a0d12;
-  border-radius: 5px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 30px;
   color: #c0d0f0;
+  border: 2px solid transparent;
 }
+.shape.sel {
+  border-color: #c8705a;
+  background-color: #2a141b;
+}
+
+#game-target {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0 6px;
+}
+#target-label {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #88727a;
+}
+#target-shape {
+  font-size: 40px;
+  line-height: 1;
+}
+#flash {
+  height: 12px;
+  font-size: 9px;
+  text-align: center;
+  letter-spacing: 0.06em;
+  color: #7f7479;
+  flex-shrink: 0;
+}
+#flash.ok { color: #8fc24b; }
+#flash.no { color: #d77; }
 
 #game-score {
   padding: 10px;
@@ -170,7 +203,15 @@ html, body {
     <div class="hdr-badge" id="game-score">0</div>
   </div>
 
+  <div id="game-target">
+    <div id="target-label">Sort this shape</div>
+    <div id="target-shape">🟥</div>
+  </div>
+
   <div id="game-board"></div>
+
+  <div id="flash"></div>
+  <div class="hint">Scroll = pick slot · PTT = drop</div>
 </div>
 
 </body>
@@ -189,8 +230,14 @@ window.R1StatsConfig = { appName: 'Shape Sort', appIcon: '🟰' };
 const S = {
   screen: 'home',
   score: 0,
+  best: 0,
   shapes: ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪'],
+  slots: [],   // the shapes currently shown in the tray (the "slots")
+  sel: 0,      // index of the highlighted slot
+  target: '',  // the shape the player must sort into a matching slot
 };
+
+const SLOT_COUNT = 8;
 
 const $ = (id) => document.getElementById(id);
 
@@ -214,7 +261,7 @@ function updateScore() {
 
 async function saveGame() {
   try {
-    await R1.storageSet('shape_sort_game', { score: S.score });
+    await R1.storageSet('shape_sort_game', { best: S.best });
   } catch (_) {}
 }
 
@@ -222,26 +269,71 @@ async function loadGame() {
   try {
     const game = await R1.storageGet('shape_sort_game');
     if (game) {
-      S.score = game.score || 0;
-      updateScore();
+      S.best = game.best || 0;
     }
   } catch (_) {}
 }
 
-function createShape() {
-  const shape = document.createElement('div');
-  shape.className = 'shape';
-  shape.textContent = S.shapes[Math.floor(Math.random() * S.shapes.length)];
-  return shape;
+function flash(msg, cls) {
+  const el = $('flash');
+  el.textContent = msg;
+  el.className = cls || '';
+}
+
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Lay out a fresh tray of slots and choose a target that is guaranteed solvable.
+function newRound() {
+  S.slots = Array.from({ length: SLOT_COUNT }, () => pick(S.shapes));
+  // Guarantee at least one slot matches the target.
+  S.target = pick(S.slots);
+  S.sel = 0;
+  renderBoard();
+  $('target-shape').textContent = S.target;
+}
+
+function renderBoard() {
+  const board = $('game-board');
+  board.innerHTML = '';
+  S.slots.forEach((shp, i) => {
+    const el = document.createElement('div');
+    el.className = 'shape' + (i === S.sel ? ' sel' : '');
+    el.textContent = shp;
+    board.appendChild(el);
+  });
+}
+
+function moveSel(delta) {
+  if (S.screen !== 'game' || S.slots.length === 0) return;
+  S.sel = (S.sel + delta + S.slots.length) % S.slots.length;
+  renderBoard();
+}
+
+// Drop the target shape onto the highlighted slot.
+function dropShape() {
+  if (S.screen !== 'game' || S.slots.length === 0) return;
+  const hit = S.slots[S.sel] === S.target;
+  if (hit) {
+    S.score += 1;
+    if (S.score > S.best) { S.best = S.score; saveGame(); }
+    updateScore();
+    flash('Correct! +1', 'ok');
+    led('green');
+    speak('Correct');
+    newRound();
+  } else {
+    flash('No match — try again', 'no');
+    led('red');
+    speak('Wrong slot');
+  }
 }
 
 function startGame() {
-  const board = $('game-board');
-  board.innerHTML = '';
-  for (let i = 0; i < 16; i++) {
-    board.appendChild(createShape());
-  }
-  speak('Game started. Tilt to rotate shapes.');
+  S.score = 0;
+  updateScore();
+  flash('', '');
+  newRound();
+  speak('Sort the shown shape into a matching slot. Scroll to choose, press to drop.');
 }
 
 window.addEventListener('sideClick', () => {
@@ -249,27 +341,33 @@ window.addEventListener('sideClick', () => {
     showScreen('game');
     startGame();
   } else if (S.screen === 'game') {
-    startGame();
+    dropShape();
   }
+});
+
+R1.onScroll({
+  onUp:   () => moveSel(-1),
+  onDown: () => moveSel(1),
 });
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'game') {
-    S.score = 0;
-    updateScore();
-    speak('Score cleared');
+    startGame();
+    flash('New game', '');
+    speak('New game');
   }
 });
 
-window.onPluginMessage = function(data) {
-  if (data && data.type === 'accelerometerData') {
-    const { x, y } = data.accelerationIncludingGravity;
-    // Simple rotation logic based on accelerometer data
-    const board = $('game-board');
-    const angle = Math.atan2(y, x) * (180 / Math.PI);
-    board.style.transform = `rotate(${angle}deg)`;
-  }
-};
+// Optional device-only assist: tilt nudges the slot cursor left/right.
+// (Untestable in emulator; scroll wheel is the verified primary control.)
+let _tiltCooldown = 0;
+R1.startAccel(({ x }) => {
+  if (S.screen !== 'game') return;
+  const now = Date.now();
+  if (now - _tiltCooldown < 350) return;
+  if (x > 4)  { _tiltCooldown = now; moveSel(1); }
+  else if (x < -4) { _tiltCooldown = now; moveSel(-1); }
+}, { frequencyHz: 10 });
 
 led('off');
 speak('Shape Sort ready. Press PTT to start.');

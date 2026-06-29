@@ -235,7 +235,18 @@ const S = {
   screen: 'home',
   drinksLogged: 0,
   streakDays: 0,
+  lastCompletedDate: null,
 };
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
+}
+
+function yesterdayStr() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -255,6 +266,7 @@ function speak(text) {
 
 function updateDisplay() {
   $('drinks-display').textContent = `${S.drinksLogged}/8`;
+  $('drinks-badge').textContent = `${S.drinksLogged}/8`;
   $('streak-display').textContent = `${S.streakDays} days`;
   drawProgress();
 }
@@ -273,7 +285,11 @@ function drawProgress() {
 
 async function saveQuest() {
   try {
-    await R1.storageSet('drink_quest', { drinksLogged: S.drinksLogged, streakDays: S.streakDays });
+    await R1.storageSet('drink_quest', {
+      drinksLogged: S.drinksLogged,
+      streakDays: S.streakDays,
+      lastCompletedDate: S.lastCompletedDate,
+    });
   } catch (_) {}
 }
 
@@ -281,8 +297,21 @@ async function loadQuest() {
   try {
     const last = await R1.storageGet('drink_quest');
     if (last) {
-      S.drinksLogged = last.drinksLogged || 0;
+      S.lastCompletedDate = last.lastCompletedDate || null;
       S.streakDays = last.streakDays || 0;
+      const today = todayStr();
+      if (last.lastCompletedDate === today) {
+        // Already completed today — show full count, keep streak.
+        S.drinksLogged = last.drinksLogged || 0;
+      } else if (last.lastCompletedDate === yesterdayStr()) {
+        // Completed yesterday; new day starts fresh but streak intact.
+        S.drinksLogged = 0;
+      } else {
+        // Missed a day or never completed; reset streak.
+        S.drinksLogged = 0;
+        S.streakDays = 0;
+        S.lastCompletedDate = null;
+      }
       updateDisplay();
     }
   } catch (_) {}
@@ -306,8 +335,18 @@ window.addEventListener('longPressStart', () => {
 function logDrink() {
   if (S.drinksLogged < 8) {
     S.drinksLogged++;
+    if (S.drinksLogged === 8) {
+      // Goal reached for the first time today.
+      const today = todayStr();
+      if (S.lastCompletedDate !== today) {
+        S.streakDays++;
+        S.lastCompletedDate = today;
+      }
+      speak(`Goal complete! ${S.streakDays} day streak!`);
+    } else {
+      speak(`You have logged ${S.drinksLogged} drinks.`);
+    }
     updateDisplay();
-    speak(`You have logged ${S.drinksLogged} drinks.`);
     saveQuest();
   } else {
     speak('You have already logged all your drinks for the day.');
@@ -317,6 +356,7 @@ function logDrink() {
 function resetQuest() {
   S.drinksLogged = 0;
   S.streakDays = 0;
+  S.lastCompletedDate = null;
   updateDisplay();
   speak('Drink quest has been reset.');
   saveQuest();

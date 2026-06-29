@@ -27,10 +27,6 @@
 	</div>
 
 	<script src="../../shared/r1-sdk-helpers.js"></script>
-	<script src="r1-stats-engine.js"></script>
-	<script src="r1-backend-client.js"></script>
-	<script src="r1-tipjar.js"></script>
-	<script src="r1-gamification.js"></script>
 
 	<script>
 		const R1StatsConfig = {
@@ -105,9 +101,22 @@
 				CreationVoiceHandler.postMessage('start');
 			}
 
+			const SAMPLE_SUBS = [
+				{ name: 'Netflix', cost: 15.99, id: 1 },
+				{ name: 'Spotify', cost: 9.99, id: 2 },
+				{ name: 'iCloud', cost: 2.99, id: 3 },
+				{ name: 'YouTube Premium', cost: 13.99, id: 4 },
+				{ name: 'Adobe CC', cost: 54.99, id: 5 },
+			];
+
 			async function init() {
 				const raw = await R1.storageGet('subscriptions');
-				if (raw) subscriptions = JSON.parse(raw);
+				if (raw) {
+					subscriptions = JSON.parse(raw);
+				} else {
+					subscriptions = SAMPLE_SUBS.slice();
+					await R1.storageSet('subscriptions', JSON.stringify(subscriptions));
+				}
 
 				document.getElementById('addBtn').addEventListener('click', () => {
 					startSTT((text) => addSubscription(text));
@@ -120,15 +129,14 @@
 					if (data.type === 'sttEnded') {
 						const transcript = (data.transcript || '').trim();
 						if (transcript && _pendingSTTAction) { _pendingSTTAction(transcript); _pendingSTTAction = null; }
-					} else if (data.type === 'sideClick') {
-						startSTT((text) => addSubscription(text));
-					} else if (data.type === 'doubleSideClick') {
-						analyze();
 					}
 				};
 
+				globalThis.addEventListener('sideClick', () => startSTT((text) => addSubscription(text)));
+				globalThis.addEventListener('doubleSideClick', analyze);
+
 				updateDisplay();
-				speak('Say subscription name and cost. For example: Netflix, 15.99 per month');
+				speak('Tap Add Sub or press the side button to add. Double-click to analyze.');
 			}
 
 			init();

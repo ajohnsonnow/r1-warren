@@ -234,6 +234,8 @@ const S = {
   breathsDetected: 0,
   isRunning: false,
   lastTimestamp: null,
+  lastMagnitude: null,
+  lastBreathTime: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -319,6 +321,8 @@ function startBreath() {
   S.isRunning = true;
   S.breathsDetected = 0;
   S.lastTimestamp = null;
+  S.lastMagnitude = null;
+  S.lastBreathTime = 0;
   window.addEventListener('devicemotion', handleMotion);
 }
 
@@ -342,14 +346,22 @@ function handleMotion(event) {
   const now = Date.now();
   const timeDelta = now - S.lastTimestamp;
 
-  if (timeDelta > 100) { // Sample at 100Hz
+  if (timeDelta > 100) { // Sample at ~10Hz
     S.lastTimestamp = now;
 
-    if (magnitude > 9.8 && magnitude < 10.2) {
-      S.breathsDetected++;
-      updateDisplay();
-      speak(`Breath detected.`);
+    // Detect motion peaks: a breath causes the device to deviate from its
+    // resting baseline. Track the previous magnitude and fire when delta
+    // crosses a threshold, with a 1.5s minimum gap between breaths.
+    if (S.lastMagnitude !== null) {
+      const delta = Math.abs(magnitude - S.lastMagnitude);
+      const minBreathInterval = (60 / Math.max(S.targetRate * 2, 2)) * 1000;
+      if (delta > 0.4 && (now - S.lastBreathTime) > minBreathInterval) {
+        S.breathsDetected++;
+        S.lastBreathTime = now;
+        updateDisplay();
+      }
     }
+    S.lastMagnitude = magnitude;
   }
 }
 

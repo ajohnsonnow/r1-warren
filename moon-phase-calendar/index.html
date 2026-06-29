@@ -255,11 +255,18 @@ function updateDisplay() {
   drawMoonPhase(phaseName, 'moon-canvas');
 }
 
+// Known new moon epoch: Jan 6 2000 18:14 UTC (J2000 reference)
+const KNOWN_NEW_MOON_UTC = Date.UTC(2000, 0, 6, 18, 14, 0);
+const SYNODIC_MONTH = 29.53058867;
+
+function getMoonAge(date) {
+  const daysSinceEpoch = (date.getTime() - KNOWN_NEW_MOON_UTC) / 86400000;
+  return ((daysSinceEpoch % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
+}
+
 function getMoonPhase(date) {
-  // Simple lunar algorithm for demonstration
-  const daysSinceNew = (date - new Date(date.getFullYear(), date.getMonth(), 1)) / 86400000;
-  const synodicMonth = 29.53058867; // Average length of a synodic month in days
-  const phaseIndex = Math.floor((daysSinceNew % synodicMonth) / (synodicMonth / 8));
+  const age = getMoonAge(date);
+  const phaseIndex = Math.floor((age / SYNODIC_MONTH) * 8) % 8;
   const phases = ['New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous', 'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent'];
   return phases[phaseIndex];
 }
@@ -267,32 +274,76 @@ function getMoonPhase(date) {
 function drawMoonPhase(phase, canvasId) {
   const canvas = $(canvasId);
   const ctx = canvas.getContext('2d');
-  const width = canvas.width;
-  const height = canvas.height;
+  const w = canvas.offsetWidth || 180;
+  const h = canvas.offsetHeight || 100;
+  canvas.width = w;
+  canvas.height = h;
 
-  ctx.clearRect(0, 0, width, height);
+  const age = getMoonAge(S.currentDate);
+  // Illumination fraction (0=new, 0.5=full, 1=new again)
+  const fraction = (1 - Math.cos((age / SYNODIC_MONTH) * 2 * Math.PI)) / 2;
+  const waxing = age <= SYNODIC_MONTH / 2;
 
-  if (phase === 'New Moon') {
-    ctx.fillStyle = '#0d0608';
-    ctx.fillRect(0, 0, width, height);
-  } else if (phase === 'Full Moon') {
+  const r = Math.min(w, h) / 2 - 4;
+  const cx = w / 2;
+  const cy = h / 2;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Dark moon disk background
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1015';
+  ctx.fill();
+
+  if (fraction < 0.02) return; // New Moon — leave dark
+
+  // Draw lit portion using two-arc technique:
+  // Left half arc (π/2 → 3π/2) = the terminator side
+  // Right half arc (3π/2 → π/2 going clockwise via 0) = lit limb
+  // The terminator ellipse x-radius scales from -r (new) through 0 (quarter) to +r (full)
+  // Negative means the ellipse bulges toward the dark side (crescent)
+  const terminatorX = r * (1 - 2 * fraction); // +r at new, 0 at quarter, -r at full
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI / 2, (3 * Math.PI) / 2); // left semicircle
+  ctx.ellipse(cx, cy, Math.abs(terminatorX), r, 0, (3 * Math.PI) / 2, Math.PI / 2, terminatorX > 0);
+  ctx.closePath();
+
+  if (waxing) {
+    // Waxing: lit side is the right
+    ctx.save();
+    ctx.clip();
     ctx.fillStyle = '#e8ddd4';
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    const radius = Math.min(width, height) / 2;
-    const centerX = width / 2;
-    const centerY = height / 2;
-
     ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.fillStyle = phase.includes('Waxing') ? '#e8ddd4' : '#0d0608';
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI);
-    ctx.fillStyle = phase.includes('Waxing') ? '#0d0608' : '#e8ddd4';
-    ctx.fill();
+    ctx.restore();
   }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, (3 * Math.PI) / 2, Math.PI / 2); // right semicircle
+  ctx.ellipse(cx, cy, Math.abs(terminatorX), r, 0, Math.PI / 2, (3 * Math.PI) / 2, terminatorX > 0);
+  ctx.closePath();
+
+  if (!waxing) {
+    // Waning: lit side is the left
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#e8ddd4';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Outline
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = '#4a3a42';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 window.addEventListener('sideClick', () => {

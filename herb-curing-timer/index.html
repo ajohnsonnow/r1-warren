@@ -243,6 +243,8 @@ window.R1StatsConfig = { appName: 'Dry Herbs Time', appIcon: '🌾' };
 const S = {
   screen: 'home',
   herbIndex: 0,
+  method: 'room', // 'room' | 'bundle'
+  timerActive: false,
   herbs: [
     { name: 'Basil', roomTempTime: '7 days', bundleTime: '3 days' },
     { name: 'Rosemary', roomTempTime: '10 days', bundleTime: '5 days' },
@@ -272,6 +274,16 @@ function updateDisplay() {
   $('herb-display').textContent = herb.name;
   $('time-display').textContent = herb.roomTempTime;
   $('bundle-display').textContent = herb.bundleTime;
+  // Highlight selected method
+  const isRoom = S.method === 'room';
+  $('time-label').style.color = isRoom ? '#c8705a' : '#6a7a9a';
+  $('time-display').style.color = isRoom ? '#ffcfb8' : '#f0f4ff';
+  $('bundle-label').style.color = isRoom ? '#6a7a9a' : '#c8705a';
+  $('bundle-display').style.color = isRoom ? '#f0f4ff' : '#ffcfb8';
+  // Show timer status
+  $('herbs-hint').textContent = S.timerActive
+    ? 'Timer running · long-press = method · scroll = herbs'
+    : 'PTT = start timer · long-press = method · scroll = herbs';
 }
 
 async function saveHerbIndex() {
@@ -320,13 +332,30 @@ window.addEventListener('scrollDown', () => {
 let timer;
 
 function startTimer() {
+  if (timer) clearTimeout(timer);
   const herb = S.herbs[S.herbIndex];
-  const timeInDays = parseInt(herb.roomTempTime.split(' ')[0], 10) * 24 * 60; // Convert days to minutes
-  speak(`Curing ${herb.name} for ${herb.roomTempTime}.`);
+  const timeStr = S.method === 'bundle' ? herb.bundleTime : herb.roomTempTime;
+  const methodLabel = S.method === 'bundle' ? 'bundled' : 'room-temp';
+  const timeInDays = parseInt(timeStr.split(' ')[0], 10);
+  const timeInMs = timeInDays * 24 * 60 * 60 * 1000;
+  S.timerActive = true;
+  updateDisplay();
+  speak(`Curing ${herb.name} ${methodLabel} for ${timeStr}.`);
   timer = setTimeout(() => {
+    S.timerActive = false;
+    updateDisplay();
     speak(`${herb.name} is ready!`);
-  }, timeInDays * 60 * 1000); // Convert minutes to milliseconds
+  }, timeInMs);
 }
+
+globalThis.addEventListener('longPressStart', () => {
+  if (S.screen === 'herbs') {
+    S.method = S.method === 'room' ? 'bundle' : 'room';
+    const label = S.method === 'bundle' ? 'bundled' : 'room temp';
+    updateDisplay();
+    speak(`Method: ${label}`);
+  }
+});
 
 led('off');
 speak('Dry Herbs Time ready. Scroll through herbs.');

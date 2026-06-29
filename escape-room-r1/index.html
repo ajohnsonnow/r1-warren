@@ -51,32 +51,70 @@
     let roomItems = [];
     let roomClues = [];
     let waitingForSTT = false;
+    let waitingForRoom = false;
+    let waitingForEscapeCheck = false;
     let gameActive = true;
     let timerInterval = null;
     let escaped = false;
 
+    const FALLBACK_ROOMS = [
+      {
+        description: 'You are locked in a dusty library. Bookshelves line the walls and a locked cabinet sits in the corner.',
+        items: ['antique key', 'torn map', 'candle', 'magnifying glass'],
+        clues: ['The key fits something old', 'X marks the spot on the map', 'Light reveals hidden ink']
+      },
+      {
+        description: 'You are trapped in a submarine control room. Gauges and levers surround you.',
+        items: ['red lever', 'code book', 'oxygen tank', 'periscope'],
+        clues: ['Emergency code is in the book', 'Red lever opens the hatch', 'Check the periscope for the signal']
+      },
+      {
+        description: 'You are locked inside an old laboratory. Chemical equipment and notebooks are scattered around.',
+        items: ['blue vial', 'periodic table', 'test tubes', 'lab notebook'],
+        clues: ['Combine elements 7 and 8', 'The notebook has the formula', 'Blue unlocks the door']
+      }
+    ];
+
     function generateRoom() {
+      if (!globalThis.creation) { loadFallbackRoom(); return; }
+      waitingForRoom = true;
       const prompt = `Generate an escape room scenario. Format as JSON: {"description":"...", "items":"item1, item2, item3", "clues":["clue1", "clue2", "clue3"]}`;
       window.creation.sendMessage({ message: prompt, wantsR1Response: false });
     }
 
+    function loadFallbackRoom() {
+      const room = FALLBACK_ROOMS[Math.floor(Math.random() * FALLBACK_ROOMS.length)];
+      roomDescription = room.description;
+      roomItems = room.items;
+      roomClues = room.clues;
+      attempts = 0;
+      escaped = false;
+      gameActive = true;
+      timeLeft = 600;
+      updateDisplay();
+      speak(`Escape room: ${roomDescription}`);
+      startTimer();
+    }
+
     function handleRoomData(text) {
       try {
-        const match = text.match(/{[^}]+}/);
-        if (!match) return;
-        const data = JSON.parse(match[0]);
+        const start = text.indexOf('{');
+        const end = text.lastIndexOf('}');
+        if (start === -1 || end === -1 || end <= start) { loadFallbackRoom(); return; }
+        const data = JSON.parse(text.slice(start, end + 1));
         roomDescription = data.description;
-        roomItems = data.items.split(',').map(i => i.trim());
+        roomItems = typeof data.items === 'string'
+          ? data.items.split(',').map(i => i.trim())
+          : data.items;
         roomClues = data.clues;
         attempts = 0;
         escaped = false;
         gameActive = true;
         timeLeft = 600;
-
         updateDisplay();
         speak(`Escape room: ${roomDescription}`);
         startTimer();
-      } catch(e) {}
+      } catch(e) { loadFallbackRoom(); }
     }
 
     function startTimer() {
@@ -128,11 +166,17 @@
         waitingForSTT = false;
         const transcript = data.transcript || '';
         attempts++;
-
+        waitingForEscapeCheck = true;
         const checkPrompt = `The player attempted to escape with: "${transcript}". Given these clues: ${roomClues.join(', ')}, is this a valid escape? Answer yes or no, briefly.`;
         window.creation.sendMessage({ message: checkPrompt, wantsR1Response: false });
       } else if (data.type === 'llmResponse') {
-        handleEscapeAttempt(data.message || '');
+        if (waitingForRoom) {
+          waitingForRoom = false;
+          handleRoomData(data.message || '');
+        } else if (waitingForEscapeCheck) {
+          waitingForEscapeCheck = false;
+          handleEscapeAttempt(data.message || '');
+        }
       }
     };
 

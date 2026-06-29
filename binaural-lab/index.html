@@ -88,6 +88,7 @@ let audioCtx = null;
 let leftOsc = null;
 let rightOsc = null;
 let timerInterval = null;
+let longPressActive = false;
 
 function drawCanvas() {
   const w = canvas.width, h = canvas.height;
@@ -213,42 +214,60 @@ function stopSession() {
   drawCanvas();
 }
 
+const PRESET_DESCRIPTIONS = {
+  Delta: 'Delta waves at 0-4 Hz promote deep sleep and physical recovery. They are the slowest brain waves and help the body repair and regenerate.',
+  Theta: 'Theta waves at 4-8 Hz support creativity, intuition, and deep meditation. They often arise during light sleep and REM dreaming.',
+  Alpha: 'Alpha waves at 8-12 Hz induce calm alertness and relaxed focus. They are common during meditation and light relaxation.',
+  Beta:  'Beta waves at 12-30 Hz support active thinking, focus, and problem solving. They are dominant during normal waking consciousness.',
+  Gamma: 'Gamma waves above 30 Hz are linked to peak cognitive performance, learning, and high-level information processing.',
+};
+
 async function describePreset() {
   const preset = presets[currentPresetIdx];
-  const response = await fetch('/api/llm', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      prompt: `Explain what ${preset.name} binaural beats (${deltaFreq}Hz delta) are good for and how they affect the brain. Keep it to 2-3 sentences.`,
-      maxTokens: 100
-    })
-  });
-  const data = await response.json();
-  R1.speak({text: data.response, speed: 1.0});
+  try {
+    const response = await fetch('/api/llm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        prompt: `Explain what ${preset.name} binaural beats (${deltaFreq}Hz delta) are good for and how they affect the brain. Keep it to 2-3 sentences.`,
+        maxTokens: 100
+      })
+    });
+    const data = await response.json();
+    R1.speak({text: data.response, speed: 1});
+  } catch (err) {
+    console.warn('describePreset gateway unavailable:', err);
+    R1.speak({text: PRESET_DESCRIPTIONS[preset.name] || `${preset.name} binaural beats at ${deltaFreq} Hz delta.`, speed: 1});
+  }
 }
 
-window.onPluginMessage = function(data) {
-  if (data.type === 'sideClick') {
-    startSession();
-  } else if (data.type === 'scrollUp') {
-    currentPresetIdx = (currentPresetIdx - 1 + presets.length) % presets.length;
-    const preset = presets[currentPresetIdx];
-    baseFreq = preset.baseFreq;
-    deltaFreq = preset.delta;
-    updateInfo();
-    drawCanvas();
-  } else if (data.type === 'scrollDown') {
-    currentPresetIdx = (currentPresetIdx + 1) % presets.length;
-    const preset = presets[currentPresetIdx];
-    baseFreq = preset.baseFreq;
-    deltaFreq = preset.delta;
-    updateInfo();
-    drawCanvas();
-  } else if (data.type === 'longPressStart') {
-    // Change base frequency via long press scroll
-  } else if (data.type === 'doubleSideClick') {
-    describePreset();
+function adjustBaseFreq(dir) {
+  baseFreq = dir > 0 ? Math.min(baseFreq + 10, 500) : Math.max(baseFreq - 10, 50);
+  if (isPlaying && leftOsc) {
+    leftOsc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+    rightOsc.frequency.setValueAtTime(baseFreq + deltaFreq, audioCtx.currentTime);
   }
+}
+
+function handleScroll(dir) {
+  if (longPressActive) {
+    adjustBaseFreq(dir);
+  } else {
+    currentPresetIdx = (currentPresetIdx - dir + presets.length) % presets.length;
+    baseFreq = presets[currentPresetIdx].baseFreq;
+    deltaFreq = presets[currentPresetIdx].delta;
+  }
+  updateInfo();
+  drawCanvas();
+}
+
+globalThis.onPluginMessage = function(data) {
+  if (data.type === 'sideClick')       { startSession(); }
+  else if (data.type === 'scrollUp')   { handleScroll(1); }
+  else if (data.type === 'scrollDown') { handleScroll(-1); }
+  else if (data.type === 'longPressStart')  { longPressActive = true; }
+  else if (data.type === 'longPressEnd')    { longPressActive = false; }
+  else if (data.type === 'doubleSideClick') { describePreset(); }
 };
 
 function init() {

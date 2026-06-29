@@ -20,15 +20,11 @@
 		<h1>💰 Compound Magic</h1>
 		<div id="result">Tap to speak your investment</div>
 		<canvas id="chart"></canvas>
-		<div class="label">Monthly: $0 | Rate: 7% | Years: 0 | Total: $0</div>
+		<div class="label" id="summaryLabel">Monthly: $0 | Rate: 7% | Years: 0 | Total: $0</div>
 		<button id="shareBtn">Show Rule of 72</button>
 	</div>
 
 	<script src="../../shared/r1-sdk-helpers.js"></script>
-	<script src="r1-stats-engine.js"></script>
-	<script src="r1-backend-client.js"></script>
-	<script src="r1-tipjar.js"></script>
-	<script src="r1-gamification.js"></script>
 
 	<script>
 		const R1StatsConfig = {
@@ -104,6 +100,10 @@
 						Interest: $${calc.interest.toLocaleString()}
 					`;
 				}
+				const label = document.getElementById('summaryLabel');
+				if (label) {
+					label.textContent = `Monthly: $${monthlyAmount} | Rate: ${rate}% | Years: ${years} | Total: $${calc.total.toLocaleString()}`;
+				}
 				drawChart();
 				R1.blinkLED('green', 300);
 			}
@@ -117,31 +117,25 @@
 
 			function startSTT(action) {
 				_pendingSTTAction = action;
-				CreationVoiceHandler.postMessage('start');
+				try { CreationVoiceHandler.postMessage('start'); } catch (_) {}
 			}
 
 			function init() {
-				window.onPluginMessage = (e) => {
-					const data = e.detail || {};
-					const msg = data.message || '';
-
-					if (data.type === 'sttEnded') {
+				window.onPluginMessage = (data) => {
+					if (data && data.type === 'sttEnded') {
 						if (_pendingSTTAction) {
 							_pendingSTTAction(data.transcript || '');
 							_pendingSTTAction = null;
 						}
-						return;
-					}
-
-					if (msg.includes('sideClick')) {
-						startSTT((text) => {
-							parseVoiceInput(text);
-							updateDisplay();
-						});
-					} else if (msg.includes('doubleSideClick')) {
-						showRule72();
 					}
 				};
+
+				window.addEventListener('sideClick', () => {
+					startSTT((text) => {
+						parseVoiceInput(text);
+						updateDisplay();
+					});
+				});
 
 				document.getElementById('shareBtn').addEventListener('click', showRule72);
 				updateDisplay();

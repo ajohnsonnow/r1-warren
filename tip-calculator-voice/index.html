@@ -11,7 +11,7 @@
     .label { font-size: 12px; color: #aaa; }
     .value { font-size: 18px; font-weight: bold; }
     #breakdown { margin-top: 20px; line-height: 1.6; font-size: 13px; }
-    .small { font-size: 11px; color: #7b7b7b; margin-top: 10px; }
+    .small { font-size: 11px; color: #aaa; margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -40,8 +40,8 @@
 
     function loadPrefs() {
       R1.storageGet('tip-pref').then(data => {
-        if (data) preferredTipPct = parseInt(data);
-      }).catch(() => {});
+        if (data) preferredTipPct = Number.parseInt(data, 10);
+      }).catch((_e) => {});
     }
 
     window.onPluginMessage = function(data) {
@@ -49,22 +49,67 @@
         waiting = false;
         const transcript = data.transcript || '';
         if (!transcript) {
-          speak('No input heard');
+          R1.speak('No input heard');
+          breakdownEl.textContent = 'Press side button to speak your bill';
           return;
         }
-
-        window.creation.sendMessage({
-          message: 'Parse this tip calculation request: "' + transcript + '". Extract: (1) bill amount in dollars, (2) tip percentage, (3) number of people to split between. Return as JSON: {"bill": X, "tipPct": Y, "people": Z}',
-          wantsR1Response: false
-        });
+        parseWithLLM(transcript);
       }
     };
 
-    document.addEventListener('sideClick', function() {
+    async function parseWithLLM(transcript) {
+      breakdownEl.textContent = 'Calculating...';
+      let resp = '';
+      try {
+        const r = await window.creation.sendMessage({
+          message: 'Parse this tip calculation request: "' + transcript + '". Extract: (1) bill amount in dollars, (2) tip percentage (default ' + preferredTipPct + ' if not stated), (3) number of people to split between (default 1 if not stated). Return ONLY JSON: {"bill": X, "tipPct": Y, "people": Z}',
+          wantsR1Response: false,
+          systemPrompt: 'You are a tip calculator. Output only the requested JSON object, nothing else.'
+        });
+        resp = (r && (r.content || r.text)) || (typeof r === 'string' ? r : '') || '';
+      } catch(e) {
+        console.error('sendMessage failed', e);
+      }
+
+      let parsed = null;
+      try {
+        const m = resp.match(/\{[\s\S]*\}/);
+        if (m) parsed = JSON.parse(m[0]);
+      } catch(e) {
+        console.error('JSON parse failed', e);
+      }
+
+      if (!parsed || !parsed.bill) {
+        breakdownEl.textContent = 'Could not parse — try again';
+        R1.speak('Could not understand. Try saying: forty-five dollar bill, twenty percent tip, split two ways.');
+        return;
+      }
+
+      const bill = parseFloat(parsed.bill) || 0;
+      const tipPct = parseFloat(parsed.tipPct) || preferredTipPct;
+      const people = parseInt(parsed.people) || 1;
+      const tip = bill * (tipPct / 100);
+      const total = bill + tip;
+      const perPerson = total / people;
+
+      breakdownEl.innerHTML =
+        '<div class="row"><div class="label">Bill</div><div class="value">$' + bill.toFixed(2) + '</div></div>' +
+        '<div class="row"><div class="label">Tip (' + tipPct + '%)</div><div class="value">$' + tip.toFixed(2) + '</div></div>' +
+        '<div class="row"><div class="label">Total</div><div class="value">$' + total.toFixed(2) + '</div></div>' +
+        (people > 1 ? '<div class="row"><div class="label">Per Person</div><div class="value">$' + perPerson.toFixed(2) + '</div></div>' : '');
+
+      const msg = people > 1
+        ? 'Total is ' + total.toFixed(2) + ' dollars. Each person pays ' + perPerson.toFixed(2) + '.'
+        : 'Total is ' + total.toFixed(2) + ' dollars including a ' + tip.toFixed(2) + ' dollar tip.';
+      R1.speak(msg);
+      R1.storageSet('tip-pref', String(tipPct)).catch(() => {});
+    }
+
+    window.addEventListener('sideClick', function() {
       if (!waiting) {
         waiting = true;
         breakdownEl.textContent = 'Listening...';
-        speak('Tell me the bill amount, tip percentage, and how many people');
+        R1.speak('Tell me the bill amount, tip percentage, and how many people');
         CreationVoiceHandler.postMessage('start');
       }
     });

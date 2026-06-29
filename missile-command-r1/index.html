@@ -247,9 +247,9 @@ function updateScoreBadge() {
   $('score-badge').textContent = `${S.score}`;
 }
 
-function drawBase(ctx, x) {
+function drawBase(ctx, x, canvasH) {
   ctx.beginPath();
-  ctx.arc(x, 280, 10, 0, Math.PI * 2);
+  ctx.arc(x, canvasH - 2, 10, 0, Math.PI * 2);
   ctx.fillStyle = '#c8705a';
   ctx.fill();
 }
@@ -279,11 +279,15 @@ function drawBlastRadius(ctx, x, y) {
 function gameLoop(canvas, ctx) {
   if (!gameRunning) return;
 
-  ctx.clearRect(0, 0, 240, 282);
+  const H = canvas.height;
+  const baseY = H - 2;
+  const hitThreshold = H - 22;
 
-  S.bases.forEach(base => drawBase(ctx, base));
+  ctx.clearRect(0, 0, 240, H);
 
-  S.missiles = S.missiles.filter(missile => missile.y < 282);
+  S.bases.forEach(base => drawBase(ctx, base, H));
+
+  S.missiles = S.missiles.filter(missile => missile.y < H);
   S.interceptors = S.interceptors.filter(interceptor => interceptor.y > 0);
 
   S.missiles.forEach(missile => {
@@ -297,20 +301,22 @@ function gameLoop(canvas, ctx) {
   });
 
   // Draw crosshair showing where next interceptor will fire
+  const chBottom = baseY;
+  const chTop = chBottom - 18;
   ctx.setLineDash([3, 3]);
   ctx.strokeStyle = 'rgba(0, 255, 0, 0.5)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(S.crosshairX, 0);
-  ctx.lineTo(S.crosshairX, 262);
+  ctx.lineTo(S.crosshairX, chTop);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.strokeStyle = '#00ff00';
   ctx.beginPath();
-  ctx.moveTo(S.crosshairX - 8, 268);
-  ctx.lineTo(S.crosshairX + 8, 268);
-  ctx.moveTo(S.crosshairX, 260);
-  ctx.lineTo(S.crosshairX, 276);
+  ctx.moveTo(S.crosshairX - 8, chBottom - 8);
+  ctx.lineTo(S.crosshairX + 8, chBottom - 8);
+  ctx.moveTo(S.crosshairX, chTop);
+  ctx.lineTo(S.crosshairX, chBottom - 2);
   ctx.stroke();
 
   S.interceptors.forEach(interceptor => {
@@ -330,7 +336,7 @@ function gameLoop(canvas, ctx) {
   });
 
   S.bases = S.bases.filter(base => {
-    const hit = S.missiles.some(missile => Math.abs(missile.x - base) < 20 && missile.y >= 260);
+    const hit = S.missiles.some(missile => Math.abs(missile.x - base) < 20 && missile.y >= hitThreshold);
     if (hit) {
       speak('City hit!');
       led('red');
@@ -348,9 +354,26 @@ function gameLoop(canvas, ctx) {
     $('gameover-score').textContent = `Score: ${S.score}`;
     $('gameover-best').textContent = `Best: ${S.highScore}`;
     setTimeout(() => { showScreen('gameover'); }, 800);
+    return;
   }
 
-  if (Math.random() < 0.02 && S.missiles.length < 3 + S.wave) {
+  // Wave advancement: all missiles cleared → next wave
+  if (S.missiles.length === 0 && S.waveCount === 0) {
+    S.waveCount = 1; // debounce: wait one frame before advancing
+  } else if (S.missiles.length === 0 && S.waveCount > 0) {
+    S.waveCount++;
+    if (S.waveCount > 30) { // ~0.5s at 60fps to let any in-flight interceptors resolve
+      S.wave++;
+      S.waveSpeed = 1 + (S.wave - 1) * 0.4;
+      S.waveCount = 0;
+      speak(`Wave ${S.wave}`);
+      led('blue');
+    }
+  } else {
+    S.waveCount = 0;
+  }
+
+  if (Math.random() < 0.02 + S.wave * 0.005 && S.missiles.length < 3 + S.wave) {
     S.missiles.push({ x: Math.random() * 240, y: 0 });
   }
 
@@ -366,6 +389,7 @@ async function startGame() {
   S.interceptors = [];
   S.waveSpeed = 1;
   S.crosshairX = 120;
+  S.waveCount = 0;
   updateScoreBadge();
   showScreen('game');
   const canvas = $('game-canvas');
@@ -380,7 +404,8 @@ window.addEventListener('sideClick', () => {
   if (S.screen === 'start') {
     startGame();
   } else if (S.screen === 'game' && gameRunning) {
-    S.interceptors.push({ x: S.crosshairX, y: 280 });
+    const canvas = $('game-canvas');
+    S.interceptors.push({ x: S.crosshairX, y: canvas.height - 2 });
   } else if (S.screen === 'gameover') {
     startGame();
   }

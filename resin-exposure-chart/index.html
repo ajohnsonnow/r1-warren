@@ -244,7 +244,7 @@ html, body {
     </div>
   </div>
 
-  <div id="settings-hint">PTT = new resin · scroll = thickness · hold = clear</div>
+  <div id="settings-hint">side = resin · scroll = thickness · PTT = intensity · hold = reset</div>
 </div>
 
 </body>
@@ -260,9 +260,12 @@ html, body {
 
 window.R1StatsConfig = { appName: 'Exposure Time', appIcon: '⏱️' };
 
+const RESIN_TYPES = ['Type A', 'Type B', 'Type C', 'Type D'];
+
 const S = {
   screen: 'home',
   resinType: 'Type A',
+  resinIndex: 0,
   thickness: 1.0,
   intensity: 100,
   exposureTime: 30,
@@ -308,19 +311,25 @@ async function loadSettings() {
     const settings = await R1.storageGet('exposure_settings');
     if (settings) {
       S.resinType = settings.resinType || 'Type A';
+      S.resinIndex = Math.max(0, RESIN_TYPES.indexOf(S.resinType));
       S.thickness = settings.thickness || 1.0;
       S.intensity = settings.intensity || 100;
-      updateDisplay();
     }
   } catch (_) {}
+  updateDisplay();
 }
 
 window.addEventListener('sideClick', () => {
   if (S.screen === 'home') {
     showScreen('settings');
+    updateDisplay();
     speak('Select resin type.');
   } else if (S.screen === 'settings') {
-    speak('Select resin type.');
+    S.resinIndex = (S.resinIndex + 1) % RESIN_TYPES.length;
+    S.resinType = RESIN_TYPES[S.resinIndex];
+    updateDisplay();
+    saveSettings();
+    speak(S.resinType);
   }
 });
 
@@ -343,6 +352,7 @@ window.addEventListener('scrollDown', () => {
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'settings') {
     S.resinType = 'Type A';
+    S.resinIndex = 0;
     S.thickness = 1.0;
     S.intensity = 100;
     updateDisplay();
@@ -357,6 +367,28 @@ function startSTT() {
 function stopSTT() {
   try { CreationVoiceHandler.postMessage('stop'); } catch (_) {}
 }
+
+globalThis.onPluginMessage = (data) => {
+  if (data && (data.type === 'sttEnded' || data.type === 'transcript')) {
+    const transcript = (data.transcript || '').trim();
+    const num = parseFloat(transcript.replace(/[^\d.]/g, ''));
+    if (!isNaN(num) && num > 0 && num <= 500) {
+      S.intensity = Math.round(num);
+      updateDisplay();
+      saveSettings();
+      speak('Intensity set to ' + S.intensity + ' milliwatts');
+    } else {
+      speak('Say a number between 1 and 500');
+    }
+  }
+};
+
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'settings') {
+    speak('Say light intensity in milliwatts');
+    startSTT();
+  }
+});
 
 led('off');
 speak('Exposure Time ready. Press PTT to select resin.');

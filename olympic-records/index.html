@@ -133,6 +133,10 @@ html, body {
   padding: 8px;
   border-bottom: 1px solid #1e1015;
 }
+.record-item.selected {
+  background: #1a0d18;
+  border-left: 3px solid #c8705a;
+}
 
 .record-name {
   font-size: 9px;
@@ -256,7 +260,7 @@ function updateDisplay() {
   recordsContent.innerHTML = '';
   S.records.forEach((record, index) => {
     const item = document.createElement('div');
-    item.className = 'record-item';
+    item.className = 'record-item' + (index === S.currentIndex ? ' selected' : '');
     item.innerHTML = `
       <div class="record-name">${record.name}</div>
       <div class="record-details">
@@ -297,13 +301,14 @@ function drawCanvas() {
   const minValue = Math.min(recordValue, userValue);
 
   const barWidth = canvas.width / 2;
-  const barHeight = (userValue - minValue) / (maxValue - minValue) * canvas.height;
+  const userBarH = (maxValue === minValue) ? canvas.height : (userValue - minValue) / (maxValue - minValue) * canvas.height;
+  const recBarH  = (maxValue === minValue) ? canvas.height : (recordValue - minValue) / (maxValue - minValue) * canvas.height;
 
   ctx.fillStyle = '#6ea8fe';
-  ctx.fillRect(0, canvas.height - barHeight, barWidth, barHeight);
+  ctx.fillRect(0, canvas.height - userBarH, barWidth, userBarH);
 
   ctx.fillStyle = '#c0d0f0';
-  ctx.fillRect(barWidth, canvas.height - ((recordValue - minValue) / (maxValue - minValue) * canvas.height), barWidth, barHeight);
+  ctx.fillRect(barWidth, canvas.height - recBarH, barWidth, recBarH);
 }
 
 window.addEventListener('sideClick', () => {
@@ -335,7 +340,8 @@ window.addEventListener('scrollDown', () => {
 
 window.addEventListener('longPressStart', () => {
   if (S.screen === 'home') {
-    speak('Enter your time.');
+    speak('Say your time in seconds.');
+    startSTT();
   } else if (S.screen === 'records') {
     S.userTime = null;
     saveUserTime();
@@ -344,15 +350,24 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
+window.addEventListener('longPressEnd', () => {
+  if (S.screen === 'home') {
+    stopSTT();
+  }
+});
+
 window.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
     const transcript = (data.transcript || '').trim().toLowerCase();
-    if (S.screen === 'home' && transcript) {
+    if (transcript) {
       const match = transcript.match(/\d+\.?\d*/);
       if (match) {
         S.userTime = match[0];
         saveUserTime();
-        speak(`You entered ${S.userTime}.`);
+        speak(`You entered ${S.userTime} seconds.`);
+        showScreen('records');
+        updateDisplay();
+        drawCanvas();
       } else {
         speak('I did not catch the time. Try again.');
       }

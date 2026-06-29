@@ -106,6 +106,19 @@ const R1StatsConfig = {
   let meditationActive = false;
   let meditationTime = 0;
   let timerInterval = null;
+  let waitingForSTT = false;
+
+  globalThis.onPluginMessage = function(data) {
+    if (data.type === 'sttEnded' && waitingForSTT) {
+      waitingForSTT = false;
+      const text = data.transcript || '';
+      if (text.trim()) {
+        recordInsight(text.trim());
+      } else {
+        document.getElementById('status').textContent = 'Long-press to respond';
+      }
+    }
+  };
 
   function selectRandomKoan() {
     currentKoanIndex = Math.floor(Math.random() * KOANS.length);
@@ -181,13 +194,10 @@ const R1StatsConfig = {
     if (meditationActive) {
       clearInterval(timerInterval);
       completeMeditation();
-    } else {
-      // Record insight
-      R1.input?.startSTT?.((text) => {
-        if (text && text.trim()) {
-          recordInsight(text);
-        }
-      });
+    } else if (!waitingForSTT) {
+      waitingForSTT = true;
+      CreationVoiceHandler.postMessage('start');
+      document.getElementById('status').textContent = 'Listening...';
     }
   }
 
@@ -195,14 +205,16 @@ const R1StatsConfig = {
     const koan = KOANS[currentKoanIndex];
     const prompt = `A student meditating on the koan "${koan.text}" responded with: "${text}". As a Zen master, respond with a cryptic follow-up question that probes deeper (one sentence only).`;
 
-    if (false) { // R1.backend.generateText removed — wire to window.creation.sendMessage
-      R1.backend.generateText(prompt, (response) => {
-        speak(response);
-        document.getElementById('instruction').textContent = 'Master\'s question:';
-        document.getElementById('status').textContent = response.substring(0, 40) + '...';
+    document.getElementById('instruction').textContent = 'Master considers...';
+    document.getElementById('status').textContent = '';
+
+    sendToLLM(prompt, { speak: true }).then((response) => {
+      if (response) {
+        document.getElementById('instruction').textContent = "Master's question:";
+        document.getElementById('status').textContent = response.substring(0, 40) + (response.length > 40 ? '...' : '');
         R1.stats?.increment('insights_recorded');
-      });
-    }
+      }
+    }).catch(() => {});
   }
 
   function handleScrollDown() {

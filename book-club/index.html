@@ -229,9 +229,6 @@ const R1StatsConfig = {
 
   let state = 'selectBook'; // selectBook, discussing, finished
   let currentQuestion = 0;
-  let answers = [];
-  let bookTitle = '';
-  let bookAuthor = '';
   let questionAwaitingAnswer = false;
 
   const DISCUSSION_QUESTIONS = [
@@ -263,7 +260,6 @@ const R1StatsConfig = {
     };
     state = 'selectBook';
     currentQuestion = 0;
-    answers = [];
     questionAwaitingAnswer = false;
     displayScreen();
   }
@@ -272,18 +268,16 @@ const R1StatsConfig = {
     R1.blinkLED('blue', 300);
     speak('Tell me the book title and author');
 
-    window.onPluginMessage = function(message) {
+    globalThis.onPluginMessage = function(message) {
       if (message.type === 'sttEnded') {
         const text = message.text || message.transcript || '';
         if (text) {
           discussion.bookTitle = text.substring(0, 50);
-          bookTitle = discussion.bookTitle;
 
           // Parse author if provided
           const authorMatch = text.match(/by\s+([^,]+)/i);
           if (authorMatch) {
             discussion.bookAuthor = authorMatch[1];
-            bookAuthor = discussion.bookAuthor;
           }
 
           speak(`Starting discussion about ${discussion.bookTitle}`);
@@ -320,11 +314,10 @@ const R1StatsConfig = {
     R1.blinkLED('green', 300);
     speak('Go ahead');
 
-    window.onPluginMessage = function(message) {
+    globalThis.onPluginMessage = function(message) {
       if (message.type === 'sttEnded') {
         const answer = message.text || message.transcript || '';
         if (answer) {
-          answers.push(answer);
           discussion.answers.push(answer);
           questionAwaitingAnswer = false;
           generateResponse(answer);
@@ -340,77 +333,66 @@ const R1StatsConfig = {
     R1.blinkLED('amber', 500);
     speak('Thinking...');
 
+    let gotResponse = false;
     try {
       const question = DISCUSSION_QUESTIONS[currentQuestion];
       const prompt = `You are a thoughtful book club facilitator discussing "${discussion.bookTitle}". The member just answered this question: "${question}"\n\nTheir answer: "${answer}"\n\nProvide a brief follow-up response (1-2 sentences) that either deepens their thinking or offers a different perspective.`;
 
-      window.onPluginMessage = function(message) {
-        if (message.type === 'llmResponse' || message.response) {
-          const response = message.response || message.text || '';
-          if (response) {
-            discussion.responses.push(response);
-            speak(response);
-            R1.blinkLED('green', 200);
-
-            // Move to next question after a pause
-            currentQuestion++;
-            setTimeout(() => {
-              if (currentQuestion < DISCUSSION_QUESTIONS.length) {
-                askQuestion();
-              } else {
-                finishDiscussion();
-              }
-            }, 2000);
-          }
-        }
-      };
-
-      window.creation.sendMessage({
-        type: 'llm',
-        prompt: prompt,
-        wantsR1Response: true
-      });
-    } catch (error) {
-      speak('Unable to process response');
-      R1.blinkLED('red', 300);
-      currentQuestion++;
-      setTimeout(() => askQuestion(), 1000);
+      const response = await sendToLLM(prompt, { speak: false });
+      if (response) {
+        discussion.responses.push(response);
+        speak(response);
+        R1.blinkLED('green', 200);
+        gotResponse = true;
+      } else {
+        discussion.responses.push('');
+      }
+    } catch (e) {
+      console.warn('Book Club: LLM unavailable', e);
+      discussion.responses.push('');
     }
+
+    // Move to next question after a pause
+    currentQuestion++;
+    setTimeout(() => {
+      if (currentQuestion < DISCUSSION_QUESTIONS.length) {
+        askQuestion();
+      } else {
+        finishDiscussion();
+      }
+    }, gotResponse ? 2000 : 500);
   }
 
   async function finishDiscussion() {
     R1.blinkLED('white', 500);
     speak('Analyzing your engagement');
 
+    let gotSummary = false;
     try {
       const answersText = discussion.answers.join(' ');
       const questionsContext = DISCUSSION_QUESTIONS.slice(0, Math.min(5, discussion.answers.length)).join('\n');
 
       const prompt = `Based on this book discussion about "${discussion.bookTitle}", rate the reader's engagement with the text on a scale of 1-10 and provide 2-3 similar books they might enjoy.\n\nQuestions asked:\n${questionsContext}\n\nReader's answers:\n${answersText}\n\nProvide: 1) engagement rating (1-10) with brief reason, 2) 2-3 book recommendations with titles and authors.`;
 
-      window.onPluginMessage = function(message) {
-        if (message.type === 'llmResponse' || message.response) {
-          const response = message.response || message.text || '';
-          if (response) {
-            discussion.engagement = response;
-            state = 'finished';
-            displayScreen();
-            speak(response);
-            R1.blinkLED('green', 400);
-            saveSessions();
-          }
-        }
-      };
+      const response = await sendToLLM(prompt, { speak: false });
+      if (response) {
+        discussion.engagement = response;
+        speak(response);
+        gotSummary = true;
+      } else {
+        discussion.engagement = 'Discussion complete. Thank you for participating!';
+      }
+    } catch (e) {
+      console.warn('Book Club: LLM unavailable for summary', e);
+      discussion.engagement = 'Discussion complete. Thank you for participating!';
+    }
 
-      window.creation.sendMessage({
-        type: 'llm',
-        prompt: prompt,
-        wantsR1Response: true
-      });
-    } catch (error) {
-      speak('Discussion complete');
-      state = 'finished';
-      displayScreen();
+    state = 'finished';
+    displayScreen();
+    saveSessions();
+    if (gotSummary) {
+      R1.blinkLED('green', 400);
+    } else {
       R1.blinkLED('amber', 300);
     }
   }
@@ -501,7 +483,7 @@ const R1StatsConfig = {
   }
 
   // Event handlers
-  window.addEventListener('sideClick', () => {
+  globalThis.addEventListener('sideClick', () => {
     if (state === 'selectBook') {
       captureBook();
     } else if (state === 'discussing' && !questionAwaitingAnswer) {
@@ -511,24 +493,24 @@ const R1StatsConfig = {
     }
   });
 
-  window.addEventListener('scrollDown', () => {
+  globalThis.addEventListener('scrollDown', () => {
     if (state === 'discussing' && questionAwaitingAnswer) {
       captureAnswer();
     }
   });
 
-  window.addEventListener('backHome', () => {
+  globalThis.addEventListener('backHome', () => {
     saveSessions();
   });
 
   // Initialize
   async function init() {
     discussion = await R1.storageGet('bookclub:discussion');
-    if (!discussion) {
-      startNewDiscussion();
-    } else {
+    if (discussion) {
       state = 'finished';
       displayScreen();
+    } else {
+      startNewDiscussion();
     }
   }
 

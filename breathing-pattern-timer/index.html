@@ -192,7 +192,7 @@ html, body {
       <div id="pattern-display">4-7-8</div>
     </div>
 
-    <canvas id="breath-canvas"></canvas>
+    <canvas id="breath-canvas" width="230" height="200"></canvas>
 
     <div id="breath-hint">PTT = start/stop · scroll = pattern · hold = log session</div>
   </div>
@@ -284,29 +284,82 @@ function stopBreathing() {
   speak('Breathing stopped.');
 }
 
-let breathInterval;
+// Pattern phases: [inhale_ms, hold_ms, exhale_ms, hold2_ms]
+const PATTERNS = {
+  '4-7-8': [4000, 7000, 8000, 0],
+  'box':   [4000, 4000, 4000, 4000],
+  'equal': [4000, 0,    4000, 0],
+};
+
+const PHASE_LABELS = ['Inhale', 'Hold', 'Exhale', 'Hold'];
+
+let breathRaf = null;
 
 function animateBreath() {
   const canvas = $('breath-canvas');
   const ctx = canvas.getContext('2d');
   const width = canvas.width;
   const height = canvas.height;
-  let progress = 0;
-  let direction = 1;
 
-  clearInterval(breathInterval);
+  if (breathRaf !== null) {
+    cancelAnimationFrame(breathRaf);
+    breathRaf = null;
+  }
 
-  breathInterval = setInterval(() => {
+  const phases = PATTERNS[S.pattern] || PATTERNS['equal'];
+  // Build active phase list (skip 0-duration phases)
+  const activePhases = phases
+    .map((dur, i) => ({ dur, label: PHASE_LABELS[i], i }))
+    .filter(p => p.dur > 0);
+  const cycleTotal = activePhases.reduce((s, p) => s + p.dur, 0);
+
+  const phaseLabel = $('breath-hint');
+
+  let cycleStart = null;
+
+  function tick(ts) {
     if (!S.breathing) {
-      clearInterval(breathInterval);
+      drawBreathGuide(ctx, width, height, 0);
+      if (phaseLabel) phaseLabel.textContent = 'PTT = start/stop · scroll = pattern · hold = log session';
+      breathRaf = null;
       return;
     }
-    progress += 0.01 * direction;
-    if (progress > 1 || progress < 0) {
-      direction *= -1;
+
+    if (cycleStart === null) cycleStart = ts;
+    const elapsed = (ts - cycleStart) % cycleTotal;
+
+    // Find current phase
+    let acc = 0;
+    let currentPhase = activePhases[0];
+    let phaseElapsed = 0;
+    for (const p of activePhases) {
+      if (elapsed < acc + p.dur) {
+        currentPhase = p;
+        phaseElapsed = elapsed - acc;
+        break;
+      }
+      acc += p.dur;
     }
-    drawBreathGuide(ctx, width, height, progress);
-  }, 50);
+
+    // progress: 0→1 for inhale (i=0), 1 for hold (i=1), 1→0 for exhale (i=2), 0 for hold2 (i=3)
+    let progress;
+    if (currentPhase.i === 0) {
+      progress = phaseElapsed / currentPhase.dur;
+    } else if (currentPhase.i === 1) {
+      progress = 1;
+    } else if (currentPhase.i === 2) {
+      progress = 1 - phaseElapsed / currentPhase.dur;
+    } else {
+      progress = 0;
+    }
+
+    if (phaseLabel) phaseLabel.textContent = currentPhase.label;
+    drawBreathGuide(ctx, width, height, Math.max(0.05, progress));
+
+    breathRaf = requestAnimationFrame(tick);
+  }
+
+  breathRaf = requestAnimationFrame(tick);
 }
 
 window.addEventListener('sideClick', () => {

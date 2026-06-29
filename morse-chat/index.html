@@ -294,16 +294,7 @@ function decodeMorse() {
     '....-': '4', '.....': '5', '-....': '6', '--...': '7', '---..': '8',
     '----.': '9'
   };
-  const words = morseCode.split(' ');
-  let decodedText = '';
-  for (let word of words) {
-    if (word in morseDict) {
-      decodedText += morseDict[word];
-    } else {
-      decodedText += '?';
-    }
-  }
-  S.decodedText = decodedText;
+  S.decodedText = morseDict[morseCode] || '?';
 }
 
 window.addEventListener('sideClick', () => {
@@ -314,6 +305,25 @@ window.addEventListener('sideClick', () => {
 });
 
 let tapStart = null;
+let commitTimer = null;
+
+function commitLetter() {
+  if (!S.morseSequence) return;
+  decodeMorse();
+  if (S.decodedText && S.decodedText !== '?') {
+    S.conversationLog.push(S.decodedText);
+    updateLog();
+    saveConversation();
+  }
+  S.morseSequence = '';
+  S.decodedText = '';
+  updateDisplay();
+}
+
+function scheduleCommit() {
+  clearTimeout(commitTimer);
+  commitTimer = setTimeout(commitLetter, 600);
+}
 
 window.addEventListener('scrollUp', async () => {
   if (S.conversationLog.length > 0) {
@@ -335,7 +345,7 @@ window.addEventListener('longPressStart', () => {
   tapStart = Date.now();
 });
 
-window.addEventListener('longPressEnd', async () => {
+window.addEventListener('longPressEnd', () => {
   if (tapStart !== null) {
     const duration = Date.now() - tapStart;
     if (duration < 200) {
@@ -345,17 +355,9 @@ window.addEventListener('longPressEnd', async () => {
       S.morseSequence += '-';
       playBeep(300, 400);
     }
+    tapStart = null;
     updateDisplay();
-    if (S.morseSequence.endsWith(' ')) {
-      decodeMorse();
-      S.conversationLog.push(S.decodedText);
-      updateLog();
-      await saveConversation();
-      S.morseSequence = '';
-      S.decodedText = '';
-    } else {
-      S.morseSequence += ' ';
-    }
+    scheduleCommit();
   }
 });
 

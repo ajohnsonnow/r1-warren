@@ -228,12 +228,13 @@ function updateBullets() {
 
 function checkCollisions() {
   bullets = bullets.filter(bullet => {
-    const hit = aliens.some((alien, alienIndex) => {
-      return bullet.x > alien.x && bullet.x < alien.x + alien.width &&
-             bullet.y > alien.y && bullet.y < alien.y + alien.height;
-    });
+    const hitIndex = aliens.findIndex(alien =>
+      bullet.x > alien.x && bullet.x < alien.x + alien.width &&
+      bullet.y > alien.y && bullet.y < alien.y + alien.height
+    );
 
-    if (hit) {
+    if (hitIndex !== -1) {
+      aliens.splice(hitIndex, 1);
       playExplosionSound();
       score += 10 * wave;
       const oldHigh = highScore;
@@ -245,8 +246,17 @@ function checkCollisions() {
       saveHighScore();
     }
 
-    return !hit;
+    return hitIndex === -1;
   });
+
+  if (aliens.length === 0) {
+    wave++;
+    alienSpeed = 1 + (wave - 1) * 0.3;
+    fireRate = Math.max(400, 1000 - (wave - 1) * 50);
+    bullets = [];
+    createAliens();
+    speak(`Wave ${wave}`);
+  }
 }
 
 function updateDifficulty() {
@@ -330,20 +340,32 @@ R1.onSwipe((dir) => {
   else if (dir === 'right') moveShip(1);
 });
 
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new AudioContext();
+  return audioCtx;
+}
+
 function playLaserSound() {
-  const oscillator = new OscillatorNode(ctx, { type: 'sine' });
-  oscillator.frequency.setValueAtTime(400, ctx.currentTime);
-  oscillator.connect(ctx.destination);
-  oscillator.start();
-  oscillator.stop(ctx.currentTime + 0.1);
+  try {
+    const ac = getAudioCtx();
+    const oscillator = new OscillatorNode(ac, { type: 'sine' });
+    oscillator.frequency.setValueAtTime(400, ac.currentTime);
+    oscillator.connect(ac.destination);
+    oscillator.start();
+    oscillator.stop(ac.currentTime + 0.1);
+  } catch (_) {}
 }
 
 function playExplosionSound() {
-  const oscillator = new OscillatorNode(ctx, { type: 'square' });
-  oscillator.frequency.setValueAtTime(800, ctx.currentTime);
-  oscillator.connect(ctx.destination);
-  oscillator.start();
-  oscillator.stop(ctx.currentTime + 0.2);
+  try {
+    const ac = getAudioCtx();
+    const oscillator = new OscillatorNode(ac, { type: 'square' });
+    oscillator.frequency.setValueAtTime(800, ac.currentTime);
+    oscillator.connect(ac.destination);
+    oscillator.start();
+    oscillator.stop(ac.currentTime + 0.2);
+  } catch (_) {}
 }
 
 init();

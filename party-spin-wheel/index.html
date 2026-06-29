@@ -174,7 +174,7 @@ html, body {
     <div id="home-icon">🎡</div>
     <div id="home-title">Spin Wheel</div>
     <div id="home-subtitle">
-      Scroll to add items, shake to spin.
+      Scroll to switch presets, hold to spin.
       Perfect for random choices!
     </div>
   </div>
@@ -189,7 +189,7 @@ html, body {
     <div class="hdr-badge" id="wheel-badge">8</div>
   </div>
 
-  <canvas id="wheel-canvas"></canvas>
+  <canvas id="wheel-canvas" width="180" height="180"></canvas>
   <div id="wheel-items"></div>
   <button id="add-item">Add Item</button>
 </div>
@@ -323,16 +323,24 @@ window.addEventListener('longPressStart', () => {
       const duration = 3000; // 3 seconds
       const startTime = Date.now();
 
+      let prevTime = startTime;
       function spin() {
-        const elapsedTime = Date.now() - startTime;
-        if (elapsedTime < duration) {
-          S.currentAngle += angle / duration * elapsedTime;
+        const now = Date.now();
+        const elapsed = now - startTime;
+        const dt = now - prevTime;
+        prevTime = now;
+        if (elapsed < duration) {
+          // decelerate: speed starts at maxSpeed and eases to 0 using ease-out quad
+          const t = elapsed / duration; // 0→1
+          const speed = angle * 2 * (1 - t); // rad/s equivalent per ms fraction
+          S.currentAngle += speed * (dt / duration);
           updateWheel();
           requestAnimationFrame(spin);
         } else {
-          S.currentAngle += angle;
           S.spinning = false;
-          const index = Math.floor(S.currentAngle / ((Math.PI * 2) / S.items.length)) % S.items.length;
+          const sliceAngle = (Math.PI * 2) / S.items.length;
+          const normalized = ((S.currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const index = Math.floor(normalized / sliceAngle) % S.items.length;
           S.lastWinner = S.items[index];
           S.spins++;
           led('blue');

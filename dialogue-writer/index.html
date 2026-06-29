@@ -75,11 +75,6 @@
 
             if (typeof CreationVoiceHandler !== 'undefined') {
                 CreationVoiceHandler.postMessage('start');
-                window.onPluginMessage = (msg) => {
-                    if (msg.type === 'sttEnded') {
-                        parseSetup(msg.transcribedText || '');
-                    }
-                };
             } else {
                 setTimeout(() => parseSetup('hero and villain'), 2000);
             }
@@ -101,14 +96,8 @@
                 const prompt = `Write a 6-10 line dialogue between "${state.charA}" (${state.charA}) and "${state.charB}" (${state.charB}) about their ${state.conflict}. Include 2-3 stage directions. Format: [STAGE DIRECTION]\nCHAR A: dialogue\nCHAR B: dialogue`;
 
                 if (window.creation) {
+                    state._llmTimer = setTimeout(() => finishDialogue([]), 8000);
                     window.creation.sendMessage({ message: prompt, wantsR1Response: false });
-                    const timer = setTimeout(() => finishDialogue([]), 8000);
-                    window.onPluginMessage = (msg) => {
-                        if (msg.llmResponse) {
-                            clearTimeout(timer);
-                            parseDialogue(msg.llmResponse);
-                        }
-                    };
                 } else {
                     const sample = `[The two face each other across a table]\n${state.charA}: I don't understand why you're so upset.\n${state.charB}: Because you never listen to me!\n${state.charA}: That's not fair. I always try.\n[${state.charA} reaches out; ${state.charB} pulls back]\n${state.charB}: Try harder.`;
                     parseDialogue(sample);
@@ -175,6 +164,15 @@
         function updateStatus(msg) {
             status.textContent = msg;
         }
+
+        globalThis.onPluginMessage = function(data) {
+            if (data.type === 'sttEnded' && state.phase === 'listening') {
+                parseSetup(data.transcript || '');
+            } else if (data.type === 'llmResponse' && state.phase === 'generating') {
+                if (state._llmTimer) { clearTimeout(state._llmTimer); state._llmTimer = null; }
+                parseDialogue(data.text || data.response || '');
+            }
+        };
 
         function init() {
             R1.sideClick = inputSetup;

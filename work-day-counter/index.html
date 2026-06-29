@@ -290,15 +290,19 @@ function speak(text) {
 }
 
 function updateDisplay() {
-  const startDate = new Date(S.startDate);
-  const targetDate = new Date(S.targetDate);
-  if (startDate && targetDate) {
-    const daysLeft = calculateBusinessDays(startDate, targetDate);
-    const percentComplete = ((targetDate - startDate) / (targetDate - new Date(startDate.getFullYear(), 0, 1))) * 100;
+  if (S.startDate && S.targetDate) {
+    const startDate = new Date(S.startDate);
+    const targetDate = new Date(S.targetDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const daysLeft = calculateBusinessDays(today < startDate ? startDate : today, targetDate);
+    const totalSpan = targetDate - startDate;
+    const elapsed = today - startDate;
+    const percentComplete = totalSpan > 0 ? Math.min(100, Math.max(0, (elapsed / totalSpan) * 100)) : 0;
     $('start-display').textContent = formatDate(startDate);
     $('target-display').textContent = formatDate(targetDate);
     $('days-left').textContent = daysLeft;
-    $('percent-complete').textContent = percentComplete.toFixed(2) + '%';
+    $('percent-complete').textContent = percentComplete.toFixed(1) + '%';
   } else {
     $('start-display').textContent = 'Not set';
     $('target-display').textContent = 'Not set';
@@ -381,21 +385,42 @@ window.addEventListener('longPressStart', () => {
   }
 });
 
-window.onPluginMessage = function(data) {
+const MONTHS = { january:0,february:1,march:2,april:3,may:4,june:5,july:6,august:7,september:8,october:9,november:10,december:11,jan:0,feb:1,mar:2,apr:3,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11 };
+
+function parseDateFromTranscript(transcript) {
+  const ip = Number.parseInt;
+  const isoMatch = transcript.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return new Date(ip(isoMatch[1],10), ip(isoMatch[2],10)-1, ip(isoMatch[3],10));
+  }
+  const nlMatch = transcript.match(/([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})/);
+  if (nlMatch && MONTHS[nlMatch[1]] !== undefined) {
+    return new Date(ip(nlMatch[3],10), MONTHS[nlMatch[1]], ip(nlMatch[2],10));
+  }
+  const nlMatch2 = transcript.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})/);
+  if (nlMatch2 && MONTHS[nlMatch2[2]] !== undefined) {
+    return new Date(ip(nlMatch2[3],10), MONTHS[nlMatch2[2]], ip(nlMatch2[1],10));
+  }
+  return null;
+}
+
+globalThis.onPluginMessage = function(data) {
   if (data && data.type === 'sttEnded') {
     const transcript = (data.transcript || '').trim().toLowerCase();
     if (S.screen === 'counter' && transcript) {
-      const dateMatch = transcript.match(/(\d{4})-(\d{2})-(\d{2})/);
-      if (dateMatch) {
-        const year = parseInt(dateMatch[1], 10);
-        const month = parseInt(dateMatch[2], 10) - 1;
-        const day = parseInt(dateMatch[3], 10);
-        S.startDate = new Date(year, month, day).toISOString().split('T')[0];
+      const parsedDate = parseDateFromTranscript(transcript);
+      if (parsedDate && !Number.isNaN(parsedDate.getTime())) {
+        S.startDate = parsedDate.toISOString().split('T')[0];
+        if (!S.targetDate) {
+          const def = new Date(parsedDate);
+          def.setDate(def.getDate() + 30);
+          S.targetDate = def.toISOString().split('T')[0];
+        }
         updateDisplay();
         saveDates();
-        speak(`Start date set to ${formatDate(new Date(S.startDate))}`);
+        speak(`Start date set to ${formatDate(parsedDate)}`);
       } else {
-        speak('I did not catch the date. Try again.');
+        speak('I did not catch the date. Try saying June 30 2026.');
       }
     }
   }
