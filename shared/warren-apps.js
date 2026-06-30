@@ -36,14 +36,6 @@ const WARREN_APPS = [
     category: "games",
   },
   {
-    id: "2048-r1",
-    title: "2048 R1",
-    category: "games",
-    description: "Slide and combine tiles to reach 2048. A pure brain-workout you can run in your pocket.",
-    longDescription: "The addictive number puzzle fits perfectly on the R1 screen. Tilt the device in any direction to slide all tiles. When two tiles with the same number collide they merge. Reach 2048 — or push further to 4096, 8192. Saves your best game automatically.",
-    tags: ["puzzle","numbers","strategy"],
-  },
-  {
     id: "absurd-inventions",
     title: "Absurd Inventions",
     category: "fun",
@@ -177,11 +169,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "api-tester-r1",
-    title: "API Tester",
-    category: "fun",
-  },
-  {
     id: "apology-craft",
     title: "Apology Craft",
     category: "fun",
@@ -220,14 +207,6 @@ const WARREN_APPS = [
     id: "aspect-ratio-scaler",
     title: "Aspect Ratio Scaler",
     category: "audio",
-  },
-  {
-    id: "asteroids-r1",
-    title: "Asteroids R1",
-    category: "games",
-    description: "Pilot your ship through asteroid fields. Tilt to rotate, PTT to fire — survive the endless rock shower.",
-    longDescription: "The classic space shooter reimagined for R1 motion controls. Tilt the device to rotate your ship, use the PTT button to fire your cannon. Destroy asteroids before they destroy you, and watch out for the UFO that appears at higher levels.",
-    tags: ["arcade","action","tilt-controls"],
   },
   {
     id: "astral-chart",
@@ -321,14 +300,6 @@ const WARREN_APPS = [
     id: "battle-buddy",
     title: "BattleBuddy",
     category: "games",
-  },
-  {
-    id: "battleship-r1",
-    title: "Battleship R1",
-    category: "games",
-    description: "Strategic naval combat on a 10×10 grid. Place your fleet, then hunt the computer's ships before they sink yours.",
-    longDescription: "The classic naval strategy game fully implemented for R1. Place 5 ships during setup (tilt to rotate, scroll to position), then call your shots on the enemy grid. The AI uses hunt-and-target logic to seek out your ships. First to sink all five wins.",
-    tags: ["strategy","naval","ai"],
   },
   {
     id: "bead-pattern-scaler",
@@ -494,11 +465,6 @@ const WARREN_APPS = [
     id: "bread-master",
     title: "Bread Master",
     category: "learning",
-  },
-  {
-    id: "breakout-r1",
-    title: "Breakout R1",
-    category: "games",
   },
   {
     id: "breakup-text-grader",
@@ -680,16 +646,6 @@ const WARREN_APPS = [
     category: "learning",
   },
   {
-    id: "cat-translator-r1",
-    title: "Cat Translator",
-    category: "fun",
-  },
-  {
-    id: "centipede-r1",
-    title: "Centipede R1",
-    category: "fun",
-  },
-  {
     id: "chakra-balance",
     title: "Chakra Balance",
     category: "wellness",
@@ -698,14 +654,6 @@ const WARREN_APPS = [
     id: "character-creator",
     title: "Character Creator",
     category: "learning",
-  },
-  {
-    id: "checkers-r1",
-    title: "Checkers R1",
-    category: "games",
-    description: "Full checkers with an AI opponent. Choose your difficulty and play a strategic match on the 8×8 board.",
-    longDescription: "Classic checkers against a three-level AI opponent (Easy, Medium, Hard). Navigate the board with the scroll wheel, select pieces with PTT. Mandatory jumps enforced, king promotion included. Think ahead — the Hard AI uses minimax with alpha-beta pruning.",
-    tags: ["strategy","board-game","ai"],
   },
   {
     id: "chemistry-lab",
@@ -765,11 +713,6 @@ const WARREN_APPS = [
   {
     id: "clawhound-trophy-room",
     title: "ClawHub Trophy Room",
-    category: "fun",
-  },
-  {
-    id: "client-brief-r1",
-    title: "Client Brief",
     category: "fun",
   },
   {
@@ -896,11 +839,6 @@ const WARREN_APPS = [
     category: "games",
   },
   {
-    id: "compass-r1",
-    title: "Compass R1",
-    category: "outdoor",
-  },
-  {
     id: "complain-o-meter",
     title: "Complain-o-Meter",
     category: "fun",
@@ -959,11 +897,6 @@ const WARREN_APPS = [
     id: "conflict-navigator",
     title: "Conflict Navigator",
     category: "outdoor",
-  },
-  {
-    id: "connect-four-r1",
-    title: "Connect Four R1",
-    category: "games",
   },
   {
     id: "conspiracy-buster",
@@ -1041,11 +974,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "crypto-ticker-r1",
-    title: "Crypto Ticker",
-    category: "finance",
-  },
-  {
     id: "cryptogram-solver-helper",
     title: "Crypto Helper",
     category: "finance",
@@ -1063,11 +991,6 @@ const WARREN_APPS = [
   {
     id: "cursed-advice-column",
     title: "Cursed Advice Column",
-    category: "fun",
-  },
-  {
-    id: "cyberpunk-dm-r1",
-    title: "Cyberpunk DM",
     category: "fun",
   },
   {
@@ -1243,14 +1166,6 @@ const WARREN_APPS = [
     category: "vision",
   },
   {
-    id: "dodger-r1",
-    title: "Dodger R1",
-    category: "games",
-    description: "Tilt your R1 to dodge falling obstacles. Pure reflex action that tests your reaction speed.",
-    longDescription: "Objects rain down from the top of the screen. Tilt left and right to dodge them with your character at the bottom. The pace increases every 15 seconds. Survive as long as possible and beat your personal record. Short sessions, high replayability.",
-    tags: ["arcade","tilt-controls","reflex"],
-  },
-  {
     id: "dog-breeds",
     title: "Dog Breeds",
     category: "fun",
@@ -1259,11 +1174,6 @@ const WARREN_APPS = [
     id: "dog-years",
     title: "Dog Years",
     category: "vision",
-  },
-  {
-    id: "doom-r1",
-    title: "DOOM R1",
-    category: "fun",
   },
   {
     id: "dragon-tale",
@@ -1293,11 +1203,6 @@ const WARREN_APPS = [
   {
     id: "drum-circle",
     title: "Drum Circle",
-    category: "audio",
-  },
-  {
-    id: "drum-kit-r1",
-    title: "Drum Kit R1",
     category: "audio",
   },
   {
@@ -1395,11 +1300,6 @@ const WARREN_APPS = [
   {
     id: "escape-artist",
     title: "EscapeArtist",
-    category: "games",
-  },
-  {
-    id: "escape-room-r1",
-    title: "Escape Room",
     category: "games",
   },
   {
@@ -1558,14 +1458,6 @@ const WARREN_APPS = [
     category: "games",
   },
   {
-    id: "flappy-r1",
-    title: "Flappy R1",
-    category: "games",
-    description: "Tap to fly through pipe gaps. Pure one-button reflex with the satisfying cruelty of the original.",
-    longDescription: "The infuriating one-button bird game, now on your R1. PTT button makes your rabbit hop upward against gravity. Time your taps to squeeze through the pipe gaps. Deceptively simple, brutally unforgiving. Your high score syncs to the leaderboard.",
-    tags: ["arcade","reflex","one-button"],
-  },
-  {
     id: "flash-card",
     title: "FlashCard",
     category: "games",
@@ -1654,14 +1546,6 @@ const WARREN_APPS = [
     id: "frame-matting-calc",
     title: "Mat Spacing",
     category: "fun",
-  },
-  {
-    id: "frogger-r1",
-    title: "Frogger R1",
-    category: "games",
-    description: "Guide your frog across busy roads and treacherous rivers using R1 tilt controls. Reach the lily pad!",
-    longDescription: "The classic 1981 arcade game faithfully ported to R1. Tilt forward to hop across traffic lanes without getting squashed, then tilt across logs and turtles floating down the river. Five lily pads to fill before the timer runs out.",
-    tags: ["arcade","classic","tilt-controls"],
   },
   {
     id: "frost-checker",
@@ -1868,11 +1752,6 @@ const WARREN_APPS = [
     category: "games",
   },
   {
-    id: "hangman-r1",
-    title: "Hangman",
-    category: "games",
-  },
-  {
     id: "harmonic-chord-finder",
     title: "Chord Finder",
     category: "audio",
@@ -1973,11 +1852,6 @@ const WARREN_APPS = [
     category: "creative",
   },
   {
-    id: "horror-dm-r1",
-    title: "Horror DM",
-    category: "fun",
-  },
-  {
     id: "horse-racing-sim",
     title: "Horse Race",
     category: "games",
@@ -2013,11 +1887,6 @@ const WARREN_APPS = [
     category: "health",
   },
   {
-    id: "hydration-reminder-r1",
-    title: "Hydration Reminder R1",
-    category: "health",
-  },
-  {
     id: "hydro-nudge",
     title: "HydroNudge",
     category: "fun",
@@ -2026,11 +1895,6 @@ const WARREN_APPS = [
     id: "i-ching",
     title: "I Ching",
     category: "fun",
-  },
-  {
-    id: "icebreaker-cannon-r1",
-    title: "Icebreaker Cannon",
-    category: "games",
   },
   {
     id: "idea-vault",
@@ -2053,22 +1917,9 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "improv-prompt-r1",
-    title: "Improv Prompt",
-    category: "fun",
-  },
-  {
     id: "inception-bwaaah",
     title: "Inception BWAAAH",
     category: "fun",
-  },
-  {
-    id: "infinite-runner-r1",
-    title: "Infinite Runner R1",
-    category: "games",
-    description: "Endless auto-runner with procedurally generated obstacles. Tilt to jump and duck as the world flies past.",
-    longDescription: "Your rabbit runs forever through a procedurally generated underground tunnel. Tilt up to jump over barriers, tilt down to slide under low ceilings. Coins collect as you run, unlocking new characters. Obstacles randomize every run — no two sessions are the same.",
-    tags: ["endless","runner","procedural"],
   },
   {
     id: "insult-shakespeare",
@@ -2078,11 +1929,6 @@ const WARREN_APPS = [
   {
     id: "interdimensional-menu",
     title: "Interdimensional Menu",
-    category: "fun",
-  },
-  {
-    id: "interval-timer-r1",
-    title: "Interval Timer R1",
     category: "fun",
   },
   {
@@ -2410,15 +2256,6 @@ const WARREN_APPS = [
     category: "audio",
   },
   {
-    id: "lunar-lander-r1",
-    title: "Lunar Lander R1",
-    category: "games",
-    description: "Land your spacecraft on the moon without crashing. Physics-based challenge using R1 tilt and PTT thrust.",
-    longDescription: "A faithful lunar lander simulation for R1. Tilt the device left/right to rotate your lander, PTT to fire the main thruster. You must touch down with low enough velocity and near-vertical orientation or the craft is lost. Fuel is limited — plan your approach.",
-    tags: ["simulation","physics","challenge"],
-    featured: true,
-  },
-  {
     id: "macrame-cord-estimate",
     title: "Cord Length Estimate",
     category: "fun",
@@ -2479,11 +2316,6 @@ const WARREN_APPS = [
     category: "health",
   },
   {
-    id: "meditation-bell-r1",
-    title: "Meditation Bell R1",
-    category: "wellness",
-  },
-  {
     id: "meditation-timer-simple",
     title: "Meditation Timer",
     category: "wellness",
@@ -2502,14 +2334,6 @@ const WARREN_APPS = [
     id: "memory-match",
     title: "Memory Match",
     category: "games",
-  },
-  {
-    id: "memory-match-r1",
-    title: "Memory Match R1",
-    category: "games",
-    description: "Flip cards to find matching pairs. Tests your visual memory across 5 grid sizes.",
-    longDescription: "Classic concentration card game on the R1. Cards are arranged face-down in a grid. Scroll and PTT to flip two cards per turn — if they match, they stay revealed. Clear the board to win. Five grid sizes (2×2 to 6×6) and three card themes.",
-    tags: ["memory","cards","classic"],
   },
   {
     id: "memory-pal",
@@ -2557,11 +2381,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "metronome-pro-r1",
-    title: "Metronome Pro R1",
-    category: "fun",
-  },
-  {
     id: "micro-adventure",
     title: "Micro Adventure",
     category: "games",
@@ -2577,19 +2396,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "minesweep-r1",
-    title: "Minesweep R1",
-    category: "games",
-  },
-  {
-    id: "minesweeper-r1",
-    title: "Minesweeper R1",
-    category: "games",
-    description: "Classic minesweeper with R1 tilt navigation. Uncover tiles and flag mines without triggering an explosion.",
-    longDescription: "Minesweeper adapted for the R1's scroll-and-tilt interface. Navigate the grid with scroll, reveal tiles with PTT, and flag mines with a long-press. Three difficulty levels: Beginner (9×9), Intermediate (16×16), and Expert. Timer tracks your best.",
-    tags: ["puzzle","classic","logic"],
-  },
-  {
     id: "miniature-scale-conv",
     title: "Miniature Scale Converter",
     category: "audio",
@@ -2598,14 +2404,6 @@ const WARREN_APPS = [
     id: "minstrel-dj",
     title: "MinstrelDJ",
     category: "fun",
-  },
-  {
-    id: "missile-command-r1",
-    title: "Missile Command R1",
-    category: "games",
-    description: "Defend your cities from incoming missiles. Scroll to aim your anti-ballistic cannons and fire before impact.",
-    longDescription: "Inspired by the 1980 Atari classic. Enemy missiles streak down toward your six cities. Use the scroll wheel to position your targeting crosshair and PTT to launch interceptor missiles. Protect all six cities through as many waves as possible.",
-    tags: ["arcade","classic","defense"],
   },
   {
     id: "mood-lamp",
@@ -2730,11 +2528,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "mythos-dm-r1",
-    title: "Mythos DM",
-    category: "fun",
-  },
-  {
     id: "n-back",
     title: "N-Back Training",
     category: "fun",
@@ -2772,11 +2565,6 @@ const WARREN_APPS = [
   {
     id: "never-have-i",
     title: "Never Have I Ever",
-    category: "fun",
-  },
-  {
-    id: "news-brief-r1",
-    title: "News Brief",
     category: "fun",
   },
   {
@@ -2867,11 +2655,6 @@ const WARREN_APPS = [
   {
     id: "outfit-rater",
     title: "Outfit Rater",
-    category: "fun",
-  },
-  {
-    id: "overconfidence-coach-r1",
-    title: "Overconfidence Coach",
     category: "fun",
   },
   {
@@ -3110,11 +2893,6 @@ const WARREN_APPS = [
     category: "health",
   },
   {
-    id: "pirate-dm-r1",
-    title: "Pirate DM",
-    category: "fun",
-  },
-  {
     id: "pitch-deck-outliner",
     title: "Pitch Deck Outliner",
     category: "fun",
@@ -3136,11 +2914,6 @@ const WARREN_APPS = [
     id: "pixel-pet",
     title: "PixelPet",
     category: "creative",
-  },
-  {
-    id: "planet-finder-r1",
-    title: "Planet Finder",
-    category: "fun",
   },
   {
     id: "plank-timer",
@@ -3241,15 +3014,6 @@ const WARREN_APPS = [
     id: "polymer-clay-scale",
     title: "Clay Blend",
     category: "audio",
-  },
-  {
-    id: "pomodoro-r1",
-    title: "Pomodoro R1",
-    category: "tools",
-    description: "25/5 Pomodoro work-break timer with session tracking and gentle R1 audio cues.",
-    longDescription: "A clean implementation of the Pomodoro Technique on your R1. 25-minute focus blocks with 5-minute breaks; every 4 Pomodoros triggers a 15-minute long break. The device speaks the transitions aloud so you never need to glance at a screen. Tracks your daily session count.",
-    tags: ["productivity","timer","focus"],
-    featured: true,
   },
   {
     id: "pong-spin-battle",
@@ -3386,11 +3150,6 @@ const WARREN_APPS = [
     tags: ["puzzle","classic","sliding"],
   },
   {
-    id: "qr-reader-r1",
-    title: "QR Reader",
-    category: "learning",
-  },
-  {
     id: "qr-studio",
     title: "QR Studio",
     category: "vision",
@@ -3406,14 +3165,288 @@ const WARREN_APPS = [
     category: "learning",
   },
   {
+    id: "r1-2048",
+    title: "2048 R1",
+    category: "games",
+    description: "Slide and combine tiles to reach 2048. A pure brain-workout you can run in your pocket.",
+    longDescription: "The addictive number puzzle fits perfectly on the R1 screen. Tilt the device in any direction to slide all tiles. When two tiles with the same number collide they merge. Reach 2048 — or push further to 4096, 8192. Saves your best game automatically.",
+    tags: ["puzzle","numbers","strategy"],
+  },
+  {
+    id: "r1-api-tester",
+    title: "API Tester",
+    category: "fun",
+  },
+  {
+    id: "r1-asteroids",
+    title: "Asteroids R1",
+    category: "games",
+    description: "Pilot your ship through asteroid fields. Tilt to rotate, PTT to fire — survive the endless rock shower.",
+    longDescription: "The classic space shooter reimagined for R1 motion controls. Tilt the device to rotate your ship, use the PTT button to fire your cannon. Destroy asteroids before they destroy you, and watch out for the UFO that appears at higher levels.",
+    tags: ["arcade","action","tilt-controls"],
+  },
+  {
+    id: "r1-battleship",
+    title: "Battleship R1",
+    category: "games",
+    description: "Strategic naval combat on a 10×10 grid. Place your fleet, then hunt the computer's ships before they sink yours.",
+    longDescription: "The classic naval strategy game fully implemented for R1. Place 5 ships during setup (tilt to rotate, scroll to position), then call your shots on the enemy grid. The AI uses hunt-and-target logic to seek out your ships. First to sink all five wins.",
+    tags: ["strategy","naval","ai"],
+  },
+  {
+    id: "r1-breakout",
+    title: "Breakout R1",
+    category: "games",
+  },
+  {
+    id: "r1-cat-translator",
+    title: "Cat Translator",
+    category: "fun",
+  },
+  {
+    id: "r1-centipede",
+    title: "Centipede R1",
+    category: "fun",
+  },
+  {
+    id: "r1-checkers",
+    title: "Checkers R1",
+    category: "games",
+    description: "Full checkers with an AI opponent. Choose your difficulty and play a strategic match on the 8×8 board.",
+    longDescription: "Classic checkers against a three-level AI opponent (Easy, Medium, Hard). Navigate the board with the scroll wheel, select pieces with PTT. Mandatory jumps enforced, king promotion included. Think ahead — the Hard AI uses minimax with alpha-beta pruning.",
+    tags: ["strategy","board-game","ai"],
+  },
+  {
+    id: "r1-client-brief",
+    title: "Client Brief",
+    category: "fun",
+  },
+  {
+    id: "r1-compass",
+    title: "Compass R1",
+    category: "outdoor",
+  },
+  {
+    id: "r1-connect-four",
+    title: "Connect Four R1",
+    category: "games",
+  },
+  {
+    id: "r1-crypto-ticker",
+    title: "Crypto Ticker",
+    category: "finance",
+  },
+  {
     id: "r1-detective",
     title: "R1Detective",
     category: "vision",
   },
   {
+    id: "r1-dm-cyberpunk",
+    title: "Cyberpunk DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-horror",
+    title: "Horror DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-mythos",
+    title: "Mythos DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-pirate",
+    title: "Pirate DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-space",
+    title: "Space DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-steampunk",
+    title: "Steampunk DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-wasteland",
+    title: "Wasteland DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-western",
+    title: "Western DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dm-zombie",
+    title: "Zombie DM",
+    category: "fun",
+  },
+  {
+    id: "r1-dodger",
+    title: "Dodger R1",
+    category: "games",
+    description: "Tilt your R1 to dodge falling obstacles. Pure reflex action that tests your reaction speed.",
+    longDescription: "Objects rain down from the top of the screen. Tilt left and right to dodge them with your character at the bottom. The pace increases every 15 seconds. Survive as long as possible and beat your personal record. Short sessions, high replayability.",
+    tags: ["arcade","tilt-controls","reflex"],
+  },
+  {
+    id: "r1-doom",
+    title: "DOOM R1",
+    category: "fun",
+  },
+  {
+    id: "r1-drum-kit",
+    title: "Drum Kit R1",
+    category: "audio",
+  },
+  {
+    id: "r1-escape-room",
+    title: "Escape Room",
+    category: "games",
+  },
+  {
+    id: "r1-flappy",
+    title: "Flappy R1",
+    category: "games",
+    description: "Tap to fly through pipe gaps. Pure one-button reflex with the satisfying cruelty of the original.",
+    longDescription: "The infuriating one-button bird game, now on your R1. PTT button makes your rabbit hop upward against gravity. Time your taps to squeeze through the pipe gaps. Deceptively simple, brutally unforgiving. Your high score syncs to the leaderboard.",
+    tags: ["arcade","reflex","one-button"],
+  },
+  {
+    id: "r1-frogger",
+    title: "Frogger R1",
+    category: "games",
+    description: "Guide your frog across busy roads and treacherous rivers using R1 tilt controls. Reach the lily pad!",
+    longDescription: "The classic 1981 arcade game faithfully ported to R1. Tilt forward to hop across traffic lanes without getting squashed, then tilt across logs and turtles floating down the river. Five lily pads to fill before the timer runs out.",
+    tags: ["arcade","classic","tilt-controls"],
+  },
+  {
+    id: "r1-hangman",
+    title: "Hangman",
+    category: "games",
+  },
+  {
+    id: "r1-hydration-reminder",
+    title: "Hydration Reminder R1",
+    category: "health",
+  },
+  {
+    id: "r1-icebreaker-cannon",
+    title: "Icebreaker Cannon",
+    category: "games",
+  },
+  {
+    id: "r1-improv-prompt",
+    title: "Improv Prompt",
+    category: "fun",
+  },
+  {
+    id: "r1-infinite-runner",
+    title: "Infinite Runner R1",
+    category: "games",
+    description: "Endless auto-runner with procedurally generated obstacles. Tilt to jump and duck as the world flies past.",
+    longDescription: "Your rabbit runs forever through a procedurally generated underground tunnel. Tilt up to jump over barriers, tilt down to slide under low ceilings. Coins collect as you run, unlocking new characters. Obstacles randomize every run — no two sessions are the same.",
+    tags: ["endless","runner","procedural"],
+  },
+  {
+    id: "r1-interval-timer",
+    title: "Interval Timer R1",
+    category: "fun",
+  },
+  {
     id: "r1-legend",
     title: "R1 Legend",
     category: "fun",
+  },
+  {
+    id: "r1-lunar-lander",
+    title: "Lunar Lander R1",
+    category: "games",
+    description: "Land your spacecraft on the moon without crashing. Physics-based challenge using R1 tilt and PTT thrust.",
+    longDescription: "A faithful lunar lander simulation for R1. Tilt the device left/right to rotate your lander, PTT to fire the main thruster. You must touch down with low enough velocity and near-vertical orientation or the craft is lost. Fuel is limited — plan your approach.",
+    tags: ["simulation","physics","challenge"],
+    featured: true,
+  },
+  {
+    id: "r1-meditation-bell",
+    title: "Meditation Bell R1",
+    category: "wellness",
+  },
+  {
+    id: "r1-memory-match",
+    title: "Memory Match R1",
+    category: "games",
+    description: "Flip cards to find matching pairs. Tests your visual memory across 5 grid sizes.",
+    longDescription: "Classic concentration card game on the R1. Cards are arranged face-down in a grid. Scroll and PTT to flip two cards per turn — if they match, they stay revealed. Clear the board to win. Five grid sizes (2×2 to 6×6) and three card themes.",
+    tags: ["memory","cards","classic"],
+  },
+  {
+    id: "r1-metronome-pro",
+    title: "Metronome Pro R1",
+    category: "fun",
+  },
+  {
+    id: "r1-minesweep",
+    title: "Minesweep R1",
+    category: "games",
+  },
+  {
+    id: "r1-minesweeper",
+    title: "Minesweeper R1",
+    category: "games",
+    description: "Classic minesweeper with R1 tilt navigation. Uncover tiles and flag mines without triggering an explosion.",
+    longDescription: "Minesweeper adapted for the R1's scroll-and-tilt interface. Navigate the grid with scroll, reveal tiles with PTT, and flag mines with a long-press. Three difficulty levels: Beginner (9×9), Intermediate (16×16), and Expert. Timer tracks your best.",
+    tags: ["puzzle","classic","logic"],
+  },
+  {
+    id: "r1-missile-command",
+    title: "Missile Command R1",
+    category: "games",
+    description: "Defend your cities from incoming missiles. Scroll to aim your anti-ballistic cannons and fire before impact.",
+    longDescription: "Inspired by the 1980 Atari classic. Enemy missiles streak down toward your six cities. Use the scroll wheel to position your targeting crosshair and PTT to launch interceptor missiles. Protect all six cities through as many waves as possible.",
+    tags: ["arcade","classic","defense"],
+  },
+  {
+    id: "r1-news-brief",
+    title: "News Brief",
+    category: "fun",
+  },
+  {
+    id: "r1-overconfidence-coach",
+    title: "Overconfidence Coach",
+    category: "fun",
+  },
+  {
+    id: "r1-planet-finder",
+    title: "Planet Finder",
+    category: "fun",
+  },
+  {
+    id: "r1-pomodoro",
+    title: "Pomodoro R1",
+    category: "tools",
+    description: "25/5 Pomodoro work-break timer with session tracking and gentle R1 audio cues.",
+    longDescription: "A clean implementation of the Pomodoro Technique on your R1. 25-minute focus blocks with 5-minute breaks; every 4 Pomodoros triggers a 15-minute long break. The device speaks the transitions aloud so you never need to glance at a screen. Tracks your daily session count.",
+    tags: ["productivity","timer","focus"],
+    featured: true,
+  },
+  {
+    id: "r1-qr-reader",
+    title: "QR Reader",
+    category: "learning",
+  },
+  {
+    id: "r1-riddle-master",
+    title: "Riddle Master R1",
+    category: "learning",
+    description: "Daily riddles and brain teasers with progressive difficulty. How many can you solve without a hint?",
+    longDescription: "A curated collection of 500+ riddles organized by difficulty: Apprentice, Journeyman, Master, and Sage. Each day presents a new riddle; solve it by speaking your answer. Hints available (but cost you points). Your streak and accuracy score unlock harder riddle categories over time.",
+    tags: ["riddles","brain-teasers","daily"],
   },
   {
     id: "r1-rogue-cards",
@@ -3423,6 +3456,120 @@ const WARREN_APPS = [
     longDescription: "A fully-featured roguelike deckbuilder for R1. Each floor of the dungeon presents a card battle against a unique enemy. Win to earn new cards and relics. Lose and start over with a fresh deck. 50+ cards, 20 enemy types, 5 boss encounters across 3 dungeon zones.",
     tags: ["roguelike","cards","strategy"],
     featured: true,
+  },
+  {
+    id: "r1-simon-says",
+    title: "Simon Says R1",
+    category: "games",
+  },
+  {
+    id: "r1-slingshot",
+    title: "Slingshot R1",
+    category: "fun",
+  },
+  {
+    id: "r1-snake",
+    title: "Snake R1",
+    category: "games",
+    description: "Classic snake game for the R1. Navigate through the warren collecting pellets as your snake grows ever longer.",
+    longDescription: "The timeless snake game rebuilt for R1's scroll wheel. Use scroll to turn, PTT to pause. Each pellet adds length and speed — how long can your rabbit-snake grow before it meets its end? Smooth 30fps gameplay on the 240×282 display.",
+    tags: ["classic","arcade","high-score"],
+    featured: true,
+  },
+  {
+    id: "r1-soundscape",
+    title: "Soundscape R1",
+    category: "audio",
+  },
+  {
+    id: "r1-space-invaders",
+    title: "Space Invaders R1",
+    category: "fun",
+  },
+  {
+    id: "r1-space-odyssey",
+    title: "Space Odyssey R1",
+    category: "fun",
+  },
+  {
+    id: "r1-spectograph",
+    title: "Spectrograph R1",
+    category: "fun",
+  },
+  {
+    id: "r1-story-spark",
+    title: "Story Spark R1",
+    category: "games",
+  },
+  {
+    id: "r1-sun-tracker",
+    title: "Sun Tracker",
+    category: "outdoor",
+  },
+  {
+    id: "r1-tamagotchi",
+    title: "Tamagotchi R1",
+    category: "fun",
+  },
+  {
+    id: "r1-tap-tempo",
+    title: "Tap Tempo R1",
+    category: "fun",
+  },
+  {
+    id: "r1-tetris",
+    title: "Tetris R1",
+    category: "games",
+    description: "Block-stacking puzzle adapted for the R1. Scroll to rotate pieces, tilt to move, race against the rising stack.",
+    longDescription: "Tetris lives on the R1. Scroll wheel rotates the falling piece, tilting left/right shifts it horizontally. Clear lines to score and survive as the pace climbs. Includes 15 levels and persistent high scores.",
+    tags: ["puzzle","classic","high-score"],
+    featured: true,
+  },
+  {
+    id: "r1-text-quest",
+    title: "Text Quest R1",
+    category: "games",
+  },
+  {
+    id: "r1-theremin",
+    title: "Theremin R1",
+    category: "fun",
+  },
+  {
+    id: "r1-time-traveler",
+    title: "Time Traveler R1",
+    category: "fun",
+  },
+  {
+    id: "r1-tower-stacker",
+    title: "Tower Stacker R1",
+    category: "games",
+    description: "Stack swinging blocks into a tower with precise timing. One mistimed tap and the overhang crumbles.",
+    longDescription: "A block-stacking precision game. Each new block swings on a pendulum from the side. Press PTT at the perfect moment to drop it onto the growing tower. Any overhang is cut away — lose too much and the tower narrows to nothing. Beat the global height record.",
+    tags: ["timing","precision","arcade"],
+  },
+  {
+    id: "r1-uuid-generator",
+    title: "UUID Generator R1",
+    category: "fun",
+  },
+  {
+    id: "r1-weather-now",
+    title: "Weather Now",
+    category: "outdoor",
+  },
+  {
+    id: "r1-whack-a-mole",
+    title: "Whack-a-Mole R1",
+    category: "games",
+    description: "Moles pop up — you whack them with PTT before they disappear. Simple, satisfying, and fast.",
+    longDescription: "The fairground classic on your R1. Moles (and occasionally golden rabbits worth bonus points) pop up in random holes. Scroll to move the hammer over the target, PTT to whack. Rounds get faster every 10 seconds. Whacking rabbits costs a life — mind your targets!",
+    tags: ["arcade","reflex","casual"],
+  },
+  {
+    id: "r1-zzt",
+    title: "ZZT",
+    category: "fun",
   },
   {
     id: "rabbitemon",
@@ -3587,14 +3734,6 @@ const WARREN_APPS = [
     id: "rice-ratio",
     title: "Rice Ratio",
     category: "fun",
-  },
-  {
-    id: "riddle-master-r1",
-    title: "Riddle Master R1",
-    category: "learning",
-    description: "Daily riddles and brain teasers with progressive difficulty. How many can you solve without a hint?",
-    longDescription: "A curated collection of 500+ riddles organized by difficulty: Apprentice, Journeyman, Master, and Sage. Each day presents a new riddle; solve it by speaking your answer. Hints available (but cost you points). Your streak and accuracy score unlock harder riddle categories over time.",
-    tags: ["riddles","brain-teasers","daily"],
   },
   {
     id: "riddle-me",
@@ -3852,11 +3991,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "simon-says-r1",
-    title: "Simon Says R1",
-    category: "games",
-  },
-  {
     id: "skill-issue-detector",
     title: "Skill Issue Detector",
     category: "vision",
@@ -3892,11 +4026,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "slingshot-r1",
-    title: "Slingshot R1",
-    category: "fun",
-  },
-  {
     id: "slow-mo-frame-calc",
     title: "Slow-Mo Frames",
     category: "fun",
@@ -3905,15 +4034,6 @@ const WARREN_APPS = [
     id: "small-talk-pro",
     title: "Small Talk Pro",
     category: "fun",
-  },
-  {
-    id: "snake-r1",
-    title: "Snake R1",
-    category: "games",
-    description: "Classic snake game for the R1. Navigate through the warren collecting pellets as your snake grows ever longer.",
-    longDescription: "The timeless snake game rebuilt for R1's scroll wheel. Use scroll to turn, PTT to pause. Each pellet adds length and speed — how long can your rabbit-snake grow before it meets its end? Smooth 30fps gameplay on the 240×282 display.",
-    tags: ["classic","arcade","high-score"],
-    featured: true,
   },
   {
     id: "sneaker-rack",
@@ -3996,29 +4116,9 @@ const WARREN_APPS = [
     category: "audio",
   },
   {
-    id: "soundscape-r1",
-    title: "Soundscape R1",
-    category: "audio",
-  },
-  {
-    id: "space-dm-r1",
-    title: "Space DM",
-    category: "fun",
-  },
-  {
     id: "space-facts",
     title: "Space Facts",
     category: "learning",
-  },
-  {
-    id: "space-invaders-r1",
-    title: "Space Invaders R1",
-    category: "fun",
-  },
-  {
-    id: "space-odyssey-r1",
-    title: "Space Odyssey R1",
-    category: "fun",
   },
   {
     id: "spaced-rep",
@@ -4034,11 +4134,6 @@ const WARREN_APPS = [
     id: "speak-math",
     title: "Speak Math",
     category: "learning",
-  },
-  {
-    id: "spectograph-r1",
-    title: "Spectrograph R1",
-    category: "fun",
   },
   {
     id: "speech-coach",
@@ -4141,11 +4236,6 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "steampunk-dm-r1",
-    title: "Steampunk DM",
-    category: "fun",
-  },
-  {
     id: "stop-motion-sequence",
     title: "Stop Motion Sequence",
     category: "fun",
@@ -4158,11 +4248,6 @@ const WARREN_APPS = [
   {
     id: "story-oracle",
     title: "StoryOracle",
-    category: "games",
-  },
-  {
-    id: "story-spark-r1",
-    title: "Story Spark R1",
     category: "games",
   },
   {
@@ -4234,11 +4319,6 @@ const WARREN_APPS = [
     category: "outdoor",
   },
   {
-    id: "sun-tracker-r1",
-    title: "Sun Tracker",
-    category: "outdoor",
-  },
-  {
     id: "sunrise-sunset",
     title: "Sunrise/Sunset",
     category: "outdoor",
@@ -4288,18 +4368,8 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "tamagotchi-r1",
-    title: "Tamagotchi R1",
-    category: "fun",
-  },
-  {
     id: "tap-tempo",
     title: "Tap Tempo",
-    category: "fun",
-  },
-  {
-    id: "tap-tempo-r1",
-    title: "Tap Tempo R1",
     category: "fun",
   },
   {
@@ -4333,32 +4403,13 @@ const WARREN_APPS = [
     category: "fun",
   },
   {
-    id: "tetris-r1",
-    title: "Tetris R1",
-    category: "games",
-    description: "Block-stacking puzzle adapted for the R1. Scroll to rotate pieces, tilt to move, race against the rising stack.",
-    longDescription: "Tetris lives on the R1. Scroll wheel rotates the falling piece, tilting left/right shifts it horizontally. Clear lines to score and survive as the pace climbs. Includes 15 levels and persistent high scores.",
-    tags: ["puzzle","classic","high-score"],
-    featured: true,
-  },
-  {
     id: "text-extractor-pro",
     title: "Text Extractor Pro",
     category: "learning",
   },
   {
-    id: "text-quest-r1",
-    title: "Text Quest R1",
-    category: "games",
-  },
-  {
     id: "the-algorithm",
     title: "The Algorithm",
-    category: "fun",
-  },
-  {
-    id: "theremin-r1",
-    title: "Theremin R1",
     category: "fun",
   },
   {
@@ -4453,11 +4504,6 @@ const WARREN_APPS = [
     featured: true,
   },
   {
-    id: "time-traveler-r1",
-    title: "Time Traveler R1",
-    category: "fun",
-  },
-  {
     id: "time-until-event",
     title: "Countdown Timer",
     category: "fun",
@@ -4541,14 +4587,6 @@ const WARREN_APPS = [
     id: "touch-grass-reminder",
     title: "Touch Grass Reminder",
     category: "fun",
-  },
-  {
-    id: "tower-stacker-r1",
-    title: "Tower Stacker R1",
-    category: "games",
-    description: "Stack swinging blocks into a tower with precise timing. One mistimed tap and the overhang crumbles.",
-    longDescription: "A block-stacking precision game. Each new block swings on a pendulum from the side. Press PTT at the perfect moment to drop it onto the growing tower. Any overhang is cut away — lose too much and the tower narrows to nothing. Beat the global height record.",
-    tags: ["timing","precision","arcade"],
   },
   {
     id: "trail-notes",
@@ -4666,11 +4704,6 @@ const WARREN_APPS = [
   {
     id: "uptime-percentage-calc",
     title: "Uptime SLA",
-    category: "fun",
-  },
-  {
-    id: "uuid-generator-r1",
-    title: "UUID Generator R1",
     category: "fun",
   },
   {
@@ -4857,11 +4890,6 @@ const WARREN_APPS = [
     tags: ["strategy","building","defense"],
   },
   {
-    id: "wasteland-dm-r1",
-    title: "Wasteland DM",
-    category: "fun",
-  },
-  {
     id: "water-hardness-scale",
     title: "Water Hardness Scale",
     category: "audio",
@@ -4892,11 +4920,6 @@ const WARREN_APPS = [
     category: "wellness",
   },
   {
-    id: "weather-now-r1",
-    title: "Weather Now",
-    category: "outdoor",
-  },
-  {
     id: "weather-watch",
     title: "Weather Watch",
     category: "outdoor",
@@ -4915,19 +4938,6 @@ const WARREN_APPS = [
     id: "weekly-review",
     title: "Weekly Review",
     category: "fun",
-  },
-  {
-    id: "western-dm-r1",
-    title: "Western DM",
-    category: "fun",
-  },
-  {
-    id: "whack-a-mole-r1",
-    title: "Whack-a-Mole R1",
-    category: "games",
-    description: "Moles pop up — you whack them with PTT before they disappear. Simple, satisfying, and fast.",
-    longDescription: "The fairground classic on your R1. Moles (and occasionally golden rabbits worth bonus points) pop up in random holes. Scroll to move the hammer over the target, PTT to whack. Rounds get faster every 10 seconds. Whacking rabbits costs a life — mind your targets!",
-    tags: ["arcade","reflex","casual"],
   },
   {
     id: "what-if-machine",
@@ -5077,16 +5087,6 @@ const WARREN_APPS = [
   {
     id: "zen-koan",
     title: "Zen Koan",
-    category: "fun",
-  },
-  {
-    id: "zombie-dm-r1",
-    title: "Zombie DM",
-    category: "fun",
-  },
-  {
-    id: "zzt-r1",
-    title: "ZZT",
     category: "fun",
   }
 ];
