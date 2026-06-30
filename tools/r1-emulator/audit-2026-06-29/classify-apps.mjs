@@ -42,7 +42,7 @@ function classify(slug) {
   const html = readFileSync(join(ROOT, slug, "index.html"), "utf8");
   const loc = html.split(/\r?\n/).length;
   const needs_openclaw = /\bocSend\b|\bocReceive\b|openclaw/i.test(html);
-  const needs_gateway = /midnight-1|tail3299b7|sendToBackend|r1-backend-client|backendClient/i.test(html);
+  const needs_gateway = /sendToBackend|r1-backend-client|backendClient/i.test(html);
   const calls_llm = /sendMessage\s*\(|PluginMessageHandler|sendToLLM|wantsR1Response|creation\.sendMessage/i.test(html);
   const uses_stt = /CreationVoiceHandler|sttEnded/i.test(html);
   const uses_camera = /captureImage|getUserMedia/i.test(html);
